@@ -5564,7 +5564,7 @@ inline constexpr BodMainOnKeyCall bod_main_on_key_calls[] = {
 };
 // End of reference cases knmjvqrqpm.
 
-// Reference cases, generated: set mgjxrvktnt, 6 cases. Do not edit by hand.
+// Reference cases, generated: set prpqsgvphr, 6 cases. Do not edit by hand.
 enum PasswordShareBuffer : int8_t {
     password_share_dialog,
     password_share_event,
@@ -5615,7 +5615,7 @@ inline constexpr PasswordShareCase password_share_cases[] = {
      {password_share_chars, 1},
      3u,
      3u,
-     4198400u,
+     8900624u,
      false,
      0,
      0,
@@ -5632,7 +5632,7 @@ inline constexpr PasswordShareCase password_share_cases[] = {
      {password_share_chars, 1},
      3u,
      3u,
-     4198400u,
+     8900624u,
      false,
      0,
      1,
@@ -5649,7 +5649,7 @@ inline constexpr PasswordShareCase password_share_cases[] = {
      {password_share_chars, 1},
      3u,
      3u,
-     4198400u,
+     8900624u,
      false,
      0,
      2,
@@ -5666,7 +5666,7 @@ inline constexpr PasswordShareCase password_share_cases[] = {
      {password_share_chars, 1},
      3u,
      3u,
-     4198400u,
+     8900624u,
      false,
      0,
      6,
@@ -5683,7 +5683,7 @@ inline constexpr PasswordShareCase password_share_cases[] = {
      {password_share_chars, 1},
      0u,
      3u,
-     4198400u,
+     8900624u,
      false,
      0,
      10,
@@ -5700,7 +5700,7 @@ inline constexpr PasswordShareCase password_share_cases[] = {
      {password_share_chars, 1},
      3u,
      3u,
-     4198400u,
+     8900624u,
      false,
      0,
      11,
@@ -5786,9 +5786,9 @@ inline constexpr PasswordShareCall password_share_calls[] = {
     {password_share_calls_hash, 1, {{-2, 0}}, {-1, 8}},
     {password_share_calls_allocate, 1, {{-1, 171}}, {-1, 0}},
 };
-// End of reference cases mgjxrvktnt.
+// End of reference cases prpqsgvphr.
 
-// Reference cases, generated: set wtxwjkknhq, 5 cases. Do not edit by hand.
+// Reference cases, generated: set kgxhzxyvkr, 5 cases. Do not edit by hand.
 enum MissionKeysJoinBuffer : int8_t {
     mission_keys_join_desk,
     mission_keys_join_session,
@@ -5918,8 +5918,8 @@ inline constexpr MissionKeysJoinCase mission_keys_join_cases[] = {
      9u,
      {mission_keys_join_desk, 0},
      {mission_keys_join_session, 0},
-     4198400u,
-     4198416u,
+     8900624u,
+     15416336u,
      286331153,
      238u,
      238u,
@@ -6009,8 +6009,8 @@ inline constexpr MissionKeysJoinCase mission_keys_join_cases[] = {
      9u,
      {mission_keys_join_desk, 0},
      {mission_keys_join_session, 0},
-     4198400u,
-     4198416u,
+     8900624u,
+     15416336u,
      286331153,
      238u,
      238u,
@@ -6100,8 +6100,8 @@ inline constexpr MissionKeysJoinCase mission_keys_join_cases[] = {
      9u,
      {mission_keys_join_desk, 0},
      {mission_keys_join_session, 0},
-     4198400u,
-     4198416u,
+     8900624u,
+     15416336u,
      286331153,
      238u,
      238u,
@@ -6191,8 +6191,8 @@ inline constexpr MissionKeysJoinCase mission_keys_join_cases[] = {
      9u,
      {mission_keys_join_desk, 0},
      {mission_keys_join_session, 0},
-     4198400u,
-     4198416u,
+     8900624u,
+     15416336u,
      286331153,
      238u,
      238u,
@@ -6282,8 +6282,8 @@ inline constexpr MissionKeysJoinCase mission_keys_join_cases[] = {
      9u,
      {mission_keys_join_desk, 0},
      {mission_keys_join_session, 0},
-     4198400u,
-     4198416u,
+     8900624u,
+     15416336u,
      286331153,
      238u,
      238u,
@@ -6636,7 +6636,7 @@ inline constexpr MissionKeysJoinCall mission_keys_join_calls[] = {
     {mission_keys_join_calls_release, 1, {{mission_keys_join_mtext, 0}}, {-1, 0}},
     {mission_keys_join_calls_allocate, 1, {{-1, 135}}, {-1, 0}},
 };
-// End of reference cases wtxwjkknhq.
+// End of reference cases kgxhzxyvkr.
 
 // Drives the recorded cases from their fields and call rows.
 

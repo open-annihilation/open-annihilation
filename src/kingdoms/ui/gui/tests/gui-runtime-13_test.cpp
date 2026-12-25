@@ -1145,7 +1145,7 @@ inline constexpr LeaveHoverCall leave_hover_calls[] = {
 };
 // End of reference cases tzwqznvpxj.
 
-// Reference cases, generated: set xvmszpsrzn, 7 cases. Do not edit by hand.
+// Reference cases, generated: set njsqznmyvt, 7 cases. Do not edit by hand.
 enum MessageBoxBuffer : int8_t {
     message_box_box,
     message_box_note,
@@ -1182,7 +1182,7 @@ inline constexpr MessageBoxCase message_box_cases[] = {
      {message_box_box, 0},
      {message_box_note, 0},
      0u,
-     4198528,
+     9111312,
      {message_box_control, 0},
      {message_box_label, 0},
      {79u, 107u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
@@ -1194,7 +1194,7 @@ inline constexpr MessageBoxCase message_box_cases[] = {
      {message_box_box, 0},
      {message_box_note, 0},
      0u,
-     4198528,
+     9111312,
      {message_box_control, 0},
      {message_box_label, 0},
      {67u, 97u, 110u, 99u, 101u, 108u, 0u, 0u, 0u, 0u, 0u, 0u},
@@ -1206,7 +1206,7 @@ inline constexpr MessageBoxCase message_box_cases[] = {
      {message_box_box, 0},
      {message_box_note, 0},
      0u,
-     4198528,
+     9111312,
      {message_box_control, 0},
      {message_box_label, 0},
      {89u, 101u, 115u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
@@ -1218,7 +1218,7 @@ inline constexpr MessageBoxCase message_box_cases[] = {
      {message_box_box, 0},
      {message_box_note, 0},
      0u,
-     4198528,
+     9111312,
      {message_box_control, 0},
      {message_box_label, 0},
      {78u, 111u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
@@ -1230,7 +1230,7 @@ inline constexpr MessageBoxCase message_box_cases[] = {
      {message_box_box, 0},
      {message_box_note, 0},
      0u,
-     4198528,
+     9111312,
      {message_box_control, 0},
      {message_box_label, 0},
      {79u, 116u, 104u, 101u, 114u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
@@ -1242,7 +1242,7 @@ inline constexpr MessageBoxCase message_box_cases[] = {
      {message_box_box, 0},
      {message_box_note, 0},
      0u,
-     4198528,
+     9111312,
      {message_box_control, 0},
      {message_box_label, 0},
      {79u, 116u, 104u, 101u, 114u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
@@ -1296,7 +1296,7 @@ inline constexpr MessageBoxCall message_box_calls[] = {
     {message_box_calls_result, 1, {{-1, 4}}, {-1, 0}},
     {message_box_calls_result, 1, {{-1, 8}}, {-1, 0}},
 };
-// End of reference cases xvmszpsrzn.
+// End of reference cases njsqznmyvt.
 
 // Reference cases, generated: set ysgysrthtv, 3 cases. Do not edit by hand.
 enum NotifyParentBuffer : int8_t {
@@ -3028,7 +3028,7 @@ inline constexpr RelayCommandCall relay_command_calls[] = {
 };
 // End of reference cases pwqskyyjxs.
 
-// Reference cases, generated: set zkzmqnwvwq, 8 cases. Do not edit by hand.
+// Reference cases, generated: set kvtgmsnnpj, 8 cases. Do not edit by hand.
 enum AnimButtonReleaseBuffer : int8_t {
     anim_button_release_button,
     anim_button_release_table,
@@ -3078,9 +3078,9 @@ inline constexpr AnimButtonReleaseCase anim_button_release_cases[] = {
      1,
      5,
      {anim_button_release_sounds, 0},
-     4198400u,
+     8900624u,
      {anim_button_release_ptable, 0},
-     4198416u,
+     15416336u,
      {70, 71, 72, 73},
      11,
      12,
@@ -3097,9 +3097,9 @@ inline constexpr AnimButtonReleaseCase anim_button_release_cases[] = {
      3,
      5,
      {anim_button_release_sounds, 0},
-     4198400u,
+     8900624u,
      {anim_button_release_ptable, 0},
-     4198416u,
+     15416336u,
      {70, 71, 72, 73},
      11,
      12,
@@ -3116,9 +3116,9 @@ inline constexpr AnimButtonReleaseCase anim_button_release_cases[] = {
      2,
      5,
      {anim_button_release_sounds, 0},
-     4198400u,
+     8900624u,
      {anim_button_release_ptable, 0},
-     4198416u,
+     15416336u,
      {70, 71, 72, 73},
      11,
      12,
@@ -3135,9 +3135,9 @@ inline constexpr AnimButtonReleaseCase anim_button_release_cases[] = {
      4,
      5,
      {anim_button_release_sounds, 0},
-     4198400u,
+     8900624u,
      {anim_button_release_ptable, 0},
-     4198416u,
+     15416336u,
      {70, 71, 72, 73},
      11,
      12,
@@ -3154,9 +3154,9 @@ inline constexpr AnimButtonReleaseCase anim_button_release_cases[] = {
      1,
      5,
      {anim_button_release_sounds, 0},
-     4198400u,
+     8900624u,
      {anim_button_release_ptable, 0},
-     4198416u,
+     15416336u,
      {70, 71, 72, 73},
      11,
      12,
@@ -3173,9 +3173,9 @@ inline constexpr AnimButtonReleaseCase anim_button_release_cases[] = {
      0,
      5,
      {anim_button_release_sounds, 0},
-     4198400u,
+     8900624u,
      {anim_button_release_ptable, 0},
-     4198416u,
+     15416336u,
      {70, 71, 72, 73},
      11,
      12,
@@ -3192,9 +3192,9 @@ inline constexpr AnimButtonReleaseCase anim_button_release_cases[] = {
      1,
      5,
      {anim_button_release_sounds, 0},
-     4198400u,
+     8900624u,
      {anim_button_release_ptable, 0},
-     4198416u,
+     15416336u,
      {70, 71, 72, 73},
      11,
      12,
@@ -3211,9 +3211,9 @@ inline constexpr AnimButtonReleaseCase anim_button_release_cases[] = {
      3,
      5,
      {anim_button_release_sounds, 0},
-     4198400u,
+     8900624u,
      {anim_button_release_ptable, 0},
-     4198416u,
+     15416336u,
      {70, 71, 72, 73},
      11,
      12,
@@ -3289,7 +3289,7 @@ inline constexpr AnimButtonReleaseCall anim_button_release_calls[] = {
      {{anim_button_release_parent, 0}, {-2, 0}},
      {-1, 0}},
 };
-// End of reference cases zkzmqnwvwq.
+// End of reference cases kvtgmsnnpj.
 
 // Reference cases, generated: set tnvhgjkytp, 9 cases. Do not edit by hand.
 enum ReplaceRowBuffer : int8_t {

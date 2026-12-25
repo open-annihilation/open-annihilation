@@ -52,7 +52,7 @@ namespace toolkit_rules {
 /// 0x199: the single edit's set in the access test.
 ///
 /// No key is F6: a window's default key handling passes every key but Tab to
-/// its parent, 0x197 included (set rkjnmtsmzw), so F6 is a code no message
+/// its parent, 0x197 included (set jgzsqtswkq), so F6 is a code no message
 /// carries. Enter 13 is the key that restores a minimised frame. Escape, Alt
 /// and the system key are not in a recorded set; no body this access serves
 /// reads them for a Kingdoms record (no edit holds a composition, and every

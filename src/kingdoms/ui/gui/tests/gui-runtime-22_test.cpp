@@ -952,7 +952,7 @@ inline constexpr StateNameCase state_name_cases[] = {
 };
 // End of reference cases vqqtphxkxs.
 
-// Reference cases, generated: set hsnwwrvwsy, 8 cases. Do not edit by hand.
+// Reference cases, generated: set hzmrmqnkwk, 8 cases. Do not edit by hand.
 enum SbuttonWriteBuffer : int8_t {
     sbutton_write_button,
     sbutton_write_stream,
@@ -996,7 +996,7 @@ inline constexpr SbuttonWriteCase sbutton_write_cases[] = {
      {-1, 0},
      0,
      {sbutton_write_slot, 0},
-     4198400u,
+     8900624u,
      0,
      4},
     {"position rejected",
@@ -1009,7 +1009,7 @@ inline constexpr SbuttonWriteCase sbutton_write_cases[] = {
      {-1, 0},
      0,
      {sbutton_write_slot, 0},
-     4198400u,
+     8900624u,
      4,
      6},
     {"position accepted",
@@ -1022,7 +1022,7 @@ inline constexpr SbuttonWriteCase sbutton_write_cases[] = {
      {-1, 0},
      0,
      {sbutton_write_slot, 0},
-     4198400u,
+     8900624u,
      10,
      5},
     {"position other",
@@ -1035,7 +1035,7 @@ inline constexpr SbuttonWriteCase sbutton_write_cases[] = {
      {-1, 0},
      0,
      {sbutton_write_slot, 0},
-     4198400u,
+     8900624u,
      15,
      5},
     {"state bit kept",
@@ -1048,7 +1048,7 @@ inline constexpr SbuttonWriteCase sbutton_write_cases[] = {
      {-1, 0},
      0,
      {sbutton_write_slot, 0},
-     4198400u,
+     8900624u,
      20,
      6},
     {"low bit still asks",
@@ -1061,7 +1061,7 @@ inline constexpr SbuttonWriteCase sbutton_write_cases[] = {
      {-1, 0},
      0,
      {sbutton_write_slot, 0},
-     4198400u,
+     8900624u,
      26,
      6},
     {"bit two skips",
@@ -1074,7 +1074,7 @@ inline constexpr SbuttonWriteCase sbutton_write_cases[] = {
      {-1, 0},
      0,
      {sbutton_write_slot, 0},
-     4198400u,
+     8900624u,
      32,
      4},
     {"adjusted",
@@ -1087,7 +1087,7 @@ inline constexpr SbuttonWriteCase sbutton_write_cases[] = {
      {sbutton_write_held, 0},
      4,
      {sbutton_write_slot, 0},
-     4198400u,
+     8900624u,
      36,
      6},
 };
@@ -1178,9 +1178,9 @@ inline constexpr SbuttonWriteCall sbutton_write_calls[] = {
     {sbutton_write_calls_report, 3, {{sbutton_write_stream, 4}, {-1, 4}, {-1, 0}}, {-1, 0}},
     {sbutton_write_calls_focus, 2, {{sbutton_write_button, 0}, {sbutton_write_stream, 0}}, {-1, 0}},
 };
-// End of reference cases hsnwwrvwsy.
+// End of reference cases hzmrmqnkwk.
 
-// Reference cases, generated: set xjwskwprvn, 3 cases. Do not edit by hand.
+// Reference cases, generated: set yhhtxngstq, 3 cases. Do not edit by hand.
 enum StageSaveBuffer : int8_t {
     stage_save_button,
     stage_save_stream,
@@ -1224,7 +1224,7 @@ inline constexpr StageSaveCase stage_save_cases[] = {
      {stage_save_held, 0},
      0,
      {stage_save_slot, 0},
-     4198400u,
+     8900624u,
      0,
      8},
     {"other values",
@@ -1237,7 +1237,7 @@ inline constexpr StageSaveCase stage_save_cases[] = {
      {stage_save_held, 0},
      0,
      {stage_save_slot, 0},
-     4198400u,
+     8900624u,
      8,
      10},
     {"position accepted",
@@ -1250,7 +1250,7 @@ inline constexpr StageSaveCase stage_save_cases[] = {
      {stage_save_held, 0},
      0,
      {stage_save_slot, 0},
-     4198400u,
+     8900624u,
      18,
      9},
 };
@@ -1308,9 +1308,9 @@ inline constexpr StageSaveCall stage_save_calls[] = {
     {stage_save_calls_position, 1, {{stage_save_held, 0}}, {-1, 0}},
     {stage_save_calls_check, 2, {{stage_save_button, 0}, {stage_save_stream, 0}}, {-1, 0}},
 };
-// End of reference cases xjwskwprvn.
+// End of reference cases yhhtxngstq.
 
-// Reference cases, generated: set vxjtxypxnw, 2 cases. Do not edit by hand.
+// Reference cases, generated: set mspqthsqwk, 2 cases. Do not edit by hand.
 enum EditWriteBuffer : int8_t {
     edit_write_box,
     edit_write_text,
@@ -1361,7 +1361,7 @@ inline constexpr EditWriteCase edit_write_cases[] = {
      {edit_write_held, 0},
      0,
      {edit_write_slot, 0},
-     4198400u,
+     8900624u,
      0,
      16},
     {"empty",
@@ -1377,7 +1377,7 @@ inline constexpr EditWriteCase edit_write_cases[] = {
      {edit_write_held, 0},
      0,
      {edit_write_slot, 0},
-     4198400u,
+     8900624u,
      16,
      18},
 };
@@ -1444,7 +1444,7 @@ inline constexpr EditWriteCall edit_write_calls[] = {
     {edit_write_calls_report, 3, {{edit_write_stream, 0}, {-1, 4}, {-1, 0}}, {-1, 0}},
     {edit_write_calls_check, 2, {{edit_write_box, 0}, {edit_write_stream, 0}}, {-1, 0}},
 };
-// End of reference cases vxjtxypxnw.
+// End of reference cases mspqthsqwk.
 
 // Reference cases, generated: set sxrjtyvjpg, 4 cases. Do not edit by hand.
 enum DockBarClassNameBuffer : int8_t { dock_bar_class_name_label };
@@ -1470,7 +1470,7 @@ inline constexpr DockBarClassNameCase dock_bar_class_name_cases[] = {
 };
 // End of reference cases sxrjtyvjpg.
 
-// Reference cases, generated: set ywrknzyzps, 2 cases. Do not edit by hand.
+// Reference cases, generated: set nztmvvgwnm, 2 cases. Do not edit by hand.
 enum ForwardDownBuffer : int8_t { forward_down_object, forward_down_table, forward_down_note };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1497,11 +1497,11 @@ inline constexpr ForwardDownCase forward_down_cases[] = {
      {forward_down_object, 0},
      {forward_down_note, 0},
      {forward_down_table, 0},
-     4198400u,
+     8900624u,
      7,
      0,
      1},
-    {"no message", {forward_down_object, 0}, {-1, 0}, {forward_down_table, 0}, 4198400u, 7, 1, 1},
+    {"no message", {forward_down_object, 0}, {-1, 0}, {forward_down_table, 0}, 8900624u, 7, 1, 1},
 };
 
 enum ForwardDownCalled : uint8_t { forward_down_calls_slot };
@@ -1520,8 +1520,8 @@ inline constexpr ForwardDownCall forward_down_calls[] = {
     {forward_down_calls_slot, 2, {{forward_down_object, 0}, {-1, 0}}, {-1, 7}},
 };
 
-// End of reference cases ywrknzyzps.
-// Reference cases, generated: set wnswtmkgns, 2 cases. Do not edit by hand.
+// End of reference cases nztmvvgwnm.
+// Reference cases, generated: set ppymttnwmp, 2 cases. Do not edit by hand.
 enum StageLeftDoubleBuffer : int8_t {
     stage_left_double_object,
     stage_left_double_table,
@@ -1552,7 +1552,7 @@ inline constexpr StageLeftDoubleCase stage_left_double_cases[] = {
      {stage_left_double_object, 0},
      {stage_left_double_note, 0},
      {stage_left_double_table, 0},
-     4198400u,
+     8900624u,
      7,
      0,
      1},
@@ -1560,7 +1560,7 @@ inline constexpr StageLeftDoubleCase stage_left_double_cases[] = {
      {stage_left_double_object, 0},
      {-1, 0},
      {stage_left_double_table, 0},
-     4198400u,
+     8900624u,
      7,
      1,
      1},
@@ -1585,8 +1585,8 @@ inline constexpr StageLeftDoubleCall stage_left_double_calls[] = {
     {stage_left_double_calls_slot, 2, {{stage_left_double_object, 0}, {-1, 0}}, {-1, 7}},
 };
 
-// End of reference cases wnswtmkgns.
-// Reference cases, generated: set qkxwwhknwt, 2 cases. Do not edit by hand.
+// End of reference cases ppymttnwmp.
+// Reference cases, generated: set tgwkpssmhk, 2 cases. Do not edit by hand.
 enum StageRightDownBuffer : int8_t {
     stage_right_down_object,
     stage_right_down_table,
@@ -1617,7 +1617,7 @@ inline constexpr StageRightDownCase stage_right_down_cases[] = {
      {stage_right_down_object, 0},
      {stage_right_down_note, 0},
      {stage_right_down_table, 0},
-     4198400u,
+     8900624u,
      7,
      0,
      1},
@@ -1625,7 +1625,7 @@ inline constexpr StageRightDownCase stage_right_down_cases[] = {
      {stage_right_down_object, 0},
      {-1, 0},
      {stage_right_down_table, 0},
-     4198400u,
+     8900624u,
      7,
      1,
      1},
@@ -1650,8 +1650,8 @@ inline constexpr StageRightDownCall stage_right_down_calls[] = {
     {stage_right_down_calls_slot, 2, {{stage_right_down_object, 0}, {-1, 0}}, {-1, 7}},
 };
 
-// End of reference cases qkxwwhknwt.
-// Reference cases, generated: set ntxxrhyzxy, 2 cases. Do not edit by hand.
+// End of reference cases tgwkpssmhk.
+// Reference cases, generated: set hnykxhptpw, 2 cases. Do not edit by hand.
 enum StageRightUpBuffer : int8_t {
     stage_right_up_object,
     stage_right_up_table,
@@ -1682,7 +1682,7 @@ inline constexpr StageRightUpCase stage_right_up_cases[] = {
      {stage_right_up_object, 0},
      {stage_right_up_note, 0},
      {stage_right_up_table, 0},
-     4198400u,
+     8900624u,
      0,
      0,
      1},
@@ -1690,7 +1690,7 @@ inline constexpr StageRightUpCase stage_right_up_cases[] = {
      {stage_right_up_object, 0},
      {-1, 0},
      {stage_right_up_table, 0},
-     4198400u,
+     8900624u,
      0,
      1,
      1},
@@ -1712,8 +1712,8 @@ inline constexpr StageRightUpCall stage_right_up_calls[] = {
     {stage_right_up_calls_slot, 2, {{stage_right_up_object, 0}, {-1, 0}}, {-1, 0}},
 };
 
-// End of reference cases ntxxrhyzxy.
-// Reference cases, generated: set hvghwxpqkq, 2 cases. Do not edit by hand.
+// End of reference cases hnykxhptpw.
+// Reference cases, generated: set mwhshstntz, 2 cases. Do not edit by hand.
 enum StageRightDoubleBuffer : int8_t {
     stage_right_double_object,
     stage_right_double_table,
@@ -1744,7 +1744,7 @@ inline constexpr StageRightDoubleCase stage_right_double_cases[] = {
      {stage_right_double_object, 0},
      {stage_right_double_note, 0},
      {stage_right_double_table, 0},
-     4198400u,
+     8900624u,
      7,
      0,
      1},
@@ -1752,7 +1752,7 @@ inline constexpr StageRightDoubleCase stage_right_double_cases[] = {
      {stage_right_double_object, 0},
      {-1, 0},
      {stage_right_double_table, 0},
-     4198400u,
+     8900624u,
      7,
      1,
      1},
@@ -1777,7 +1777,7 @@ inline constexpr StageRightDoubleCall stage_right_double_calls[] = {
     {stage_right_double_calls_slot, 2, {{stage_right_double_object, 0}, {-1, 0}}, {-1, 7}},
 };
 
-// End of reference cases hvghwxpqkq.
+// End of reference cases mwhshstntz.
 // Reference cases, generated: set qgrvtvhszk, 4 cases. Do not edit by hand.
 enum ScrollReleaseBuffer : int8_t { scroll_release_button, scroll_release_note };
 
@@ -2371,7 +2371,7 @@ inline constexpr EditBoxOnKeyCall edit_box_on_key_calls[] = {
 };
 // End of reference cases twmyzpmxjh.
 
-// Reference cases, generated: set qsvygpwhrx, 5 cases. Do not edit by hand.
+// Reference cases, generated: set xyvnshpjxt, 5 cases. Do not edit by hand.
 enum ScrollDragBuffer : int8_t {
     scroll_drag_button,
     scroll_drag_note,
@@ -2420,8 +2420,8 @@ inline constexpr ScrollDragCase scroll_drag_cases[] = {
      12,
      -7,
      1u,
-     4198400u,
-     4198432u,
+     8900624u,
+     10342672u,
      {scroll_drag_table, 0},
      1,
      0,
@@ -2438,8 +2438,8 @@ inline constexpr ScrollDragCase scroll_drag_cases[] = {
      12,
      -7,
      2u,
-     4198400u,
-     4198432u,
+     8900624u,
+     10342672u,
      {scroll_drag_table, 0},
      1,
      1,
@@ -2456,8 +2456,8 @@ inline constexpr ScrollDragCase scroll_drag_cases[] = {
      12,
      -7,
      16u,
-     4198400u,
-     4198432u,
+     8900624u,
+     10342672u,
      {scroll_drag_table, 0},
      1,
      2,
@@ -2474,8 +2474,8 @@ inline constexpr ScrollDragCase scroll_drag_cases[] = {
      12,
      -7,
      1u,
-     4198400u,
-     4198432u,
+     8900624u,
+     10342672u,
      {scroll_drag_table, 0},
      1,
      3,
@@ -2492,8 +2492,8 @@ inline constexpr ScrollDragCase scroll_drag_cases[] = {
      12,
      -7,
      4u,
-     4198400u,
-     4198432u,
+     8900624u,
+     10342672u,
      {scroll_drag_table, 0},
      -1431699455,
      3,
@@ -2545,9 +2545,9 @@ inline constexpr ScrollDragCall scroll_drag_calls[] = {
     {scroll_drag_calls_captured, 0, {}, {-1, 0}},
     {scroll_drag_calls_contains, 3, {{scroll_drag_button, 0}, {-1, 12}, {-1, 4294967289}}, {-1, 0}},
 };
-// End of reference cases qsvygpwhrx.
+// End of reference cases xyvnshpjxt.
 
-// Reference cases, generated: set xpryhjjpjn, 4 cases. Do not edit by hand.
+// Reference cases, generated: set hgtjyzzkzr, 4 cases. Do not edit by hand.
 enum EditParentBuffer : int8_t {
     edit_parent_box,
     edit_parent_note,
@@ -2588,8 +2588,8 @@ inline constexpr EditParentCase edit_parent_cases[] = {
      2,
      407,
      {edit_parent_table, 0},
-     4198400u,
-     4198432u,
+     8900624u,
+     10342672u,
      1,
      0,
      1},
@@ -2601,8 +2601,8 @@ inline constexpr EditParentCase edit_parent_cases[] = {
      2,
      13,
      {edit_parent_table, 0},
-     4198400u,
-     4198432u,
+     8900624u,
+     10342672u,
      0,
      1,
      1},
@@ -2614,8 +2614,8 @@ inline constexpr EditParentCase edit_parent_cases[] = {
      2,
      407,
      {edit_parent_table, 0},
-     4198400u,
-     4198432u,
+     8900624u,
+     10342672u,
      939528448,
      2,
      0},
@@ -2627,8 +2627,8 @@ inline constexpr EditParentCase edit_parent_cases[] = {
      2,
      9,
      {edit_parent_table, 0},
-     4198400u,
-     4198432u,
+     8900624u,
+     10342672u,
      1,
      2,
      3},
@@ -2660,7 +2660,7 @@ inline constexpr EditParentCall edit_parent_calls[] = {
      {edit_parent_box, 0}},
     {edit_parent_calls_focus, 1, {{edit_parent_box, 0}}, {-1, 0}},
 };
-// End of reference cases xpryhjjpjn.
+// End of reference cases hgtjyzzkzr.
 
 // Reference cases, generated: set yynzmrpqvz, 1 case. Do not edit by hand.
 enum EditTrimBuffer : int8_t { edit_trim_box, edit_trim_src, edit_trim_dst };

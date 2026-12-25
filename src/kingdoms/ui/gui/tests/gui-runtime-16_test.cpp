@@ -20,7 +20,7 @@
 #include <unistd.h>
 #endif
 
-// Reference cases, generated: set swnnhywgpw, 3 cases. Do not edit by hand.
+// Reference cases, generated: set zrstrqzqmh, 3 cases. Do not edit by hand.
 enum LoadFontStreamBuffer : int8_t { load_font_stream_handler, load_font_stream_table };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -43,8 +43,8 @@ struct LoadFontStreamCase {
 
 inline constexpr LoadFontStreamCase load_font_stream_cases[] = {
     {"missing", 305419896u, {-1, 0}, 0u, 4294967295u, 0, 0},
-    {"installed", 2271560481u, {load_font_stream_table, 0}, 4198400u, 42u, 0, 1},
-    {"zero_stream", 0u, {load_font_stream_table, 0}, 4198400u, 4294967295u, 1, 1},
+    {"installed", 2271560481u, {load_font_stream_table, 0}, 8900624u, 42u, 0, 1},
+    {"zero_stream", 0u, {load_font_stream_table, 0}, 8900624u, 4294967295u, 1, 1},
 };
 
 enum LoadFontStreamCalled : uint8_t { load_font_stream_calls_load };
@@ -62,9 +62,9 @@ inline constexpr LoadFontStreamCall load_font_stream_calls[] = {
     {load_font_stream_calls_load, 2, {{load_font_stream_handler, 0}, {-1, 2271560481}}, {-1, 42}},
     {load_font_stream_calls_load, 2, {{load_font_stream_handler, 0}, {-1, 0}}, {-1, 4294967295}},
 };
-// End of reference cases swnnhywgpw.
+// End of reference cases zrstrqzqmh.
 
-// Reference cases, generated: set vvzhtnhmtv, 3 cases. Do not edit by hand.
+// Reference cases, generated: set ntxrxhwkzn, 3 cases. Do not edit by hand.
 enum LoadColorStreamBuffer : int8_t { load_color_stream_handler, load_color_stream_table };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -87,8 +87,8 @@ struct LoadColorStreamCase {
 
 inline constexpr LoadColorStreamCase load_color_stream_cases[] = {
     {"missing", 305419896u, {-1, 0}, 0u, 4294967295u, 0, 0},
-    {"installed", 2271560481u, {load_color_stream_table, 0}, 4198416u, 99u, 0, 1},
-    {"zero_stream", 0u, {load_color_stream_table, 0}, 4198416u, 7u, 1, 1},
+    {"installed", 2271560481u, {load_color_stream_table, 0}, 15416336u, 99u, 0, 1},
+    {"zero_stream", 0u, {load_color_stream_table, 0}, 15416336u, 7u, 1, 1},
 };
 
 enum LoadColorStreamCalled : uint8_t { load_color_stream_calls_load };
@@ -106,9 +106,9 @@ inline constexpr LoadColorStreamCall load_color_stream_calls[] = {
     {load_color_stream_calls_load, 2, {{load_color_stream_handler, 0}, {-1, 2271560481}}, {-1, 99}},
     {load_color_stream_calls_load, 2, {{load_color_stream_handler, 0}, {-1, 0}}, {-1, 7}},
 };
-// End of reference cases vvzhtnhmtv.
+// End of reference cases ntxrxhwkzn.
 
-// Reference cases, generated: set rzkrnjxpgp, 3 cases. Do not edit by hand.
+// Reference cases, generated: set vwrrzwmggk, 3 cases. Do not edit by hand.
 enum ForwardColorPairBuffer : int8_t { forward_color_pair_handler, forward_color_pair_table };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -131,8 +131,8 @@ struct ForwardColorPairCase {
 
 inline constexpr ForwardColorPairCase forward_color_pair_cases[] = {
     {"missing", 305419896u, 17u, {-1, 0}, 0u, 0, 0},
-    {"installed", 2271560481u, 17u, {forward_color_pair_table, 0}, 4198432u, 0, 1},
-    {"zero_stream", 0u, 0u, {forward_color_pair_table, 0}, 4198432u, 1, 1},
+    {"installed", 2271560481u, 17u, {forward_color_pair_table, 0}, 10342672u, 0, 1},
+    {"zero_stream", 0u, 0u, {forward_color_pair_table, 0}, 10342672u, 1, 1},
 };
 
 enum ForwardColorPairCalled : uint8_t { forward_color_pair_calls_write };
@@ -156,9 +156,9 @@ inline constexpr ForwardColorPairCall forward_color_pair_calls[] = {
      {{forward_color_pair_handler, 0}, {-1, 0}, {-1, 0}},
      {-1, 0}},
 };
-// End of reference cases rzkrnjxpgp.
+// End of reference cases vwrrzwmggk.
 
-// Reference cases, generated: set tmsknygzpq, 3 cases. Do not edit by hand.
+// Reference cases, generated: set tnyjhyvqpr, 3 cases. Do not edit by hand.
 enum LoadCursorByNameBuffer : int8_t { load_cursor_by_name_handler, load_cursor_by_name_table };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -181,8 +181,8 @@ struct LoadCursorByNameCase {
 
 inline constexpr LoadCursorByNameCase load_cursor_by_name_cases[] = {
     {"missing", 305419896u, {-1, 0}, 0u, 4294967295u, 0, 0},
-    {"installed", 2271560481u, {load_cursor_by_name_table, 0}, 4198448u, 64u, 0, 1},
-    {"zero_name", 0u, {load_cursor_by_name_table, 0}, 4198448u, 1u, 1, 1},
+    {"installed", 2271560481u, {load_cursor_by_name_table, 0}, 10615824u, 64u, 0, 1},
+    {"zero_name", 0u, {load_cursor_by_name_table, 0}, 10615824u, 1u, 1, 1},
 };
 
 enum LoadCursorByNameCalled : uint8_t { load_cursor_by_name_calls_load };
@@ -203,9 +203,9 @@ inline constexpr LoadCursorByNameCall load_cursor_by_name_calls[] = {
      {-1, 64}},
     {load_cursor_by_name_calls_load, 2, {{load_cursor_by_name_handler, 0}, {-1, 0}}, {-1, 1}},
 };
-// End of reference cases tmsknygzpq.
+// End of reference cases tnyjhyvqpr.
 
-// Reference cases, generated: set tzgtwpyqwq, 3 cases. Do not edit by hand.
+// Reference cases, generated: set xpgmqhwghz, 3 cases. Do not edit by hand.
 enum LoadCursorStreamBuffer : int8_t { load_cursor_stream_handler, load_cursor_stream_table };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -228,8 +228,8 @@ struct LoadCursorStreamCase {
 
 inline constexpr LoadCursorStreamCase load_cursor_stream_cases[] = {
     {"missing", 305419896u, {-1, 0}, 0u, 4294967295u, 0, 0},
-    {"installed", 2271560481u, {load_cursor_stream_table, 0}, 4198464u, 23u, 0, 1},
-    {"zero_stream", 0u, {load_cursor_stream_table, 0}, 4198464u, 8u, 1, 1},
+    {"installed", 2271560481u, {load_cursor_stream_table, 0}, 9348112u, 23u, 0, 1},
+    {"zero_stream", 0u, {load_cursor_stream_table, 0}, 9348112u, 8u, 1, 1},
 };
 
 enum LoadCursorStreamCalled : uint8_t { load_cursor_stream_calls_load };
@@ -250,9 +250,9 @@ inline constexpr LoadCursorStreamCall load_cursor_stream_calls[] = {
      {-1, 23}},
     {load_cursor_stream_calls_load, 2, {{load_cursor_stream_handler, 0}, {-1, 0}}, {-1, 8}},
 };
-// End of reference cases tzgtwpyqwq.
+// End of reference cases xpgmqhwghz.
 
-// Reference cases, generated: set qwnzxmvqms, 3 cases. Do not edit by hand.
+// Reference cases, generated: set kwvwshvkxs, 3 cases. Do not edit by hand.
 enum ForwardDrawBuffer : int8_t { forward_draw_handler, forward_draw_table };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -277,8 +277,8 @@ struct ForwardDrawCase {
 
 inline constexpr ForwardDrawCase forward_draw_cases[] = {
     {"missing", 1u, 2u, 3u, 4u, {-1, 0}, 0u, 0, 0},
-    {"installed", 11u, 22u, 33u, 44u, {forward_draw_table, 0}, 4198480u, 0, 1},
-    {"zeros", 0u, 0u, 0u, 0u, {forward_draw_table, 0}, 4198480u, 1, 1},
+    {"installed", 11u, 22u, 33u, 44u, {forward_draw_table, 0}, 10551056u, 0, 1},
+    {"zeros", 0u, 0u, 0u, 0u, {forward_draw_table, 0}, 10551056u, 1, 1},
 };
 
 enum ForwardDrawCalled : uint8_t { forward_draw_calls_draw };
@@ -302,9 +302,9 @@ inline constexpr ForwardDrawCall forward_draw_calls[] = {
      {{forward_draw_handler, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}},
      {-1, 0}},
 };
-// End of reference cases qwnzxmvqms.
+// End of reference cases kwvwshvkxs.
 
-// Reference cases, generated: set qmzrvnqrjg, 3 cases. Do not edit by hand.
+// Reference cases, generated: set xvmhvxxpph, 3 cases. Do not edit by hand.
 enum ForwardDrawNextBuffer : int8_t { forward_draw_next_handler, forward_draw_next_table };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -329,8 +329,8 @@ struct ForwardDrawNextCase {
 
 inline constexpr ForwardDrawNextCase forward_draw_next_cases[] = {
     {"missing", 5u, 6u, 7u, 8u, {-1, 0}, 0u, 0, 0},
-    {"installed", 9u, 8u, 7u, 6u, {forward_draw_next_table, 0}, 4198496u, 0, 1},
-    {"zeros", 0u, 0u, 0u, 0u, {forward_draw_next_table, 0}, 4198496u, 1, 1},
+    {"installed", 9u, 8u, 7u, 6u, {forward_draw_next_table, 0}, 11516176u, 0, 1},
+    {"zeros", 0u, 0u, 0u, 0u, {forward_draw_next_table, 0}, 11516176u, 1, 1},
 };
 
 enum ForwardDrawNextCalled : uint8_t { forward_draw_next_calls_fill };
@@ -354,7 +354,7 @@ inline constexpr ForwardDrawNextCall forward_draw_next_calls[] = {
      {{forward_draw_next_handler, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}},
      {-1, 0}},
 };
-// End of reference cases qmzrvnqrjg.
+// End of reference cases xvmhvxxpph.
 
 // Reference cases, generated: set tnxwkswsns, 2 cases. Do not edit by hand.
 enum PanelLoadFromStreamBuffer : int8_t { panel_load_from_stream_panel_store };

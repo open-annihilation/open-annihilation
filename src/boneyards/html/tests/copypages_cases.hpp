@@ -7,7 +7,7 @@
 
 namespace html_recorded_cases {
 
-// Reference cases, generated: set mszkwnhkvj, 3 cases. Do not edit by hand.
+// Reference cases, generated: set nkynxwxhrk, 3 cases. Do not edit by hand.
 enum HtmlCopyKeyedPicturePagesBuffer : int8_t {
     html_copy_keyed_picture_pages_owner,
     html_copy_keyed_picture_pages_page0_desc,
@@ -71,7 +71,7 @@ inline constexpr HtmlCopyKeyedPicturePagesCase html_copy_keyed_picture_pages_cas
      3,
      2,
      {html_copy_keyed_picture_pages_device_table, 0},
-     4198400u,
+     8900624u,
      0,
      2048,
      0,
@@ -93,7 +93,7 @@ inline constexpr HtmlCopyKeyedPicturePagesCase html_copy_keyed_picture_pages_cas
      3,
      3,
      {html_copy_keyed_picture_pages_device_table, 0},
-     4198400u,
+     8900624u,
      2048,
      2048,
      6,
@@ -115,7 +115,7 @@ inline constexpr HtmlCopyKeyedPicturePagesCase html_copy_keyed_picture_pages_cas
      3,
      2,
      {html_copy_keyed_picture_pages_device_table, 0},
-     4198400u,
+     8900624u,
      4096,
      0,
      12,
@@ -4276,6 +4276,6 @@ inline constexpr HtmlCopyKeyedPicturePagesCall html_copy_keyed_picture_pages_cal
     {html_copy_keyed_picture_pages_calls_get_mgr, 0, {}, {-1, 1}},
     {html_copy_keyed_picture_pages_calls_unlock_dev, 1, {{-1, 1}}, {-1, 0}},
 };
-// End of reference cases mszkwnhkvj.
+// End of reference cases nkynxwxhrk.
 
 } // namespace html_recorded_cases

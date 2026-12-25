@@ -38,7 +38,7 @@ inline constexpr HtmlEvenPixelPitchCase html_even_pixel_pitch_cases[] = {
 };
 // End of reference cases xxsgnnyyqs.
 
-// Reference cases, generated: set jtjsknmnvs, 3 cases. Do not edit by hand.
+// Reference cases, generated: set wzngjxhgsn, 3 cases. Do not edit by hand.
 enum HtmlDibPixelAddressBuffer : int8_t {
     html_dib_pixel_address_canvas,
     html_dib_pixel_address_pixels
@@ -74,7 +74,7 @@ inline constexpr HtmlDibPixelAddressCase html_dib_pixel_address_cases[] = {
      3,
      {html_dib_pixel_address_pixels, 0},
      5,
-     4198400u,
+     8900624u,
      {html_dib_pixel_address_pixels, 40},
      false,
      0,
@@ -86,7 +86,7 @@ inline constexpr HtmlDibPixelAddressCase html_dib_pixel_address_cases[] = {
      4,
      {html_dib_pixel_address_pixels, 0},
      6,
-     4198400u,
+     8900624u,
      {html_dib_pixel_address_pixels, 50},
      false,
      0,
@@ -98,7 +98,7 @@ inline constexpr HtmlDibPixelAddressCase html_dib_pixel_address_cases[] = {
      0,
      {html_dib_pixel_address_pixels, 0},
      11,
-     4198400u,
+     8900624u,
      {html_dib_pixel_address_pixels, 0},
      false,
      0,
@@ -122,9 +122,9 @@ inline constexpr HtmlDibPixelAddressCall html_dib_pixel_address_calls[] = {
     {html_dib_pixel_address_calls_gdi_flush, 0, {}, {-1, 1}},
     {html_dib_pixel_address_calls_gdi_flush, 0, {}, {-1, 1}},
 };
-// End of reference cases jtjsknmnvs.
+// End of reference cases wzngjxhgsn.
 
-// Reference cases, generated: set jpxxnzgnkt, 3 cases. Do not edit by hand.
+// Reference cases, generated: set pzwytpxvsm, 3 cases. Do not edit by hand.
 enum HtmlSelectMarkupFontBuffer : int8_t {
     html_select_markup_font_canvas,
     html_select_markup_font_font
@@ -178,9 +178,9 @@ inline constexpr HtmlSelectMarkupFontCase html_select_markup_font_cases[] = {
      0,
      0,
      15132390u,
-     4198400u,
-     4198416u,
-     4198432u,
+     8900624u,
+     15416336u,
+     10342672u,
      false,
      0,
      false,
@@ -202,9 +202,9 @@ inline constexpr HtmlSelectMarkupFontCase html_select_markup_font_cases[] = {
      5,
      14,
      15132390u,
-     4198400u,
-     4198416u,
-     4198432u,
+     8900624u,
+     15416336u,
+     10342672u,
      false,
      0,
      false,
@@ -226,9 +226,9 @@ inline constexpr HtmlSelectMarkupFontCase html_select_markup_font_cases[] = {
      0,
      0,
      255u,
-     4198400u,
-     4198416u,
-     4198432u,
+     8900624u,
+     15416336u,
+     10342672u,
      false,
      0,
      false,
@@ -299,7 +299,7 @@ inline constexpr HtmlSelectMarkupFontCall html_select_markup_font_calls[] = {
      {{-1, 100}, {-3, 0}, {-1, 1}, {-2, 0}},
      {-1, 1}},
 };
-// End of reference cases jpxxnzgnkt.
+// End of reference cases pzwytpxvsm.
 
 // Reference cases, generated: set pwjmkszwrh, 2 cases. Do not edit by hand.
 enum HtmlClearPreviousFontBuffer : int8_t { html_clear_previous_font_canvas };
@@ -338,7 +338,7 @@ inline constexpr HtmlClearPreviousFontChange html_clear_previous_font_changes[] 
 };
 // End of reference cases pwjmkszwrh.
 
-// Reference cases, generated: set ntxyjwsmxg, 2 cases. Do not edit by hand.
+// Reference cases, generated: set pyjxjtmvpv, 2 cases. Do not edit by hand.
 enum HtmlRefreshTextMetricsBuffer : int8_t { html_refresh_text_metrics_canvas };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -374,7 +374,7 @@ inline constexpr HtmlRefreshTextMetricsCase html_refresh_text_metrics_cases[] = 
      0,
      0,
      1u,
-     4198400u,
+     8900624u,
      {html_refresh_text_metrics_canvas, 52},
      false,
      0,
@@ -388,7 +388,7 @@ inline constexpr HtmlRefreshTextMetricsCase html_refresh_text_metrics_cases[] = 
      18,
      14,
      0u,
-     4198400u,
+     8900624u,
      {html_refresh_text_metrics_canvas, 52},
      false,
      0,
@@ -428,7 +428,7 @@ inline constexpr HtmlRefreshTextMetricsCall html_refresh_text_metrics_calls[] = 
      {{-1, 100}, {html_refresh_text_metrics_canvas, 52}},
      {-1, 1}},
 };
-// End of reference cases ntxyjwsmxg.
+// End of reference cases pyjxjtmvpv.
 
 // Reference cases, generated: set wkzwtxpysy, 5 cases. Do not edit by hand.
 enum HtmlTableCellAtBuffer : int8_t { html_table_cell_at_record, html_table_cell_at_cells };
@@ -793,7 +793,7 @@ inline constexpr HtmlDestroyGameImageCall html_destroy_game_image_calls[] = {
 };
 // End of reference cases wmzvnwrhkz.
 
-// Reference cases, generated: set vhqnvvjqmj, 4 cases. Do not edit by hand.
+// Reference cases, generated: set zqngrgggvy, 4 cases. Do not edit by hand.
 enum HtmlPrepareGameImageBuffer : int8_t {
     html_prepare_game_image_record,
     html_prepare_game_image_kind_text,
@@ -838,7 +838,7 @@ inline constexpr HtmlPrepareGameImageCase html_prepare_game_image_cases[] = {
      11,
      11,
      {html_prepare_game_image_param_text, 0},
-     4198400u,
+     8900624u,
      {html_prepare_game_image_href_text, 0},
      {html_prepare_game_image_kind_store, 0},
      {html_prepare_game_image_param_store, 0},
@@ -868,7 +868,7 @@ inline constexpr HtmlPrepareGameImageCase html_prepare_game_image_cases[] = {
      5,
      3,
      {html_prepare_game_image_param_text, 0},
-     4198400u,
+     8900624u,
      {-1, 0},
      {html_prepare_game_image_kind_store, 0},
      {html_prepare_game_image_param_store, 0},
@@ -883,7 +883,7 @@ inline constexpr HtmlPrepareGameImageCase html_prepare_game_image_cases[] = {
      -3,
      4,
      {html_prepare_game_image_param_text, 0},
-     4198400u,
+     8900624u,
      {-1, 0},
      {html_prepare_game_image_kind_store, 0},
      {html_prepare_game_image_param_store, 0},
@@ -1014,9 +1014,9 @@ inline constexpr HtmlPrepareGameImageCall html_prepare_game_image_calls[] = {
       {html_prepare_game_image_param_store, 0}},
      {-1, 0}},
 };
-// End of reference cases vhqnvvjqmj.
+// End of reference cases zqngrgggvy.
 
-// Reference cases, generated: set xryzwrtrky, 4 cases. Do not edit by hand.
+// Reference cases, generated: set hnkkrpgksw, 4 cases. Do not edit by hand.
 enum HtmlSubdivideImagePlaceholderBuffer : int8_t {
     html_subdivide_image_placeholder_canvas,
     html_subdivide_image_placeholder_pixels,
@@ -1106,7 +1106,7 @@ inline constexpr HtmlSubdivideImagePlaceholderCase html_subdivide_image_placehol
      0x3e99999au,
      0x3f333333u,
      12345u,
-     4198400u,
+     8900624u,
      0x3e800000u,
      false,
      0,
@@ -1141,7 +1141,7 @@ inline constexpr HtmlSubdivideImagePlaceholderCase html_subdivide_image_placehol
      0x00000000u,
      0x00000000u,
      777u,
-     4198400u,
+     8900624u,
      0x3f400000u,
      false,
      0,
@@ -1176,7 +1176,7 @@ inline constexpr HtmlSubdivideImagePlaceholderCase html_subdivide_image_placehol
      0x00000000u,
      0x00000000u,
      99u,
-     4198400u,
+     8900624u,
      0x3e800000u,
      false,
      0,
@@ -1211,7 +1211,7 @@ inline constexpr HtmlSubdivideImagePlaceholderCase html_subdivide_image_placehol
      0x00000000u,
      0x00000000u,
      4242u,
-     4198400u,
+     8900624u,
      0x3f000000u,
      false,
      0,
@@ -1602,7 +1602,7 @@ inline constexpr HtmlSubdivideImagePlaceholderCall html_subdivide_image_placehol
     {html_subdivide_image_placeholder_calls_gdi_flush, 0, {}, {-1, 1}},
     {html_subdivide_image_placeholder_calls_gdi_flush, 0, {}, {-1, 1}},
 };
-// End of reference cases xryzwrtrky.
+// End of reference cases hnkkrpgksw.
 
 // Reference cases, generated: set ksmmvtqsgz, 4 cases. Do not edit by hand.
 enum HtmlDrawGameImageBuffer : int8_t {

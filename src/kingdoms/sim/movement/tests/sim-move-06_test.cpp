@@ -462,7 +462,7 @@ inline constexpr SimFootprintsOverlapCase sim_footprints_overlap_cases[] = {
 // clang-format on
 
 // clang-format off
-// Reference cases, generated: set mrjkkzjkqt, 6 cases. Do not edit by hand.
+// Reference cases, generated: set pyjmptgqns, 6 cases. Do not edit by hand.
 enum PathBindGoalBuffer : int8_t { path_bind_goal_navigator, path_bind_goal_unit, path_bind_goal_goal, path_bind_goal_table, path_bind_goal_game, path_bind_goal_sample };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -497,12 +497,12 @@ struct PathBindGoalCase {
     uint32_t call_count{};
 };
 inline constexpr PathBindGoalCase path_bind_goal_cases[] = {
-    {"row 33547264", {path_bind_goal_navigator, 0}, {path_bind_goal_goal, 0}, {path_bind_goal_goal, 0}, {path_bind_goal_unit, 0}, 3, 0u, 0u, 33547264, 11584, {path_bind_goal_table, 0}, 4198400u, 0u, 100u, -33547264, 0, 0, {path_bind_goal_game, 0}, 0, 1, 0, 4},
-    {"row 33558849", {path_bind_goal_navigator, 0}, {path_bind_goal_goal, 0}, {path_bind_goal_goal, 0}, {path_bind_goal_unit, 0}, 3, 0u, 0u, 33558849, 11586, {path_bind_goal_table, 0}, 4198400u, 0u, 100u, -33558849, 0, 0, {path_bind_goal_game, 0}, 1, 1, 4, 4},
-    {"row 64000000", {path_bind_goal_navigator, 0}, {path_bind_goal_goal, 0}, {path_bind_goal_goal, 0}, {path_bind_goal_unit, 0}, 3, 0u, 0u, 64000000, 16000, {path_bind_goal_table, 0}, 4198400u, 0u, 100u, -64000000, 0, 0, {path_bind_goal_game, 0}, 2, 1, 8, 4},
-    {"row 280830564", {path_bind_goal_navigator, 0}, {path_bind_goal_goal, 0}, {path_bind_goal_goal, 0}, {path_bind_goal_unit, 0}, 3, 0u, 0u, 280830564, 33516, {path_bind_goal_table, 0}, 4198400u, 0u, 100u, -280830564, 0, 0, {path_bind_goal_game, 0}, 3, 1, 12, 4},
-    {"row 1073676289", {path_bind_goal_navigator, 0}, {path_bind_goal_goal, 0}, {path_bind_goal_goal, 0}, {path_bind_goal_unit, 0}, 3, 0u, 0u, 1073676289, 65534, {path_bind_goal_table, 0}, 4198400u, 0u, 100u, -1073676289, 0, 0, {path_bind_goal_game, 0}, 4, 1, 16, 4},
-    {"row 102556129", {path_bind_goal_navigator, 0}, {path_bind_goal_goal, 0}, {path_bind_goal_goal, 0}, {path_bind_goal_unit, 0}, 3, 0u, 0u, 102556129, 20254, {path_bind_goal_table, 0}, 4198400u, 0u, 100u, -102556129, 0, 0, {path_bind_goal_game, 0}, 5, 1, 20, 4},
+    {"row 33547264", {path_bind_goal_navigator, 0}, {path_bind_goal_goal, 0}, {path_bind_goal_goal, 0}, {path_bind_goal_unit, 0}, 3, 0u, 0u, 33547264, 11584, {path_bind_goal_table, 0}, 8900624u, 0u, 100u, -33547264, 0, 0, {path_bind_goal_game, 0}, 0, 1, 0, 4},
+    {"row 33558849", {path_bind_goal_navigator, 0}, {path_bind_goal_goal, 0}, {path_bind_goal_goal, 0}, {path_bind_goal_unit, 0}, 3, 0u, 0u, 33558849, 11586, {path_bind_goal_table, 0}, 8900624u, 0u, 100u, -33558849, 0, 0, {path_bind_goal_game, 0}, 1, 1, 4, 4},
+    {"row 64000000", {path_bind_goal_navigator, 0}, {path_bind_goal_goal, 0}, {path_bind_goal_goal, 0}, {path_bind_goal_unit, 0}, 3, 0u, 0u, 64000000, 16000, {path_bind_goal_table, 0}, 8900624u, 0u, 100u, -64000000, 0, 0, {path_bind_goal_game, 0}, 2, 1, 8, 4},
+    {"row 280830564", {path_bind_goal_navigator, 0}, {path_bind_goal_goal, 0}, {path_bind_goal_goal, 0}, {path_bind_goal_unit, 0}, 3, 0u, 0u, 280830564, 33516, {path_bind_goal_table, 0}, 8900624u, 0u, 100u, -280830564, 0, 0, {path_bind_goal_game, 0}, 3, 1, 12, 4},
+    {"row 1073676289", {path_bind_goal_navigator, 0}, {path_bind_goal_goal, 0}, {path_bind_goal_goal, 0}, {path_bind_goal_unit, 0}, 3, 0u, 0u, 1073676289, 65534, {path_bind_goal_table, 0}, 8900624u, 0u, 100u, -1073676289, 0, 0, {path_bind_goal_game, 0}, 4, 1, 16, 4},
+    {"row 102556129", {path_bind_goal_navigator, 0}, {path_bind_goal_goal, 0}, {path_bind_goal_goal, 0}, {path_bind_goal_unit, 0}, 3, 0u, 0u, 102556129, 20254, {path_bind_goal_table, 0}, 8900624u, 0u, 100u, -102556129, 0, 0, {path_bind_goal_game, 0}, 5, 1, 20, 4},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct PathBindGoalChange {
@@ -553,7 +553,7 @@ inline constexpr PathBindGoalCall path_bind_goal_calls[] = {
     {path_bind_goal_calls_active, 2, {{path_bind_goal_navigator, 0}, {-1, 1}}, {-1, 0}},
     {path_bind_goal_calls_sample, 2, {{path_bind_goal_goal, 0}, {-2, 0}}, {-1, 1}},
 };
-// End of reference cases mrjkkzjkqt.
+// End of reference cases pyjmptgqns.
 // clang-format on
 
 using oa::kingdoms::KingdomsFeature;

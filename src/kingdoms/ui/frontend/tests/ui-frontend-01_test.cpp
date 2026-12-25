@@ -462,7 +462,7 @@ void check_dialogs(MessageBoxHooks hooks) {
     }
 }
 
-// Reference cases, generated: set srrnwhyjrk, 2 cases. Do not edit by hand.
+// Reference cases, generated: set zrprygpnzz, 2 cases. Do not edit by hand.
 enum OpenScreenBuffer : int8_t {
     open_screen_box,
     open_screen_key,
@@ -511,7 +511,7 @@ inline constexpr OpenScreenCase open_screen_cases[] = {
      {open_screen_answers, 0},
      {open_screen_answers, 1},
      {open_screen_methods, 0},
-     4198400u,
+     8900624u,
      3,
      0,
      22,
@@ -524,7 +524,7 @@ inline constexpr OpenScreenCase open_screen_cases[] = {
      {-1, 0},
      {open_screen_answers, 1},
      {open_screen_methods, 0},
-     4198400u,
+     8900624u,
      2,
      22,
      9,
@@ -630,7 +630,7 @@ inline constexpr OpenScreenCall open_screen_calls[] = {
     {open_screen_calls_center, 2, {{open_screen_box, 0}, {-1, 1}}, {-1, 0}},
     {open_screen_calls_close_file, 1, {{-2, 0}}, {-1, 0}},
 };
-// End of reference cases srrnwhyjrk.
+// End of reference cases zrprygpnzz.
 
 // Replays the cases recorded with a screen file that opens. The engine's
 // own calls stand for the program's, in order; the reads of the first
@@ -2796,7 +2796,7 @@ void check_routes() {
     OA_CHECK(back.options.text("GameOptions", "PlayerName") == "ABCDEFGHIJKLMNO");
 }
 
-// Reference cases, generated: set pkkjrxtmjs, 1 case. Do not edit by hand.
+// Reference cases, generated: set pjnmwvwzkh, 1 case. Do not edit by hand.
 enum FillNoneBuffer : int8_t {
     fill_none_screen,
     fill_none_rows,
@@ -2837,7 +2837,7 @@ inline constexpr FillNoneCase fill_none_cases[] = {
      {fill_none_rows, 0},
      {fill_none_old, 0},
      {fill_none_methods, 0},
-     4198400u,
+     8900624u,
      false,
      0,
      0,
@@ -2922,9 +2922,9 @@ inline constexpr FillNoneCall fill_none_calls[] = {
     {fill_none_calls_find, 3, {{fill_none_screen, 0}, {-3, 0}, {-3, 0}}, {fill_none_label, 0}},
     {fill_none_calls_set_caption, 3, {{fill_none_label, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
 };
-// End of reference cases pkkjrxtmjs.
+// End of reference cases pjnmwvwzkh.
 
-// Reference cases, generated: set wvtxmyrphr, 5 cases. Do not edit by hand.
+// Reference cases, generated: set tgqpttyqym, 5 cases. Do not edit by hand.
 enum DescribeOneBuffer : int8_t {
     describe_one_screen,
     describe_one_rows,
@@ -2964,7 +2964,7 @@ inline constexpr DescribeOneCase describe_one_cases[] = {
      2,
      0u,
      {describe_one_methods, 0},
-     4198400u,
+     8900624u,
      0,
      27},
     {"online game",
@@ -2974,7 +2974,7 @@ inline constexpr DescribeOneCase describe_one_cases[] = {
      2,
      0u,
      {describe_one_methods, 0},
-     4198400u,
+     8900624u,
      27,
      27},
     {"other version",
@@ -2984,7 +2984,7 @@ inline constexpr DescribeOneCase describe_one_cases[] = {
      2,
      0u,
      {describe_one_methods, 0},
-     4198400u,
+     8900624u,
      54,
      26},
     {"closed game",
@@ -2994,7 +2994,7 @@ inline constexpr DescribeOneCase describe_one_cases[] = {
      2,
      0u,
      {describe_one_methods, 0},
-     4198400u,
+     8900624u,
      80,
      27},
     {"other launch",
@@ -3004,7 +3004,7 @@ inline constexpr DescribeOneCase describe_one_cases[] = {
      2,
      1u,
      {describe_one_methods, 0},
-     4198400u,
+     8900624u,
      107,
      26},
 };
@@ -3439,7 +3439,7 @@ inline constexpr DescribeOneCall describe_one_calls[] = {
      {{describe_one_label, 0}, {describe_one_text, 0}, {-1, 1}},
      {-1, 0}},
 };
-// End of reference cases wvtxmyrphr.
+// End of reference cases tgqpttyqym.
 
 // Reference cases, generated: set vgzyzrhmgq, 3 cases. Do not edit by hand.
 enum HostClickBuffer : int8_t {

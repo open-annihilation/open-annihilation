@@ -2915,7 +2915,7 @@ inline constexpr LabelTickCall label_tick_calls[] = {
 };
 // End of reference cases rsqhvhwpgk.
 
-// Reference cases, generated: set wxgwywsjhr, 9 cases. Do not edit by hand.
+// Reference cases, generated: set yrsnywngvp, 9 cases. Do not edit by hand.
 enum LabelAdvanceBuffer : int8_t {
     label_advance_widget,
     label_advance_owner,
@@ -2972,7 +2972,7 @@ inline constexpr LabelAdvanceCase label_advance_cases[] = {
      {label_advance_rows, 0},
      {label_advance_bits, 0},
      {label_advance_table, 0},
-     {-1, 4198656},
+     {-1, 12852496},
      {label_advance_frames, 0},
      {label_advance_frames, 12},
      {label_advance_frames, 12},
@@ -2997,7 +2997,7 @@ inline constexpr LabelAdvanceCase label_advance_cases[] = {
      {label_advance_rows, 0},
      {label_advance_bits, 0},
      {label_advance_table, 0},
-     {-1, 4198656},
+     {-1, 12852496},
      {label_advance_frames, 0},
      {label_advance_frames, 12},
      {label_advance_frames, 12},
@@ -3022,7 +3022,7 @@ inline constexpr LabelAdvanceCase label_advance_cases[] = {
      {label_advance_rows, 0},
      {label_advance_bits, 0},
      {label_advance_table, 0},
-     {-1, 4198656},
+     {-1, 12852496},
      {label_advance_frames, 0},
      {label_advance_frames, 12},
      {label_advance_frames, 12},
@@ -3047,7 +3047,7 @@ inline constexpr LabelAdvanceCase label_advance_cases[] = {
      {label_advance_rows, 0},
      {label_advance_bits, 0},
      {label_advance_table, 0},
-     {-1, 4198656},
+     {-1, 12852496},
      {label_advance_frames, 0},
      {label_advance_frames, 12},
      {label_advance_frames, 12},
@@ -3072,7 +3072,7 @@ inline constexpr LabelAdvanceCase label_advance_cases[] = {
      {label_advance_rows, 0},
      {label_advance_bits, 0},
      {label_advance_table, 0},
-     {-1, 4198656},
+     {-1, 12852496},
      {label_advance_frames, 0},
      {label_advance_frames, 12},
      {label_advance_frames, 12},
@@ -3097,7 +3097,7 @@ inline constexpr LabelAdvanceCase label_advance_cases[] = {
      {label_advance_rows, 0},
      {label_advance_bits, 0},
      {label_advance_table, 0},
-     {-1, 4198656},
+     {-1, 12852496},
      {label_advance_frames, 0},
      {label_advance_frames, 12},
      {label_advance_frames, 12},
@@ -3122,7 +3122,7 @@ inline constexpr LabelAdvanceCase label_advance_cases[] = {
      {label_advance_rows, 0},
      {label_advance_bits, 0},
      {label_advance_table, 0},
-     {-1, 4198656},
+     {-1, 12852496},
      {label_advance_frames, 0},
      {label_advance_frames, 12},
      {label_advance_frames, 12},
@@ -3147,7 +3147,7 @@ inline constexpr LabelAdvanceCase label_advance_cases[] = {
      {label_advance_rows, 0},
      {label_advance_bits, 0},
      {label_advance_table, 0},
-     {-1, 4198656},
+     {-1, 12852496},
      {label_advance_frames, 0},
      {label_advance_frames, 12},
      {label_advance_frames, 12},
@@ -3172,7 +3172,7 @@ inline constexpr LabelAdvanceCase label_advance_cases[] = {
      {label_advance_rows, 0},
      {label_advance_bits, 0},
      {label_advance_table, 0},
-     {-1, 4198656},
+     {-1, 12852496},
      {label_advance_frames, 0},
      {label_advance_frames, 12},
      {label_advance_frames, 12},
@@ -3279,7 +3279,7 @@ inline constexpr LabelAdvanceCall label_advance_calls[] = {
     {label_advance_calls_owner, 1, {{label_advance_owner, 0}}, {label_advance_owner, 0}},
     {label_advance_calls_unlock, 1, {{label_advance_owner, 0}}, {-1, 0}},
 };
-// End of reference cases wxgwywsjhr.
+// End of reference cases yrsnywngvp.
 
 struct LabelClock {
     KingdomsUi ui{};

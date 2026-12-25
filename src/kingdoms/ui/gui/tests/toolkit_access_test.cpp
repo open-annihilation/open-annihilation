@@ -654,7 +654,7 @@ inline constexpr DrawBackgroundCall draw_background_calls[] = {
     {draw_background_calls_fill, 5, {{-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 7}}, {-1, 0}},
 };
 // End of reference cases xpmhwtnpqp.
-// Reference cases, generated: set qzvrngyntn, 5 cases. Do not edit by hand.
+// Reference cases, generated: set jyvztsgnwn, 5 cases. Do not edit by hand.
 enum AnimButtonReleaseBuffer : int8_t { anim_button_release_button, anim_button_release_table, anim_button_release_parent, anim_button_release_ptable, anim_button_release_sounds, anim_button_release_msg };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -686,11 +686,11 @@ struct AnimButtonReleaseCase {
     uint32_t call_count{};
 };
 inline constexpr AnimButtonReleaseCase anim_button_release_cases[] = {
-    {"pressed 1, released inside", {anim_button_release_button, 0}, {anim_button_release_msg, 0}, {anim_button_release_table, 0}, {anim_button_release_parent, 0}, 1, 5, {anim_button_release_sounds, 0}, 4198400u, {anim_button_release_ptable, 0}, 4198416u, {70, 71, 72, 73}, 11, 12, 1u, 0, 1, 0, 4},
-    {"pressed 3, released outside", {anim_button_release_button, 0}, {anim_button_release_msg, 0}, {anim_button_release_table, 0}, {anim_button_release_parent, 0}, 3, 5, {anim_button_release_sounds, 0}, 4198400u, {anim_button_release_ptable, 0}, 4198416u, {70, 71, 72, 73}, 11, 12, 1u, 1, 1, 4, 2},
-    {"state 2 is not pressed", {anim_button_release_button, 0}, {anim_button_release_msg, 0}, {anim_button_release_table, 0}, {anim_button_release_parent, 0}, 2, 5, {anim_button_release_sounds, 0}, 4198400u, {anim_button_release_ptable, 0}, 4198416u, {70, 71, 72, 73}, 11, 12, 1u, 2, 0, 6, 1},
-    {"state 4 is not pressed", {anim_button_release_button, 0}, {anim_button_release_msg, 0}, {anim_button_release_table, 0}, {anim_button_release_parent, 0}, 4, 5, {anim_button_release_sounds, 0}, 4198400u, {anim_button_release_ptable, 0}, 4198416u, {70, 71, 72, 73}, 11, 12, 1u, 2, 0, 7, 1},
-    {"no message", {anim_button_release_button, 0}, {-1, 0}, {anim_button_release_table, 0}, {anim_button_release_parent, 0}, 1, 5, {anim_button_release_sounds, 0}, 4198400u, {anim_button_release_ptable, 0}, 4198416u, {70, 71, 72, 73}, 11, 12, 2863267840u, 2, 0, 8, 0},
+    {"pressed 1, released inside", {anim_button_release_button, 0}, {anim_button_release_msg, 0}, {anim_button_release_table, 0}, {anim_button_release_parent, 0}, 1, 5, {anim_button_release_sounds, 0}, 8900624u, {anim_button_release_ptable, 0}, 15416336u, {70, 71, 72, 73}, 11, 12, 1u, 0, 1, 0, 4},
+    {"pressed 3, released outside", {anim_button_release_button, 0}, {anim_button_release_msg, 0}, {anim_button_release_table, 0}, {anim_button_release_parent, 0}, 3, 5, {anim_button_release_sounds, 0}, 8900624u, {anim_button_release_ptable, 0}, 15416336u, {70, 71, 72, 73}, 11, 12, 1u, 1, 1, 4, 2},
+    {"state 2 is not pressed", {anim_button_release_button, 0}, {anim_button_release_msg, 0}, {anim_button_release_table, 0}, {anim_button_release_parent, 0}, 2, 5, {anim_button_release_sounds, 0}, 8900624u, {anim_button_release_ptable, 0}, 15416336u, {70, 71, 72, 73}, 11, 12, 1u, 2, 0, 6, 1},
+    {"state 4 is not pressed", {anim_button_release_button, 0}, {anim_button_release_msg, 0}, {anim_button_release_table, 0}, {anim_button_release_parent, 0}, 4, 5, {anim_button_release_sounds, 0}, 8900624u, {anim_button_release_ptable, 0}, 15416336u, {70, 71, 72, 73}, 11, 12, 1u, 2, 0, 7, 1},
+    {"no message", {anim_button_release_button, 0}, {-1, 0}, {anim_button_release_table, 0}, {anim_button_release_parent, 0}, 1, 5, {anim_button_release_sounds, 0}, 8900624u, {anim_button_release_ptable, 0}, 15416336u, {70, 71, 72, 73}, 11, 12, 2863267840u, 2, 0, 8, 0},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct AnimButtonReleaseChange {
@@ -721,8 +721,8 @@ inline constexpr AnimButtonReleaseCall anim_button_release_calls[] = {
     {anim_button_release_calls_release_capture, 0, {}, {-1, 0}},
     {anim_button_release_calls_release_capture, 0, {}, {-1, 0}},
 };
-// End of reference cases qzvrngyntn.
-// Reference cases, generated: set kkzqmvkywx, 3 cases. Do not edit by hand.
+// End of reference cases jyvztsgnwn.
+// Reference cases, generated: set qpyzpmkwpg, 3 cases. Do not edit by hand.
 enum ButtonReleaseBuffer : int8_t { button_release_button, button_release_table, button_release_parent, button_release_ptable, button_release_sounds, button_release_msg };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -754,9 +754,9 @@ struct ButtonReleaseCase {
     uint32_t call_count{};
 };
 inline constexpr ButtonReleaseCase button_release_cases[] = {
-    {"pressed 1, released inside", {button_release_button, 0}, {button_release_msg, 0}, {button_release_table, 0}, {button_release_parent, 0}, 1, 5, {button_release_sounds, 0}, 4198400u, {button_release_ptable, 0}, 4198416u, {70, 71, 72, 73}, 11, 12, 1u, 0, 1, 0, 4},
-    {"state 3 is not pressed", {button_release_button, 0}, {button_release_msg, 0}, {button_release_table, 0}, {button_release_parent, 0}, 3, 5, {button_release_sounds, 0}, 4198400u, {button_release_ptable, 0}, 4198416u, {70, 71, 72, 73}, 11, 12, 1u, 1, 0, 4, 1},
-    {"pressed 1, released outside", {button_release_button, 0}, {button_release_msg, 0}, {button_release_table, 0}, {button_release_parent, 0}, 1, 5, {button_release_sounds, 0}, 4198400u, {button_release_ptable, 0}, 4198416u, {70, 71, 72, 73}, 11, 12, 1u, 1, 1, 5, 2},
+    {"pressed 1, released inside", {button_release_button, 0}, {button_release_msg, 0}, {button_release_table, 0}, {button_release_parent, 0}, 1, 5, {button_release_sounds, 0}, 8900624u, {button_release_ptable, 0}, 15416336u, {70, 71, 72, 73}, 11, 12, 1u, 0, 1, 0, 4},
+    {"state 3 is not pressed", {button_release_button, 0}, {button_release_msg, 0}, {button_release_table, 0}, {button_release_parent, 0}, 3, 5, {button_release_sounds, 0}, 8900624u, {button_release_ptable, 0}, 15416336u, {70, 71, 72, 73}, 11, 12, 1u, 1, 0, 4, 1},
+    {"pressed 1, released outside", {button_release_button, 0}, {button_release_msg, 0}, {button_release_table, 0}, {button_release_parent, 0}, 1, 5, {button_release_sounds, 0}, 8900624u, {button_release_ptable, 0}, 15416336u, {70, 71, 72, 73}, 11, 12, 1u, 1, 1, 5, 2},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct ButtonReleaseChange {
@@ -786,7 +786,7 @@ inline constexpr ButtonReleaseCall button_release_calls[] = {
     {button_release_calls_release_capture, 0, {}, {-1, 0}},
     {button_release_calls_contains, 3, {{button_release_button, 0}, {-1, 11}, {-1, 12}}, {-1, 0}},
 };
-// End of reference cases kkzqmvkywx.
+// End of reference cases qpyzpmkwpg.
 // Reference cases, generated: set tthywtzkwx, 1 case. Do not edit by hand.
 enum SliderConstructBuffer : int8_t { slider_construct_store };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -904,7 +904,7 @@ inline constexpr KeyDownCall key_down_calls[] = {
     {key_down_calls_set, 2, {{key_down_box, 0}, {-1, 9}}, {-1, 0}},
 };
 // End of reference cases hgmprsvqmz.
-// Reference cases, generated: set wwppzvkxqr, 12 cases. Do not edit by hand.
+// Reference cases, generated: set rwgqvgzsth, 12 cases. Do not edit by hand.
 enum SingleEditKeyBuffer : int8_t { single_edit_key_edit, single_edit_key_table, single_edit_key_msg };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -930,18 +930,18 @@ struct SingleEditKeyCase {
     uint32_t call_count{};
 };
 inline constexpr SingleEditKeyCase single_edit_key_cases[] = {
-    {"letter over a selection, typing noticed", {single_edit_key_edit, 0}, {single_edit_key_msg, 0}, {single_edit_key_table, 0}, 1, 3, 1u, 4198416u, 4198400u, 6, 65, 1u, 0, 4},
-    {"letter, nothing selected", {single_edit_key_edit, 0}, {single_edit_key_msg, 0}, {single_edit_key_table, 0}, 2, 2, 0u, 4198416u, 4198400u, 6, 66, 1u, 4, 2},
-    {"end with shift", {single_edit_key_edit, 0}, {single_edit_key_msg, 0}, {single_edit_key_table, 0}, 0, 0, 0u, 4198416u, 4198400u, 6, 400, 1u, 6, 3},
-    {"left with control", {single_edit_key_edit, 0}, {single_edit_key_msg, 0}, {single_edit_key_table, 0}, 0, 0, 0u, 4198416u, 4198400u, 6, 403, 1u, 9, 4},
-    {"right without control", {single_edit_key_edit, 0}, {single_edit_key_msg, 0}, {single_edit_key_table, 0}, 0, 0, 0u, 4198416u, 4198400u, 6, 405, 1u, 13, 4},
-    {"backspace, nothing selected", {single_edit_key_edit, 0}, {single_edit_key_msg, 0}, {single_edit_key_table, 0}, 2, 2, 0u, 4198416u, 4198400u, 6, 8, 1u, 17, 2},
-    {"delete over a selection", {single_edit_key_edit, 0}, {single_edit_key_msg, 0}, {single_edit_key_table, 0}, 0, 2, 0u, 4198416u, 4198400u, 6, 398, 1u, 19, 2},
-    {"home without shift", {single_edit_key_edit, 0}, {single_edit_key_msg, 0}, {single_edit_key_table, 0}, 0, 0, 0u, 4198416u, 4198400u, 6, 399, 1u, 21, 3},
-    {"a key the edit leaves", {single_edit_key_edit, 0}, {single_edit_key_msg, 0}, {single_edit_key_table, 0}, 0, 0, 0u, 4198416u, 4198400u, 6, 31, 0u, 24, 2},
-    {"left without control", {single_edit_key_edit, 0}, {single_edit_key_msg, 0}, {single_edit_key_table, 0}, 0, 0, 0u, 4198416u, 4198400u, 6, 403, 1u, 26, 4},
-    {"right with control", {single_edit_key_edit, 0}, {single_edit_key_msg, 0}, {single_edit_key_table, 0}, 0, 0, 0u, 4198416u, 4198400u, 6, 405, 1u, 30, 4},
-    {"no message", {single_edit_key_edit, 0}, {-1, 0}, {single_edit_key_table, 0}, 0, 0, 0u, 4198416u, 4198400u, 6, 65, 2863267840u, 34, 0},
+    {"letter over a selection, typing noticed", {single_edit_key_edit, 0}, {single_edit_key_msg, 0}, {single_edit_key_table, 0}, 1, 3, 1u, 15416336u, 8900624u, 6, 65, 1u, 0, 4},
+    {"letter, nothing selected", {single_edit_key_edit, 0}, {single_edit_key_msg, 0}, {single_edit_key_table, 0}, 2, 2, 0u, 15416336u, 8900624u, 6, 66, 1u, 4, 2},
+    {"end with shift", {single_edit_key_edit, 0}, {single_edit_key_msg, 0}, {single_edit_key_table, 0}, 0, 0, 0u, 15416336u, 8900624u, 6, 400, 1u, 6, 3},
+    {"left with control", {single_edit_key_edit, 0}, {single_edit_key_msg, 0}, {single_edit_key_table, 0}, 0, 0, 0u, 15416336u, 8900624u, 6, 403, 1u, 9, 4},
+    {"right without control", {single_edit_key_edit, 0}, {single_edit_key_msg, 0}, {single_edit_key_table, 0}, 0, 0, 0u, 15416336u, 8900624u, 6, 405, 1u, 13, 4},
+    {"backspace, nothing selected", {single_edit_key_edit, 0}, {single_edit_key_msg, 0}, {single_edit_key_table, 0}, 2, 2, 0u, 15416336u, 8900624u, 6, 8, 1u, 17, 2},
+    {"delete over a selection", {single_edit_key_edit, 0}, {single_edit_key_msg, 0}, {single_edit_key_table, 0}, 0, 2, 0u, 15416336u, 8900624u, 6, 398, 1u, 19, 2},
+    {"home without shift", {single_edit_key_edit, 0}, {single_edit_key_msg, 0}, {single_edit_key_table, 0}, 0, 0, 0u, 15416336u, 8900624u, 6, 399, 1u, 21, 3},
+    {"a key the edit leaves", {single_edit_key_edit, 0}, {single_edit_key_msg, 0}, {single_edit_key_table, 0}, 0, 0, 0u, 15416336u, 8900624u, 6, 31, 0u, 24, 2},
+    {"left without control", {single_edit_key_edit, 0}, {single_edit_key_msg, 0}, {single_edit_key_table, 0}, 0, 0, 0u, 15416336u, 8900624u, 6, 403, 1u, 26, 4},
+    {"right with control", {single_edit_key_edit, 0}, {single_edit_key_msg, 0}, {single_edit_key_table, 0}, 0, 0, 0u, 15416336u, 8900624u, 6, 405, 1u, 30, 4},
+    {"no message", {single_edit_key_edit, 0}, {-1, 0}, {single_edit_key_table, 0}, 0, 0, 0u, 15416336u, 8900624u, 6, 65, 2863267840u, 34, 0},
 };
 enum SingleEditKeyCalled : uint8_t { single_edit_key_calls_takes, single_edit_key_calls_changed, single_edit_key_calls_erase_selection, single_edit_key_calls_insert, single_edit_key_calls_key_is_down, single_edit_key_calls_move_end, single_edit_key_calls_erase_char, single_edit_key_calls_move_home, single_edit_key_calls_move_left, single_edit_key_calls_move_word_left, single_edit_key_calls_move_right, single_edit_key_calls_move_word_right, single_edit_key_calls_default_key };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -988,7 +988,7 @@ inline constexpr SingleEditKeyCall single_edit_key_calls[] = {
     {single_edit_key_calls_key_is_down, 1, {{-1, 408}}, {-1, 0}},
     {single_edit_key_calls_move_word_right, 2, {{single_edit_key_edit, 0}, {-1, 0}}, {-1, 0}},
 };
-// End of reference cases wwppzvkxqr.
+// End of reference cases rwgqvgzsth.
 // Reference cases, generated: set qhpqkmvvyw, 4 cases. Do not edit by hand.
 enum EditBoxCaptionBuffer : int8_t { edit_box_caption_box, edit_box_caption_src, edit_box_caption_dst };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1357,7 +1357,7 @@ inline constexpr EditBoxKeyCall edit_box_key_calls[] = {
     {edit_box_key_calls_default_key, 2, {{edit_box_key_box, 0}, {edit_box_key_msg, 0}}, {-1, 7}},
 };
 // End of reference cases nxjktthvwq.
-// Reference cases, generated: set ngtqknjrvy, 6 cases. Do not edit by hand.
+// Reference cases, generated: set vjxxrywzwx, 6 cases. Do not edit by hand.
 enum DialogFocusTargetBuffer : int8_t { dialog_focus_target_dialog, dialog_focus_target_kids, dialog_focus_target_a, dialog_focus_target_b, dialog_focus_target_c, dialog_focus_target_parent, dialog_focus_target_atable, dialog_focus_target_btable, dialog_focus_target_ctable, dialog_focus_target_ptable };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1392,12 +1392,12 @@ struct DialogFocusTargetCase {
     uint32_t call_count{};
 };
 inline constexpr DialogFocusTargetCase dialog_focus_target_cases[] = {
-    {"shown, forwards from the second child", {dialog_focus_target_dialog, 0}, {dialog_focus_target_b, 0}, 0u, {-1, 0}, 1u, 1u, {dialog_focus_target_parent, 0}, {dialog_focus_target_kids, 0}, {-1, 939528460}, {{dialog_focus_target_a, 0}, {dialog_focus_target_b, 0}, {dialog_focus_target_c, 0}}, {dialog_focus_target_atable, 0}, {dialog_focus_target_btable, 0}, {dialog_focus_target_ctable, 0}, {dialog_focus_target_ptable, 0}, 1u, 4198400u, 4198416u, 4198432u, 4198448u, {dialog_focus_target_c, 0}, 0, 1},
-    {"shown, backwards from the second child", {dialog_focus_target_dialog, 0}, {dialog_focus_target_b, 0}, 1u, {-1, 0}, 1u, 1u, {dialog_focus_target_parent, 0}, {dialog_focus_target_kids, 0}, {-1, 939528460}, {{dialog_focus_target_a, 0}, {dialog_focus_target_b, 0}, {dialog_focus_target_c, 0}}, {dialog_focus_target_atable, 0}, {dialog_focus_target_btable, 0}, {dialog_focus_target_ctable, 0}, {dialog_focus_target_ptable, 0}, 1u, 4198400u, 4198416u, 4198432u, 4198448u, {dialog_focus_target_a, 0}, 1, 1},
-    {"shown, wraps forwards to the first child", {dialog_focus_target_dialog, 0}, {dialog_focus_target_b, 0}, 0u, {-1, 0}, 1u, 1u, {dialog_focus_target_parent, 0}, {dialog_focus_target_kids, 0}, {-1, 939528460}, {{dialog_focus_target_a, 0}, {dialog_focus_target_b, 0}, {dialog_focus_target_c, 0}}, {dialog_focus_target_atable, 0}, {dialog_focus_target_btable, 0}, {dialog_focus_target_ctable, 0}, {dialog_focus_target_ptable, 0}, 1u, 4198400u, 4198416u, 4198432u, 4198448u, {dialog_focus_target_a, 0}, 2, 2},
-    {"shown, no child answers", {dialog_focus_target_dialog, 0}, {dialog_focus_target_b, 0}, 0u, {-1, 0}, 1u, 1u, {dialog_focus_target_parent, 0}, {dialog_focus_target_kids, 0}, {-1, 939528460}, {{dialog_focus_target_a, 0}, {dialog_focus_target_b, 0}, {dialog_focus_target_c, 0}}, {dialog_focus_target_atable, 0}, {dialog_focus_target_btable, 0}, {dialog_focus_target_ctable, 0}, {dialog_focus_target_ptable, 0}, 1u, 4198400u, 4198416u, 4198432u, 4198448u, {dialog_focus_target_dialog, 0}, 4, 3},
-    {"shown, from no child, backwards", {dialog_focus_target_dialog, 0}, {-1, 0}, 1u, {-1, 0}, 1u, 1u, {dialog_focus_target_parent, 0}, {dialog_focus_target_kids, 0}, {-1, 939528460}, {{dialog_focus_target_a, 0}, {dialog_focus_target_b, 0}, {dialog_focus_target_c, 0}}, {dialog_focus_target_atable, 0}, {dialog_focus_target_btable, 0}, {dialog_focus_target_ctable, 0}, {dialog_focus_target_ptable, 0}, 1u, 4198400u, 4198416u, 4198432u, 4198448u, {dialog_focus_target_b, 0}, 7, 2},
-    {"hidden, asks the parent forwards", {dialog_focus_target_dialog, 0}, {dialog_focus_target_b, 0}, 1u, {-1, 0}, 0u, 1u, {dialog_focus_target_parent, 0}, {dialog_focus_target_kids, 0}, {-1, 939528460}, {{dialog_focus_target_a, 0}, {dialog_focus_target_b, 0}, {dialog_focus_target_c, 0}}, {dialog_focus_target_atable, 0}, {dialog_focus_target_btable, 0}, {dialog_focus_target_ctable, 0}, {dialog_focus_target_ptable, 0}, 1u, 4198400u, 4198416u, 4198432u, 4198448u, {dialog_focus_target_parent, 0}, 9, 1},
+    {"shown, forwards from the second child", {dialog_focus_target_dialog, 0}, {dialog_focus_target_b, 0}, 0u, {-1, 0}, 1u, 1u, {dialog_focus_target_parent, 0}, {dialog_focus_target_kids, 0}, {-1, 939528460}, {{dialog_focus_target_a, 0}, {dialog_focus_target_b, 0}, {dialog_focus_target_c, 0}}, {dialog_focus_target_atable, 0}, {dialog_focus_target_btable, 0}, {dialog_focus_target_ctable, 0}, {dialog_focus_target_ptable, 0}, 1u, 8900624u, 15416336u, 10342672u, 10615824u, {dialog_focus_target_c, 0}, 0, 1},
+    {"shown, backwards from the second child", {dialog_focus_target_dialog, 0}, {dialog_focus_target_b, 0}, 1u, {-1, 0}, 1u, 1u, {dialog_focus_target_parent, 0}, {dialog_focus_target_kids, 0}, {-1, 939528460}, {{dialog_focus_target_a, 0}, {dialog_focus_target_b, 0}, {dialog_focus_target_c, 0}}, {dialog_focus_target_atable, 0}, {dialog_focus_target_btable, 0}, {dialog_focus_target_ctable, 0}, {dialog_focus_target_ptable, 0}, 1u, 8900624u, 15416336u, 10342672u, 10615824u, {dialog_focus_target_a, 0}, 1, 1},
+    {"shown, wraps forwards to the first child", {dialog_focus_target_dialog, 0}, {dialog_focus_target_b, 0}, 0u, {-1, 0}, 1u, 1u, {dialog_focus_target_parent, 0}, {dialog_focus_target_kids, 0}, {-1, 939528460}, {{dialog_focus_target_a, 0}, {dialog_focus_target_b, 0}, {dialog_focus_target_c, 0}}, {dialog_focus_target_atable, 0}, {dialog_focus_target_btable, 0}, {dialog_focus_target_ctable, 0}, {dialog_focus_target_ptable, 0}, 1u, 8900624u, 15416336u, 10342672u, 10615824u, {dialog_focus_target_a, 0}, 2, 2},
+    {"shown, no child answers", {dialog_focus_target_dialog, 0}, {dialog_focus_target_b, 0}, 0u, {-1, 0}, 1u, 1u, {dialog_focus_target_parent, 0}, {dialog_focus_target_kids, 0}, {-1, 939528460}, {{dialog_focus_target_a, 0}, {dialog_focus_target_b, 0}, {dialog_focus_target_c, 0}}, {dialog_focus_target_atable, 0}, {dialog_focus_target_btable, 0}, {dialog_focus_target_ctable, 0}, {dialog_focus_target_ptable, 0}, 1u, 8900624u, 15416336u, 10342672u, 10615824u, {dialog_focus_target_dialog, 0}, 4, 3},
+    {"shown, from no child, backwards", {dialog_focus_target_dialog, 0}, {-1, 0}, 1u, {-1, 0}, 1u, 1u, {dialog_focus_target_parent, 0}, {dialog_focus_target_kids, 0}, {-1, 939528460}, {{dialog_focus_target_a, 0}, {dialog_focus_target_b, 0}, {dialog_focus_target_c, 0}}, {dialog_focus_target_atable, 0}, {dialog_focus_target_btable, 0}, {dialog_focus_target_ctable, 0}, {dialog_focus_target_ptable, 0}, 1u, 8900624u, 15416336u, 10342672u, 10615824u, {dialog_focus_target_b, 0}, 7, 2},
+    {"hidden, asks the parent forwards", {dialog_focus_target_dialog, 0}, {dialog_focus_target_b, 0}, 1u, {-1, 0}, 0u, 1u, {dialog_focus_target_parent, 0}, {dialog_focus_target_kids, 0}, {-1, 939528460}, {{dialog_focus_target_a, 0}, {dialog_focus_target_b, 0}, {dialog_focus_target_c, 0}}, {dialog_focus_target_atable, 0}, {dialog_focus_target_btable, 0}, {dialog_focus_target_ctable, 0}, {dialog_focus_target_ptable, 0}, 1u, 8900624u, 15416336u, 10342672u, 10615824u, {dialog_focus_target_parent, 0}, 9, 1},
 };
 enum DialogFocusTargetCalled : uint8_t { dialog_focus_target_calls_a_focus, dialog_focus_target_calls_b_focus, dialog_focus_target_calls_c_focus, dialog_focus_target_calls_parent_focus };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -1420,8 +1420,8 @@ inline constexpr DialogFocusTargetCall dialog_focus_target_calls[] = {
     {dialog_focus_target_calls_b_focus, 3, {{dialog_focus_target_b, 0}, {dialog_focus_target_dialog, 0}, {-1, 1}}, {dialog_focus_target_b, 0}},
     {dialog_focus_target_calls_parent_focus, 3, {{dialog_focus_target_parent, 0}, {dialog_focus_target_dialog, 0}, {-1, 0}}, {dialog_focus_target_parent, 0}},
 };
-// End of reference cases ngtqknjrvy.
-// Reference cases, generated: set vgyymwhrww, 2 cases. Do not edit by hand.
+// End of reference cases vjxxrywzwx.
+// Reference cases, generated: set mjxgpwkzjs, 2 cases. Do not edit by hand.
 enum DialogClickBuffer : int8_t { dialog_click_dialog, dialog_click_table, dialog_click_msg };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1443,8 +1443,8 @@ struct DialogClickCase {
     uint32_t call_count{};
 };
 inline constexpr DialogClickCase dialog_click_cases[] = {
-    {"inside", {dialog_click_dialog, 0}, {dialog_click_msg, 0}, {dialog_click_table, 0}, 4198400u, 5, 6, 1u, 0, 1},
-    {"outside beeps", {dialog_click_dialog, 0}, {dialog_click_msg, 0}, {dialog_click_table, 0}, 4198400u, 500, 600, 1u, 1, 2},
+    {"inside", {dialog_click_dialog, 0}, {dialog_click_msg, 0}, {dialog_click_table, 0}, 8900624u, 5, 6, 1u, 0, 1},
+    {"outside beeps", {dialog_click_dialog, 0}, {dialog_click_msg, 0}, {dialog_click_table, 0}, 8900624u, 500, 600, 1u, 1, 2},
 };
 enum DialogClickCalled : uint8_t { dialog_click_calls_contains, dialog_click_calls_beep };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -1460,7 +1460,7 @@ inline constexpr DialogClickCall dialog_click_calls[] = {
     {dialog_click_calls_contains, 3, {{dialog_click_dialog, 0}, {-1, 500}, {-1, 600}}, {-1, 0}},
     {dialog_click_calls_beep, 0, {}, {-1, 0}},
 };
-// End of reference cases vgyymwhrww.
+// End of reference cases mjxgpwkzjs.
 // Reference cases, generated: set tvttmzpmqq, 5 cases. Do not edit by hand.
 enum DesktopRouteBuffer : int8_t { desktop_route_desk, desktop_route_msg, desktop_route_wa, desktop_route_wb, desktop_route_table };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1888,7 +1888,7 @@ inline constexpr FrameRestoreCall frame_restore_calls[] = {
     {frame_restore_calls_children, 1, {{frame_restore_frame, 0}}, {-1, 0}},
 };
 // End of reference cases qgrqstzgws.
-// Reference cases, generated: set wtqqnshwps, 3 cases. Do not edit by hand.
+// Reference cases, generated: set yqtvthmyrm, 3 cases. Do not edit by hand.
 enum FrameDragBuffer : int8_t { frame_drag_frame, frame_drag_table, frame_drag_msg };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1916,9 +1916,9 @@ struct FrameDragCase {
     uint32_t call_count{};
 };
 inline constexpr FrameDragCase frame_drag_cases[] = {
-    {"press inside", {frame_drag_frame, 0}, {frame_drag_msg, 0}, {frame_drag_table, 0}, 0u, 3, 4, 4198400u, 31, 41, 1u, 0, 3, 0, 2},
-    {"press outside", {frame_drag_frame, 0}, {frame_drag_msg, 0}, {frame_drag_table, 0}, 0u, 3, 4, 4198400u, 31, 41, 1u, 3, 0, 2, 1},
-    {"no message", {frame_drag_frame, 0}, {-1, 0}, {frame_drag_table, 0}, 0u, 0, 0, 4198400u, 0, 0, 0u, 3, 0, 3, 0},
+    {"press inside", {frame_drag_frame, 0}, {frame_drag_msg, 0}, {frame_drag_table, 0}, 0u, 3, 4, 8900624u, 31, 41, 1u, 0, 3, 0, 2},
+    {"press outside", {frame_drag_frame, 0}, {frame_drag_msg, 0}, {frame_drag_table, 0}, 0u, 3, 4, 8900624u, 31, 41, 1u, 3, 0, 2, 1},
+    {"no message", {frame_drag_frame, 0}, {-1, 0}, {frame_drag_table, 0}, 0u, 0, 0, 8900624u, 0, 0, 0u, 3, 0, 3, 0},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct FrameDragChange {
@@ -1945,8 +1945,8 @@ inline constexpr FrameDragCall frame_drag_calls[] = {
     {frame_drag_calls_capture, 1, {{frame_drag_frame, 0}}, {-1, 0}},
     {frame_drag_calls_contains, 3, {{frame_drag_frame, 0}, {-1, 31}, {-1, 41}}, {-1, 0}},
 };
-// End of reference cases wtqqnshwps.
-// Reference cases, generated: set xypqzshzgs, 22 cases. Do not edit by hand.
+// End of reference cases yqtvthmyrm.
+// Reference cases, generated: set ptrnnqjkqv, 22 cases. Do not edit by hand.
 enum WindowDispatchBuffer : int8_t { window_dispatch_window, window_dispatch_message, window_dispatch_ops };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1984,28 +1984,28 @@ struct WindowDispatchCase {
     uint32_t call_count{};
 };
 inline constexpr WindowDispatchCase window_dispatch_cases[] = {
-    {"code 1", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 1, 4198400u, 4198416u, 4198432u, 4198448u, 4198464u, 4198480u, 4198496u, 4198512u, 4198528u, 4198544u, 4198560u, 4198576u, 4198592u, 4198608u, 4198624u, 4198640u, 4198656u, 4198672u, 1u, 0, 1},
-    {"code 2", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 2, 4198400u, 4198416u, 4198432u, 4198448u, 4198464u, 4198480u, 4198496u, 4198512u, 4198528u, 4198544u, 4198560u, 4198576u, 4198592u, 4198608u, 4198624u, 4198640u, 4198656u, 4198672u, 1u, 1, 1},
-    {"code 3", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 3, 4198400u, 4198416u, 4198432u, 4198448u, 4198464u, 4198480u, 4198496u, 4198512u, 4198528u, 4198544u, 4198560u, 4198576u, 4198592u, 4198608u, 4198624u, 4198640u, 4198656u, 4198672u, 1u, 2, 1},
-    {"code 4", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 4, 4198400u, 4198416u, 4198432u, 4198448u, 4198464u, 4198480u, 4198496u, 4198512u, 4198528u, 4198544u, 4198560u, 4198576u, 4198592u, 4198608u, 4198624u, 4198640u, 4198656u, 4198672u, 1u, 3, 1},
-    {"code 5", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 5, 4198400u, 4198416u, 4198432u, 4198448u, 4198464u, 4198480u, 4198496u, 4198512u, 4198528u, 4198544u, 4198560u, 4198576u, 4198592u, 4198608u, 4198624u, 4198640u, 4198656u, 4198672u, 1u, 4, 1},
-    {"code 6", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 6, 4198400u, 4198416u, 4198432u, 4198448u, 4198464u, 4198480u, 4198496u, 4198512u, 4198528u, 4198544u, 4198560u, 4198576u, 4198592u, 4198608u, 4198624u, 4198640u, 4198656u, 4198672u, 1u, 5, 1},
-    {"code 7", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 7, 4198400u, 4198416u, 4198432u, 4198448u, 4198464u, 4198480u, 4198496u, 4198512u, 4198528u, 4198544u, 4198560u, 4198576u, 4198592u, 4198608u, 4198624u, 4198640u, 4198656u, 4198672u, 1u, 6, 1},
-    {"code 512", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 512, 4198400u, 4198416u, 4198432u, 4198448u, 4198464u, 4198480u, 4198496u, 4198512u, 4198528u, 4198544u, 4198560u, 4198576u, 4198592u, 4198608u, 4198624u, 4198640u, 4198656u, 4198672u, 1u, 7, 1},
-    {"code 513", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 513, 4198400u, 4198416u, 4198432u, 4198448u, 4198464u, 4198480u, 4198496u, 4198512u, 4198528u, 4198544u, 4198560u, 4198576u, 4198592u, 4198608u, 4198624u, 4198640u, 4198656u, 4198672u, 1u, 8, 1},
-    {"code 514", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 514, 4198400u, 4198416u, 4198432u, 4198448u, 4198464u, 4198480u, 4198496u, 4198512u, 4198528u, 4198544u, 4198560u, 4198576u, 4198592u, 4198608u, 4198624u, 4198640u, 4198656u, 4198672u, 1u, 9, 1},
-    {"code 515", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 515, 4198400u, 4198416u, 4198432u, 4198448u, 4198464u, 4198480u, 4198496u, 4198512u, 4198528u, 4198544u, 4198560u, 4198576u, 4198592u, 4198608u, 4198624u, 4198640u, 4198656u, 4198672u, 1u, 10, 1},
-    {"code 516", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 516, 4198400u, 4198416u, 4198432u, 4198448u, 4198464u, 4198480u, 4198496u, 4198512u, 4198528u, 4198544u, 4198560u, 4198576u, 4198592u, 4198608u, 4198624u, 4198640u, 4198656u, 4198672u, 1u, 11, 1},
-    {"code 517", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 517, 4198400u, 4198416u, 4198432u, 4198448u, 4198464u, 4198480u, 4198496u, 4198512u, 4198528u, 4198544u, 4198560u, 4198576u, 4198592u, 4198608u, 4198624u, 4198640u, 4198656u, 4198672u, 1u, 12, 1},
-    {"code 518", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 518, 4198400u, 4198416u, 4198432u, 4198448u, 4198464u, 4198480u, 4198496u, 4198512u, 4198528u, 4198544u, 4198560u, 4198576u, 4198592u, 4198608u, 4198624u, 4198640u, 4198656u, 4198672u, 1u, 13, 1},
-    {"code 519", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 519, 4198400u, 4198416u, 4198432u, 4198448u, 4198464u, 4198480u, 4198496u, 4198512u, 4198528u, 4198544u, 4198560u, 4198576u, 4198592u, 4198608u, 4198624u, 4198640u, 4198656u, 4198672u, 1u, 14, 1},
-    {"code 520", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 520, 4198400u, 4198416u, 4198432u, 4198448u, 4198464u, 4198480u, 4198496u, 4198512u, 4198528u, 4198544u, 4198560u, 4198576u, 4198592u, 4198608u, 4198624u, 4198640u, 4198656u, 4198672u, 1u, 15, 1},
-    {"code 521", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 521, 4198400u, 4198416u, 4198432u, 4198448u, 4198464u, 4198480u, 4198496u, 4198512u, 4198528u, 4198544u, 4198560u, 4198576u, 4198592u, 4198608u, 4198624u, 4198640u, 4198656u, 4198672u, 1u, 16, 1},
-    {"code 522", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 522, 4198400u, 4198416u, 4198432u, 4198448u, 4198464u, 4198480u, 4198496u, 4198512u, 4198528u, 4198544u, 4198560u, 4198576u, 4198592u, 4198608u, 4198624u, 4198640u, 4198656u, 4198672u, 1u, 17, 1},
-    {"code 0", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 0, 4198400u, 4198416u, 4198432u, 4198448u, 4198464u, 4198480u, 4198496u, 4198512u, 4198528u, 4198544u, 4198560u, 4198576u, 4198592u, 4198608u, 4198624u, 4198640u, 4198656u, 4198672u, 0u, 18, 0},
-    {"code 8", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 8, 4198400u, 4198416u, 4198432u, 4198448u, 4198464u, 4198480u, 4198496u, 4198512u, 4198528u, 4198544u, 4198560u, 4198576u, 4198592u, 4198608u, 4198624u, 4198640u, 4198656u, 4198672u, 0u, 18, 0},
-    {"code 511", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 511, 4198400u, 4198416u, 4198432u, 4198448u, 4198464u, 4198480u, 4198496u, 4198512u, 4198528u, 4198544u, 4198560u, 4198576u, 4198592u, 4198608u, 4198624u, 4198640u, 4198656u, 4198672u, 0u, 18, 0},
-    {"code 523", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 523, 4198400u, 4198416u, 4198432u, 4198448u, 4198464u, 4198480u, 4198496u, 4198512u, 4198528u, 4198544u, 4198560u, 4198576u, 4198592u, 4198608u, 4198624u, 4198640u, 4198656u, 4198672u, 0u, 18, 0},
+    {"code 1", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 1, 8900624u, 15416336u, 10342672u, 10615824u, 9348112u, 10551056u, 11516176u, 9720336u, 9111312u, 16726288u, 9564432u, 14372880u, 11035408u, 14123536u, 16581392u, 8862736u, 12852496u, 15656976u, 1u, 0, 1},
+    {"code 2", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 2, 8900624u, 15416336u, 10342672u, 10615824u, 9348112u, 10551056u, 11516176u, 9720336u, 9111312u, 16726288u, 9564432u, 14372880u, 11035408u, 14123536u, 16581392u, 8862736u, 12852496u, 15656976u, 1u, 1, 1},
+    {"code 3", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 3, 8900624u, 15416336u, 10342672u, 10615824u, 9348112u, 10551056u, 11516176u, 9720336u, 9111312u, 16726288u, 9564432u, 14372880u, 11035408u, 14123536u, 16581392u, 8862736u, 12852496u, 15656976u, 1u, 2, 1},
+    {"code 4", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 4, 8900624u, 15416336u, 10342672u, 10615824u, 9348112u, 10551056u, 11516176u, 9720336u, 9111312u, 16726288u, 9564432u, 14372880u, 11035408u, 14123536u, 16581392u, 8862736u, 12852496u, 15656976u, 1u, 3, 1},
+    {"code 5", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 5, 8900624u, 15416336u, 10342672u, 10615824u, 9348112u, 10551056u, 11516176u, 9720336u, 9111312u, 16726288u, 9564432u, 14372880u, 11035408u, 14123536u, 16581392u, 8862736u, 12852496u, 15656976u, 1u, 4, 1},
+    {"code 6", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 6, 8900624u, 15416336u, 10342672u, 10615824u, 9348112u, 10551056u, 11516176u, 9720336u, 9111312u, 16726288u, 9564432u, 14372880u, 11035408u, 14123536u, 16581392u, 8862736u, 12852496u, 15656976u, 1u, 5, 1},
+    {"code 7", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 7, 8900624u, 15416336u, 10342672u, 10615824u, 9348112u, 10551056u, 11516176u, 9720336u, 9111312u, 16726288u, 9564432u, 14372880u, 11035408u, 14123536u, 16581392u, 8862736u, 12852496u, 15656976u, 1u, 6, 1},
+    {"code 512", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 512, 8900624u, 15416336u, 10342672u, 10615824u, 9348112u, 10551056u, 11516176u, 9720336u, 9111312u, 16726288u, 9564432u, 14372880u, 11035408u, 14123536u, 16581392u, 8862736u, 12852496u, 15656976u, 1u, 7, 1},
+    {"code 513", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 513, 8900624u, 15416336u, 10342672u, 10615824u, 9348112u, 10551056u, 11516176u, 9720336u, 9111312u, 16726288u, 9564432u, 14372880u, 11035408u, 14123536u, 16581392u, 8862736u, 12852496u, 15656976u, 1u, 8, 1},
+    {"code 514", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 514, 8900624u, 15416336u, 10342672u, 10615824u, 9348112u, 10551056u, 11516176u, 9720336u, 9111312u, 16726288u, 9564432u, 14372880u, 11035408u, 14123536u, 16581392u, 8862736u, 12852496u, 15656976u, 1u, 9, 1},
+    {"code 515", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 515, 8900624u, 15416336u, 10342672u, 10615824u, 9348112u, 10551056u, 11516176u, 9720336u, 9111312u, 16726288u, 9564432u, 14372880u, 11035408u, 14123536u, 16581392u, 8862736u, 12852496u, 15656976u, 1u, 10, 1},
+    {"code 516", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 516, 8900624u, 15416336u, 10342672u, 10615824u, 9348112u, 10551056u, 11516176u, 9720336u, 9111312u, 16726288u, 9564432u, 14372880u, 11035408u, 14123536u, 16581392u, 8862736u, 12852496u, 15656976u, 1u, 11, 1},
+    {"code 517", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 517, 8900624u, 15416336u, 10342672u, 10615824u, 9348112u, 10551056u, 11516176u, 9720336u, 9111312u, 16726288u, 9564432u, 14372880u, 11035408u, 14123536u, 16581392u, 8862736u, 12852496u, 15656976u, 1u, 12, 1},
+    {"code 518", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 518, 8900624u, 15416336u, 10342672u, 10615824u, 9348112u, 10551056u, 11516176u, 9720336u, 9111312u, 16726288u, 9564432u, 14372880u, 11035408u, 14123536u, 16581392u, 8862736u, 12852496u, 15656976u, 1u, 13, 1},
+    {"code 519", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 519, 8900624u, 15416336u, 10342672u, 10615824u, 9348112u, 10551056u, 11516176u, 9720336u, 9111312u, 16726288u, 9564432u, 14372880u, 11035408u, 14123536u, 16581392u, 8862736u, 12852496u, 15656976u, 1u, 14, 1},
+    {"code 520", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 520, 8900624u, 15416336u, 10342672u, 10615824u, 9348112u, 10551056u, 11516176u, 9720336u, 9111312u, 16726288u, 9564432u, 14372880u, 11035408u, 14123536u, 16581392u, 8862736u, 12852496u, 15656976u, 1u, 15, 1},
+    {"code 521", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 521, 8900624u, 15416336u, 10342672u, 10615824u, 9348112u, 10551056u, 11516176u, 9720336u, 9111312u, 16726288u, 9564432u, 14372880u, 11035408u, 14123536u, 16581392u, 8862736u, 12852496u, 15656976u, 1u, 16, 1},
+    {"code 522", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 522, 8900624u, 15416336u, 10342672u, 10615824u, 9348112u, 10551056u, 11516176u, 9720336u, 9111312u, 16726288u, 9564432u, 14372880u, 11035408u, 14123536u, 16581392u, 8862736u, 12852496u, 15656976u, 1u, 17, 1},
+    {"code 0", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 0, 8900624u, 15416336u, 10342672u, 10615824u, 9348112u, 10551056u, 11516176u, 9720336u, 9111312u, 16726288u, 9564432u, 14372880u, 11035408u, 14123536u, 16581392u, 8862736u, 12852496u, 15656976u, 0u, 18, 0},
+    {"code 8", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 8, 8900624u, 15416336u, 10342672u, 10615824u, 9348112u, 10551056u, 11516176u, 9720336u, 9111312u, 16726288u, 9564432u, 14372880u, 11035408u, 14123536u, 16581392u, 8862736u, 12852496u, 15656976u, 0u, 18, 0},
+    {"code 511", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 511, 8900624u, 15416336u, 10342672u, 10615824u, 9348112u, 10551056u, 11516176u, 9720336u, 9111312u, 16726288u, 9564432u, 14372880u, 11035408u, 14123536u, 16581392u, 8862736u, 12852496u, 15656976u, 0u, 18, 0},
+    {"code 523", {window_dispatch_window, 0}, {window_dispatch_message, 0}, {window_dispatch_ops, 0}, 523, 8900624u, 15416336u, 10342672u, 10615824u, 9348112u, 10551056u, 11516176u, 9720336u, 9111312u, 16726288u, 9564432u, 14372880u, 11035408u, 14123536u, 16581392u, 8862736u, 12852496u, 15656976u, 0u, 18, 0},
 };
 enum WindowDispatchCalled : uint8_t { window_dispatch_calls_draw, window_dispatch_calls_reserved_2, window_dispatch_calls_reserved_3, window_dispatch_calls_focus_gained, window_dispatch_calls_focus_lost, window_dispatch_calls_key_down, window_dispatch_calls_key_up, window_dispatch_calls_mouse_move, window_dispatch_calls_left_down, window_dispatch_calls_left_up, window_dispatch_calls_left_double, window_dispatch_calls_right_down, window_dispatch_calls_right_up, window_dispatch_calls_right_double, window_dispatch_calls_middle_down, window_dispatch_calls_middle_up, window_dispatch_calls_middle_double, window_dispatch_calls_wheel };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -2036,7 +2036,7 @@ inline constexpr WindowDispatchCall window_dispatch_calls[] = {
     {window_dispatch_calls_middle_double, 2, {{window_dispatch_window, 0}, {window_dispatch_message, 0}}, {-1, 1}},
     {window_dispatch_calls_wheel, 2, {{window_dispatch_window, 0}, {window_dispatch_message, 0}}, {-1, 1}},
 };
-// End of reference cases xypqzshzgs.
+// End of reference cases ptrnnqjkqv.
 // Reference cases, generated: set hxnvsgzwgp, 3 cases. Do not edit by hand.
 enum PanelFocusBuffer : int8_t { panel_focus_panel, panel_focus_kids, panel_focus_first, panel_focus_second, panel_focus_third, panel_focus_table, panel_focus_other };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -2165,7 +2165,7 @@ inline constexpr SingleEditTakesCase single_edit_takes_cases[] = {
     {"delete", 0u, 398, 0u},
 };
 // End of reference cases mxrzxgrkmz.
-// Reference cases, generated: set rkjnmtsmzw, 3 cases. Do not edit by hand.
+// Reference cases, generated: set jgzsqtswkq, 3 cases. Do not edit by hand.
 enum WindowDefaultKeyBuffer : int8_t { window_default_key_window, window_default_key_parent, window_default_key_table, window_default_key_msg };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -2190,9 +2190,9 @@ struct WindowDefaultKeyCase {
     uint32_t call_count{};
 };
 inline constexpr WindowDefaultKeyCase window_default_key_cases[] = {
-    {"code 0x197 with a parent", {window_default_key_window, 0}, {window_default_key_msg, 0}, {window_default_key_table, 0}, {window_default_key_parent, 0}, {window_default_key_table, 0}, 4198416u, 4198400u, 6, 407, 5u, 0, 1},
-    {"code 13 with a parent", {window_default_key_window, 0}, {window_default_key_msg, 0}, {window_default_key_table, 0}, {window_default_key_parent, 0}, {window_default_key_table, 0}, 4198416u, 4198400u, 6, 13, 5u, 1, 1},
-    {"code 0x197 without a parent", {window_default_key_window, 0}, {window_default_key_msg, 0}, {window_default_key_table, 0}, {-1, 0}, {-1, 0}, 4198416u, 4198400u, 6, 407, 939528960u, 2, 0},
+    {"code 0x197 with a parent", {window_default_key_window, 0}, {window_default_key_msg, 0}, {window_default_key_table, 0}, {window_default_key_parent, 0}, {window_default_key_table, 0}, 15416336u, 8900624u, 6, 407, 5u, 0, 1},
+    {"code 13 with a parent", {window_default_key_window, 0}, {window_default_key_msg, 0}, {window_default_key_table, 0}, {window_default_key_parent, 0}, {window_default_key_table, 0}, 15416336u, 8900624u, 6, 13, 5u, 1, 1},
+    {"code 0x197 without a parent", {window_default_key_window, 0}, {window_default_key_msg, 0}, {window_default_key_table, 0}, {-1, 0}, {-1, 0}, 15416336u, 8900624u, 6, 407, 939528960u, 2, 0},
 };
 enum WindowDefaultKeyCalled : uint8_t { window_default_key_calls_parent_key_down, window_default_key_calls_focus_target, window_default_key_calls_key_is_down, window_default_key_calls_set_focus };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -2207,7 +2207,7 @@ inline constexpr WindowDefaultKeyCall window_default_key_calls[] = {
     {window_default_key_calls_parent_key_down, 2, {{window_default_key_parent, 0}, {window_default_key_msg, 0}}, {-1, 5}},
     {window_default_key_calls_parent_key_down, 2, {{window_default_key_parent, 0}, {window_default_key_msg, 0}}, {-1, 5}},
 };
-// End of reference cases rkjnmtsmzw.
+// End of reference cases jgzsqtswkq.
 // clang-format on
 
 // ===========================================================================

@@ -20,7 +20,7 @@ using namespace oa::kingdoms;
 using ui::screens_dialogs::Screen;
 namespace fs = std::filesystem;
 
-// Reference cases, generated: set qgzrpjtgtj, 6 cases. Do not edit by hand.
+// Reference cases, generated: set qtxxznxtqw, 6 cases. Do not edit by hand.
 enum DialogControlBuffer : int8_t {
     dialog_control_box,
     dialog_control_note,
@@ -57,7 +57,7 @@ inline constexpr DialogControlCase dialog_control_cases[] = {
      {dialog_control_box, 0},
      {dialog_control_note, 0},
      0u,
-     4198528,
+     9111312,
      {dialog_control_control, 0},
      {dialog_control_label, 0},
      {79u, 107u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
@@ -69,7 +69,7 @@ inline constexpr DialogControlCase dialog_control_cases[] = {
      {dialog_control_box, 0},
      {dialog_control_note, 0},
      0u,
-     4198528,
+     9111312,
      {dialog_control_control, 0},
      {dialog_control_label, 0},
      {67u, 97u, 110u, 99u, 101u, 108u, 0u, 0u, 0u},
@@ -81,7 +81,7 @@ inline constexpr DialogControlCase dialog_control_cases[] = {
      {dialog_control_box, 0},
      {dialog_control_note, 0},
      0u,
-     4198528,
+     9111312,
      {dialog_control_control, 0},
      {dialog_control_label, 0},
      {89u, 101u, 115u, 0u, 0u, 0u, 0u, 0u, 0u},
@@ -93,7 +93,7 @@ inline constexpr DialogControlCase dialog_control_cases[] = {
      {dialog_control_box, 0},
      {dialog_control_note, 0},
      0u,
-     4198528,
+     9111312,
      {dialog_control_control, 0},
      {dialog_control_label, 0},
      {78u, 111u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
@@ -105,7 +105,7 @@ inline constexpr DialogControlCase dialog_control_cases[] = {
      {dialog_control_box, 0},
      {dialog_control_note, 0},
      0u,
-     4198528,
+     9111312,
      {dialog_control_control, 0},
      {dialog_control_label, 0},
      {77u, 101u, 115u, 115u, 97u, 103u, 101u, 0u, 0u},
@@ -117,7 +117,7 @@ inline constexpr DialogControlCase dialog_control_cases[] = {
      {dialog_control_box, 0},
      {dialog_control_note, 0},
      0u,
-     4198528,
+     9111312,
      {dialog_control_control, 0},
      {dialog_control_label, 0},
      {72u, 101u, 108u, 112u, 84u, 101u, 120u, 116u, 0u},
@@ -159,7 +159,7 @@ inline constexpr DialogControlCall dialog_control_calls[] = {
     {dialog_control_calls_result, 1, {{-1, 8}}, {-1, 0}},
 };
 
-// End of reference cases qgzrpjtgtj.
+// End of reference cases qtxxznxtqw.
 // Reference cases, generated: set xkpygwnthx, 2 cases. Do not edit by hand.
 enum ViewportBuffer : int8_t { viewport_widget, viewport_screen };
 

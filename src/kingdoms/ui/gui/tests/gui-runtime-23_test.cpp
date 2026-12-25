@@ -988,7 +988,7 @@ inline constexpr DockBarWriteCall dock_bar_write_calls[] = {
     {dock_bar_write_calls_write_panel, 2, {{dock_bar_write_dock, 0}, {dock_bar_write_source, 0}}, {-1, 60}},
 };
 // End of reference cases yrtnmywzpy.
-// Reference cases, generated: set kxxywsvmnk, 2 cases. Do not edit by hand.
+// Reference cases, generated: set nphsjgpygq, 2 cases. Do not edit by hand.
 enum DockRightDownBuffer : int8_t { dock_right_down_dock, dock_right_down_table, dock_right_down_msg };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1008,8 +1008,8 @@ struct DockRightDownCase {
     uint32_t call_count{};
 };
 inline constexpr DockRightDownCase dock_right_down_cases[] = {
-    {"handled", {dock_right_down_dock, 0}, {dock_right_down_msg, 0}, {dock_right_down_table, 0}, 4198400u, 1u, 0, 1},
-    {"not handled", {dock_right_down_dock, 0}, {dock_right_down_msg, 0}, {dock_right_down_table, 0}, 4198400u, 0u, 1, 1},
+    {"handled", {dock_right_down_dock, 0}, {dock_right_down_msg, 0}, {dock_right_down_table, 0}, 8900624u, 1u, 0, 1},
+    {"not handled", {dock_right_down_dock, 0}, {dock_right_down_msg, 0}, {dock_right_down_table, 0}, 8900624u, 0u, 1, 1},
 };
 enum DockRightDownCalled : uint8_t { dock_right_down_calls_handler };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -1024,8 +1024,8 @@ inline constexpr DockRightDownCall dock_right_down_calls[] = {
     {dock_right_down_calls_handler, 2, {{dock_right_down_dock, 0}, {dock_right_down_msg, 0}}, {-1, 1}},
     {dock_right_down_calls_handler, 2, {{dock_right_down_dock, 0}, {dock_right_down_msg, 0}}, {-1, 0}},
 };
-// End of reference cases kxxywsvmnk.
-// Reference cases, generated: set kznhhsqyxh, 2 cases. Do not edit by hand.
+// End of reference cases nphsjgpygq.
+// Reference cases, generated: set hhtnpzmtxq, 2 cases. Do not edit by hand.
 enum DockRightUpBuffer : int8_t { dock_right_up_dock, dock_right_up_table, dock_right_up_msg };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1045,8 +1045,8 @@ struct DockRightUpCase {
     uint32_t call_count{};
 };
 inline constexpr DockRightUpCase dock_right_up_cases[] = {
-    {"handled", {dock_right_up_dock, 0}, {dock_right_up_msg, 0}, {dock_right_up_table, 0}, 4198400u, 1u, 0, 1},
-    {"not handled", {dock_right_up_dock, 0}, {dock_right_up_msg, 0}, {dock_right_up_table, 0}, 4198400u, 0u, 1, 1},
+    {"handled", {dock_right_up_dock, 0}, {dock_right_up_msg, 0}, {dock_right_up_table, 0}, 8900624u, 1u, 0, 1},
+    {"not handled", {dock_right_up_dock, 0}, {dock_right_up_msg, 0}, {dock_right_up_table, 0}, 8900624u, 0u, 1, 1},
 };
 enum DockRightUpCalled : uint8_t { dock_right_up_calls_handler };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -1061,8 +1061,8 @@ inline constexpr DockRightUpCall dock_right_up_calls[] = {
     {dock_right_up_calls_handler, 2, {{dock_right_up_dock, 0}, {dock_right_up_msg, 0}}, {-1, 1}},
     {dock_right_up_calls_handler, 2, {{dock_right_up_dock, 0}, {dock_right_up_msg, 0}}, {-1, 0}},
 };
-// End of reference cases kznhhsqyxh.
-// Reference cases, generated: set yvrjsgmkkx, 2 cases. Do not edit by hand.
+// End of reference cases hhtnpzmtxq.
+// Reference cases, generated: set qtnnpkznjk, 2 cases. Do not edit by hand.
 enum DockMiddleDownBuffer : int8_t { dock_middle_down_dock, dock_middle_down_table, dock_middle_down_msg };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1082,8 +1082,8 @@ struct DockMiddleDownCase {
     uint32_t call_count{};
 };
 inline constexpr DockMiddleDownCase dock_middle_down_cases[] = {
-    {"handled", {dock_middle_down_dock, 0}, {dock_middle_down_msg, 0}, {dock_middle_down_table, 0}, 4198400u, 1u, 0, 1},
-    {"not handled", {dock_middle_down_dock, 0}, {dock_middle_down_msg, 0}, {dock_middle_down_table, 0}, 4198400u, 0u, 1, 1},
+    {"handled", {dock_middle_down_dock, 0}, {dock_middle_down_msg, 0}, {dock_middle_down_table, 0}, 8900624u, 1u, 0, 1},
+    {"not handled", {dock_middle_down_dock, 0}, {dock_middle_down_msg, 0}, {dock_middle_down_table, 0}, 8900624u, 0u, 1, 1},
 };
 enum DockMiddleDownCalled : uint8_t { dock_middle_down_calls_handler };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -1098,8 +1098,8 @@ inline constexpr DockMiddleDownCall dock_middle_down_calls[] = {
     {dock_middle_down_calls_handler, 2, {{dock_middle_down_dock, 0}, {dock_middle_down_msg, 0}}, {-1, 1}},
     {dock_middle_down_calls_handler, 2, {{dock_middle_down_dock, 0}, {dock_middle_down_msg, 0}}, {-1, 0}},
 };
-// End of reference cases yvrjsgmkkx.
-// Reference cases, generated: set tghzgprxjn, 2 cases. Do not edit by hand.
+// End of reference cases qtnnpkznjk.
+// Reference cases, generated: set ttqkyksswm, 2 cases. Do not edit by hand.
 enum DockMiddleUpBuffer : int8_t { dock_middle_up_dock, dock_middle_up_table, dock_middle_up_msg };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1119,8 +1119,8 @@ struct DockMiddleUpCase {
     uint32_t call_count{};
 };
 inline constexpr DockMiddleUpCase dock_middle_up_cases[] = {
-    {"handled", {dock_middle_up_dock, 0}, {dock_middle_up_msg, 0}, {dock_middle_up_table, 0}, 4198400u, 1u, 0, 1},
-    {"not handled", {dock_middle_up_dock, 0}, {dock_middle_up_msg, 0}, {dock_middle_up_table, 0}, 4198400u, 0u, 1, 1},
+    {"handled", {dock_middle_up_dock, 0}, {dock_middle_up_msg, 0}, {dock_middle_up_table, 0}, 8900624u, 1u, 0, 1},
+    {"not handled", {dock_middle_up_dock, 0}, {dock_middle_up_msg, 0}, {dock_middle_up_table, 0}, 8900624u, 0u, 1, 1},
 };
 enum DockMiddleUpCalled : uint8_t { dock_middle_up_calls_handler };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -1135,7 +1135,7 @@ inline constexpr DockMiddleUpCall dock_middle_up_calls[] = {
     {dock_middle_up_calls_handler, 2, {{dock_middle_up_dock, 0}, {dock_middle_up_msg, 0}}, {-1, 1}},
     {dock_middle_up_calls_handler, 2, {{dock_middle_up_dock, 0}, {dock_middle_up_msg, 0}}, {-1, 0}},
 };
-// End of reference cases tghzgprxjn.
+// End of reference cases ttqkyksswm.
 // Reference cases, generated: set ktwmyzwpgp, 2 cases. Do not edit by hand.
 enum PageConstructBuffer : int8_t { page_construct_control };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1472,7 +1472,7 @@ inline constexpr RemovePageCase remove_page_cases[] = {
     {"null object and a page 0", {remove_page_control, 0}, 0u, {remove_page_slots, 0}, {remove_page_slots, 4}, {{remove_page_pair, 0}, {-1, 0}}, 0u},
 };
 // End of reference cases rvwtggnnxx.
-// Reference cases, generated: set yxnrwnssms, 5 cases. Do not edit by hand.
+// Reference cases, generated: set wtyjyvsqqw, 5 cases. Do not edit by hand.
 enum PageNotifyBuffer : int8_t { page_notify_control, page_notify_slots, page_notify_pair, page_notify_page_a, page_notify_page_b, page_notify_tab, page_notify_note, page_notify_parent_obj, page_notify_table };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1508,7 +1508,7 @@ inline constexpr PageNotifyCase page_notify_cases[] = {
     {"no event", {page_notify_control, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {{-1, 0}, {-1, 0}}, {-1, 0}, {-1, 0}, 0u, 0u, 0, {-1, 0}, {-1, 0}, 0u, 0, 0, 0, 0},
     {"tab shows its page", {page_notify_control, 0}, {page_notify_note, 0}, {-1, 0}, {page_notify_page_b, 0}, {page_notify_slots, 0}, {page_notify_slots, 8}, {{-1, 0}, {page_notify_pair, 0}}, {page_notify_page_a, 0}, {page_notify_tab, 0}, 0u, 1u, 1, {page_notify_tab, 0}, {-1, 0}, 0u, 0, 3, 0, 0},
     {"unknown tab", {page_notify_control, 0}, {page_notify_note, 0}, {-1, 0}, {page_notify_page_b, 0}, {page_notify_slots, 0}, {page_notify_slots, 8}, {{-1, 0}, {page_notify_pair, 0}}, {page_notify_page_a, 0}, {page_notify_page_b, 0}, 0u, 1u, 1, {page_notify_tab, 0}, {-1, 0}, 0u, 3, 0, 0, 0},
-    {"other event to the parent", {page_notify_control, 0}, {page_notify_note, 0}, {page_notify_parent_obj, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {{-1, 0}, {-1, 0}}, {-1, 0}, {-1, 0}, 0u, 0u, 2, {page_notify_tab, 0}, {page_notify_table, 0}, 4198400u, 3, 0, 0, 1},
+    {"other event to the parent", {page_notify_control, 0}, {page_notify_note, 0}, {page_notify_parent_obj, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {{-1, 0}, {-1, 0}}, {-1, 0}, {-1, 0}, 0u, 0u, 2, {page_notify_tab, 0}, {page_notify_table, 0}, 8900624u, 3, 0, 0, 1},
     {"other event and no parent", {page_notify_control, 0}, {page_notify_note, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {{-1, 0}, {-1, 0}}, {-1, 0}, {-1, 0}, 0u, 0u, 2, {page_notify_tab, 0}, {-1, 0}, 0u, 3, 0, 1, 0},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
@@ -1534,7 +1534,7 @@ struct PageNotifyCall {
 inline constexpr PageNotifyCall page_notify_calls[] = {
     {page_notify_calls_notify, 2, {{page_notify_parent_obj, 0}, {page_notify_note, 0}}, {-1, 0}},
 };
-// End of reference cases yxnrwnssms.
+// End of reference cases wtyjyvsqqw.
 // Reference cases, generated: set pkmmsnzgvh, 9 cases. Do not edit by hand.
 enum CycleFocusBuffer : int8_t { cycle_focus_control, cycle_focus_slots, cycle_focus_child_a, cycle_focus_child_b, cycle_focus_parent_obj, cycle_focus_methods };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1944,7 +1944,7 @@ inline constexpr IwndClassCase iwnd_class_cases[] = {
     {"absent", {-1, 0}, 0u},
 };
 // End of reference cases strmgqvvgv.
-// Reference cases, generated: set vpvgggqmqj, 6 cases. Do not edit by hand.
+// Reference cases, generated: set zxmrhnqtzs, 6 cases. Do not edit by hand.
 enum IwndFocusBuffer : int8_t { iwnd_focus_frame, iwnd_focus_slots, iwnd_focus_kid_a, iwnd_focus_kid_b, iwnd_focus_parent_obj, iwnd_focus_table };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1974,11 +1974,11 @@ struct IwndFocusCase {
     uint32_t call_count{};
 };
 inline constexpr IwndFocusCase iwnd_focus_cases[] = {
-    {"forward from none", {iwnd_focus_frame, 0}, {-1, 0}, 0u, 0u, 0u, {-1, 0}, {iwnd_focus_slots, 0}, {iwnd_focus_slots, 8}, 0u, {{iwnd_focus_kid_a, 0}, {iwnd_focus_kid_b, 0}}, {iwnd_focus_table, 0}, {iwnd_focus_table, 0}, {-1, 0}, 4198400u, {iwnd_focus_kid_b, 0}, 0, 2},
-    {"backward from the first wraps", {iwnd_focus_frame, 0}, {iwnd_focus_kid_a, 0}, 1u, 0u, 0u, {-1, 0}, {iwnd_focus_slots, 0}, {iwnd_focus_slots, 8}, 0u, {{iwnd_focus_kid_a, 0}, {iwnd_focus_kid_b, 0}}, {iwnd_focus_table, 0}, {iwnd_focus_table, 0}, {-1, 0}, 4198400u, {iwnd_focus_kid_b, 0}, 2, 1},
-    {"forward from the last wraps", {iwnd_focus_frame, 0}, {iwnd_focus_kid_b, 0}, 0u, 0u, 0u, {-1, 0}, {iwnd_focus_slots, 0}, {iwnd_focus_slots, 8}, 0u, {{iwnd_focus_kid_a, 0}, {iwnd_focus_kid_b, 0}}, {iwnd_focus_table, 0}, {iwnd_focus_table, 0}, {-1, 0}, 4198400u, {iwnd_focus_kid_a, 0}, 3, 1},
-    {"all decline, shown and focusable", {iwnd_focus_frame, 0}, {-1, 0}, 0u, 1u, 1u, {-1, 0}, {iwnd_focus_slots, 0}, {iwnd_focus_slots, 8}, 0u, {{iwnd_focus_kid_a, 0}, {-1, 0}}, {iwnd_focus_table, 0}, {-1, 0}, {-1, 0}, 4198400u, {iwnd_focus_frame, 0}, 4, 1},
-    {"minimised asks the parent forwards", {iwnd_focus_frame, 0}, {-1, 0}, 1u, 0u, 0u, {iwnd_focus_parent_obj, 0}, {iwnd_focus_slots, 0}, {iwnd_focus_slots, 8}, 1u, {{iwnd_focus_kid_a, 0}, {iwnd_focus_kid_b, 0}}, {-1, 0}, {-1, 0}, {iwnd_focus_table, 0}, 4198400u, {iwnd_focus_parent_obj, 0}, 5, 1},
+    {"forward from none", {iwnd_focus_frame, 0}, {-1, 0}, 0u, 0u, 0u, {-1, 0}, {iwnd_focus_slots, 0}, {iwnd_focus_slots, 8}, 0u, {{iwnd_focus_kid_a, 0}, {iwnd_focus_kid_b, 0}}, {iwnd_focus_table, 0}, {iwnd_focus_table, 0}, {-1, 0}, 8900624u, {iwnd_focus_kid_b, 0}, 0, 2},
+    {"backward from the first wraps", {iwnd_focus_frame, 0}, {iwnd_focus_kid_a, 0}, 1u, 0u, 0u, {-1, 0}, {iwnd_focus_slots, 0}, {iwnd_focus_slots, 8}, 0u, {{iwnd_focus_kid_a, 0}, {iwnd_focus_kid_b, 0}}, {iwnd_focus_table, 0}, {iwnd_focus_table, 0}, {-1, 0}, 8900624u, {iwnd_focus_kid_b, 0}, 2, 1},
+    {"forward from the last wraps", {iwnd_focus_frame, 0}, {iwnd_focus_kid_b, 0}, 0u, 0u, 0u, {-1, 0}, {iwnd_focus_slots, 0}, {iwnd_focus_slots, 8}, 0u, {{iwnd_focus_kid_a, 0}, {iwnd_focus_kid_b, 0}}, {iwnd_focus_table, 0}, {iwnd_focus_table, 0}, {-1, 0}, 8900624u, {iwnd_focus_kid_a, 0}, 3, 1},
+    {"all decline, shown and focusable", {iwnd_focus_frame, 0}, {-1, 0}, 0u, 1u, 1u, {-1, 0}, {iwnd_focus_slots, 0}, {iwnd_focus_slots, 8}, 0u, {{iwnd_focus_kid_a, 0}, {-1, 0}}, {iwnd_focus_table, 0}, {-1, 0}, {-1, 0}, 8900624u, {iwnd_focus_frame, 0}, 4, 1},
+    {"minimised asks the parent forwards", {iwnd_focus_frame, 0}, {-1, 0}, 1u, 0u, 0u, {iwnd_focus_parent_obj, 0}, {iwnd_focus_slots, 0}, {iwnd_focus_slots, 8}, 1u, {{iwnd_focus_kid_a, 0}, {iwnd_focus_kid_b, 0}}, {-1, 0}, {-1, 0}, {iwnd_focus_table, 0}, 8900624u, {iwnd_focus_parent_obj, 0}, 5, 1},
     {"no children and no parent", {iwnd_focus_frame, 0}, {-1, 0}, 0u, 0u, 0u, {-1, 0}, {-1, 0}, {-1, 0}, 0u, {{-1, 0}, {-1, 0}}, {-1, 0}, {-1, 0}, {-1, 0}, 0u, {-1, 0}, 6, 0},
 };
 enum IwndFocusCalled : uint8_t { iwnd_focus_calls_focus };
@@ -1998,7 +1998,7 @@ inline constexpr IwndFocusCall iwnd_focus_calls[] = {
     {iwnd_focus_calls_focus, 3, {{iwnd_focus_kid_a, 0}, {iwnd_focus_frame, 0}, {-1, 0}}, {-1, 0}},
     {iwnd_focus_calls_focus, 3, {{iwnd_focus_parent_obj, 0}, {iwnd_focus_frame, 0}, {-1, 0}}, {iwnd_focus_parent_obj, 0}},
 };
-// End of reference cases vpvgggqmqj.
+// End of reference cases zxmrhnqtzs.
 // Reference cases, generated: set hzjhjvmmjq, 5 cases. Do not edit by hand.
 enum IwndMinimizeBuffer : int8_t { iwnd_minimize_frame, iwnd_minimize_source, iwnd_minimize_text, iwnd_minimize_note };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -2039,7 +2039,7 @@ inline constexpr IwndMinimizeCall iwnd_minimize_calls[] = {
     {iwnd_minimize_calls_minimize, 1, {{iwnd_minimize_frame, 0}}, {-1, 0}},
 };
 // End of reference cases hzjhjvmmjq.
-// Reference cases, generated: set spyqqrtzsg, 3 cases. Do not edit by hand.
+// Reference cases, generated: set pzvzrghxzp, 3 cases. Do not edit by hand.
 enum BeginDragBuffer : int8_t { begin_drag_frame, begin_drag_table, begin_drag_msg };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -2067,9 +2067,9 @@ struct BeginDragCase {
     uint32_t call_count{};
 };
 inline constexpr BeginDragCase begin_drag_cases[] = {
-    {"press inside", {begin_drag_frame, 0}, {begin_drag_msg, 0}, {begin_drag_table, 0}, 0u, 3, 4, 4198400u, 31, 41, 1u, 0, 3, 0, 2},
-    {"press outside", {begin_drag_frame, 0}, {begin_drag_msg, 0}, {begin_drag_table, 0}, 0u, 3, 4, 4198400u, 31, 41, 1u, 3, 0, 2, 1},
-    {"no message", {begin_drag_frame, 0}, {-1, 0}, {begin_drag_table, 0}, 0u, 0, 0, 4198400u, 0, 0, 0u, 3, 0, 3, 0},
+    {"press inside", {begin_drag_frame, 0}, {begin_drag_msg, 0}, {begin_drag_table, 0}, 0u, 3, 4, 8900624u, 31, 41, 1u, 0, 3, 0, 2},
+    {"press outside", {begin_drag_frame, 0}, {begin_drag_msg, 0}, {begin_drag_table, 0}, 0u, 3, 4, 8900624u, 31, 41, 1u, 3, 0, 2, 1},
+    {"no message", {begin_drag_frame, 0}, {-1, 0}, {begin_drag_table, 0}, 0u, 0, 0, 8900624u, 0, 0, 0u, 3, 0, 3, 0},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct BeginDragChange {
@@ -2096,7 +2096,7 @@ inline constexpr BeginDragCall begin_drag_calls[] = {
     {begin_drag_calls_capture, 1, {{begin_drag_frame, 0}}, {-1, 0}},
     {begin_drag_calls_contains, 3, {{begin_drag_frame, 0}, {-1, 31}, {-1, 41}}, {-1, 0}},
 };
-// End of reference cases spyqqrtzsg.
+// End of reference cases pzvzrghxzp.
 // Reference cases, generated: set zppsspxygy, 6 cases. Do not edit by hand.
 enum DragBuffer : int8_t { drag_frame, drag_msg };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
