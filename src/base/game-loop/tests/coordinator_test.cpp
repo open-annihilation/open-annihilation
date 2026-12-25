@@ -613,7 +613,8 @@ void test_modes() {
 } // namespace
 
 // A multiplayer session restarts the requested and actual speed at the normal
-// speed, 10; every session clears the tick remainder.
+// speed, 10; a single player one keeps its speeds, except that it never starts
+// at 0, where no tick runs. Every session clears the tick remainder.
 void test_mode_timing_reset() {
     Timing t{};
     t.requested_rate = 17;
@@ -630,6 +631,24 @@ void test_mode_timing_reset() {
         t.requested_rate == 10 && t.actual_rate == 10 && t.remainder == 0.0f,
         "multiplayer normal speed"
     );
+    t.requested_rate = 0;
+    t.actual_rate = 0;
+    reset_mode_timing(t, false);
+    require(t.requested_rate == 10 && t.actual_rate == 10, "a saved speed of 0 starts at normal");
+    t.requested_rate = 0;
+    t.actual_rate = 5;
+    reset_mode_timing(t, false);
+    require(t.requested_rate == 10 && t.actual_rate == 10, "a requested 0 starts both at normal");
+    t.requested_rate = 7;
+    t.actual_rate = 0;
+    reset_mode_timing(t, false);
+    require(
+        t.requested_rate == 7 && t.actual_rate == 7, "an actual 0 starts at the requested speed"
+    );
+    t.requested_rate = 1;
+    t.actual_rate = 1;
+    reset_mode_timing(t, false);
+    require(t.requested_rate == 1 && t.actual_rate == 1, "a saved speed of 1 is kept");
 }
 
 // The lag guard lets steps run while a remote player was heard within the

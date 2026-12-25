@@ -227,7 +227,8 @@ skirmish with `--mcp` and `--give-orders` and reads the units and a
 factory's queue. `native-mcp-map` starts a skirmish with `--mcp` and
 compares the sight and explored grids with the minimap's fog, then reads
 the map and the contacts. `native-mcp-play` starts a skirmish through
-`--fark` and checks that `game.speed` and `game.pause` are what
+`--fark` with a saved game speed of 0, checks that the match starts at the
+normal speed and advances, and that `game.speed` and `game.pause` are what
 `game.status` reports. `native-mcp-camera` centres a unit, zooms, and checks
 that `camera.get`, the view's span and a screenshot of that ground follow.
 `native-mcp-clock` runs that skirmish twice with `--mcp-clock stepped`,

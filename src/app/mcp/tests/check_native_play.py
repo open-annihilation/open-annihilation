@@ -7,7 +7,9 @@
 The game runs on the dummy SDL drivers with --mcp and --fark. Standard
 input and output are the MCP stream; the log goes to a scratch folder, so
 a log line is not an MCP message. The check clicks through the menus on
-the automation endpoint, then sets the speed and pauses and resumes. Each
+the automation endpoint. The preferences hold a game speed of 0, at which
+no tick would run, so the match has to start at the normal speed and
+advance. The check then sets the speed and pauses and resumes. Each
 answer names the tick the change landed on, and game.status reports the
 same speed and pause. game.quit then leaves the game.
 """
@@ -33,6 +35,7 @@ START_TIMEOUT = 120
 STEP_TIMEOUT = 30
 SETTLE_TIMEOUT = 30
 END_TIMEOUT = 60
+NORMAL_SPEED = 10
 
 
 class Failure(Exception):
@@ -194,7 +197,10 @@ def main():
     with tempfile.TemporaryDirectory(prefix="M05-mcp-play-", dir=root) as work:
         workdir = Path(work)
         preferences = workdir / "mcp.conf"
-        preferences.write_text(automation.PREFERENCES, encoding="utf-8")
+        # A saved speed of 0, which a mod's wider speed range can leave behind.
+        preferences.write_text(
+            automation.PREFERENCES + '"Total Annihilation|gamespeed" "0"\n', encoding="utf-8"
+        )
         log_dir = workdir / "logs"
         user_folder = workdir / "user"
         endpoint_file = workdir / "endpoint" / "automation.json"
@@ -296,7 +302,14 @@ def main():
             else:
                 raise Failure(f"the match did not settle: {status}")
             current = status["speed"]
-            target = 12 if current == 4 else 4
+            require(current == NORMAL_SPEED, f"a saved speed of 0 started the match at {status}")
+            started_at = status.get("tick")
+            require(isinstance(started_at, int), f"status names no tick: {status}")
+            deadline = time.monotonic() + SETTLE_TIMEOUT
+            while mcp.tool("game.status").get("tick", 0) <= started_at:
+                require(time.monotonic() < deadline, f"no tick ran after {started_at}")
+                time.sleep(0.1)
+            target = 4
             changed = mcp.tool("game.speed", {"speed": target})
             applied = changed.get("applied_tick")
             require(changed.get("speed") == target, f"speed answered {changed}")
