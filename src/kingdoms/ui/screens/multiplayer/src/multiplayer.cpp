@@ -353,6 +353,11 @@ struct Screens::State {
     oa::netgame::http::Lookup lookup;
     std::string pending_host;
 
+    /// Leaves the connection screen out of the War Room.
+    std::span<Widget> visible_panels(bool war_room) {
+        return std::span(layers).subspan(war_room ? 1 : 0);
+    }
+
     bool on_info() const {
         return screen == information || screen == briefing || screen == settings_page;
     }
@@ -2147,8 +2152,11 @@ std::span<const Widget> Screens::controls() const {
 }
 
 std::span<const Widget> Screens::panels() const {
-    // Leave the connection screen out of the War Room.
-    return std::span<const Widget>(state_->layers).subspan(in_war_room() ? 1 : 0);
+    return state_->visible_panels(in_war_room());
+}
+
+std::span<Widget> Screens::panels_for_drawing() {
+    return state_->visible_panels(in_war_room());
 }
 
 void Screens::show_hint(Hint hint) {

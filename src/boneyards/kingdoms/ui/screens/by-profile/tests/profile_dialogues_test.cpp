@@ -1036,8 +1036,11 @@ Widget open_edit(Session& session, const oa::AssetStore& files) {
     OA_CHECK(session.dialogues.screen() == "byprofileeditdialogue");
     session.dialogues.opened(panel, files);
     OA_CHECK(!session.dialogues.refresh(panel, files));
+    // A newly received biography starts with its own view.
+    control(panel, "Biography").first_row = 1;
     session.pump(2);
     OA_CHECK(session.dialogues.refresh(panel, files));
+    OA_CHECK(control(panel, "Biography").first_row == 0);
     OA_CHECK(!session.dialogues.refresh(panel, files));
     return panel;
 }

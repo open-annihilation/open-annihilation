@@ -64,8 +64,13 @@ constexpr const char* kLeaveUnfinished =
     "Jeff - He'll buy you some coffee";
 
 void fill_entry(Widget& panel, std::string_view name, const std::string& text) {
-    if (Widget* control = find(panel, name))
+    if (Widget* control = find(panel, name)) {
         control->edit_text = {static_cast<int32_t>(text.size()), text};
+        if (control->kind == oa::formats::gui::Kind::edit_box) {
+            control->first_row = 0;
+            control->caret = control->edit_text.length;
+        }
+    }
 }
 
 /// An edit dialogue's fields as the server last gave them.

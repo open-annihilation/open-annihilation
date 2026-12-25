@@ -244,6 +244,9 @@ class Screens {
     [[nodiscard]] std::span<const formats::gui::Widget> controls() const;
     /// Returns the visible panels from back to front in screen coordinates.
     [[nodiscard]] std::span<const formats::gui::Widget> panels() const;
+    /// Lets the painter keep the view of an entry as it measures the lines.
+    /// @return the same panels as panels(), in drawing order
+    [[nodiscard]] std::span<formats::gui::Widget> panels_for_drawing();
     /// Returns the box that dims everything beneath it: the one in front, while
     /// it leaves some of the screen behind it in view. Null when there is none.
     /// The panels beneath it do not dim each other.

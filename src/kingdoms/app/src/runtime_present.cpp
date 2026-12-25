@@ -178,7 +178,7 @@ bool draw_hint(Runtime& runtime, const multiplayer::Hint& hint) {
 
 /// Draws the visible rows of the profile entry around its caret. A newly
 /// received biography has the caret at its end even before it takes focus.
-bool draw_biography(Runtime& runtime, const formats::gui::Widget& box) {
+bool draw_biography(Runtime& runtime, formats::gui::Widget& box) {
     namespace drawing = oa::present::drawing;
     constexpr int32_t pitch = 17, left = 1, top = 4;
     const int32_t room = box.width - 2 * box.inset;
@@ -216,12 +216,17 @@ bool draw_biography(Runtime& runtime, const formats::gui::Widget& box) {
     }
     rows.push_back({first_byte, text.size() - first_byte});
     const auto caret = runtime.opponents->caret_in(box);
-    const auto at = caret.value_or(text.size());
+    if (caret)
+        box.caret = static_cast<int32_t>(*caret);
+    const auto at = static_cast<std::size_t>(box.caret);
     std::size_t current = 0;
     while (current + 1 < rows.size() && rows[current + 1].offset <= at)
         ++current;
     const auto count = static_cast<std::size_t>((box.height - 1) / pitch);
-    const auto first = current + 1 > count ? current + 1 - count : 0;
+    // Move the view only when the caret crosses its top or bottom edge.
+    const auto earliest = current + 1 > count ? current + 1 - count : 0;
+    const auto first = std::clamp(static_cast<std::size_t>(box.first_row), earliest, current);
+    box.first_row = static_cast<int32_t>(first);
     formats::gui::Widget visible;
     for (auto i = first; i < rows.size() && i < first + count; ++i) {
         auto& line = visible.children.emplace_back();
@@ -453,9 +458,9 @@ bool compose_menu(Runtime& runtime) {
         return compose_adventure(runtime) && draw_chooser(runtime, *runtime.composed);
     if (runtime.opponents) {
         runtime.composed = *runtime.background_frame;
-        const auto panels = runtime.opponents->panels();
+        const auto panels = runtime.opponents->panels_for_drawing();
         const auto* front = runtime.opponents->front_box();
-        for (const auto& source : panels) {
+        for (auto& source : panels) {
             auto panel = source;
             if (&source == front)
                 dim_frame(*runtime.composed);
@@ -522,7 +527,7 @@ bool compose_menu(Runtime& runtime) {
             }
             // The line typed in draws its own caret.
             for (std::size_t index = 0; index < source.children.size(); ++index) {
-                const auto& entry = source.children[index];
+                auto& entry = source.children[index];
                 if (entry.kind != Kind::edit_box)
                     continue;
                 if (panel.children[index].kind == Kind::edit_box) {
