@@ -39,6 +39,8 @@ line.
   Start (Menu on the Steam Deck) ends the movie as skipped (`skips_movie`). A
   mouse button, the arrows and the function keys do not. Every gamepad is
   open while a movie plays, since SDL sends only an open gamepad's buttons.
+  Which keys type a character is `types_a_character`
+  (`oa/media/movie_keys.hpp`), which Kingdoms' films ask too.
   Other window events go to `PlaybackHooks`.
 - **Memory.** One movie keeps its frame tables, its four Huffman tables,
   one frame of palette indices, one RGB frame (and a doubled one in height

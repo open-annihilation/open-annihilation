@@ -150,6 +150,8 @@ bool Window::pump(uint32_t wait_ms, std::vector<MenuEvent>& events) {
             MenuEvent made;
             made.focused = SDL_GetKeyboardFocus() == parts_->window;
             if (parts_->game.place_points(input, event) && menu_from_input(input, made)) {
+                made.num_lock =
+                    event.type == SDL_EVENT_KEY_DOWN && (event.key.mod & SDL_KMOD_NUM) != 0;
                 if (input.window)
                     parts_->pointer_at = *input.window;
                 events.push_back(made);

@@ -1070,6 +1070,28 @@ void movie_devices() {
         hooks.dispatch(hooks.context);
         OA_CHECK(!hooks.peek(hooks.context));
     }
+
+    // The keypad's Enter types a character, its digits only with Num Lock on,
+    // and Delete none.
+    struct {
+        SDL_Keycode code;
+        SDL_Keymod held;
+        Event event;
+    } const typed[] = {
+        {SDLK_KP_ENTER, SDL_KMOD_NONE, Event::character},
+        {SDLK_KP_4, SDL_KMOD_NUM, Event::character},
+        {SDLK_KP_4, SDL_KMOD_NONE, Event::other},
+        {SDLK_DELETE, SDL_KMOD_NUM, Event::other},
+    };
+
+    for (const auto& press : typed) {
+        key.key.key = press.code;
+        key.key.mod = press.held;
+        OA_CHECK(SDL_PushEvent(&key));
+        OA_CHECK(hooks.poll(hooks.context) == press.event);
+        hooks.dispatch(hooks.context);
+        OA_CHECK(!hooks.peek(hooks.context));
+    }
     cinema.input.push_back({app::MenuEvent::Kind::release});
     OA_CHECK(hooks.poll(hooks.context) == Event::other);
     hooks.dispatch(hooks.context);

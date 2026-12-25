@@ -394,10 +394,16 @@ void test_skip_events() {
         return event;
     };
     check(oa::media::skips_movie(key(SDLK_ESCAPE)), "Escape skips a movie");
-    for (const auto code : {SDLK_RETURN, SDLK_SPACE, SDLK_A, SDLK_B, SDLK_7, SDLK_TAB})
+    for (const auto code :
+         {SDLK_RETURN, SDLK_SPACE, SDLK_A, SDLK_B, SDLK_7, SDLK_TAB, SDLK_KP_ENTER})
         check(oa::media::skips_movie(key(code)), "a key that types a character skips a movie");
-    for (const auto code : {SDLK_LSHIFT, SDLK_LCTRL, SDLK_LALT, SDLK_F5, SDLK_LEFT, SDLK_UNKNOWN})
+    for (const auto code :
+         {SDLK_LSHIFT, SDLK_LCTRL, SDLK_LALT, SDLK_F5, SDLK_LEFT, SDLK_DELETE, SDLK_UNKNOWN})
         check(!oa::media::skips_movie(key(code)), "a key that types nothing skips no movie");
+    SDL_Event keypad_digit = key(SDLK_KP_4);
+    check(!oa::media::skips_movie(keypad_digit), "a keypad arrow skips no movie");
+    keypad_digit.key.mod = SDL_KMOD_NUM;
+    check(oa::media::skips_movie(keypad_digit), "a keypad digit skips a movie");
     for (const auto held : {SDL_KMOD_LALT, SDL_KMOD_LGUI}) {
         SDL_Event window_key = key(SDLK_RETURN);
         window_key.key.mod = held;

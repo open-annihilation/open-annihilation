@@ -70,7 +70,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-platform-screen-reader oa-app-sh
   oa-options oa-ui-key-bindings oa-ui-settings oa-ui-game-switch oa-ui-game-picker oa-ui-engine-settings oa-ui-kit oa-kingdoms-ui-shell oa-kingdoms-present-output oa-kingdoms-present-surface
   oa-formats-gaf oa-formats-fnt oa-kingdoms-present-palette oa-present-drawing oa-kingdoms-present-blit
   oa-kingdoms-ui-screens-ingame-menus oa-ui-pad-controls
-  oa-app-automation-input oa-formats-json oa-base-threads oa-kingdoms-core-ui
+  oa-app-automation-input oa-formats-json oa-base-threads oa-kingdoms-core-ui oa-media-movie-surface
   oa-kingdoms-ui-screens-multiplayer oa-kingdoms-ui-multiplayer oa-app-shell-user-folder
   oa-app-shell-web-address oa-app-shell-window-icon oa-platform-game-installs
   oa-app-shell-settings-store oa-app-shell-graphics-packs oa-app-shell-render-policy

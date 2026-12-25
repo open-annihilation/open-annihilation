@@ -59,6 +59,7 @@ struct MenuEvent {
     bool primary{};           ///< Control or Command was held for this key
     uint16_t scancode{};      ///< SDL scancode of a key, zero when the event has none
     bool shift{};             ///< Shift was held
+    bool num_lock{};          ///< Num Lock was on for this key
     bool middle{};            ///< the middle mouse button on a press or release
     bool finger{};            ///< the press, release or move came from a finger
     uint64_t finger_id{};     ///< which finger, so two held at once stay apart

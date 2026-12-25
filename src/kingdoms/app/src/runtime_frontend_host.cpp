@@ -7,6 +7,7 @@
 
 #include "runtime_calls.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
+#include "oa/media/movie_keys.hpp"
 
 namespace oa::kingdoms::app {
 
@@ -259,10 +260,8 @@ namespace {
 bool typed_for_the_next_screen(const MenuEvent& event) {
     if (event.kind != MenuEvent::Kind::key || event.system)
         return false;
-    constexpr int32_t last_character = 0x10ffff;
-    constexpr int32_t escape = 0x1b;
-    const bool surrogate = event.key >= 0xd800 && event.key <= 0xdfff;
-    return event.key > 0 && event.key <= last_character && !surrogate && event.key != escape;
+    return event.key != menu_keys::escape &&
+           oa::media::types_a_character(static_cast<uint32_t>(event.key), event.num_lock);
 }
 
 } // namespace

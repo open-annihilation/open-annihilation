@@ -4,6 +4,7 @@
 #include "cinema.hpp"
 #include "game_sound.hpp"
 
+#include "oa/media/movie_keys.hpp"
 #include "oa/platform/system.hpp"
 
 namespace oa::kingdoms::app {
@@ -28,11 +29,7 @@ movies::Event Cinema::poll() {
     if (event_.kind == MenuEvent::Kind::key) {
         if (event_.system)
             return Event::system_key;
-        // A layout can supply a Unicode character. Navigation and function
-        // keys have codes outside the Unicode range.
-        constexpr int32_t last_character = 0x10ffff;
-        const bool surrogate = event_.key >= 0xd800 && event_.key <= 0xdfff;
-        if (event_.key > 0 && event_.key <= last_character && !surrogate)
+        if (oa::media::types_a_character(static_cast<uint32_t>(event_.key), event_.num_lock))
             return Event::character;
     }
     return Event::other;

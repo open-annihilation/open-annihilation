@@ -5,6 +5,7 @@
 #include "oa/audio/sound_output.hpp"
 #include "oa/formats/smacker.hpp"
 #include "oa/formats/smacker/decoder.hpp"
+#include "oa/media/movie_keys.hpp"
 #include "oa/present/output.hpp"
 
 #include <SDL3/SDL.h>
@@ -257,9 +258,7 @@ bool skips_movie(const SDL_Event& event) noexcept {
     case SDL_EVENT_FINGER_DOWN:
         return true;
     case SDL_EVENT_KEY_DOWN:
-        // The keys outside the characters carry one of these two marks.
-        return event.key.key != SDLK_UNKNOWN &&
-               (event.key.key & (SDLK_SCANCODE_MASK | SDLK_EXTENDED_MASK)) == 0 &&
+        return types_a_character(event.key.key, (event.key.mod & SDL_KMOD_NUM) != 0) &&
                (event.key.mod & (SDL_KMOD_ALT | SDL_KMOD_GUI)) == 0;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
         return event.gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH ||
