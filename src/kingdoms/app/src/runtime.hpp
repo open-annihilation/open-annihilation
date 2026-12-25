@@ -215,6 +215,12 @@ struct Runtime {
     /// Held scancodes across steps without an SDL event queue.
     std::array<bool, oa::app::automation::scancode_limit> held_keys{};
 
+    /// Letters that held keys typed in a local connection box and that have not come as text yet.
+    std::string connection_letters{};
+
+    /// The newest of those letters is the last thing done, so the key's text can still replace it.
+    bool connection_letter_last{};
+
     /// Owned first so reverse destruction tears down sound, cinema and every
     /// audio stream before the window finishes SDL.
     std::unique_ptr<Window> window{};

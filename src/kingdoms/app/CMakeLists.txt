@@ -699,6 +699,18 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-app-multiplayer-fixture PUBLIC oa-kingdoms-ui-screens-multiplayer
     PRIVATE oa-kingdoms-app oa-test-support oa-options)
 
+  # A player who goes to a battle room by clicks and keys, for the tests of
+  # both ways there.
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_library(oa-kingdoms-app-visitor-fixture STATIC tests/visitor_fixture.cpp)
+    add_library(oa::kingdoms::app::visitor_fixture ALIAS oa-kingdoms-app-visitor-fixture)
+    target_include_directories(oa-kingdoms-app-visitor-fixture PUBLIC tests/include PRIVATE src
+      $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
+    target_link_libraries(oa-kingdoms-app-visitor-fixture PUBLIC oa-kingdoms-app-extension
+      PRIVATE oa-kingdoms-app-multiplayer-fixture oa-kingdoms-app oa-kingdoms-ui-screens-multiplayer
+        oa-formats-gui oa-test-game-data oa-test-support oa-options)
+  endif()
+
   add_executable(oa-kingdoms-app-input-test tests/menu_input_test.cpp)
   target_include_directories(oa-kingdoms-app-input-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-input-test PRIVATE oa-kingdoms-app oa-kingdoms-ui-language oa-kingdoms-ui-gui oa-kingdoms-ui-screens-campaign oa-kingdoms-platform oa-kingdoms-data-campaign oa-kingdoms-sim-scenario oa-formats-tdf oa-formats-gui oa-platform-preferences

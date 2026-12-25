@@ -2568,107 +2568,66 @@ struct GatheredPeople final : multiplayer::WarRoomDialogue {
     std::span<const multiplayer::DialogueList> lists() const override { return {&list, 1}; }
 };
 
-/// A panel rebuilt in the same room keeps its draft. A different room starts empty, even
-/// after the player has filled in each of the password boxes on the way there.
-void private_entries(Runtime& game, GatheredPeople& dialogue) {
-    const auto send = [&](const MenuEvent& event) { runtime_calls::take_menu_input(game, event); };
-    const auto type = [&](std::string_view letters) {
-        MenuEvent event{Kind::text};
-        event.text = letters;
-        send(event);
-    };
-    const auto fill = [&](std::string_view screen, std::string_view field) {
-        dialogue.active = screen;
-        auto& boxes = *game.opponents;
-        if (boxes.current() != screen)
-            OA_CHECK(boxes.open(screen));
-        const auto controls = boxes.controls();
-        const auto entry = std::ranges::find_if(controls, [&](const auto& widget) {
-            return widget.name.text == field;
-        });
-        OA_CHECK(entry != controls.end());
-        if (entry == controls.end())
-            return;
-        boxes.activate(static_cast<std::size_t>(entry - controls.begin()));
-        if (screen == "hostgame") {
-            // The window gives both the key and its letter.
-            game.cinema.input.push_back({Kind::key, 0, 0, 'k'});
-            game.cinema.input.push_back({.kind = Kind::text, .text = "k"});
-            game.cinema.input.push_back({Kind::key_up, 0, 0, 'k'});
-            OA_CHECK(runtime_calls::receive_input(&game));
-        } else {
-            send({Kind::key, 0, 0, 'k'});
-            send({Kind::key_up, 0, 0, 'k'});
-        }
-        if (field == "GameName") {
-            type("ings");
-            OA_CHECK(entry->edit_text.text == "kings");
-            return;
-        }
-        // A paste and the text committed by an on-screen keyboard arrive as whole strings.
-        type("paste");
-        type("pad");
-        if (screen == "bybattlehostdialogue") {
-            OA_CHECK(runtime_calls::show_message(game, {"ok", "Covered"}));
-            type("hidden");
-            runtime_calls::drop_message(game);
-        }
-        OA_CHECK(entry->edit_text.text == "kpastepad");
-    };
-    type("unfinished");
-    OA_CHECK(runtime_calls::open_room(game));
-    OA_CHECK(game.menu->edit_text() == "unfinished");
-    runtime_calls::leave_panel(game);
-    for (const bool online : {true, false}) {
-        if (online) {
-            fill("byloginconsole", "Password");
-            fill("byregisterconsole", "Password");
-            fill("byeditregistrationdialogue", "ChangePassword");
-            fill("bygatheringcreatedialogue", "Password");
-            fill("oa_by_gathering_password", "Password");
-            fill("oa_by_battle_password", "Password");
-            fill("bymetabattlehostdialogue", "GamePassword");
-            fill("bybattlehostdialogue", "GameName");
-            fill("bybattlehostdialogue", "GamePassword");
-        } else {
-            runtime_calls::leave_panel(game);
-            game.in_war_room = false;
-            OA_CHECK(runtime_calls::open_game_list(game));
-            fill("hostgame", "GameName");
-            fill("hostgame", "GamePassword");
-            fill("entergamepassword", "Password");
-        }
-        game.opponents.reset();
-        game.in_war_room = false;
-        game.war_room_launch_active = online;
-        runtime_calls::forget_room(game);
-        game.lan = std::make_unique<LanRoom>(true, std::cout);
-        auto& room = *game.lan;
-        seat_players(room, true, 2, "abnar's terrace");
-        OA_CHECK(runtime_calls::open_room(game));
-        OA_CHECK(game.menu->edit_text().empty());
-        send({Kind::key, 0, 0, menu_keys::enter});
-        const auto check_private = [](const auto& record) {
-            const std::string bytes(record.begin(), record.end());
-            OA_CHECK(bytes.find("kpastepad") == std::string::npos);
-            OA_CHECK(bytes.find("unfinished") == std::string::npos);
-        };
-        for (const auto& record : LoadProbe::take_sent(room))
-            check_private(record);
-        OA_CHECK(talk(game.panel_root).empty());
-        type("hello");
-        send({Kind::key, 0, 0, menu_keys::enter});
-        const auto sent = LoadProbe::take_sent(room);
-        OA_CHECK(sent.size() == 1);
-        for (const auto& record : sent) {
-            check_private(record);
-            LoadProbe::feed(room, record);
-            OA_CHECK(LoadProbe::dispatch(room));
-        }
-        OA_CHECK(runtime_calls::take_room_chat(game));
-        const std::vector<std::string> expected{"Elsin: hello", "Kirenna: hello"};
-        OA_CHECK(talk(game.panel_root) == expected);
+/// Each press belongs to the field that had the caret, even if the window
+/// delivers the character after another event or in a later frame.
+void connection_letters() {
+    MenuPlay play;
+    auto& game = play.run;
+    OA_CHECK(play.hooks.create(&game));
+    play.click(518, 300);
+    play.click(495, 435);
+    if (!game.opponents || game.opponents->current() != "hostgame") {
+        OA_CHECK(false);
+        return;
     }
+    const auto frame = [&](std::initializer_list<MenuEvent> events) {
+        game.cinema.input.insert(game.cinema.input.end(), events);
+        OA_CHECK(play.hooks.receive_input(&game));
+    };
+    const auto value = [&](std::string_view name) {
+        for (const auto& control : game.opponents->controls())
+            if (control.name.text == name)
+                return control.edit_text.text;
+        OA_CHECK(false);
+        return std::string{};
+    };
+    const MenuEvent down{Kind::key, 0, 0, 'k'}, up{Kind::key_up, 0, 0, 'k'};
+    const MenuEvent letter{.kind = Kind::text, .text = "k"};
+    for (const auto field : {"GameName", "GamePassword"}) {
+        OA_CHECK(value(field).empty());
+        frame({down, letter, up});
+        OA_CHECK(value(field) == "k");
+        frame({down, {Kind::move, 310, 220}, letter, up});
+        OA_CHECK(value(field) == "kk");
+        frame({down});
+        frame({letter, up});
+        OA_CHECK(value(field) == "kkk");
+        frame({down, up, letter});
+        OA_CHECK(value(field) == "kkkkk");
+        // With Caps Lock, the text of the held key is not the letter of its keycode.
+        frame({down});
+        frame({{Kind::move, 312, 220}, {.kind = Kind::text, .text = "K"}, up});
+        OA_CHECK(value(field) == "kkkkkK");
+        // A held key that repeats, with its text a frame behind.
+        frame({down, down});
+        frame({letter, letter, up});
+        frame({{.kind = Kind::text, .text = "x"}});
+        frame({{.kind = Kind::text, .text = "pad"}});
+        OA_CHECK(value(field) == "kkkkkKkkxpad");
+        frame({down, {Kind::key, 0, 0, menu_keys::tab}});
+        frame({letter, up});
+        OA_CHECK(value(field) == "kkkkkKkkxpadk");
+    }
+    OA_CHECK(value("PlayerName").empty());
+    // A message over the box keeps what is typed from the field under it.
+    OA_CHECK(runtime_calls::show_message(game, {"ok", "Covered"}));
+    frame({{.kind = Kind::text, .text = "hidden"}});
+    runtime_calls::drop_message(game);
+    OA_CHECK(value("PlayerName").empty());
+    frame({down, {Kind::key, 0, 0, menu_keys::escape}});
+    play.click(495, 435);
+    frame({letter, up});
+    OA_CHECK(value("GameName").empty());
 }
 
 /// The War Room's battle room lists the people of the gathering its players came from, those
@@ -2716,7 +2675,10 @@ void people_gather_in_the_room(Runtime& game) {
     OA_CHECK(whole == "WWWWWWWWWWWWWWW");
     gathered.gather({});
     OA_CHECK(runtime_calls::take_room_chat(game) && shown().empty());
-    private_entries(game, gathered);
+    // A change of the panel in the same room keeps an unsent draft.
+    OA_CHECK(runtime_calls::type_room_line(game, "unfinished"));
+    OA_CHECK(runtime_calls::open_room(game));
+    OA_CHECK(game.menu->edit_text() == "unfinished");
     game.online_table = {};
 }
 
@@ -3774,6 +3736,7 @@ int main(int argc, char** argv) {
     room_pictures_match(folder);
     skirmish_pictures_match(folder);
     feet_match();
+    connection_letters();
     map_box_and_war_room_match(folder);
     rejection_is_asked(folder);
     rooms_read_in_every_language(folder);

@@ -114,6 +114,25 @@ if(BUILD_TESTING)
     add_test(NAME kingdoms-warroom-news-data
       COMMAND oa-boneyards-kingdoms-warroom-news-data-test)
 
+    # Two players of one program meet here, each on an address of its own.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+      add_executable(oa-boneyards-kingdoms-private-entries-test tests/private_entries_test.cpp)
+      oa_warroom_in_game_program(oa-boneyards-kingdoms-private-entries-test private-entries)
+      target_link_libraries(oa-boneyards-kingdoms-private-entries-test
+        PRIVATE oa-kingdoms-app-visitor-fixture oa-kingdoms-app-multiplayer-fixture oa-platform-preferences)
+      if(OA_BUILD_PLATFORM)
+        # In the order the houses' program links them.
+        target_link_libraries(oa-boneyards-kingdoms-private-entries-test PRIVATE
+          oa-kingdoms-app-visitor-fixture oa-kingdoms-app-multiplayer-fixture oa-kingdoms-app oa-app-shell-render-host
+          oa-app-render-pattern)
+      endif()
+      add_test(NAME kingdoms-warroom-private-entries-data
+        COMMAND oa-boneyards-kingdoms-private-entries-test)
+      set_tests_properties(kingdoms-warroom-private-entries-data PROPERTIES TIMEOUT 180
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+      oa_kingdoms_game_data_tests(kingdoms-warroom-private-entries-data)
+    endif()
+
     foreach(test IN ITEMS kingdoms-warroom-profiles-data kingdoms-warroom-movies-data
         kingdoms-warroom-houses-data kingdoms-warroom-news-data
         kingdoms-warroom-battles-data
