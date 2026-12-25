@@ -1032,14 +1032,20 @@ data-keys:
 | unit | `VeterancyAccuracyBuffRate` | `veterancy.accuracy-rate`: kills per step of reduced weapon spread; 0 turns the reduction off | Integer, 0 to 65,535 | `veterancy.model`'s `accuracy-rate-default` | `veterancy.model` |
 | unit | `Rotations` | `units.build-facings`: the facings a building may be placed in | 1 to 4 letters of `S`, `E`, `N`, `W` | `S` | `units.build-rotation` |
 | unit | `NanoframeSight` | `intel.nanoframe-sight`: the type sees while under construction | Integer; the low bit counts | 0 | `intel.nanoframes-give-no-sight` |
+| unit | `TransportedExplodeAs` | `units.transported-explode-as`: the weapon a unit killed while carried, or by its carrier's death, explodes as | Weapon name, up to 64 characters | `ExplodeAs` | — |
+| unit | `TransportedSelfDestructAs` | `units.transported-self-destruct-as`: the same for a unit that self-destructs | Weapon name, up to 64 characters | `SelfDestructAs` | — |
 | weapon | `nottoair` | `weapons.not-to-air`: the weapon refuses airborne targets | Integer; the low bit counts | 0 | — |
 | weapon | `surfacefire` | `weapons.surface-fire`: a water weapon fires at the surface | Integer; the low bit counts | 0 | — |
 | weapon | `nottounderwater` | `weapons.not-to-underwater`: a water weapon refuses submerged targets | Integer; the low bit counts | 0 | — |
 | weapon | `nomapweaponalert` | `weapons.no-map-alert`: an ownerless shot that does no damage raises no alert | Integer; the low bit counts | 0 | — |
+| weapon | `notoverland` | `weapons.not-over-land`: a unit over dry ground does not fire the weapon | Integer; the low bit counts | 0 | — |
+| weapon | `notoverwater` | `weapons.not-over-water`: a unit over water does not fire the weapon | Integer; the low bit counts | 0 | — |
 | unit | `PreviewPieces` | `ui.preview-pieces`: pieces the build preview draws | String | All pieces but the muzzle flashes and wakes (`flare`, `flash`, `muzzle`, `fire`, `flame`, `wake`) | `ui.build-preview` |
 | unit | `PreviewPiecesS`, `E`, `N`, `W` | `ui.preview-pieces-by-facing`: pieces drawn in each facing; the profile binds the stem | String | `PreviewPieces` | `ui.build-preview` |
 | unit | `PreviewObject3D` | `ui.preview-object`: a model drawn in place of the unit's own | String | The unit's model | `ui.build-preview` |
 | unit | `PreviewFaceOpponent` | `ui.preview-face-opponent`: while the site lies within build distance of one of the player's selected, finished builders, the preview is drawn turned toward the nearest enemy player's first unit, usually its commander; the building is still placed in the facing the player chose | 0 or 1 | 0 | `ui.build-preview` |
+
+![Diagram: a weapon with notoverland fires only over water, one with notoverwater only over land, and a carried unit explodes as TransportedExplodeAs](standard-hacks/images/data-keys.png)
 
 A data key whose meaning needs a hack is refused while that hack is off. A
 key binding written `false` binds nothing. A bound key whose value in one

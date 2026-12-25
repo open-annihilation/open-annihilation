@@ -411,6 +411,7 @@ Match::Match(const OfflineInputs& input, OfflineServices& services)
     keep_repair_remainders();
     keep_self_heal_remainders();
     keep_blast_visits();
+    keep_carried_deaths();
     keep_patrol_reclaim_shares();
     keep_unit_rules();
     if (!enhanced_features_.empty())

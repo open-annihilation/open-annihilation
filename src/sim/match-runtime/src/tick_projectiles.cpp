@@ -170,10 +170,19 @@ class ProjectileDamageHost final : public sim::unit_health::DamageHost {
     }
 };
 
-void Match::explode_unit(sim::unit_spawn::Slot& slot, bool self_destruct) {
+void Match::explode_unit(sim::unit_spawn::Slot& slot, bool self_destruct, bool carried) {
     const auto& definition = *fields(slot).definition;
     const auto* weapon =
         input_.weapons.find(self_destruct ? definition.self_destruct_as : definition.explode_as);
+    if (carried) {
+        const auto& own = rules_view().unit_type(slot.record.type_index);
+        const auto& name =
+            self_destruct ? own.transported_self_destruct_as : own.transported_explode_as;
+        // A name no weapon has leaves the usual blast.
+        if (name.size != 0)
+            if (const auto* blast = input_.weapons.find(name.view()))
+                weapon = blast;
+    }
     if (!weapon)
         return;
     // The stand-in fills only the weapon, both positions and the owner.

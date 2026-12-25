@@ -291,7 +291,11 @@ template <class Visitor, class Profile> void visit_bindings(Visitor& visitor, Pr
     visitor.data_key("weapons.surface-fire", profile.data_keys.weapons_surface_fire);
     visitor.data_key("weapons.not-to-underwater", profile.data_keys.weapons_not_to_underwater);
     visitor.data_key("weapons.no-map-alert", profile.data_keys.weapons_no_map_alert);
+    visitor.data_key("weapons.not-over-land", profile.data_keys.weapons_not_over_land);
+    visitor.data_key("weapons.not-over-water", profile.data_keys.weapons_not_over_water);
     visitor.data_key("intel.nanoframe-sight", profile.data_keys.intel_nanoframe_sight);
+    visitor.data_key("units.transported-explode-as", profile.data_keys.units_transported_explode_as);
+    visitor.data_key("units.transported-self-destruct-as", profile.data_keys.units_transported_self_destruct_as);
     visitor.data_key("veterancy.thresholds", profile.data_keys.veterancy_thresholds);
     visitor.data_key("veterancy.accuracy-rate", profile.data_keys.veterancy_accuracy_rate);
     visitor.data_key("units.build-facings", profile.data_keys.units_build_facings);

@@ -3256,7 +3256,10 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     ///
     /// @param unit Exploding unit; a type without the weapon does nothing.
     /// @param self_destruct Uses selfdestructas instead of explodeas.
-    void explode_unit(sim::unit_spawn::Slot& unit, bool self_destruct);
+    /// @param carried The unit died while carried: its type's
+    ///     units.transported-explode-as or units.transported-self-destruct-as
+    ///     weapon is used instead, when it names one.
+    void explode_unit(sim::unit_spawn::Slot& unit, bool self_destruct, bool carried);
 
     /// Tears a dead unit down: the viewer remembers where its own unit died;
     /// cargo dies with it and is set down; statistics, squad and scenario
@@ -3783,6 +3786,10 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// @param unit The unit.
     /// @return True when its sight is stamped.
     [[nodiscard]] bool unit_gives_sight(const oa::Unit& unit) const noexcept;
+    /// Allocates the marks of units killed with their carrier, when a type has
+    /// a units.transported-* key, and adds them to the rule state as
+    /// "carried-deaths".
+    void keep_carried_deaths();
     /// Allocates orders.patrol-reclaim-thresholds' shares, each player's at
     /// the rule's own, and adds them to the rule state as
     /// "patrol-reclaim-shares", saved but not shared.
@@ -4168,6 +4175,9 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     size_t stacked_aircraft_count_{};
     uint32_t stacked_aircraft_tick_{};
     bool stacked_aircraft_listed_{};
+    // Whether each unit slot's unit was killed with the unit that carried it
+    // (units.transported-explode-as); null while no type has a key.
+    std::unique_ptr<uint8_t[]> carried_deaths_;
     // orders.patrol-reclaim-thresholds: each player's metal and energy share
     // of storage, in percent.
     std::array<std::array<uint8_t, 2>, OA_PLAYER_COUNT> patrol_reclaim_shares_{};

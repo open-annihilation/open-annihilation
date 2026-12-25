@@ -785,12 +785,19 @@ void Match::teardown_dead_unit(
     const auto cargo_kind = static_cast<uint8_t>(
         death == DeathKind::self_destruct ? DeathKind::self_destruct : DeathKind::cargo
     );
+    const bool carried =
+        link_parent(slot.record) != 0 || (carried_deaths_ && carried_deaths_[slot.unit_index] != 0);
+    if (carried_deaths_)
+        carried_deaths_[slot.unit_index] = 0;
     if (link_parent(slot.record))
         set_carry_link(slot.unit_index, 0, -1, 1);
     while (const auto child = link_first_child(slot.record)) {
         auto& cargo = slots_.at(child);
         if (cargo.unit)
             TickHost(*this).scaled_damage(killer, cargo, lethal_damage, cargo_kind);
+        // It explodes on its own turn, after its carrier let it go.
+        if (carried_deaths_)
+            carried_deaths_[child] = 1;
         set_carry_link(child, 0, -1, 1);
         // A link that does not let go ends the loop.
         if (link_first_child(slot.record) == child)
@@ -832,7 +839,7 @@ void Match::teardown_dead_unit(
     release_target_observers(*slot.unit);
     const bool finished = std::bit_cast<uint32_t>(slot.record.build_remaining) == 0;
     if (outcome.killed_percent > 0 && finished)
-        explode_unit(slot, death == DeathKind::self_destruct);
+        explode_unit(slot, death == DeathKind::self_destruct, carried);
     if (outcome.wreck_level != 0) {
         spawn_corpse(slot, outcome.wreck_level, death != DeathKind::dismissed);
     }

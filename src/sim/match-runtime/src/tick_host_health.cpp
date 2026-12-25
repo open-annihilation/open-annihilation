@@ -456,7 +456,7 @@ void TickHost::destroy_player_units(uint8_t owner) {
             continue;
         }
         // A unit simulated elsewhere blows up and dies here at once.
-        match.explode_unit(s, true);
+        match.explode_unit(s, true, link_parent(s.record) != 0);
         s.unit->flags |= death_pending_flag;
         kill_unit(s.record, self_destruct);
     }

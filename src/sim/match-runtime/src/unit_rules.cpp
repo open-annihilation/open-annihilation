@@ -4,7 +4,8 @@
 // The unit rules a mod sets that keep state of their own: the reuse delay of
 // unit slots (units.id-reuse-delay), the sea occupy code units are created
 // with (units.water-state-rules) and the facing buildings are placed in
-// (units.build-rotation) and each player's patrol reclaim shares
+// (units.build-rotation), the blasts of units killed while carried
+// (units.transported-explode-as) and each player's patrol reclaim shares
 // (orders.patrol-reclaim-thresholds).
 #include "oa/sim/match_runtime.hpp"
 
@@ -73,6 +74,33 @@ void turn_yard(
 }
 
 } // namespace
+
+void Match::keep_carried_deaths() {
+    bool named = false;
+    for (std::size_t type = 0; type < unit_type_rule_count_ && !named; ++type)
+        named = unit_type_rules_[type].transported_explode_as.size != 0 ||
+                unit_type_rules_[type].transported_self_destruct_as.size != 0;
+    if (!named)
+        return;
+    carried_deaths_ = std::make_unique<uint8_t[]>(slots_.size());
+    const RuleStateTable table{
+        "carried-deaths",
+        this,
+        [](void* context) -> std::span<const uint8_t> {
+            const auto& match = *static_cast<Match*>(context);
+            return {match.carried_deaths_.get(), match.slots_.size()};
+        },
+        [](void* context, std::span<const uint8_t> bytes) {
+            auto& match = *static_cast<Match*>(context);
+            if (bytes.size() != match.slots_.size())
+                return false;
+            std::memcpy(match.carried_deaths_.get(), bytes.data(), bytes.size());
+            return true;
+        }
+    };
+    if (!add_rule_state(rule_state_, table))
+        fault_.note("the deaths of carried units cannot be kept");
+}
 
 void Match::keep_patrol_reclaim_shares() {
     const auto& rule = rules().orders.patrol_reclaim_thresholds;

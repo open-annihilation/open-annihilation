@@ -269,6 +269,72 @@ void the_shot_pool_takes_the_rules_size() {
     std::cout << "the shot pool takes the rule's size passed\n";
 }
 
+/// The east of the map stands above the sea: a weapon with the over-land key
+/// fires only in the west, one with the over-water key only in the east.
+void surface_keys_hold_a_weapon() {
+    for (const bool east : {false, true})
+        for (int key = 0; key < 3; ++key) {
+            Options options;
+            options.high_ground_from = 8;
+            options.weapon_rules.resize(OA_WEAPON_DEF_COUNT);
+            options.weapon_rules[1].not_over_land = key == 1;
+            options.weapon_rules[1].not_over_water = key == 2;
+            Fixture f(options);
+            const uint32_t x = east ? 200 : 40;
+            auto& shooter = f.spawn(0, x, 64);
+            auto& target = f.spawn(1, x, 128);
+            fly_to(f, shooter, static_cast<int32_t>(x), 90, 64);
+            fly_to(f, target, static_cast<int32_t>(x), 90, 128);
+            CHECK(f.match->issue_attack(shooter.unit_index, target.unit_index, false));
+            f.run(40);
+            const bool held = key == (east ? 1 : 2);
+            CHECK((f.shots_from(shooter) > 0) == !held);
+        }
+    std::cout << "surface keys hold a weapon passed\n";
+}
+
+/// A carried unit explodes as its type's own key says when its carrier dies
+/// under it, and as usual when it dies free or its type names no weapon.
+void carried_units_explode_as_their_key_says() {
+    for (const bool key : {false, true})
+        for (const bool carried : {false, true}) {
+            Options options;
+            options.per_player_limit = 8;
+            options.unit_type_rules.resize(2);
+            if (key)
+                CHECK(options.unit_type_rules[1].transported_explode_as.assign("SMALLBLAST"));
+            Fixture f(options);
+            CHECK(
+                sim::combat_state::install_weapon_text(
+                    f.weapons,
+                    test_gun_tdf() + "[BIGBLAST]{id=2; areaofeffect=96; [DAMAGE]{default=70;}}"
+                                     "[SMALLBLAST]{id=3; areaofeffect=96; [DAMAGE]{default=30;}}"
+                ) == 3
+            );
+            std::copy(
+                f.weapons.records().begin(),
+                f.weapons.records().end(),
+                std::begin(f.match->state().game.weapon_defs)
+            );
+            auto& carrier = f.spawn(0, 128, 128);
+            auto& cargo = f.spawn(0, 144, 128);
+            auto& witness = f.spawn(1, 152, 128);
+            if (carried)
+                f.match->set_carry_link(cargo.unit_index, carrier.unit_index, 0, 1);
+            kill(f, carrier, witness);
+            witness.unit->health = 1000;
+            f.def.explode_as = "BIGBLAST";
+            if (!carried)
+                cargo.unit->flags |= OA_UNIT_FLAG_DEATH_PENDING;
+            cargo.unit->health = 0;
+            f.match->teardown_dead_unit(cargo, {runtime::DeathKind::weapon, 50, 0});
+            const int32_t lost = 1000 - witness.unit->health;
+            CHECK(lost > 0);
+            CHECK((lost <= 30) == (key && carried));
+        }
+    std::cout << "carried units explode as their key says passed\n";
+}
+
 /// Every player starts at the rule's shares; one player's change is kept for
 /// that player, saved and not digested. With the rule off the shares are
 /// 3.1c's 20% and cannot be changed.
@@ -345,6 +411,8 @@ int main() {
         aircraft_past_the_edge_are_seen();
         a_blast_reaches_stacked_aircraft();
         the_shot_pool_takes_the_rules_size();
+        surface_keys_hold_a_weapon();
+        carried_units_explode_as_their_key_says();
         patrol_shares_are_each_players();
         airborne_wrecks_fall();
     } catch (const std::exception& error) {

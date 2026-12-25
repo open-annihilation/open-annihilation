@@ -118,6 +118,10 @@ TickResult tick_weapons(UnitState& unit, Host& host) {
         UnitWeapon& record = *slot.record;
         if (record.reload)
             --record.reload;
+        if (slot.held_by_surface) {
+            result.slots[index] = SlotResult::waiting;
+            continue;
+        }
 
         Target target;
         if (!host.resolve_target(index, target)) {

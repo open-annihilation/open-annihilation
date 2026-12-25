@@ -717,9 +717,21 @@ struct DataKeyBindings {
     /// projectile whose [DAMAGE] default is 0 skips the area explosion and draws no minimap weapon
     /// alert.
     std::string weapons_no_map_alert{};
+    /// weapons.not-over-land (weapon files): Weapon TDF key notoverland=1: a unit over dry ground
+    /// does not fire the weapon; its aim waits until the unit is over water.
+    std::string weapons_not_over_land{};
+    /// weapons.not-over-water (weapon files): Weapon TDF key notoverwater=1: a unit over water does
+    /// not fire the weapon; its aim waits until the unit is over dry ground.
+    std::string weapons_not_over_water{};
     /// intel.nanoframe-sight (unit files): FBI key NanoframeSight=1: units of this type keep their
     /// sight while under construction.
     std::string intel_nanoframe_sight{};
+    /// units.transported-explode-as (unit files): FBI key TransportedExplodeAs: the weapon a unit
+    /// killed while carried explodes as, in place of ExplodeAs.
+    std::string units_transported_explode_as{};
+    /// units.transported-self-destruct-as (unit files): FBI key TransportedSelfDestructAs: the
+    /// weapon a unit self-destructed while carried explodes as, in place of SelfDestructAs.
+    std::string units_transported_self_destruct_as{};
     /// veterancy.thresholds (unit files): FBI key VeterancyThresholds: ascending kill counts for
     /// each veterancy level of this unit type.
     std::string veterancy_thresholds{};

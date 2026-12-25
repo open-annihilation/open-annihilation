@@ -208,6 +208,8 @@ inline constexpr MatchRules baseline_match_rules{};
 
 /// The most kill counts one unit type's veterancy thresholds list.
 inline constexpr size_t max_veterancy_thresholds = 32;
+/// The most characters of a weapon's name a unit type's data key keeps.
+inline constexpr size_t weapon_name_capacity = 64;
 
 /// Facings a building may be placed in, as bits of UnitTypeRules::build_facings.
 namespace build_facing {
@@ -235,6 +237,12 @@ struct UnitTypeRules {
     /// The type sees while under construction though
     /// intel.nanoframes-give-no-sight is on (intel.nanoframe-sight).
     bool nanoframe_sight{};
+    /// The weapon a unit of the type explodes as when killed while carried
+    /// (units.transported-explode-as); empty without the key, for its usual blast.
+    FixedText<weapon_name_capacity> transported_explode_as{};
+    /// As transported_explode_as, when it self-destructs while carried
+    /// (units.transported-self-destruct-as).
+    FixedText<weapon_name_capacity> transported_self_destruct_as{};
 
     /// Compares every field.
     bool operator==(const UnitTypeRules&) const = default;
@@ -248,6 +256,8 @@ struct WeaponTypeRules {
     bool surface_fire{};      ///< weapons.surface-fire: a water weapon also fires above water
     bool not_to_underwater{}; ///< weapons.not-to-underwater: no target at or below sea level
     bool no_map_alert{};      ///< weapons.no-map-alert: no area blast or minimap alert
+    bool not_over_land{};     ///< weapons.not-over-land: not fired from over dry ground
+    bool not_over_water{};    ///< weapons.not-over-water: not fired from over water
 
     /// Compares every field.
     bool operator==(const WeaponTypeRules&) const = default;

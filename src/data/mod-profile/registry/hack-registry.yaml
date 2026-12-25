@@ -425,6 +425,24 @@ entries:
     file: weapon
     standard-key: nomapweaponalert
     value: {type: int, min: 0, max: 2147483647, absent: 0}
+  weapons.not-over-land:
+    kind: data-key
+    area: weapons
+    summary: "Weapon TDF key notoverland=1: a unit over dry ground does not fire the weapon; its aim waits until the unit is over water."
+    ownership: owner-only
+    scope: sim
+    file: weapon
+    standard-key: notoverland
+    value: {type: int, min: 0, max: 2147483647, absent: 0}
+  weapons.not-over-water:
+    kind: data-key
+    area: weapons
+    summary: "Weapon TDF key notoverwater=1: a unit over water does not fire the weapon; its aim waits until the unit is over dry ground."
+    ownership: owner-only
+    scope: sim
+    file: weapon
+    standard-key: notoverwater
+    value: {type: int, min: 0, max: 2147483647, absent: 0}
   intel.nanoframe-sight:
     kind: data-key
     area: intel
@@ -435,6 +453,24 @@ entries:
     standard-key: NanoframeSight
     value: {type: int, min: 0, max: 2147483647, absent: 0}
     requires: intel.nanoframes-give-no-sight
+  units.transported-explode-as:
+    kind: data-key
+    area: units
+    summary: "FBI key TransportedExplodeAs: the weapon a unit killed while carried explodes as, in place of ExplodeAs."
+    ownership: owner-only
+    scope: sim
+    file: unit
+    standard-key: TransportedExplodeAs
+    value: {type: string, absent: ""}
+  units.transported-self-destruct-as:
+    kind: data-key
+    area: units
+    summary: "FBI key TransportedSelfDestructAs: the weapon a unit self-destructed while carried explodes as, in place of SelfDestructAs."
+    ownership: owner-only
+    scope: sim
+    file: unit
+    standard-key: TransportedSelfDestructAs
+    value: {type: string, absent: ""}
   veterancy.thresholds:
     kind: data-key
     area: veterancy

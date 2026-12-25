@@ -144,13 +144,28 @@ void facings_are_letters() {
     OA_CHECK(issues.build_facings == RuleKeyProblem::unknown_facing);
 }
 
-void nanoframe_sight_key() {
-    const UnitDataKeys keys{nullptr, nullptr, nullptr, "NanoframeSight"};
+void sight_and_carried_blasts() {
+    const UnitDataKeys keys{
+        nullptr,
+        nullptr,
+        nullptr,
+        "NanoframeSight",
+        "TransportedExplodeAs",
+        "TransportedSelfDestructAs"
+    };
     OA_CHECK(keys.any());
-    Parsed parsed{"[UNITINFO]\n{\nnanoframesight=1;\n}\n"};
+    Parsed parsed{
+        "[UNITINFO]\n{\nnanoframesight=1;\nTransportedExplodeAs=SMALL_BLAST;\n"
+        "TransportedSelfDestructAs=" +
+        std::string(100, 'x') + ";\n}\n"
+    };
     mr::UnitTypeRules data{};
     OA_CHECK(!read_unit_rule_keys(parsed.block, keys, data).any());
     OA_CHECK(data.nanoframe_sight);
+    OA_CHECK(data.transported_explode_as.view() == "SMALL_BLAST");
+    OA_CHECK(
+        data.transported_self_destruct_as.view() == std::string(mr::weapon_name_capacity, 'x')
+    );
     Parsed bare{"[UNITINFO]\n{\nNanoframeSight=2;\n}\n"};
     (void)read_unit_rule_keys(bare.block, keys, data);
     OA_CHECK(data == mr::UnitTypeRules{});
@@ -210,9 +225,16 @@ void unit_files_are_read_through_the_boundary() {
 
 void weapon_keys_take_the_low_bit() {
     const std::string text = "[GUN]\n{\nID=7;\nnottoair=1;\nSurfaceFire=3;\nnottounderwater=2;\n"
-                             "nomapweaponalert=-1;\n}\n"
+                             "nomapweaponalert=-1;\nnotoverland=1;\nNotOverWater=2;\n}\n"
                              "[OTHER]\n{\nID=8;\nnottoair=1;\n}\n";
-    const WeaponDataKeys keys{"nottoair", "surfacefire", "nottounderwater", "nomapweaponalert"};
+    const WeaponDataKeys keys{
+        "nottoair",
+        "surfacefire",
+        "nottounderwater",
+        "nomapweaponalert",
+        "notoverland",
+        "notoverwater"
+    };
     OA_CHECK(keys.any() && !WeaponDataKeys{}.any());
 
     const auto table = std::make_unique<WeaponTable>();
@@ -225,6 +247,7 @@ void weapon_keys_take_the_low_bit() {
     OA_CHECK(table->rule_data[7].surface_fire);
     OA_CHECK(!table->rule_data[7].not_to_underwater);
     OA_CHECK(table->rule_data[7].no_map_alert);
+    OA_CHECK(table->rule_data[7].not_over_land && !table->rule_data[7].not_over_water);
     OA_CHECK(table->rule_data[8] == (mr::WeaponTypeRules{true, false, false, false}));
     OA_CHECK(table->rule_data[9] == mr::WeaponTypeRules{});
     // A later section with the same ID replaces the record.
@@ -254,7 +277,7 @@ int main() {
     thresholds_are_ascending_kill_counts();
     accuracy_rate_is_a_whole_number();
     facings_are_letters();
-    nanoframe_sight_key();
+    sight_and_carried_blasts();
     bound_names_are_the_profiles();
     preview_keys_are_kept_as_text();
     unit_files_are_read_through_the_boundary();

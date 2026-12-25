@@ -226,7 +226,9 @@ bound_weapon_keys(const oa::data::mod_profile::DataKeyBindings& keys) {
         bound_key(keys.weapons_not_to_air),
         bound_key(keys.weapons_surface_fire),
         bound_key(keys.weapons_not_to_underwater),
-        bound_key(keys.weapons_no_map_alert)
+        bound_key(keys.weapons_no_map_alert),
+        bound_key(keys.weapons_not_over_land),
+        bound_key(keys.weapons_not_over_water)
     };
 }
 
@@ -249,7 +251,9 @@ oa::data::defs::UnitDataKeys bound_unit_keys(const oa::data::mod_profile::DataKe
         bound_key(keys.veterancy_thresholds),
         bound_key(keys.veterancy_accuracy_rate),
         bound_key(keys.units_build_facings),
-        bound_key(keys.intel_nanoframe_sight)
+        bound_key(keys.intel_nanoframe_sight),
+        bound_key(keys.units_transported_explode_as),
+        bound_key(keys.units_transported_self_destruct_as)
     };
 }
 

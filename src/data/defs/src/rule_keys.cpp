@@ -4,6 +4,7 @@
 #include "oa/data/defs/rule_keys.hpp"
 
 #include <cstring>
+#include <tuple>
 
 namespace oa::data::defs {
 namespace {
@@ -135,12 +136,13 @@ void copy_text(
 
 bool UnitDataKeys::any() const noexcept {
     return bound(veterancy_thresholds) || bound(veterancy_accuracy_rate) || bound(build_facings) ||
-           bound(nanoframe_sight);
+           bound(nanoframe_sight) || bound(transported_explode_as) ||
+           bound(transported_self_destruct_as);
 }
 
 bool WeaponDataKeys::any() const noexcept {
     return bound(not_to_air) || bound(surface_fire) || bound(not_to_underwater) ||
-           bound(no_map_alert);
+           bound(no_map_alert) || bound(not_over_land) || bound(not_over_water);
 }
 
 bool UnitPreviewDataKeys::any() const noexcept {
@@ -188,6 +190,12 @@ RuleKeyIssues read_unit_rule_keys(
         issues.build_facings = read_facings(text, data);
     if (const char* text = value_of(unit_info, keys.nanoframe_sight))
         data.nanoframe_sight = (static_cast<uint32_t>(formats::tdf::parse_int(text)) & 1U) != 0;
+    const auto weapon_name = [unit_info](const char* key, auto& name) {
+        if (const char* text = value_of(unit_info, key))
+            std::ignore = name.assign(text);
+    };
+    weapon_name(keys.transported_explode_as, data.transported_explode_as);
+    weapon_name(keys.transported_self_destruct_as, data.transported_self_destruct_as);
     return issues;
 }
 
@@ -204,6 +212,8 @@ void read_weapon_rule_keys(
     data.surface_fire = low_bit(keys.surface_fire);
     data.not_to_underwater = low_bit(keys.not_to_underwater);
     data.no_map_alert = low_bit(keys.no_map_alert);
+    data.not_over_land = low_bit(keys.not_over_land);
+    data.not_over_water = low_bit(keys.not_over_water);
 }
 
 void read_unit_preview_keys(

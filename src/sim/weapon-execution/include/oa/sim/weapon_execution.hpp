@@ -54,6 +54,10 @@ struct WeaponSlot {
     UnitWeapon* record{}; // the unit's canonical slot; required while the slot is enabled
     uint8_t stockpile_count{};
     uint8_t flags{};
+    /// The weapon may not be fired from where the unit is, and waits: over dry
+    /// ground under weapons.not-over-land, or over water under
+    /// weapons.not-over-water.
+    bool held_by_surface{};
 };
 
 struct UnitState {
@@ -102,6 +106,7 @@ struct Host {
     /// @param[out] target receives the target unit or point
     /// @return false when the slot has no target
     virtual bool resolve_target(uint8_t slot, Target& target) = 0;
+
     /// Returns the firing unit's position.
     ///
     /// @return 16.16 world position
