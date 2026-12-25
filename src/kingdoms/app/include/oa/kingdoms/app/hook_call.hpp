@@ -40,5 +40,6 @@ OA_HOOK_ENTRY(Extension, war_room_launch_ended, raise);
 OA_HOOK_ENTRY(Extension, war_room_battle_left, raise);
 OA_HOOK_ENTRY(Extension, war_room_session_named, raise);
 OA_HOOK_ENTRY(Extension, war_room_launch_notice, raise);
+OA_HOOK_ENTRY(Extension, take_war_room_disconnect, raise);
 
 } // namespace oa::kingdoms::app

@@ -146,6 +146,12 @@ class WarRoomSession {
     /// @return the movie dialogues
     [[nodiscard]] oa::boneyards::kingdoms_crusades_movies::MovieDialogues& movies() noexcept;
 
+    /// Takes the notice of a lost service connection once.
+    ///
+    /// @param[out] drop the words to show and how often to print them in a battle room
+    /// @return true when a notice was waiting
+    bool take_disconnect(oa::kingdoms::app::WarRoomDisconnect& drop);
+
     /// Returns the current session status.
     ///
     /// @return session status snapshot
@@ -390,6 +396,8 @@ class WarRoomSession {
     bool logged_in_reported_{false};
     bool dossier_reported_{false};
     bool disconnected_reported_{false};
+    bool disconnect_pending_{};
+    uint32_t battle_lines_{};
 };
 
 /// Fills a Kingdoms extension table with the War Room hooks.

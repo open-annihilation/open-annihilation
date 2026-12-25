@@ -16,6 +16,7 @@
 #include "oa/boneyards/rover_session.hpp"
 #include "oa/boneyards/screens/login.hpp"
 #include "oa/boneyards/screens/registration.hpp"
+#include "oa/kingdoms/netgame/launch.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/platform/system.hpp"
@@ -209,6 +210,8 @@ bool WarRoomSession::open(std::string* error) {
     logged_in_reported_ = false;
     dossier_reported_ = false;
     disconnected_reported_ = false;
+    disconnect_pending_ = false;
+    battle_lines_ = 0;
     house_members_ = 0;
     replay_requests_ = 0;
 
@@ -230,19 +233,32 @@ bool WarRoomSession::open(std::string* error) {
     events_.login_status = [](void* user, const char* text) {
         static_cast<WarRoomSession*>(user)->on_login_status(text);
     };
-    // A yard the login cannot reach is a message the console would show.
+    // Only a failed connection attempt belongs in the login console.
     // The line is one row, so a check can tell it from a service that says nothing.
     events_.notice = [](void* user, const char* text) {
         if (text == nullptr || text[0] == '\0')
             return;
         auto* session = static_cast<WarRoomSession*>(user);
-        session->on_login_status(text);
+        if (session->status_.record.level == SessionLevel::disconnected) {
+            session->status_.last_status = text;
+            session->disconnect_pending_ = true;
+        } else
+            session->on_login_status(text);
         std::string line(text);
         for (char& letter : line) {
             if (letter == '\n' || letter == '\r')
                 letter = ' ';
         }
         std::cout << "War Room: " << line << '\n' << std::flush;
+    };
+    events_.battle_active = [](void*) {
+        return oa::kingdoms::netgame::launch::net_get_online_launch_block()->from_service != 0;
+    };
+    events_.battle_message = [](void* user, const char* text) {
+        auto& session = *static_cast<WarRoomSession*>(user);
+        session.status_.last_status = text;
+        ++session.battle_lines_;
+        session.disconnect_pending_ = true;
     };
     events_.login_reset = [](void* user) {
         static_cast<WarRoomSession*>(user)->shell_.login_ended();
@@ -415,7 +431,7 @@ void WarRoomSession::on_territory_answer(const oa::boneyards::TerritoryAnswer* a
     else if (answer->command == "metagame_leave_conf" && result == "1")
         status_.crusades_notice = "Could not logout of metagame. Please try again later";
     if (in_meta_ && answer->command == "metagame_enter_conf")
-        meta_.set_notice(status_.crusades_notice, status_.crusades_anew);
+        meta_.set_notice(status_.crusades_notice, status_.crusades_anew, result == "2");
     else if (in_meta_ && answer->command == "metagame_leave_conf")
         meta_.set_notice(status_.crusades_notice, false);
 }
@@ -841,6 +857,13 @@ oa::boneyards::kingdoms_crusades_movies::MovieDialogues& WarRoomSession::movies(
 void WarRoomSession::on_file_arrived(const char* url, const char* path, int32_t status) {
     movies_.on_file_arrived(url, path, status);
     contents_.on_file_arrived(url, path, status);
+}
+
+bool WarRoomSession::take_disconnect(oa::kingdoms::app::WarRoomDisconnect& drop) {
+    if (!status_.open || !std::exchange(disconnect_pending_, false))
+        return false;
+    drop = {status_.last_status.c_str(), std::exchange(battle_lines_, 0)};
+    return true;
 }
 
 const SessionStatus& WarRoomSession::status() const noexcept {

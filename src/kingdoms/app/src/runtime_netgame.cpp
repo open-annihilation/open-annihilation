@@ -113,17 +113,18 @@ bool fill_people_list(Runtime& runtime) {
 /// Adds one line to the room's chat.
 ///
 /// @param[in,out] runtime the run
-/// @param seat the writer's seat
+/// @param seat the writer's seat, or none for a warning
 /// @param text what they wrote
-void show_room_line(Runtime& runtime, uint32_t seat, std::string_view text) {
+void show_room_line(Runtime& runtime, std::optional<uint32_t> seat, std::string_view text) {
+    constexpr multiplayer::DialogueColour warning{255, 0, 0};
     constexpr multiplayer::DialogueColour player_line{0xe6, 0xe6, 0xaa};
     constexpr auto most_lines = static_cast<std::size_t>(ui::gui::panel::RowList::usual_limit);
-    const auto name = runtime.lan->player_name(seat);
+    const auto name = seat ? runtime.lan->player_name(*seat) : std::string{};
     multiplayer::DialogueRow line;
     const auto said = name.empty() ? std::string(text) : name + ": " + std::string(text);
     if (runtime.talk_row.empty()) {
         line.text = said;
-        line.colour = player_line;
+        line.colour = seat ? player_line : warning;
     } else {
         line.speaker = name.empty() ? name : name + ":";
         line.text = text;
@@ -243,6 +244,7 @@ WarRoomLaunchEnd end_launch(Runtime& runtime, const Runtime::WarRoomScoreHandoff
 }
 
 void leave_online(Runtime& runtime) {
+    runtime.war_room_disconnected = false;
     if (runtime.war_room_launch_active) {
         (void)end_launch(runtime);
         std::cout << "Kingdoms war room launch: cancelled with the War Room\n" << std::flush;
@@ -252,6 +254,14 @@ void leave_online(Runtime& runtime) {
 }
 
 void show_war_room(Runtime& runtime) {
+    if (runtime.war_room_disconnected) {
+        leave_online(runtime);
+        const auto entry = offer_war_room(runtime.online_table);
+        if (!entry.opened) {
+            (void)connection_error(runtime, entry.notice);
+            return;
+        }
+    }
     runtime.in_war_room = true;
     runtime.lan_background.reset();
     if (!runtime.opponents)
@@ -624,6 +634,25 @@ namespace runtime_calls {
 
 bool drive_war_room_launch(Runtime& runtime) {
     if (runtime.in_war_room) {
+        WarRoomDisconnect drop{};
+        if (!runtime.match && !runtime.showing_battle && !runtime.battle &&
+            take_war_room_disconnect(runtime.online_table, &drop)) {
+            if (drop.battle_lines != 0 && runtime.war_room_launch_active) {
+                // The players still have their own connection to the battle.
+                runtime.war_room_disconnected = true;
+                for (uint32_t i = 0; i < drop.battle_lines; ++i)
+                    show_room_line(runtime, std::nullopt, drop.text);
+                return true;
+            }
+            const multiplayer::DialogueNotice notice{drop.text};
+            leave_online(runtime);
+            if (!open_game_list(runtime) || !runtime.opponents)
+                return false;
+            if (runtime.opponents->show_notice(notice))
+                runtime.pending.emplace_back("Multiplayer screen ok");
+            runtime.pending.emplace_back(runtime.opponents->notice());
+            return true;
+        }
         if (const char* notice = war_room_launch_notice(runtime.online_table)) {
             if (runtime.opponents) {
                 runtime.opponents->refuse(notice);

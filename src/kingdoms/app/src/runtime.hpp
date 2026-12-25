@@ -318,6 +318,7 @@ struct Runtime {
     /// Whom the open message asks the host about putting out, by session id.
     std::optional<uint32_t> asked_player{};
     bool in_war_room{};
+    bool war_room_disconnected{};  ///< leaving the battle room leads to a fresh login
     bool war_room_launch_active{}; ///< a War Room launch's battle room is open
     bool launch_opening{};         ///< the launched guest room is still searching
 

@@ -117,7 +117,8 @@ class MetaConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomD
     /// @param anew true when the entry's answer names another war than the
     ///     one the player's settings remember: the player is told so in a
     ///     box of its own
-    void set_notice(std::string_view notice, bool anew);
+    /// @param warning true to show the entry warning in a box over the map
+    void set_notice(std::string_view notice, bool anew, bool warning = false);
 
     /// Tells, once, that the player left the Crusades for the public War Room.
     [[nodiscard]] bool war_room_wanted();

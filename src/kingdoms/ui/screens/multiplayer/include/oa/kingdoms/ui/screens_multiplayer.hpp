@@ -255,6 +255,10 @@ class Screens {
     void show_hint(Hint hint);
     /// Returns the hint that is showing, or null.
     [[nodiscard]] const Hint* hint() const;
+    /// Shows a message over the current screen, falling back to the help line.
+    /// @param notice the words and buttons of the box
+    /// @return true when the box opened
+    bool show_notice(const DialogueNotice& notice);
     /// Returns the latest notice, or an empty string.
     [[nodiscard]] std::string_view notice() const;
     /// Tells whether the War Room is showing, under a dialogue or not.

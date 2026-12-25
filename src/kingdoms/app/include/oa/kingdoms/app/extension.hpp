@@ -12,8 +12,8 @@
 // The list combines the running extensions by these rules:
 // - the first that takes it, asking the last extension in the list first:
 //   honours_option, network_available, online_entry, online_dialogue,
-//   lobby_launch, take_war_room_launch, war_room_session_named
-//   and war_room_launch_notice;
+//   lobby_launch, take_war_room_launch, war_room_session_named,
+//   war_room_launch_notice and take_war_room_disconnect;
 // - every extension, in list order: run_paths, online_pump, battle_handover,
 //   end_of_game_report, war_room_battle_started, war_room_battle_scores,
 //   war_room_launch_ended and war_room_battle_left;
@@ -88,6 +88,12 @@ enum class OnlineEntry : uint8_t {
 enum class LobbyLaunch : uint8_t {
     declined, ///< no launch: the next extension is asked; with none, no lobby starts
     started,  ///< the extension started the lobby
+};
+
+/// A dropped connection is announced in the battle room's chat or in a box over the game list.
+struct WarRoomDisconnect {
+    const char* text{};      ///< valid until the next pump or the session closes
+    uint32_t battle_lines{}; ///< how many times to print it in chat, zero for a box
 };
 
 /// A battle the War Room has been told to launch (Extension::take_war_room_launch).
@@ -465,6 +471,14 @@ struct Extension {
     /// @return the sentence, which the extension keeps until this hook
     ///         is called again; null when none waits
     const char* (*war_room_launch_notice)(void* context){};
+
+    /// Reports a lost service connection once, after the session pump.
+    /// The last extension is asked first. A missing hook has no report.
+    ///
+    /// @param context Extension::context
+    /// @param[out] drop what the player is told
+    /// @return true when the session lost its connection
+    bool (*take_war_room_disconnect)(void* context, WarRoomDisconnect* drop){};
 };
 
 /// An extension the build registered with oa_add_extension and GAME kingdoms.
@@ -720,5 +734,12 @@ void leave_war_room_battle(const Extension& table);
 /// @param table the combined table
 /// @return the sentence; null when no running extension has one waiting
 [[nodiscard]] const char* war_room_launch_notice(const Extension& table);
+
+/// Takes a dropped connection's notice from the combined table.
+///
+/// @param table the combined table
+/// @param[out] drop the notice when one waits
+/// @return true when a running extension had a notice
+[[nodiscard]] bool take_war_room_disconnect(const Extension& table, WarRoomDisconnect* drop);
 
 } // namespace oa::kingdoms::app

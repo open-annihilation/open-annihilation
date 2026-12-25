@@ -8,6 +8,7 @@
 
 #include "war_room_run.hpp"
 
+#include "oa/boneyards/rover_session.hpp"
 #include "oa/formats/gui.hpp"
 #include "oa/formats/hpi.hpp"
 
@@ -161,6 +162,76 @@ void check_join(const std::filesystem::path& folder) {
     );
 }
 
+/// Drops the link through the same two events the client publishes for an open connection.
+void drop_link(WarRoomSession&) {
+    auto& client = *oa::boneyards::rover_session();
+    client.record.level = oa::boneyards::SessionLevel::disconnected;
+    client.events.session_changed(client.events.user, &client.record);
+    if (client.events.battle_active && client.events.battle_active(client.events.user)) {
+        for (int i = 0; i < 3; ++i)
+            client.events.battle_message(
+                client.events.user, "Boneyards: WARNING! DISCONNECTED FROM THE BONEYARDS!"
+            );
+        return;
+    }
+    client.events.notice(client.events.user, "An unexpected network\ndisconnect has occurred.");
+}
+
+/// The box stays until acknowledged. The list that follows accepts another War Room visit.
+void check_disconnect(
+    const std::filesystem::path& folder, std::vector<Step> steps, const char* screen
+) {
+    steps.push_back({{}, drop_link});
+    wait(steps, 5);
+    add(steps, kEnter);
+    add(steps, click(450, 43));
+    const auto run = battles(folder, steps);
+    const auto before = run.output.find(std::string("Multiplayer screen ") + screen);
+    const auto box = run.output.find(
+        "Multiplayer screen ok\nAn unexpected network\ndisconnect has occurred.", before
+    );
+    const auto list = run.output.find("Multiplayer screen selectgame", box);
+    const auto again = run.output.find("Multiplayer screen byupdateconsole", list);
+    OA_CHECK(before < box && box < list && list < again && again != std::string::npos);
+    if (again == std::string::npos)
+        std::fprintf(stderr, "%s\n", run.output.c_str());
+}
+
+/// A second visit with the service still holding the login warns once, then shows the map.
+void check_return(const std::filesystem::path& folder) {
+    const auto home = oa::test::make_scratch_directory("oa-crusades-return");
+    const auto file = recording(
+        home / "return.replay",
+        "answer enter_metagame {[Rover<S:command=metagame_enter_conf><I:result=0>]}\n"
+        "answer leave_metagame {[Rover<S:command=metagame_leave_conf><I:result=0>]}\n"
+        "answer enter_metagame {[Rover<S:command=metagame_enter_conf><I:result=2>]}\n"
+    );
+    auto steps = entered();
+    add(steps, click(141, 432), 8);
+    const auto leave = place(folder, "bymetaconsole", "WarRoom");
+    add(steps, click(leave.x + leave.width / 2, leave.y + leave.height / 2));
+    const auto ok = place(folder, "bymetaleave", "Ok");
+    add(steps, click(ok.x + ok.width / 2, ok.y + ok.height / 2), 8);
+    add(steps, click(141, 432), 8);
+    add(steps, kEnter);
+    check_told(
+        play(folder, steps, file, "command=enter_metagame"),
+        "Multiplayer screen byupdateconsole\n"
+        "Multiplayer screen byloginconsole\n"
+        "Multiplayer screen bywarconsole\n"
+        "Multiplayer screen bymetaconsole\n"
+        "Multiplayer screen bymetaleave\n"
+        "Multiplayer screen bymetaconsole\n"
+        "Multiplayer screen bywarconsole\n"
+        "Multiplayer screen bymetaconsole\n"
+        "Multiplayer screen ok\n"
+        "Warning: While attempting to login to metagame, you were already logged in\n"
+        "Multiplayer screen bymetaconsole\n"
+    );
+    std::error_code ignored;
+    std::filesystem::remove_all(home, ignored);
+}
+
 /// The choices the player makes are the ones the service gets.
 void check_host(const std::filesystem::path& folder) {
     auto steps = on_battles(folder);
@@ -216,6 +287,26 @@ void check_host(const std::filesystem::path& folder) {
          "{[GameManager<U:area_id=2c><S:command=host_game><S:name=dusk>"
          "<I:on_death=1><I:players=2><I:skill=1><I:type=0>]}"}
     );
+
+    // A dropped service leaves the battle room itself open until Previous.
+    steps.push_back({{}, drop_link});
+    wait(steps, 6);
+    add(steps, click(79, 432), 70);
+    add(steps, click(142, 376));
+    const Run lost = battles(folder, steps);
+    const std::string warning =
+        "Kingdoms war room chat Boneyards: WARNING! DISCONNECTED FROM THE BONEYARDS!\n";
+    const auto room = lost.output.find("Multiplayer screen bybattlemenumulti");
+    const auto warnings = lost.output.find(warning + warning + warning, room);
+    const auto left_room = lost.output.find("left the battle room", room);
+    const auto login = lost.output.find("Multiplayer screen byloginconsole", left_room);
+    const auto list = lost.output.find("Multiplayer screen selectgame", login);
+    OA_CHECK(room < warnings && warnings < left_room && left_room < login && login < list);
+    if (warnings != std::string::npos)
+        OA_CHECK(lost.output.find(warning, warnings + 3 * warning.size()) == std::string::npos);
+    OA_CHECK(list != std::string::npos);
+    if (list == std::string::npos || warnings == std::string::npos)
+        std::fprintf(stderr, "%s\n", lost.output.c_str());
 
     // Cancel and Escape send nothing, and leave the console as it was.
     steps = on_battles(folder);
@@ -436,6 +527,11 @@ int main(int argc, char** argv) {
     const std::string_view part = argc > 1 ? argv[1] : "";
     OA_CHECK(part.empty() || part == "requests" || part == "marks" || part == "lists");
     if (part.empty() || part == "requests") {
+        check_return(folder);
+        auto steps = entered();
+        check_disconnect(folder, steps, "bywarconsole");
+        add(steps, click(141, 432), 8);
+        check_disconnect(folder, steps, "bymetaconsole");
         check_join(folder);
         check_host(folder);
     }

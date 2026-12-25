@@ -241,6 +241,17 @@ void install(ListState& state) {
             );
         }
     );
+    oa::app::combine_extension_hook(
+        state.items,
+        &Item::slot,
+        state.combined,
+        &Extension::take_war_room_disconnect,
+        [](void* context, WarRoomDisconnect* drop) {
+            return oa::app::first_extension_to_take(
+                state_of(context).items, &Item::slot, &Extension::take_war_room_disconnect, drop
+            );
+        }
+    );
 }
 
 } // namespace
@@ -445,6 +456,10 @@ bool war_room_session_named(const Extension& table) {
 
 const char* war_room_launch_notice(const Extension& table) {
     return call_hook_or_raise<&Extension::war_room_launch_notice>(table);
+}
+
+bool take_war_room_disconnect(const Extension& table, WarRoomDisconnect* drop) {
+    return call_hook_or_raise<&Extension::take_war_room_disconnect>(table, drop);
 }
 
 } // namespace oa::kingdoms::app

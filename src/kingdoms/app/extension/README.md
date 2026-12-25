@@ -16,6 +16,7 @@ A library registers with [`oa_add_extension`](../../../../cmake/OaExtensions.cma
 | `online_entry` | when the War Room is entered, after that question. `taken` opens it. `refused` keeps the player on the connection screen and shows the reason |
 | `online_pump` | every menu frame, with the running clock in milliseconds |
 | `online_dialogue` | while the War Room is on screen, each frame and at the player's input. The extension gives the dialogue it shows there ([`war_room_dialogue.hpp`](../../ui/screens/multiplayer/include/oa/kingdoms/ui/screens_multiplayer/war_room_dialogue.hpp)), which the game opens, draws and passes input to |
+| `take_war_room_disconnect` | after the pump, to collect a lost connection's message for the game list or the battle room's chat |
 | `online_leave` | when the player goes back from the War Room to the connection screen, or the game ends there |
 | `shutdown` | once, as the Kingdoms session ends |
 | `lobby_launch` | when a lobby is launched |

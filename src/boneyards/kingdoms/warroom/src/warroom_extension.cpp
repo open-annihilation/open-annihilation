@@ -308,6 +308,10 @@ void fill_kingdoms_extension(oa::kingdoms::app::Extension* table) {
     table->war_room_battle_left = hook_war_room_battle_left;
     table->war_room_session_named = hook_war_room_session_named;
     table->war_room_launch_notice = hook_war_room_launch_notice;
+    table->take_war_room_disconnect = [](void* context,
+                                         oa::kingdoms::app::WarRoomDisconnect* drop) {
+        return drop != nullptr && static_cast<WarRoomSession*>(context)->take_disconnect(*drop);
+    };
 }
 
 void fill_shell_extension(oa::app::ShellExtension* table) {

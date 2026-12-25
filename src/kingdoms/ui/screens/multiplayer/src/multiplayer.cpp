@@ -1999,6 +1999,16 @@ const Hint* Screens::hint() const {
     return state_->hint ? &*state_->hint : nullptr;
 }
 
+bool Screens::show_notice(const DialogueNotice& notice) {
+    auto& s = *state_;
+    s.notice(s.translated(notice.text).c_str(), 0);
+    s.goes_on = notice.goes_on;
+    if (open(notice.asks ? consent : notice_page))
+        return true;
+    s.help_line(s.message);
+    return false;
+}
+
 std::string_view Screens::notice() const {
     return state_->message;
 }
@@ -2102,10 +2112,7 @@ bool Screens::follow_dialogue() {
     if (s.dress_panels())
         changed = true;
     if (const auto notice = shown->take_notice(); !notice.text.empty()) {
-        s.notice(s.translated(notice.text).c_str(), 0);
-        s.goes_on = notice.goes_on;
-        if (!open(notice.asks ? consent : notice_page))
-            s.help_line(s.message);
+        show_notice(notice);
         changed = true;
     }
     return changed;

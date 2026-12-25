@@ -560,11 +560,13 @@ void MetaConsole::show_again() {
     s.flash.lit = true;
 }
 
-void MetaConsole::set_notice(std::string_view notice, bool anew) {
+void MetaConsole::set_notice(std::string_view notice, bool anew, bool warning) {
     State& s = *state_;
+    if (warning)
+        s.tell(std::string(notice));
     if (anew)
         s.tell(kBegunAnew);
-    s.notice = notice;
+    s.notice = warning ? std::string_view{} : notice;
 }
 
 bool MetaConsole::war_room_wanted() {
