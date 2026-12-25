@@ -19,6 +19,15 @@ without this hack. A profile that names it still loads, and keeps the
 hashes it had, but the hack changes nothing. Developer Mode no longer
 lists it, and an override of it kept in the settings is left out.
 
+![The battle room with one human and three ready computer players: off, Start Game is offered; on, the same](images/setup.allow-start-with-ai.png)
+
+In the original game, 3.1c keeps Start Game hidden until a player from
+another machine is in the room, even with every player ready. The original
+game as patched by a mod that allows it offers Start Game to one human with
+computer players:
+
+![The original game's battle room with every player ready: 3.1c, one human and a computer player, no Start Game; the original game patched by a mod, one human and three computer players, Start Game offered](images/setup.allow-start-with-ai-original.png)
+
 ## Configuration example
 
 ```yaml
@@ -47,8 +56,9 @@ one human alone cannot.
 
 ### Baseline
 
-3.1c needs a remote player in the battle room before the start is allowed,
-so a game of one human against computer players is only possible as a
+3.1c needs a remote player in the battle room before the start is allowed:
+until one arrives its Start Game button stays hidden, even with every player
+ready. So a game of one human against computer players is only possible as a
 skirmish.
 
 ### Network games

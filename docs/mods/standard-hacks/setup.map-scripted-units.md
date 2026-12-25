@@ -19,6 +19,14 @@ its commander, timed units appear once their countdown has passed, and units
 for player 11 go to a neutral computer player. 3.1c places schema units only
 in campaign missions.
 
+![A skirmish on a test map, Two Continents' terrain with a units list added, whose schema lists a lab, two solar collectors, two light laser towers and a commander for the first start position: off, the player's commander stands alone; on, those units stand where the map puts them, and the minimap shows the neutral towers in the middle](images/setup.map-scripted-units.png)
+
+The original game as patched by a mod places the same test map's units in a
+skirmish (its own data reads them from another section of the schema, as
+the profile's `map-units-section` says):
+
+![The original game as patched by a mod, the same test map: the lab, the solar collectors, the light laser towers and the commander where the map lists them](images/setup.map-scripted-units-original.png)
+
 ## Configuration example
 
 Switch it on with timed units and the neutral computer player:
@@ -43,10 +51,16 @@ hacks:
 ### Behaviour
 
 The map's schema lists units entries, each with a unit name, a position, an
-optional `CreationCountdown` (in seconds) and an owner player number. Player
-numbers 1 to 10 are start positions (1 is the first start position); 11 is
-the neutral player. An entry with any flag set in its player number belongs
-to no start position.
+optional `CreationCountdown` (in seconds) and an owner player number. The
+section read is the profile's `map-units-section` layout value (`units` in
+3.1c's data). Player numbers 1 to 10 are start positions (1 is the first
+start position); 11 is the neutral player. An entry with any flag set in its
+player number belongs to no start position. The entry's flags are its
+`MissionCriticalUnit`, `AiIgnore`, `AiPriorityTarget` and `Immunity` keys and
+its `InitialGroup`, so an entry that gives any of them is never placed at the
+start. Two Continents, the one 3.1c multiplayer map whose schema lists units,
+sets them on all three of its entries, so with 3.1c's data the hack places
+nothing there.
 
 **At the start.** Each machine places the units of the players it runs,
 humans and computer players, but not watchers:
@@ -75,8 +89,8 @@ order. An entry is due once its countdown is at most the whole seconds of
 game time (tick / 30). It goes to the player placed at its start position, or
 to the neutral computer player for player 11, and only the machine that runs
 that player places it. The check runs once per rendered frame, so several
-entries can come due together. A resumed saved game skips the entries
-already due.
+entries can come due together, and a headless run, which renders no frames,
+places none. A resumed saved game skips the entries already due.
 
 **Neutral computer player** (`auto-neutral-ai`). When the host presses START,
 map-placed units are on, the selected map lists units for player 11 and no

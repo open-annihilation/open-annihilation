@@ -15,6 +15,8 @@
 
 Radar and sonar jammers of players you ally no longer hide units from your own radar picture. A watching player sees no jamming at all.
 
+![The minimap, enlarged, with the player's radar tower and two enemy groups out of sight; an ally's mobile jammer stands in the lower group. Off, the lower group and the jammer are missing from the radar; on, both groups show](images/intel.allied-jammers-ignored.png)
+
 ## Configuration example
 
 ```yaml

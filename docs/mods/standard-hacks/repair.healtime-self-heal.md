@@ -17,6 +17,13 @@ Units whose type has a `HealTime` regenerate at a pace set by that `HealTime`
 instead of every 8 ticks, and with more work per step. Units still under
 construction no longer regenerate.
 
+![Chart, measured in a match with the base game's data: a Commander regenerates 224 hit points in a minute when off, 113 with this hack, 90 with this hack and repair.rate, 49 with repair.rate alone](images/repair.healtime-self-heal.png)
+
+The hack is tuned for a mod's data. With the base game's data it slows
+regeneration: the Commanders' `HealTime` of 27 regenerates on 1 tick in 16
+instead of 1 in 8, and under 3.1c's repair rate each step still heals 1 hit
+point.
+
 ## Configuration example
 
 Switch it on with every parameter at its default:

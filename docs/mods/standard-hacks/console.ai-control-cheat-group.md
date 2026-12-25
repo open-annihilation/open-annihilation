@@ -15,6 +15,10 @@
 
 `+AI` and `+Control` are cheats. They work in every single-player game, and in a multiplayer game whenever cheats are allowed. The hack no longer chooses that class: on or off, the commands are cheats. It stays in the profile hash. In 3.1c they need developer mode.
 
+![A skirmish on Canal Crossing one minute after +AI is typed on the chat line: in the original 3.1c game the line shows as chat and the commander stands idle; with the hack off and on alike, the computer has taken over the commander, which has built and moved on](images/console.ai-control-cheat-group.png)
+
+In the original game, 3.1c outside developer mode sends `+AI` to the other players as an ordinary chat line and changes nothing else.
+
 ## Configuration example
 
 ```yaml

@@ -17,6 +17,8 @@ While a game runs, a setup update from another player no longer
 changes that player's colour: each remote player keeps the colour the
 battle room gave them.
 
+![Diagram: during the game Bravo's machine sends a player-info record whose colour byte, at offset 0x96, says orange; off, Alpha shows Bravo's units in orange; on, they stay the red the battle room gave](images/network.preserve-remote-player-colour.png)
+
 ## Configuration example
 
 ```yaml

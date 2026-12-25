@@ -19,6 +19,10 @@ type id is at or past `types` belongs to no category. In 3.1c a mask holds 512 t
 left out the same way. The width is a multiple of 512. The default is
 512, the same as 3.1c: turning the limit on does not widen the masks.
 
+![Diagram: a mod's data numbers 549 unit types; with masks of 512 type ids, types 512 to 549 belong to no category; with 1,024 every type is in its categories](images/limits.category-mask-types.png)
+
+The base game numbers 278 unit types, so no type there reaches 512.
+
 ## Configuration example
 
 Written under `limits`. The `limits.` prefix of the registry id is dropped.

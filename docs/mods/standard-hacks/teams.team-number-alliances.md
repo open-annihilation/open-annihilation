@@ -18,6 +18,8 @@ with the players on the same team and unallies the others, and answers alliance 
 players. The host gains the `+autoteam` and `+randomteam` commands, which deal players into teams.
 In 3.1c a team number arriving from another machine is only stored.
 
+![The host's battle room after it typed +randomteam 2 with one other player seated: off, the line is only chat and neither player has a team; on, "Setting random teams" shows and each player has a team icon of a different team](images/teams.team-number-alliances.png)
+
 ## Configuration example
 
 ```yaml

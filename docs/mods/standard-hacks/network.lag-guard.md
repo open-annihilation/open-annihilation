@@ -17,6 +17,13 @@ While no other player in a network game has been heard from for a short
 gap, the game steps at most once per gap and ignores the Pause key. A
 notice reports when the gap starts and how long the freeze lasted.
 
+![The host of a two-player game while the guest's machine stops answering for 55 seconds: off, no notice; on, "Network gap detected - simulation paused", then "Network resumed after 54563 ms freeze" once the guest answers again (the vote lines between them come from network.vote-reject)](images/network.lag-guard.png)
+
+In the original game, 3.1c shows nothing during such a silence. The
+original game as patched by a mod shows the same two notices:
+
+![Original games: 3.1c hosting with a silent guest shows no notice; the original game as patched by a mod shows "Network gap detected - simulation paused" and "Network resumed after 79 ms freeze"](images/network.lag-guard-original.png)
+
 ## Configuration example
 
 ```yaml
@@ -52,6 +59,10 @@ While the guard is closed, the Pause key is ignored: the pause the key
 has just toggled is undone on this machine and nothing goes to the other
 players. The time is measured on the machine's wall clock, in
 milliseconds. A `gap-ms` of 0 turns the guard off.
+
+Right after a paused game runs again, the guard can report a short gap:
+a game held paused at its start showed both notices as it began, the
+second with `Network resumed after 537 ms freeze`.
 
 ### Baseline (3.1c)
 

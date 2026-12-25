@@ -17,6 +17,13 @@ When the player hosting a network game is defeated, they stay in the game
 as a watcher instead of being asked to leave, so the game goes on for
 everyone else.
 
+![The host of a two-player game self-destructs its commander: off, the DEFEAT score screen; on, the game goes on behind the notice that the host stays as a watcher](images/network.host-stays-as-watcher.png)
+
+In the original game, 3.1c ends the defeated host's game the same way as with
+the hack off:
+
+![The original 3.1c game hosting the same game: DEFEAT over the map, then the DEFEAT score screen](images/network.host-stays-as-watcher-original.png)
+
 ## Configuration example
 
 ```yaml

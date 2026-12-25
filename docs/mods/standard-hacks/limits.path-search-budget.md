@@ -18,6 +18,12 @@ player together, before a local game's pathfinding setting scales it. In
 3.1c the budget is 1,333 nodes a tick. The search runs on the machine that
 owns the unit.
 
+![Chart, measured in a skirmish: 1,000 Peewees ordered to one point; off, their average distance to it stops near 890 map pixels; on, it falls to about 620 in 40 seconds](images/limits.path-search-budget.png)
+
+In the same test 200 Peewees close on their goal almost as fast off as on.
+An army of 1,000 ordered at once does not: under 3.1c's budget it stalls
+on the way.
+
 ## Configuration example
 
 Written under `limits`. The `limits.` prefix of the registry id is dropped.

@@ -16,6 +16,8 @@
 A `.take` or `.takecmd` chat line is held back while another player's commander lies destroyed but
 not yet removed, and the player is told why. In 3.1c the line always goes out.
 
+![Diagram: Bravo's commander is destroyed and not yet removed when Alpha types .take; off, the line goes to every player and each recorder reads it as a take claim; on, it goes to no one and Alpha sees "Cannot take Bravo: their commander has been destroyed."](images/sharing.take-requires-live-commander.png)
+
 ## Configuration example
 
 ```yaml

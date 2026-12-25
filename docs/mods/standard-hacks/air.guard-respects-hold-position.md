@@ -15,6 +15,8 @@
 
 An aircraft guarding another unit no longer flies off to attack whoever hit that unit while its move order is Hold Position. In 3.1c a guarding aircraft always goes after the attacker.
 
+![A Brawler gunship on Hold Position and Return Fire guards a Bulldog tank while an enemy Pillager shells the tank, in a skirmish of the base game, with the gunship's flight path drawn: off, it breaks away and attacks the Pillager; on, it keeps circling the Bulldog](images/air.guard-respects-hold-position.png)
+
 ## Configuration example
 
 ```yaml

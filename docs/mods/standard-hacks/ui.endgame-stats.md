@@ -14,8 +14,15 @@
 ## Description
 
 The end-of-game statistics list players who dropped out of the game or
-were ejected from it, alongside everyone else, where 3.1c leaves them
-out.
+were ejected from it, alongside everyone else. The engine lists them with
+the hack off as well, so the hack changes nothing (see Known limit).
+
+![End screens after the other player's game stopped answering and the host won: off and on alike, the player who dropped, Bravo, is listed with one loss](images/ui.endgame-stats.png)
+
+In 3.1c, a player whose game stopped answering and whom the host then
+rejected is listed too, as in the original game as patched by a mod:
+
+![The original game's end screens after the host rejected a player whose game had stopped answering: plain 3.1c lists EngineJoin with one loss, and the patched game lists Bravo with one loss](images/ui.endgame-stats-original.png)
 
 ## Configuration example
 

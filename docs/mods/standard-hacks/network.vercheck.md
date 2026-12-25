@@ -17,6 +17,16 @@ Each player's machine checks that every other human player runs the
 same program with the same rules and map, and reports in chat how many
 players did not match. Nothing is blocked: the check only reports.
 
+![Diagram: off, nothing is sent; on, at tick 180 Alpha sends Bravo a challenge of 32 random bytes, Bravo answers with a keyed hash of its program (0x20) and one of its rules and map (0x21), and at tick 600 a player whose answers were missing or different is reported to everyone as "Alpha reports VerCheck issues with 1 other players"](images/network.vercheck.png)
+
+Two machines of this engine with the same rules and map agree: in a
+network game over the base 3.1c data with the check on, both computed the
+same game-data digest and neither reported anything. In the original game,
+3.1c checks nothing. The original game as patched by a mod challenges at tick 180 too and
+reports at tick 600, listing each player whose answers it lacks:
+
+![The original game as patched by a mod, after tick 600: VERCHECK REPORT, "Alpha: has not replied to verification queries ..."](images/network.vercheck-original.png)
+
 ## Configuration example
 
 ```yaml

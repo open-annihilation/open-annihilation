@@ -15,6 +15,10 @@
 
 A unit still under construction neither cloaks nor pays cloak upkeep, so the nanoframe of a unit that starts cloaked stays visible until it is finished. In 3.1c such a nanoframe cloaks and pays from the start.
 
+![A construction kbot building an Area Mine beside a finished one: off, the mine's half-built frame is drawn faint, cloaked, as the finished mine is; on, the frame is drawn in plain green lines](images/units.init-cloaked-after-build.png)
+
+In the same base-game skirmish the player's energy drain was 74 a second with the hack off and 60 with it on: the frame no longer pays the Area Mine's cloak cost of 14.
+
 ## Configuration example
 
 ```yaml
