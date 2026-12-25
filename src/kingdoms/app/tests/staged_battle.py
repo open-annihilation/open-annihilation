@@ -74,8 +74,11 @@ def mission_text(units, start, kingdom, side, foe):
     return text + "}\n}\n}\n"
 
 
-def play_staged(tool, game, terrain, units, start, kingdom, side, foe, ticks, script):
-    """Plays the battle for its ticks and returns the trace's digest."""
+def play_staged(tool, game, terrain, units, start, kingdom, side, foe, ticks, script, said=()):
+    """Plays the battle for its ticks and returns the trace's digest.
+
+    The report must hold each text of `said`.
+    """
     with tempfile.TemporaryDirectory(prefix="oa-staged-battle-") as folder:
         root = Path(folder)
         missions = root / "mod" / "missions"
@@ -93,4 +96,7 @@ def play_staged(tool, game, terrain, units, start, kingdom, side, foe, ticks, sc
         report, found = play(game, DARIEN, MISSION, ticks, script, ("--mod-dir", str(root / "mod")))
     if f"{len(units)} unit placements" not in report:
         sys.exit(f"the made-up mission did not open\n{report}")
+    for text in said:
+        if text not in report:
+            sys.exit(f"the report does not say \"{text}\"\n{report}")
     return found
