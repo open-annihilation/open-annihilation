@@ -678,6 +678,7 @@ and the hacks within each follow their titles alphabetically. Scope is
 | [Structure Gift Rate Limit](standard-hacks/sharing.structure-gift-rate-limit.md) | `sharing.structure-gift-rate-limit` | Structure gifts are sent in batches, and a batch over the limit waits. | sim | implemented |
 | [Take and Give Commands](standard-hacks/sharing.recorder-take-give.md) | `sharing.recorder-take-give` | Adds opt-in chat commands with which a player lets named players take their units when they go silent. | sim | implemented |
 | [Take Waits for Commander Deaths](standard-hacks/sharing.take-requires-live-commander.md) | `sharing.take-requires-live-commander` | Taking over another player's units is refused while a destroyed commander is still in the world. | sim | implemented |
+| [Take-Over Election](standard-hacks/sharing.take-election.md) | `sharing.take-election` | When two allies ask for a lost player's units at once, one of them gets them all. | sim | implemented |
 
 ### Teams
 

@@ -73,6 +73,12 @@ ng::WireRules wire_rules_of(const mp::ModProfile* profile) noexcept {
     }
     rules.lag_guard_ms = seconds_of(network.lag_guard.gap_ms);
     rules.commander_sync_tick = seconds_of(network.commander_start_sync.tick);
+    // So do the claims of a take.
+    if (profile->rules.sharing.take_election.enabled &&
+        profile->rules.sharing.recorder_take_give.enabled &&
+        profile->rules.sharing.recorder_take_give.available &&
+        rules.private_channel == ng::PrivateChannel::sub_id_dispatch)
+        rules.take_settle_ticks = seconds_of(profile->rules.sharing.take_election.settle_ticks);
     rules.keep_remote_colour = network.preserve_remote_player_colour.enabled;
     rules.clear_session_password = network.session_desc_clear.enabled;
     rules.host_stays_watching = network.host_stays_as_watcher.enabled;

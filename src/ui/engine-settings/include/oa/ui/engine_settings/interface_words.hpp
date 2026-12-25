@@ -657,6 +657,7 @@ inline constexpr std::string_view interface_words[] = {
     "Try again",
     "Take Waits for Commander Deaths",
     "Take and Give Commands",
+    "Take-Over Election",
     "Takes effect from the next start.",
     "Tap Shift, then press A.",
     "Team Number Alliances",

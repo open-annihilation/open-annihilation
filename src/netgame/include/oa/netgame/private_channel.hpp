@@ -22,6 +22,7 @@ namespace oa::netgame {
 
 inline constexpr uint8_t private_sub_integrity = 0x2b; ///< integrity check messages
 inline constexpr uint8_t private_sub_vote = 0x2c;      ///< votes to reject a player
+inline constexpr uint8_t private_sub_take = 0x30;      ///< claims to a silent player's units
 inline constexpr uint16_t private_length_word = 0x41;  ///< the u16 at +3 of every message
 inline constexpr std::size_t private_record_bytes = 0x41;
 inline constexpr std::size_t private_header_bytes = 6; ///< type, NUL, sub-id, length word, op
@@ -45,6 +46,12 @@ inline constexpr uint8_t vote_flag_manual = 1;       ///< someone asked to rejec
 inline constexpr uint8_t vote_flag_timeout = 6;      ///< the player stopped answering
 inline constexpr std::size_t vote_target_offset = 0; ///< payload offset of the target id (u32)
 inline constexpr std::size_t vote_flag_offset = 4;   ///< payload offset of the flag
+
+// Take claim op and payload offsets.
+inline constexpr uint8_t take_op_claim = 1;             ///< the sender asks for a player's units
+inline constexpr std::size_t take_victim_offset = 0;    ///< the silent player's id (u32)
+inline constexpr std::size_t take_tick_offset = 4;      ///< the claimant's game tick (u32)
+inline constexpr std::size_t take_commander_offset = 8; ///< 1 when the commander is asked for too
 
 /// One private message, as the record carries it.
 struct PrivateMessage {

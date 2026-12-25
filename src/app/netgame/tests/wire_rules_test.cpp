@@ -78,6 +78,8 @@ hacks:
   network.session-desc-clear: true
   network.host-stays-as-watcher: true
   network.recorder-session-commands: true
+  sharing.recorder-take-give: true
+  sharing.take-election: 30
   recorder.ta-demo-recorder: true
   recorder.ten-player-replay: allied-fake-player
 )";
@@ -95,6 +97,7 @@ void every_rule_maps() {
     CHECK(rules.integrity_check == ng::IntegrityCheck::periodic_challenge);
     CHECK(rules.vote_reject && rules.vote_seconds == 45 && rules.timeout_vote_seconds == 80);
     CHECK(rules.lag_guard_ms == 250 && rules.commander_sync_tick == 90);
+    CHECK(rules.take_settle_ticks == 30);
     CHECK(rules.keep_remote_colour && rules.clear_session_password && rules.host_stays_watching);
     CHECK(rules.recorder_session_commands);
     CHECK(rules.recorder_protocol == ng::recorder_protocol_current);

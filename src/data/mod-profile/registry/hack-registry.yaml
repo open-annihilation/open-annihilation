@@ -1207,6 +1207,17 @@ entries:
       available: {type: bool, baseline: false, default: true, adjustable: fixed, scope: sim}
     presets:
       baseline: {available: false}
+  sharing.take-election:
+    kind: hack
+    title: Take-Over Election
+    implemented: true
+    area: sharing
+    summary: "A typed .take claims a silent player's units and waits; when the time is up, the ally with the earliest claim, or the lowest player id on a tie, takes them, and the others are told who does. Needs sharing.recorder-take-give and the private channel."
+    ownership: all-machines
+    scope: sim
+    shorthand: settle-ticks
+    params:
+      settle-ticks: {type: int, min: 1, max: 300, unit: ticks, baseline: 45, default: 45, adjustable: fixed, scope: sim}
   sharing.even-auto-share:
     kind: hack
     title: Even Automatic Sharing

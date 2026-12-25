@@ -4680,6 +4680,117 @@ bool chat_shown(const SeatedMachine& m, const std::string& line) {
     return std::find(m.chats.begin(), m.chats.end(), line) != m.chats.end();
 }
 
+// sharing.take-election: a .take goes out as a claim and no chat; the
+// earliest claim takes the units once the time is up, whichever machine
+// counts, and a .take that began elsewhere ends the wait.
+void the_earliest_claim_takes_a_silent_players_units() {
+    start_case("the_earliest_claim_takes_a_silent_players_units");
+    constexpr uint32_t kA = 7, kB = 9, kC = 11;
+    constexpr uint32_t kSlots = 10 * OA_PLAYER_COUNT + 1;
+    const Seat a_view[4] = {
+        {kA, OA_PLAYER_STATUS_LOCAL, 1},
+        {kB, OA_PLAYER_STATUS_MIRRORED, 2},
+        {kC, OA_PLAYER_STATUS_MIRRORED, 3}
+    };
+    const Seat b_view[4] = {
+        {kA, OA_PLAYER_STATUS_MIRRORED, 1},
+        {kB, OA_PLAYER_STATUS_LOCAL, 2},
+        {kC, OA_PLAYER_STATUS_MIRRORED, 3}
+    };
+    auto wire = recorder_rules();
+    wire.private_channel = PrivateChannel::sub_id_dispatch;
+    wire.take_settle_ticks = 45;
+    SeatedMachine a(a_view, 0, wire, kSlots);
+    SeatedMachine b(b_view, 1, wire, kSlots);
+    join(a, b);
+    oa::data::match_rules::MatchRules rules{};
+    rules.sharing.recorder_take_give.enabled = true;
+    rules.sharing.recorder_take_give.available = true;
+    const char* const names[] = {"Alpha", "Bravo", "Carol"};
+    const auto reset = [&] {
+        for (auto* m : {&a, &b}) {
+            m->match->take = RecorderTake{};
+            m->match->take.granted[2] = true;
+            m->match->take_elections = {};
+            m->player(2).last_update_time = oa::base::game_loop::scaled_clock_turn - 1000;
+            m->player(2).reject_reason = 0;
+            m->world->game.tick = 1000;
+            m->chats.clear();
+            m->forget_sent();
+        }
+    };
+    const auto pass_on = [](SeatedMachine& from, SeatedMachine& to) {
+        packet_layer_flush(from.connection.packets, 0, true);
+        (void)net_match_pump(to.match.get());
+    };
+    for (auto* m : {&a, &b}) {
+        give_unit_blocks(*m);
+        m->player(2).first_unit = oa_unit_ref_from_slot(21);
+        m->player(2).last_unit = oa_unit_ref_from_slot(30);
+        for (uint8_t slot = 0; slot < 3; ++slot) {
+            oa::base::text::copy_padded(
+                m->player(slot).name, names[slot], sizeof m->player(slot).name
+            );
+            m->match->recorder.peer_protocol[slot] = recorder_protocol_current;
+        }
+        net_match_bind_rules(m->match.get(), &rules, false);
+    }
+
+    // Alpha claims at tick 1000, as a private message and no chat line.
+    reset();
+    net_match_say(a.match.get(), "<Alpha> .take carol");
+    const auto claims = a.sent(RecordType::chat);
+    CHECK(claims.size() == 1 && claims[0].bytes[1] == 0 && claims[0].bytes[2] == 0x30);
+    CHECK(
+        (std::vector<uint8_t>(claims[0].bytes.begin() + 3, claims[0].bytes.begin() + 15) ==
+         std::vector<uint8_t>{0x41, 0, 1, kC, 0, 0, 0, 0xe8, 0x03, 0, 0, 0})
+    );
+    CHECK(chat_shown(a, "Claiming Carol's units..."));
+    CHECK(a.match->take.state == RecorderTakeState::idle);
+    pass_on(a, b);
+    // Bravo's comes 3 ticks later and loses on both machines.
+    b.world->game.tick = 1003;
+    net_match_say(b.match.get(), "<Bravo> .takecmd");
+    pass_on(b, a);
+    a.world->game.tick = 1044;
+    b.world->game.tick = 1045;
+    (void)net_match_pump(b.match.get());
+    CHECK(chat_shown(b, "Alpha is taking Carol's units"));
+    CHECK(b.match->take.state == RecorderTakeState::idle);
+    (void)net_match_pump(a.match.get());
+    CHECK(!chat_shown(a, "Alpha taking Carols units"));
+    a.world->game.tick = 1045;
+    (void)net_match_pump(a.match.get());
+    CHECK(chat_shown(a, "<Alpha> .take Carol") && chat_shown(a, "Alpha taking Carols units"));
+    CHECK(!a.match->take.granted[2]);
+    pass_on(a, b);
+    CHECK(chat_shown(b, "<Alpha> .take Carol"));
+
+    // On one tick the lower player id wins.
+    reset();
+    net_match_say(b.match.get(), "<Bravo> .take");
+    net_match_say(a.match.get(), "<Alpha> .take");
+    pass_on(a, b);
+    pass_on(b, a);
+    a.world->game.tick = b.world->game.tick = 1045;
+    (void)net_match_pump(b.match.get());
+    CHECK(chat_shown(b, "Alpha is taking Carol's units"));
+
+    // A .take that began elsewhere ends the wait.
+    reset();
+    net_match_say(b.match.get(), "<Bravo> .take");
+    ChatRecord line{};
+    std::snprintf(line.text, sizeof line.text, "%s", "<Alpha> .take Carol");
+    deliver(a, b, kA, broadcast_destination_id, line);
+    CHECK(!b.match->take_elections[2].open);
+
+    // Nobody to take from: the line goes out as chat, as without the rule.
+    reset();
+    a.match->take.granted[2] = false;
+    net_match_say(a.match.get(), "<Alpha> .take");
+    CHECK(a.sent(RecordType::chat).size() == 1 && a.sent(RecordType::chat)[0].bytes[1] == '<');
+}
+
 // sharing.recorder-take-give: .give lets a named player take the giver's
 // units and .stopgive takes it back; allying grants it too. A .take of a
 // player silent for over 30 seconds hands its units that the last full
@@ -5615,6 +5726,7 @@ int main() {
     commander_start_sync_places_the_commander();
     recorder_session_commands_in_the_match();
     recorder_take_hands_a_silent_players_units_over();
+    the_earliest_claim_takes_a_silent_players_units();
     recorder_dobase_builds_the_offered_base();
     commander_warp_follows_its_rule();
     off_match_frames_keep_their_bytes();

@@ -305,6 +305,8 @@ struct NetMatch {
     std::vector<std::string> said_parts;
     /// The recorder's claim on a silent player's units (sharing.recorder-take-give).
     RecorderTake take{};
+    /// The claims to each silent player's units (rules.take_settle_ticks).
+    std::array<TakeElection, OA_PLAYER_COUNT> take_elections{};
     /// By unit slot, while sharing.recorder-take-give is on: each unit as the
     /// recorder last saw it.
     std::vector<RecorderUnitView> recorder_units;

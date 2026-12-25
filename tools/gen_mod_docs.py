@@ -218,6 +218,8 @@ SENTENCES = {
         "Taking over another player's units is refused while a destroyed commander is still in the world.",
     "sharing.recorder-take-give":
         "Adds opt-in chat commands with which a player lets named players take their units when they go silent.",
+    "sharing.take-election":
+        "When two allies ask for a lost player's units at once, one of them gets them all.",
     "sharing.even-auto-share":
         "Automatic sharing divides the surplus among all allies who need it instead of giving it to one.",
     "sharing.give-commands":

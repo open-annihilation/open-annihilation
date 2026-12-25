@@ -12,6 +12,7 @@
 #include "oa/ui/frontend_multiplayer/team_rules.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cstdio>
 #include <cstring>
@@ -1462,6 +1463,10 @@ constexpr uint32_t base_create_bank_heading = 0x74e90000u;
 constexpr uint32_t base_give_bank_heading = 0x7e640000u;
 /// The state flags a prebuilt base's building is switched on with.
 constexpr uint8_t base_state_mask = 0x01;
+/// Any player's slot, where one may be named.
+constexpr uint8_t any_slot = 0xff;
+/// A claim whose tick lies further than this from this machine's counts as made now.
+constexpr int32_t take_tick_window = 90;
 /// The take walks a block up to this many slots before its end.
 constexpr uint32_t take_block_end_margin = 2;
 /// A take starts after the commander, one slot into the block.
@@ -1621,6 +1626,20 @@ void recorder_grant(NetMatch* m, const Player& from, const RecorderCommandLine& 
         recorder_say(m, "You don't really need to type .give. Allying is enough.");
 }
 
+/// Tells whether this machine's player may take a player's units: it was let
+/// to, and the player has been silent for long enough.
+///
+/// @param m Running match.
+/// @param victim The player.
+/// @param now The clock (now_time).
+/// @return True when a take of its units can start.
+bool takeable(const NetMatch* m, const Player& victim, uint32_t now) {
+    uint32_t base = 0;
+    return victim.index < OA_PLAYER_COUNT && m->take.granted[victim.index] && is_remote(victim) &&
+           block_base(m->world, victim, &base) &&
+           base::game_loop::scaled_clock_elapsed(now, victim.last_update_time) > take_silence;
+}
+
 /// Carries out .take and .takecmd.
 ///
 /// Typed here, it claims the first player, in slot order, that let this
@@ -1635,7 +1654,8 @@ void recorder_grant(NetMatch* m, const Player& from, const RecorderCommandLine& 
 /// @param[in,out] m Running match.
 /// @param from The sender.
 /// @param commander True for .takecmd, which hands the commander over too.
-void recorder_take(NetMatch* m, const Player& from, bool commander) {
+/// @param only The slot of the one player to take from; any_slot for the first that can be.
+void recorder_take(NetMatch* m, const Player& from, bool commander, uint8_t only = any_slot) {
     if (!take_give_available(m))
         return;
     auto* world = m->world;
@@ -1647,11 +1667,8 @@ void recorder_take(NetMatch* m, const Player& from, bool commander) {
     if (from.status == OA_PLAYER_STATUS_LOCAL) {
         const auto now = now_time(m);
         for (uint8_t slot = 0; slot < OA_PLAYER_COUNT; ++slot) {
-            auto& victim = world->game.players[slot];
-            uint32_t base = 0;
-            if (!take.granted[slot] || !is_remote(victim) || !block_base(world, victim, &base) ||
-                base::game_loop::scaled_clock_elapsed(now, victim.last_update_time) <=
-                    take_silence ||
+            const auto& victim = world->game.players[slot];
+            if ((only != any_slot && slot != only) || !takeable(m, victim, now) ||
                 take.state != RecorderTakeState::idle)
                 continue;
             take.state = RecorderTakeState::taking;
@@ -1677,6 +1694,8 @@ void recorder_take(NetMatch* m, const Player& from, bool commander) {
     }
     if (!is_remote(from) || from.index >= OA_PLAYER_COUNT)
         return;
+    // A take that has begun ends every election this machine still waits on.
+    m->take_elections = {};
     if (take.state == RecorderTakeState::taking) {
         take.state = RecorderTakeState::claimed;
         std::fill(std::begin(take.cursor), std::end(take.cursor), 0u);
@@ -1714,6 +1733,163 @@ void recorder_take(NetMatch* m, const Player& from, bool commander) {
         std::size_t written = 0;
         if (encode_record(kill, bytes, sizeof bytes, &written) == WireError::ok)
             take.kill_records.insert(take.kill_records.end(), bytes, bytes + written);
+    }
+}
+
+/// Enters a claim to a silent player's units, the first of which starts the
+/// time the others have to make theirs.
+///
+/// @param[in,out] m Running match.
+/// @param victim The silent player's slot.
+/// @param claimant The claiming player's slot.
+/// @param tick The game tick of the claim.
+void enter_take_claim(NetMatch* m, uint8_t victim, uint8_t claimant, int32_t tick) {
+    auto& election = m->take_elections[victim];
+    if (!election.open) {
+        election = {};
+        election.open = true;
+        election.closes_at = tick + m->rules.take_settle_ticks;
+    }
+    auto& claim = election.claims[claimant];
+    claim = claim ? std::min(*claim, tick) : tick;
+}
+
+/// Turns this player's .take into a claim (sharing.take-election).
+///
+/// @param[in,out] m Running match.
+/// @param text The line the player typed.
+/// @return True when the line became a claim, or repeats one, and goes to no one.
+bool claim_take(NetMatch* m, const char* text) {
+    if (m->rules.take_settle_ticks == 0 || m->phase != NetPhase::in_game || text == nullptr ||
+        !take_give_available(m) || m->take.state != RecorderTakeState::idle)
+        return false;
+    const auto line = parse_recorder_command(text);
+    const auto* self = first_local_human(m->world);
+    if (self == nullptr ||
+        (line.command != RecorderCommand::take && line.command != RecorderCommand::take_commander))
+        return false;
+    // The player the line names, else the first in slot order.
+    const auto now = now_time(m);
+    const Player* victim = nullptr;
+    for (const auto& player : m->world->game.players) {
+        if (!takeable(m, player, now))
+            continue;
+        const bool named = recorder_arguments_name(line, player.name, sizeof player.name);
+        if (victim == nullptr || named)
+            victim = &player;
+        if (named)
+            break;
+    }
+    if (victim == nullptr)
+        return false;
+    auto& election = m->take_elections[victim->index];
+    char notice[notice_bytes];
+    const bool repeated = election.open && election.claims[self->index].has_value();
+    std::snprintf(
+        notice,
+        sizeof notice,
+        repeated ? "Already claiming %.*s's units" : "Claiming %.*s's units...",
+        name_length(*victim),
+        victim->name
+    );
+    recorder_show(m, notice);
+    if (repeated)
+        return true;
+    const auto tick = static_cast<int32_t>(m->world->game.tick);
+    enter_take_claim(m, victim->index, self->index, tick);
+    election.commander = line.command == RecorderCommand::take_commander;
+    PrivateMessage message{};
+    message.sub_id = private_sub_take;
+    message.op = take_op_claim;
+    store_u32(message.payload + take_victim_offset, victim->player_id);
+    store_u32(message.payload + take_tick_offset, static_cast<uint32_t>(tick));
+    message.payload[take_commander_offset] = election.commander ? 1 : 0;
+    (void)send_private(m, broadcast_destination_id, message);
+    return true;
+}
+
+/// Takes another player's claim to a silent player's units.
+///
+/// @param[in,out] m Running match.
+/// @param from The claimant.
+/// @param message The message.
+void handle_take_claim(NetMatch* m, Player& from, const PrivateMessage& message) {
+    const auto* victim = player_of(m->world, load_u32(message.payload + take_victim_offset));
+    if (message.op != take_op_claim || m->phase != NetPhase::in_game || !is_remote(from) ||
+        from.index >= OA_PLAYER_COUNT || watcher(m->world, from) || victim == nullptr ||
+        victim->index >= OA_PLAYER_COUNT || !is_remote(*victim) || victim == &from)
+        return;
+    const auto now = static_cast<int32_t>(m->world->game.tick);
+    const auto tick = static_cast<int32_t>(load_u32(message.payload + take_tick_offset));
+    const bool near = tick >= now - take_tick_window && tick <= now + take_tick_window;
+    enter_take_claim(m, victim->index, from.index, near ? tick : now);
+}
+
+/// Closes the elections whose time is up: this machine's player takes the
+/// units it won, as its .take does without an election, and is told who won
+/// the others it claimed.
+///
+/// @param[in,out] m Running match.
+void take_elections_step(NetMatch* m) {
+    if (m->rules.take_settle_ticks == 0)
+        return;
+    auto& game = m->world->game;
+    const auto* self = first_local_human(m->world);
+    for (uint8_t slot = 0; slot < OA_PLAYER_COUNT; ++slot) {
+        if (!m->take_elections[slot].open ||
+            static_cast<int32_t>(game.tick) < m->take_elections[slot].closes_at)
+            continue;
+        const TakeElection election = std::exchange(m->take_elections[slot], {});
+        if (self == nullptr || !election.claims[self->index])
+            continue;
+        const Player* winner = nullptr;
+        for (const auto& player : game.players) {
+            if (player.index >= OA_PLAYER_COUNT || !election.claims[player.index] ||
+                !slot_active(player) || player.reject_reason != 0)
+                continue;
+            const auto tick = *election.claims[player.index];
+            if (winner == nullptr || tick < *election.claims[winner->index] ||
+                (tick == *election.claims[winner->index] && player.player_id < winner->player_id))
+                winner = &player;
+        }
+        const auto& victim = game.players[slot];
+        char text[notice_bytes];
+        if (winner == self) {
+            if (!takeable(m, victim, now_time(m))) {
+                std::snprintf(
+                    text,
+                    sizeof text,
+                    "Cannot take %.*s's units: still connected",
+                    name_length(victim),
+                    victim.name
+                );
+                recorder_show(m, text);
+                continue;
+            }
+            std::snprintf(
+                text,
+                sizeof text,
+                "<%.*s> %s %.*s",
+                name_length(*self),
+                self->name,
+                election.commander ? ".takecmd" : ".take",
+                name_length(victim),
+                victim.name
+            );
+            recorder_say(m, text);
+            recorder_take(m, *self, election.commander, slot);
+        } else if (winner != nullptr) {
+            std::snprintf(
+                text,
+                sizeof text,
+                "%.*s is taking %.*s's units",
+                name_length(*winner),
+                winner->name,
+                name_length(victim),
+                victim.name
+            );
+            recorder_show(m, text);
+        }
     }
 }
 
@@ -2485,11 +2661,17 @@ void route_batches_after_tick(NetMatch* m) {
 /// @param from The sender.
 /// @param data The record.
 /// @param size Its length.
-void handle_private(NetMatch* m, const Player& from, const uint8_t* data, std::size_t size) {
+void handle_private(NetMatch* m, Player& from, const uint8_t* data, std::size_t size) {
     ++m->private_records;
     PrivateMessage message{};
-    if (decode_private_message(data, size, &message) != WireError::ok ||
-        !private_message_accepted(m->rules.private_channel, message))
+    if (decode_private_message(data, size, &message) != WireError::ok)
+        return;
+    if (message.sub_id == private_sub_take) {
+        if (m->rules.take_settle_ticks != 0)
+            handle_take_claim(m, from, message);
+        return;
+    }
+    if (!private_message_accepted(m->rules.private_channel, message))
         return;
     if (message.sub_id == private_sub_integrity)
         handle_integrity(m, from, message);
@@ -3394,6 +3576,8 @@ uint32_t net_match_pump(NetMatch* m) noexcept {
         return 0;
     for (auto& p : world->game.players)
         clear_rx_count(p);
+    if (m->phase == NetPhase::in_game)
+        take_elections_step(m);
     uint32_t count = 0;
     Packet packet{};
     const auto phase_bit = static_cast<uint8_t>(m->phase);
@@ -4249,6 +4433,8 @@ ChatRoute chat_route(
 
 void net_match_say(NetMatch* m, const char* text) noexcept {
     m->said_parts.clear();
+    if (claim_take(m, text))
+        return;
     auto& game = m->world->game;
     const auto from = chat_sender_id(game);
     const uint8_t mode = game.chat_mode;

@@ -953,6 +953,17 @@ struct SharingRecorderTakeGive {
     bool operator==(const SharingRecorderTakeGive&) const = default;
 };
 
+/// sharing.take-election: A typed .take claims a silent player's units and waits; when the time is
+/// up, the ally with the earliest claim, or the lowest player id on a tie, takes them, and the
+/// others are told who does. Needs sharing.recorder-take-give and the private channel.
+struct SharingTakeElection {
+    bool enabled{}; ///< the profile turns the hack on
+    /// settle-ticks (ticks); 3.1c: 45
+    int32_t settle_ticks{45};
+    /// Compares every field.
+    bool operator==(const SharingTakeElection&) const = default;
+};
+
 /// sharing.even-auto-share: Automatic sharing divides the surplus evenly among every ally whose
 /// store is proportionally emptier, passing on what a full ally cannot take, instead of giving it
 /// all to one.
@@ -976,6 +987,7 @@ struct SharingRules {
     SharingStructureGiftRateLimit structure_gift_rate_limit{};
     SharingTakeRequiresLiveCommander take_requires_live_commander{};
     SharingRecorderTakeGive recorder_take_give{};
+    SharingTakeElection take_election{};
     SharingEvenAutoShare even_auto_share{};
     SharingGiveCommands give_commands{};
     /// Compares every field.

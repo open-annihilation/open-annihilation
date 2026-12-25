@@ -31830,6 +31830,14 @@
 	it=Danni ad aerei sovrapposti;
 	}
 
+[Take-Over Election]
+	{
+	de=Wahl der Übernahme;
+	fr=Élection de la reprise;
+	es=Elección de la toma de control;
+	it=Elezione della presa in carico;
+	}
+
 [{file} cannot be read]
 	{
 	de={file} kann nicht gelesen werden;
