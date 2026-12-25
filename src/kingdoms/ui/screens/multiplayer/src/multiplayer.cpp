@@ -395,6 +395,7 @@ struct Screens::State {
         else if (on_dialogue())
             focus_first();
         message.clear();
+        keep_bright = false;
         if (screen == connection) {
             // The original game takes no moves while it searches, so the line says what it said
             // before. Under a form it follows a pointer that has left the form.
@@ -446,7 +447,6 @@ struct Screens::State {
         messages::GameListReply response = messages::GameListReply::none
     ) {
         message = text;
-        keep_bright = false;
         message_kind = kind;
         reply = response;
     }
@@ -678,23 +678,22 @@ struct Screens::State {
                 list->sentinel = id;
                 tips.nodes.push_back({id, id});
             }
-            // The console lists the tips from the end of the table back to the start.
-            constexpr int32_t tip = 1, scroll = 1;
+            // Draw paths in reverse order, but keep the finished list in file order.
+            constexpr int32_t scroll = 1, random_path = 0;
             constexpr std::size_t login = 7, profile = 15, disco = 16, leap = 17;
             for (std::size_t i = lines.size(); i-- > 0;) {
-                gui::queue_ticker_line(ticker, tips, tip, lines[i].c_str());
-                const auto tail = tips.nodes[ticker.queue.sentinel - 1].previous;
-                auto& line = tips.nodes[tail - 1].line;
-                line.speed = i == profile ? 1 : 2;
-                if (i == login || i == profile) {
-                    line.style = scroll;
-                    line.countdown = i == profile ? 50 : 100;
-                } else if (i == disco)
-                    line.countdown = 0;
+                const auto style = i == login || i == profile ? scroll : random_path;
+                uint32_t duration = 100;
+                if (i == profile)
+                    duration = 50;
+                else if (i == disco)
+                    duration = 0;
                 else if (i == leap)
-                    line.countdown /= 4;
+                    duration = 25;
+                gui::prepend_ticker_tip(
+                    ticker, tips, lines[i].c_str(), i == profile ? 1 : 2, duration, style
+                );
             }
-            std::swap(ticker.queue, ticker.tips);
         }
         ticker.window.width = panel.width;
         ticker.window.height = strip_height;
@@ -2103,6 +2102,7 @@ bool Screens::open(std::string_view id) {
     if (id == information)
         s.layers.push_back(s.battle_panels->page());
     s.screen = id;
+    s.keep_bright = false;
     s.focus = s.held = absent;
     if (!modal)
         s.message.clear();
@@ -2164,8 +2164,10 @@ bool Screens::show_notice(const DialogueNotice& notice) {
     auto& s = *state_;
     s.notice(s.translated(notice.text).c_str(), 0);
     s.goes_on = notice.goes_on;
-    if (open(notice.asks ? consent : notice_page))
+    if (open(notice.asks ? consent : notice_page)) {
+        s.keep_bright = notice.keep_bright;
         return true;
+    }
     s.help_line(s.message);
     return false;
 }
@@ -2277,7 +2279,6 @@ bool Screens::follow_dialogue() {
     if (const auto notice = shown->take_notice(); !notice.text.empty()) {
         show_notice(notice);
         changed = true;
-        s.keep_bright = notice.keep_bright;
     }
     return changed;
 }

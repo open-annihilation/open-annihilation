@@ -169,6 +169,22 @@ uint8_t click_text_ticker(TextTicker& ticker, TickerState& state, uint32_t);
 /// @quirk The largest draw chooses style five, which has no movement.
 uint8_t queue_ticker_line(TextTicker& ticker, TickerState& state, int32_t kind, const char* text);
 
+/// Adds a line at the front of the tips available for selection.
+/// @param[in,out] ticker destination control
+/// @param[in,out] state list storage
+/// @param text null-terminated message
+/// @param speed horizontal pixels per pulse
+/// @param duration pause in pulses before adjustment for a random path
+/// @param style zero to draw a path, otherwise the fixed movement style
+void prepend_ticker_tip(
+    TextTicker& ticker,
+    TickerState& state,
+    const char* text,
+    uint32_t speed,
+    uint32_t duration,
+    int32_t style
+);
+
 /// Appends an announcement to the list shared by all tickers.
 /// @param[in,out] state announcement list and its storage
 /// @param kind two for an announcement

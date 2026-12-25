@@ -157,12 +157,27 @@ void pick(TextTicker& ticker, TickerState& state, const TickerList& source) {
     );
 }
 
-/// Starts a line at the default speed and duration.
-TickerLine make_line(TickerState& state, int32_t kind, const char* text) {
-    constexpr uint32_t initial_speed = 1;
-    constexpr uint32_t initial_duration = 100;
-    TickerLine line{kind, initial_speed, initial_duration, scroll};
+/// Only a tip without a fixed path draws a style and scales its pause.
+TickerLine make_line(
+    TickerState& state,
+    int32_t kind,
+    const char* text,
+    uint32_t speed = 1,
+    uint32_t duration = 100,
+    int32_t style = 0
+) {
+    TickerLine line{kind, speed, duration, style ? style : scroll};
     store_text(state, line, text);
+    if (kind == tip && !style) {
+        constexpr uint32_t bounce_duration_factor = 4;
+        constexpr uint32_t turn_duration_factor = 2;
+        constexpr int32_t paths = 4;
+        line.style = static_cast<int32_t>(draw()) * paths / static_cast<int32_t>(max_draw) + 1;
+        if (line.style == bounce)
+            line.countdown *= bounce_duration_factor;
+        else if (line.style == drop_scroll || line.style == scroll_rise)
+            line.countdown *= turn_duration_factor;
+    }
     return line;
 }
 
@@ -350,20 +365,24 @@ uint8_t click_text_ticker(TextTicker& ticker, TickerState& state, uint32_t) {
 uint8_t queue_ticker_line(TextTicker& ticker, TickerState& state, int32_t kind, const char* text) {
     auto& queue = ticker.queue;
     if (kind == tip) {
-        constexpr uint32_t bounce_duration_factor = 4;
-        constexpr uint32_t turn_duration_factor = 2;
-        auto line = make_line(state, kind, text);
-        constexpr int32_t paths = 4;
-        line.style = static_cast<int32_t>(draw()) * paths / static_cast<int32_t>(max_draw) + 1;
-        if (line.style == bounce)
-            line.countdown *= bounce_duration_factor;
-        else if (line.style == drop_scroll || line.style == scroll_rise)
-            line.countdown *= turn_duration_factor;
-        insert(state, queue, queue.sentinel, line);
+        insert(state, queue, queue.sentinel, make_line(state, kind, text));
     } else if (kind == announcement) {
         insert(state, queue, slot(state.nodes, queue.sentinel).next, make_line(state, kind, text));
     }
     return 1;
+}
+
+void prepend_ticker_tip(
+    TextTicker& ticker,
+    TickerState& state,
+    const char* text,
+    uint32_t speed,
+    uint32_t duration,
+    int32_t style
+) {
+    auto& list = ticker.tips;
+    const auto line = make_line(state, tip, text, speed, duration, style);
+    insert(state, list, slot(state.nodes, list.sentinel).next, line);
 }
 
 uint8_t save_ticker_announcement(TickerState& state, int32_t kind, const char* text) {

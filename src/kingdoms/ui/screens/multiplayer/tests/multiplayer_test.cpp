@@ -3785,8 +3785,7 @@ void recordings(oa::AssetStore& store) {
     OA_CHECK(alone.current() == "selectgame" && opened == 2);
 }
 
-/// Every box over the connection screen and the War Room dims what is beneath
-/// it, the one in front alone, and the Recordings button stays under them all.
+/// The front box controls dimming, and the Recordings button stays under all boxes.
 void boxes_over_the_connection_screen(oa::AssetStore& store) {
     Screens s(store);
     const auto button = [&] {
@@ -3817,6 +3816,7 @@ void boxes_over_the_connection_screen(oa::AssetStore& store) {
     session.war_room_dialogue = [](void* context) -> mp::WarRoomDialogue* {
         return static_cast<NamedDialogue*>(context);
     };
+    session.resolve_host = [](const char*, uint8_t[4]) { return false; };
     Screens war_room(store, session);
     OA_CHECK(click(war_room, "Boneyards") == Action::online);
     dialogue.name = "byeditregistrationdialogue";
@@ -3825,6 +3825,27 @@ void boxes_over_the_connection_screen(oa::AssetStore& store) {
     dialogue.notice = {"The gates are shut.", false};
     OA_CHECK(war_room.update() && war_room.current() == "ok");
     OA_CHECK(war_room.front_box() == &war_room.panels().back());
+    OA_CHECK(war_room.key(13) == Action::none);
+
+    // Only the refusal leaves the console bright. A later lookup fails on the same screens.
+    dialogue.name = "bywarconsole";
+    dialogue.notice = {.text = "Battle refused.", .keep_bright = true};
+    OA_CHECK(war_room.update() && war_room.current() == "ok");
+    OA_CHECK(war_room.front_box() == nullptr);
+    OA_CHECK(war_room.key(13) == Action::none && war_room.current() == dialogue.name);
+    dialogue.leaving = true;
+    OA_CHECK(war_room.update() && war_room.current() == "selectgame");
+    OA_CHECK(tap(war_room, 128, 420) == Action::none);
+    type(war_room, "missing.invalid");
+    OA_CHECK(war_room.key(13) == Action::none && war_room.current() == "entertcpipaddress");
+    const auto end = std::chrono::steady_clock::now() + 5s;
+    while (war_room.current() == "entertcpipaddress" && std::chrono::steady_clock::now() < end) {
+        static_cast<void>(war_room.update());
+        std::this_thread::sleep_for(1ms);
+    }
+    OA_CHECK(war_room.current() == "ok");
+    OA_CHECK(war_room.front_box() == &war_room.panels().back());
+    read_notice(war_room, "TCPIP_ADDRESS_MALFORMED");
 }
 
 /// The hint goes at the first press or key, which then does its own work.

@@ -210,8 +210,10 @@ state changes, chat column widths and which dialog paints the backdrop.
 
 ## Text ticker
 
-`text_ticker.hpp` and `src/gui-runtime-02.cpp` handle the six ticker operations.
+`text_ticker.hpp` and `src/gui-runtime-02.cpp` handle the text ticker.
 `queue_ticker_line` puts tips behind pending lines and announcements in front.
+`prepend_ticker_tip` builds the list of installed tips in file order. A fixed
+path uses no random draw and keeps its given pause.
 `save_ticker_announcement` compares only the first saved line. A click requests a tip
 or speeds up the current one. `gui_layout_text_line` advances one pulse, including
 the pause at the centre and both sound cues. The largest random draw can choose

@@ -1695,32 +1695,53 @@ void check_late_side(oa::AssetStore& store) {
     }
 }
 
-/// A press in the top strip brings up a line from the installed tips.
+/// The top strip chooses an installed tip on its own or when pressed.
 void check_tips(oa::AssetStore& store) {
     const auto source = store.read_if_present("KINGDOMS.icd", oa::LoosePolicy::prefer_loose);
     if (source) {
         const std::string_view data(
             reinterpret_cast<const char*>(source->bytes.data()), source->bytes.size()
         );
-        for (bool press : {false, true}) {
+        // Read the words in file order, skipping the padding between strings.
+        std::array<std::string_view, 21> words{};
+        auto end = data.find('\0', data.find("MarquiCorners"));
+        for (auto& word : words) {
+            const auto start = data.find_first_not_of('\0', end);
+            end = data.find('\0', start);
+            OA_CHECK(end != data.npos);
+            if (end == data.npos)
+                break;
+            word = data.substr(start, end - start);
+        }
+
+        // Each first idle pulse chooses a scrolling line. The profile moves more slowly.
+        struct Choice {
+            uint32_t seed;
+            std::size_t row;
+            int32_t speed;
+        };
+
+        for (const auto choice : {Choice{3497, 18, 2}, Choice{11328, 0, 2}, Choice{46548, 15, 1}}) {
+            oa::base::rand15::rand15_seed(choice.seed);
             Yard yard(store, kReplay, 16);
             yard.key(kEscape);
             OA_CHECK(yard.on(kConsole));
-            // The ticker's idle draw of four starts a tip without a press.
-            if (press)
-                yard.click(Point{310, 6});
-            else
-                oa::base::rand15::rand15_seed(1724184129u);
-            yard.step(35);
-            const auto* tip = yard.find("WarRoomTip");
-            OA_CHECK(tip != nullptr);
-            if (!tip)
-                continue;
-            const std::string words = yard.text("WarRoomTip");
-            OA_CHECK(!words.empty() && data.find('\0' + words + '\0') != data.npos);
-            OA_CHECK(tip->x < 640 && tip->y == 2);
-            OA_CHECK(tip->font.name.text == "B_Times New Roman (100).gaf");
+            OA_CHECK(yard.text("WarRoomTip") == words[choice.row]);
+            const auto x = yard.at("WarRoomTip").x;
+            yard.step(1);
+            OA_CHECK(yard.at("WarRoomTip").x == x - choice.speed);
+            OA_CHECK(yard.at("WarRoomTip").y == 2);
         }
+        Yard yard(store, kReplay, 16);
+        yard.key(kEscape);
+        OA_CHECK(yard.on(kConsole));
+        yard.click(Point{310, 6});
+        yard.step(35);
+        const auto& tip = yard.at("WarRoomTip");
+        const auto text = yard.text("WarRoomTip");
+        OA_CHECK(!text.empty() && std::ranges::find(words, text) != words.end());
+        OA_CHECK(tip.x < 640 && tip.y == 2);
+        OA_CHECK(tip.font.name.text == "B_Times New Roman (100).gaf");
     }
 
     // The same panels and fonts without the loose file, then with its tip list cut short.
