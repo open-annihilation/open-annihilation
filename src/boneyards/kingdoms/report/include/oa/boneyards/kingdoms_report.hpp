@@ -70,7 +70,7 @@ struct ScoreRecord {
 /// @return how many reports the session accepted
 [[nodiscard]] int32_t send_war_room_scores(const oa::kingdoms::app::WarRoomLaunchEnd& end);
 
-/// Prints each new score-report request the session has recorded.
-void print_new_score_reports();
+/// Prints each new request the session has recorded that reports a score or a battle left.
+void print_new_battle_reports();
 
 } // namespace oa::boneyards::kingdoms_report

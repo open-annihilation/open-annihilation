@@ -204,7 +204,7 @@ void forget_room(Runtime& runtime) {
     runtime.pad_focus.reset();
 }
 
-WarRoomLaunchEnd end_launch(Runtime& runtime, const Runtime::WarRoomScoreHandoff* scores) {
+WarRoomLaunchEnd close_launch(Runtime& runtime, const Runtime::WarRoomScoreHandoff* scores) {
     close_room_map(runtime);
     runtime.lan.reset();
     runtime.in_room = false;
@@ -227,6 +227,12 @@ WarRoomLaunchEnd end_launch(Runtime& runtime, const Runtime::WarRoomScoreHandoff
     runtime.launch_scores.reset();
     forget_room(runtime);
     end_war_room_launch(runtime.online_table, &end);
+    return end;
+}
+
+WarRoomLaunchEnd end_launch(Runtime& runtime, const Runtime::WarRoomScoreHandoff* scores) {
+    const auto end = close_launch(runtime, scores);
+    leave_war_room_battle(runtime.online_table);
     return end;
 }
 

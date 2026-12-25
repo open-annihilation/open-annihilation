@@ -39,6 +39,8 @@ struct MatchFinish {
     present::surface::Frame picture{0, 0};
     std::string map{};
     bool victory{};
+    /// True for a battle the War Room launched, whose scores lead back there.
+    bool launched_online{};
 };
 
 } // namespace oa::kingdoms::app

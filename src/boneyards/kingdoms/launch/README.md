@@ -62,9 +62,12 @@ Target `oa-boneyards-kingdoms-launch`, header
   while looking for a host that opens its room later; leave the open battle
   room, in which the host stays and waits; and give the wrong password. One
   launched battle is played until a side wins: that side's replay holds one
-  score request per listed seat, and the other side's holds none. In another
-  the joiner leaves and the host wins: the host reports both seats, the
-  joiner's under the id it played with. In the last three the players enter
+  score request per listed seat, and the other side's holds none. In two more
+  one player leaves by the battle menu, stands in the War Room still signed
+  in, and the other wins: the winner reports both seats, the leaver's under
+  the id it played with, then reads the page of scores, whose Ok leads to the
+  War Room. Every player tells the service once that it left the battle. In
+  three pairs the players enter
   the Crusades and ask from the Crusades' war room, and the launch names a
   territory's battle of 250 units, a tournament with nobody watching. One is
   played over the relay until a side wins, and each of its score requests

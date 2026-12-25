@@ -35,6 +35,7 @@ OA_HOOK_ENTRY(Extension, battle_handover, raise);
 OA_HOOK_ENTRY(Extension, end_of_game_report, raise);
 OA_HOOK_ENTRY(Extension, take_war_room_launch, raise);
 OA_HOOK_ENTRY(Extension, war_room_launch_ended, raise);
+OA_HOOK_ENTRY(Extension, war_room_battle_left, raise);
 OA_HOOK_ENTRY(Extension, war_room_session_named, raise);
 OA_HOOK_ENTRY(Extension, war_room_launch_notice, raise);
 

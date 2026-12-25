@@ -15,8 +15,9 @@ namespace `oa::boneyards::kingdoms_report`.
 `fill_score` fills every field. `send_war_room_scores` submits the end
 event when the match has a local result and the closed event otherwise.
 The War Room extension calls it from `hook_war_room_launch_ended` when a
-launched battle ends, and `hook_online_pump` calls `print_new_score_reports`
-once the session has recorded the request.
+launched battle ends, before the player has read the page of scores.
+`hook_online_pump` calls `print_new_battle_reports`, which prints the scores
+and the battle left once the session has recorded the request.
 
 ## Fields
 

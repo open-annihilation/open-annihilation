@@ -344,8 +344,15 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         }
         const bool to_room = runtime.match->room_asked();
         const bool to_games = runtime.match->games_asked();
-        if (!to_room && !to_games && !runtime.match->finished())
+        const bool to_war_room = runtime.match->war_room_asked();
+        if (!to_room && !to_games && !to_war_room && !runtime.match->finished())
             return changed;
+        if (runtime.match->launched_online()) {
+            leave_war_room_battle(runtime.online_table);
+            // The main menu signs the player out, as every way there from the War Room does.
+            if (!to_war_room)
+                leave_online(runtime);
+        }
         runtime.match.reset();
         runtime.battle.reset();
         runtime.finished_room.reset();
@@ -353,6 +360,13 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         runtime.frozen.reset();
         if (!open_main_menu(runtime, false))
             return false;
+        if (to_war_room) {
+            // The War Room lies over the panel it was entered from.
+            if (!open_panel(runtime, "selectgame"))
+                return false;
+            return_to_war_room(runtime);
+            return true;
+        }
         if (to_games)
             return open_game_list(runtime);
         return !to_room || open_setup(runtime, kSkirmishScreen);
@@ -460,9 +474,12 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                     close_panel(runtime);
                     return true;
                 }
+                const bool launched = runtime.war_room_launch_active;
                 if (!return_from_battle(runtime))
                     return false;
-                leave_to_main_menu(runtime);
+                // The War Room is open again, and the player still signed in.
+                if (!launched)
+                    leave_to_main_menu(runtime);
                 return true;
             }
             const bool opened = battle_menu_in_front(*runtime.battle);

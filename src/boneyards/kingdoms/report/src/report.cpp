@@ -182,14 +182,19 @@ int32_t send_war_room_scores(const oa::kingdoms::app::WarRoomLaunchEnd& end) {
     );
 }
 
-void print_new_score_reports() {
+void print_new_battle_reports() {
     static std::size_t printed = 0;
     oa::boneyards::ReplaySent sent{};
     while (oa::boneyards::rover_replay_sent(printed, &sent)) {
-        if (sent.request == oa::boneyards::ReplayRequest::record &&
-            std::strstr(sent.text, "<S:command=score_report>") != nullptr) {
-            std::cout << "Kingdoms war room launch: score report " << sent.text << '\n'
-                      << std::flush;
+        if (sent.request == oa::boneyards::ReplayRequest::record) {
+            const char* what = nullptr;
+            if (std::strstr(sent.text, "<S:command=score_report>") != nullptr)
+                what = "score report ";
+            else if (std::strstr(sent.text, "<S:command=left_game>") != nullptr)
+                what = "battle left ";
+            if (what != nullptr)
+                std::cout << "Kingdoms war room launch: " << what << sent.text << '\n'
+                          << std::flush;
         }
         ++printed;
     }

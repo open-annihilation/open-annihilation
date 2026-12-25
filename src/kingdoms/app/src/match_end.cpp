@@ -72,7 +72,7 @@ MatchEnd::MatchEnd(
     : files(mounted), input(*battle.desktop), reports(output), mission(battle.mission),
       rules(battle.rules), players(battle.players), resolve(battle.resolve),
       view_size{battle.picture.width(), battle.picture.height()}, game(battle.game),
-      play_film(std::move(player)) {
+      play_film(std::move(player)), launched(battle.launched_online) {
     display.records = input.desktop_records();
     playfield = &input.panel();
     input.load_language(files);
@@ -320,8 +320,19 @@ void MatchEnd::bind_screens() {
         return new (from(c).bytes(from(c).allocate(size))) screens::HelpPrefix{};
     };
     screens.choose_skirmish = [](void* c, screens::HelpPrefix&) { from(c).main_menu = true; };
-    // A battle the War Room launched goes back there and shows no result panel.
-    screens.launched_online = [](void*) -> decltype(screens.launched_online(nullptr)) { return 0; };
+    // Proceed leads from a battle the War Room launched back to the War Room. The runtime opens it
+    // and tells the service, so the panel's own calls only note what was chosen.
+    screens.launched_online = [](void* c) -> decltype(screens.launched_online(nullptr)) {
+        return from(c).launched ? 1 : 0;
+    };
+    screens.session = [](void* c, oa_ref32) -> screens::SessionView& { return from(c).launcher; };
+    screens.post_identity = [](void*, uint32_t, const uint8_t*) {};
+    screens.logout = [](void*) {};
+    screens.open_update_console = [](void* c) {
+        auto& self = from(c);
+        self.war_room_opened = true;
+        self.reports.emplace_back("Opened the War Room.");
+    };
     screens.windows.context = this;
     screens.windows.panel = [](void* c, const char*, const char*) { return from(c).playfield; };
     screens.windows.move = [](void*, KingdomsWindow& w, int32_t x, int32_t y) {

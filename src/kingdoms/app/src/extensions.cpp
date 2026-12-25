@@ -186,6 +186,17 @@ void install(ListState& state) {
         state.items,
         &Item::slot,
         state.combined,
+        &Extension::war_room_battle_left,
+        [](void* context) {
+            oa::app::call_every_extension(
+                state_of(context).items, &Item::slot, &Extension::war_room_battle_left
+            );
+        }
+    );
+    oa::app::combine_extension_hook(
+        state.items,
+        &Item::slot,
+        state.combined,
         &Extension::war_room_session_named,
         [](void* context) {
             return oa::app::first_extension_to_take(
@@ -392,6 +403,10 @@ bool take_war_room_launch(const Extension& table, WarRoomLaunch* launch) {
 
 void end_war_room_launch(const Extension& table, WarRoomLaunchEnd* end) {
     call_hook_or_raise<&Extension::war_room_launch_ended>(table, end);
+}
+
+void leave_war_room_battle(const Extension& table) {
+    call_hook_or_raise<&Extension::war_room_battle_left>(table);
 }
 
 bool war_room_session_named(const Extension& table) {

@@ -925,13 +925,7 @@ bool step_game(void* context) {
     // game information.
     runtime.options_dialog.reset();
     runtime.information = false;
-    // The War Room shows the result of a battle it launched.
-    if (!runtime.war_room_launch_active) {
-        finish_battle(runtime);
-    } else if (!return_from_battle(runtime)) {
-        runtime.failed = true;
-        return false;
-    }
+    finish_battle(runtime);
     if (!compose_menu(runtime) || !draw_pointer(runtime)) {
         runtime.failed = true;
         return false;

@@ -54,6 +54,12 @@ class MatchEnd {
     /// True when Proceed has closed a network battle's result panel, which goes back to the list of games.
     [[nodiscard]] bool games_asked() const { return games_listed && result_closed(); }
 
+    /// True for a battle the War Room launched.
+    [[nodiscard]] bool launched_online() const { return launched; }
+
+    /// True when Proceed has closed a launched battle's result panel, which goes back to the War Room.
+    [[nodiscard]] bool war_room_asked() const { return war_room_opened && result_closed(); }
+
     /// The cursor for the pointer: an hourglass under "Victory" and "Defeat", then the arrow.
     [[nodiscard]] std::string_view cursor() const;
 
@@ -141,6 +147,9 @@ class MatchEnd {
     std::exception_ptr problem{};
     bool main_menu{};
     bool games_listed{};
+    bool launched{};        ///< the War Room launched the battle
+    bool war_room_opened{}; ///< Proceed has chosen the War Room
+    ui::frontend::screens::SessionView launcher{};
     Campaign* story{};
     std::filesystem::path player_folders{};
     std::string progress_player{};

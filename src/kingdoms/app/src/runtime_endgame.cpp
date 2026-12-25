@@ -30,11 +30,19 @@ void begin_finish(Runtime& runtime, const MatchFinish& finish) {
 }
 
 void finish_battle(Runtime& runtime) {
+    const auto scores = read_launch_scores(runtime);
     auto finish = take_battle_finish(*runtime.battle);
+    finish.launched_online = runtime.war_room_launch_active;
     finish.desktop->move_pointer(runtime.battle_x, runtime.battle_y);
     if (runtime.in_room) {
         runtime.lan->leave();
         runtime.finished_room = std::move(runtime.lan);
+        if (runtime.war_room_launch_active) {
+            // The scores go to the service now, and not when the player has read them.
+            const auto end = close_launch(runtime, scores ? &*scores : nullptr);
+            std::cout << "Kingdoms war room launch: direct packets " << end.direct_packets << '\n'
+                      << std::flush;
+        }
         runtime.in_room = false;
         runtime.in_multiplayer = false;
         // A network battle can end behind a page that is still open.

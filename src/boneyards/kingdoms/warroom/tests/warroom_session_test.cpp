@@ -972,6 +972,16 @@ std::vector<std::string> crusades_records() {
     return records;
 }
 
+/// The texts of the records that tell the service a battle was left, in order.
+std::vector<std::string> battles_left() {
+    std::vector<std::string> records;
+    ReplaySent sent{};
+    for (std::size_t index = 0; oa::boneyards::rover_replay_sent(index, &sent); ++index)
+        if (std::strstr(sent.text, "<S:command=left_game>") != nullptr)
+            records.emplace_back(sent.text);
+    return records;
+}
+
 /// Whether a sent record asks for one kind of a territory's information.
 bool asks_for(const std::string& record, const char* terr_id, const char* kind) {
     return record.find("command=terr_info_req") != std::string::npos &&
@@ -1248,6 +1258,21 @@ void check_hosted_battle_is_launched() {
     OA_CHECK(live.creator == 1 && live.max_units == 250);
     OA_CHECK(live.tournament == 1 && live.lock_options == 1);
     OA_CHECK(live.watching == 2 && live.game_kind == 0);
+
+    // The battle's end alone leaves the player reading its scores. The service hears once
+    // that the player has gone, and by the battle's own id and area.
+    table.war_room_launch_ended(table.context, nullptr);
+    pump_frames(session);
+    OA_CHECK(battles_left().empty());
+    table.war_room_battle_left(table.context);
+    table.war_room_battle_left(table.context);
+    pump_frames(session);
+    const auto left = battles_left();
+    OA_CHECK(left.size() == 1);
+    OA_CHECK(
+        !left.empty() && left[0] == "{[GameManager<U:area_id=1><S:command=left_game>"
+                                    "<S:game_id=c0ffee0a11b223>]}"
+    );
 
     table.online_leave(table.context);
     OA_CHECK(live.from_service == 0 && live.max_units == 0);

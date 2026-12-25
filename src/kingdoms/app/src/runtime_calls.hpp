@@ -941,7 +941,8 @@ void begin_finish(Runtime& runtime, const MatchFinish& finish);
 /// Ends the running battle on its last picture and opens its statistics.
 ///
 /// A network battle leaves its session first, so nobody waits for this machine
-/// while the player reads.
+/// while the player reads. A battle the War Room launched also hands its scores
+/// to the extension here, and its statistics lead back to the War Room.
 /// @param[in,out] runtime the run, whose battle stays loaded under the statistics
 void finish_battle(Runtime& runtime);
 
@@ -1050,6 +1051,15 @@ bool type_room_line(Runtime& runtime, std::string_view text);
 /// @param scores seats read before the battle was released; null sends none
 /// @return what the launch's route reports as it is removed
 WarRoomLaunchEnd end_launch(Runtime& runtime, const Runtime::WarRoomScoreHandoff* scores = nullptr);
+
+/// Closes a launched battle's network game, and hands its scores to the extension.
+///
+/// The player still has to leave the battle: the scores may be on the screen.
+///
+/// @param[in,out] runtime the run, whose room is released
+/// @param scores the seats to report, or null when the battle has none
+/// @return what the launch's route reports as it is removed
+WarRoomLaunchEnd close_launch(Runtime& runtime, const Runtime::WarRoomScoreHandoff* scores);
 
 /// Leaves the War Room and any battle it launched.
 ///
@@ -1162,11 +1172,23 @@ void enter_battle(Runtime& runtime, std::shared_ptr<LiveBattle> battle);
 /// Release the battle before its room, which owns the active match records.
 void release_battle(Runtime& runtime);
 
+/// Reads the scores a launched battle reports, before the battle is released.
+///
+/// @param runtime the run
+/// @return the seats, or nothing when the War Room launched no battle
+[[nodiscard]] std::optional<Runtime::WarRoomScoreHandoff>
+read_launch_scores(const Runtime& runtime);
+
+/// Shows the War Room again after a launched battle that was played.
+///
+/// @param[in,out] runtime the run
+void return_to_war_room(Runtime& runtime);
+
 /// Return to the connection screen, setup or the chapter book. A battle
 /// the War Room launched returns to the War Room instead: its room is
-/// released and the extension removes the launch's route, here, so every
-/// way out of such a battle (its end, leaving it, the other player going)
-/// comes through this one place.
+/// released and the extension removes the launch's route, here, for a player
+/// who leaves the battle, a lost connection and a scripted match. A battle
+/// played to its end shows its scores first (finish_battle).
 bool return_from_battle(Runtime& runtime);
 
 // Defined in runtime_touch.cpp.

@@ -52,46 +52,53 @@ void release_battle(Runtime& runtime) {
     runtime.ground.pixels.clear();
 }
 
+std::optional<Runtime::WarRoomScoreHandoff> read_launch_scores(const Runtime& runtime) {
+    if (!runtime.war_room_launch_active || !runtime.launch_plan)
+        return std::nullopt;
+    Runtime::WarRoomScoreHandoff scores{};
+    scores.game_id = runtime.launch_plan->game_id;
+    scores.area_id = runtime.launch_plan->area_id;
+    if (runtime.battle) {
+        scores.seat_count = read_war_room_scores(
+            *runtime.battle,
+            scores.seats,
+            war_room_score_seats,
+            &scores.local_seat,
+            &scores.link_flags,
+            &scores.finish_clock
+        );
+    } else if (runtime.launch_scores) {
+        // A scripted match has already ended, so its seats are the ones stored
+        // when its last tick was checked.
+        const Runtime::HeldWarRoomScores& held = *runtime.launch_scores;
+        scores.local_seat = held.local_seat;
+        scores.link_flags = held.link_flags;
+        scores.finish_clock = held.finish_clock;
+        const int32_t count =
+            held.seat_count < war_room_score_seats ? held.seat_count : war_room_score_seats;
+        scores.seat_count = count;
+        for (int32_t index = 0; index < count; ++index)
+            scores.seats[index] = held.seats[index];
+    }
+    return scores;
+}
+
+void return_to_war_room(Runtime& runtime) {
+    show_war_room(runtime);
+    std::cout << "Kingdoms war room launch: returned to the War Room\n"
+              << "Kingdoms war room launch: passed\n"
+              << std::flush;
+}
+
 bool return_from_battle(Runtime& runtime) {
     // Read the seats before release_battle drops the match that holds them.
-    // A scripted match has already ended, so its seats are the ones stored
-    // when its last tick was checked.
-    Runtime::WarRoomScoreHandoff scores{};
-    const Runtime::WarRoomScoreHandoff* handed = nullptr;
-    if (runtime.war_room_launch_active && runtime.launch_plan) {
-        scores.game_id = runtime.launch_plan->game_id;
-        scores.area_id = runtime.launch_plan->area_id;
-        if (runtime.battle) {
-            scores.seat_count = read_war_room_scores(
-                *runtime.battle,
-                scores.seats,
-                war_room_score_seats,
-                &scores.local_seat,
-                &scores.link_flags,
-                &scores.finish_clock
-            );
-        } else if (runtime.launch_scores) {
-            const Runtime::HeldWarRoomScores& held = *runtime.launch_scores;
-            scores.local_seat = held.local_seat;
-            scores.link_flags = held.link_flags;
-            scores.finish_clock = held.finish_clock;
-            const int32_t count =
-                held.seat_count < war_room_score_seats ? held.seat_count : war_room_score_seats;
-            scores.seat_count = count;
-            for (int32_t index = 0; index < count; ++index)
-                scores.seats[index] = held.seats[index];
-        }
-        handed = &scores;
-    }
+    const auto scores = read_launch_scores(runtime);
     release_battle(runtime);
     if (runtime.in_room) {
         if (runtime.war_room_launch_active) {
-            const auto end = end_launch(runtime, handed);
-            show_war_room(runtime);
-            std::cout << "Kingdoms war room launch: direct packets " << end.direct_packets << '\n'
-                      << "Kingdoms war room launch: returned to the War Room\n"
-                      << "Kingdoms war room launch: passed\n"
-                      << std::flush;
+            const auto end = end_launch(runtime, scores ? &*scores : nullptr);
+            std::cout << "Kingdoms war room launch: direct packets " << end.direct_packets << '\n';
+            return_to_war_room(runtime);
             return true;
         }
         runtime.lan.reset();

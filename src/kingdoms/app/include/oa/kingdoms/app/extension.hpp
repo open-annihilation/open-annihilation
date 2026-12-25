@@ -15,7 +15,7 @@
 //   lobby_launch, take_war_room_launch, war_room_session_named
 //   and war_room_launch_notice;
 // - every extension, in list order: run_paths, online_pump, battle_handover,
-//   end_of_game_report and war_room_launch_ended;
+//   end_of_game_report, war_room_launch_ended and war_room_battle_left;
 // - every extension, in reverse list order: online_leave and shutdown.
 // An extension later in the list builds on those before it. With one
 // extension the combined table behaves as that extension's own. A hook no
@@ -47,7 +47,7 @@
 /// with static_assert. Raise it when a hook here is added, removed or
 /// renamed, or its parameters, return, null meaning, call order or error
 /// behaviour change.
-#define OA_KINGDOMS_EXTENSION_API_VERSION 6
+#define OA_KINGDOMS_EXTENSION_API_VERSION 7
 
 namespace oa::kingdoms::ui::screens_multiplayer {
 class WarRoomDialogue;
@@ -357,14 +357,27 @@ struct Extension {
 
     /// Tells the extension that a launched battle has ended.
     ///
-    /// Called once when the game leaves a battle the War Room launched,
-    /// after the battle and then its room have been released. The
+    /// Called once when a battle the War Room launched is over or its room
+    /// is left, after the game has left the network game. The player may
+    /// still be reading the battle's scores. The
     /// extension removes the launch's overlay route. Every running
     /// extension is called, in list order. A null hook does nothing.
     ///
     /// @param context Extension::context
     /// @param[out] end what the battle's end hands back; may be null
     void (*war_room_launch_ended)(void* context, WarRoomLaunchEnd* end){};
+
+    /// Tells the extension that the player has left a launched battle.
+    ///
+    /// Called once for each launch the game took, after
+    /// war_room_launch_ended: at once when the player leaves the room or
+    /// the battle, and when the scores are closed after a battle played to
+    /// its end. The extension tells the service, which takes the battle off
+    /// its list. Every running extension is called, in list order. A null
+    /// hook does nothing.
+    ///
+    /// @param context Extension::context
+    void (*war_room_battle_left)(void* context){};
 
     /// Tells whether this run was started with a War Room session to enter.
     ///
@@ -607,6 +620,13 @@ void report_end_of_game(const Extension& table, const GameReport& report);
 /// @param table the combined table
 /// @param[out] end what the battle's end hands back; may be null
 void end_war_room_launch(const Extension& table, WarRoomLaunchEnd* end);
+
+/// Tells every running extension that the player has left a launched battle.
+///
+/// A null hook does nothing.
+///
+/// @param table the combined table
+void leave_war_room_battle(const Extension& table);
 
 /// Asks the combined table whether this run was started with a War Room session to enter.
 ///

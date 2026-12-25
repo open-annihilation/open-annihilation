@@ -34,6 +34,7 @@ using oa::kingdoms::app::call_hook;
 using oa::kingdoms::app::extension_honours_option;
 using oa::kingdoms::app::hand_over_battle;
 using oa::kingdoms::app::leave_war_room;
+using oa::kingdoms::app::leave_war_room_battle;
 using oa::kingdoms::app::notify_run_paths;
 using oa::kingdoms::app::offer_lobby_launch;
 using oa::kingdoms::app::offer_war_room;
@@ -53,6 +54,7 @@ struct Probe {
     int online{0};
     int pumps{0};
     int leaves{0};
+    int battles_left{0};
     int shutdowns{0};
     int lobby{0};
     int battles{0};
@@ -137,6 +139,12 @@ void probe_leave(void* context) {
     note(probe, "leave");
 }
 
+void probe_battle_left(void* context) {
+    auto& probe = *static_cast<Probe*>(context);
+    ++probe.battles_left;
+    note(probe, "battle left");
+}
+
 void probe_shutdown(void* context) {
     auto& probe = *static_cast<Probe*>(context);
     ++probe.shutdowns;
@@ -178,6 +186,7 @@ void init_probe(Extension* table, Probe& probe) {
     table->online_pump = probe_pump;
     table->online_dialogue = probe_dialogue;
     table->online_leave = probe_leave;
+    table->war_room_battle_left = probe_battle_left;
     table->shutdown = probe_shutdown;
     table->lobby_launch = probe_lobby;
     table->battle_handover = probe_battle;
@@ -228,6 +237,7 @@ void check_absent() {
     pump_war_room(empty, 42);
     OA_CHECK(war_room_dialogue(empty) == nullptr);
     leave_war_room(empty);
+    leave_war_room_battle(empty);
     shutdown_extensions(empty);
     const LobbyRequest launch{"alpha.example", "Ada"};
     OA_CHECK(offer_lobby_launch(empty, launch) == LobbyLaunch::declined);
@@ -390,6 +400,13 @@ void check_only_while_running() {
     OA_CHECK(early_probe.pumps == 1 && later_probe.pumps == 1 && kept_probe.pumps == 1);
     OA_CHECK(early_probe.seen_clock == 123);
     OA_CHECK(calls.size() == 3 && calls[0] == "early pump" && calls[2] == "kept pump");
+
+    calls.clear();
+    leave_war_room_battle(list.table());
+    OA_CHECK(early_probe.battles_left == 1);
+    OA_CHECK(later_probe.battles_left == 1);
+    OA_CHECK(kept_probe.battles_left == 1);
+    OA_CHECK(calls.size() == 3);
 
     calls.clear();
     leave_war_room(list.table());
@@ -638,8 +655,8 @@ void check_this_build_starts() {
 } // namespace
 
 int main() {
-    OA_CHECK(oa::kingdoms::app::kingdoms_extension_api_version == 6);
-    OA_CHECK(OA_KINGDOMS_EXTENSION_API_VERSION == 6);
+    OA_CHECK(oa::kingdoms::app::kingdoms_extension_api_version == 7);
+    OA_CHECK(OA_KINGDOMS_EXTENSION_API_VERSION == 7);
     check_absent();
     check_only_while_running();
     check_destructor_releases();

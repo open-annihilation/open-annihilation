@@ -10,15 +10,17 @@
 #include "oa/boneyards/kingdoms_report.hpp"
 #include "oa/boneyards/network_link.hpp"
 #include "oa/boneyards/overlay_launch.hpp"
+#include "oa/boneyards/rover_calls.hpp"
 
 #include <cstdint>
 #include <iostream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 
 static_assert(
-    oa::kingdoms::app::kingdoms_extension_api_version == 6,
+    oa::kingdoms::app::kingdoms_extension_api_version == 7,
     "Kingdoms extension table version changed: update the War Room extension hooks"
 );
 static_assert(
@@ -132,7 +134,7 @@ oa::kingdoms::app::OnlineEntry hook_online_entry(void* context, const char** rea
 /// @param clock_ms the game's running clock, in milliseconds
 void hook_online_pump(void* context, uint32_t clock_ms) {
     static_cast<WarRoomSession*>(context)->pump(clock_ms);
-    oa::boneyards::kingdoms_report::print_new_score_reports();
+    oa::boneyards::kingdoms_report::print_new_battle_reports();
 }
 
 /// Gives the War Room console with the battle and profile dialogues over it.
@@ -161,7 +163,8 @@ void hook_shutdown(void* context) {
 }
 
 /// The texts of the launch last handed to the game, kept until the next
-/// launch is handed over or the battle ends.
+/// launch is handed over or the battle ends. The battle's id and area are
+/// kept until the player has left it.
 struct LaunchTexts {
     std::string session{};
     std::string address{};
@@ -169,6 +172,7 @@ struct LaunchTexts {
     std::string mission{};
     std::string player{};
     std::string game_id{};
+    uint32_t area_id{};
 };
 
 /// Returns the process's handed-over launch texts.
@@ -198,6 +202,7 @@ bool hook_take_war_room_launch(void* /*context*/, oa::kingdoms::app::WarRoomLaun
     texts.mission = plan->mission;
     texts.player = plan->player;
     texts.game_id = plan->game_id;
+    texts.area_id = plan->area_id;
     *launch = oa::kingdoms::app::WarRoomLaunch{};
     launch->hosting = plan->hosting;
     launch->session = texts.session.c_str();
@@ -226,7 +231,18 @@ void hook_war_room_launch_ended(void* /*context*/, oa::kingdoms::app::WarRoomLau
                       << std::flush;
     }
     oa::boneyards::kingdoms_launch::finish_launch();
-    launch_texts() = LaunchTexts{};
+    auto& texts = launch_texts();
+    LaunchTexts kept{};
+    kept.game_id = std::move(texts.game_id);
+    kept.area_id = texts.area_id;
+    texts = std::move(kept);
+}
+
+/// Tells the service that the player has left the launched battle, once for each launch.
+void hook_war_room_battle_left(void* /*context*/) {
+    const LaunchTexts left = std::exchange(launch_texts(), LaunchTexts{});
+    if (!left.game_id.empty())
+        (void)oa::boneyards::rover_call_send_left_game(left.area_id, left.game_id.c_str());
 }
 
 /// Tells whether the command line names a server or replies for the War Room.
@@ -262,6 +278,7 @@ void fill_kingdoms_extension(oa::kingdoms::app::Extension* table) {
     table->shutdown = hook_shutdown;
     table->take_war_room_launch = hook_take_war_room_launch;
     table->war_room_launch_ended = hook_war_room_launch_ended;
+    table->war_room_battle_left = hook_war_room_battle_left;
     table->war_room_session_named = hook_war_room_session_named;
     table->war_room_launch_notice = hook_war_room_launch_notice;
 }

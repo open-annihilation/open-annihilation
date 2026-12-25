@@ -21,8 +21,8 @@ side must name.
   final score report from either launch.
 - live: an overlay launch the players start themselves. The host sends a
   chat line, the guest presses Ready, the host presses Play, and both
-  leave the battle by the battle menu's Exit, then Main Menu. Leaving
-  sends no final score report.
+  leave the battle by the battle menu's Exit, then Main Menu. Each stands in
+  the War Room, still signed in. Leaving sends no final score report.
 - idle: the guest never makes ready, so the host's Play starts nothing and
   both stay in the room.
 - leave: a joiner leaves the War Room while it looks for its host, promptly,
@@ -37,7 +37,9 @@ side must name.
   holds one score request per listed seat, and the loser's holds none.
 - gone: the joiner leaves a live battle by the battle menu and the host plays
   on until it wins. The host's replay holds a request for each seat, the
-  joiner's under the id it played with. The joiner's replay holds none.
+  joiner's under the id it played with. The joiner's replay holds none. The
+  host reads the page of scores, and its Ok leads to the War Room.
+- hostgone: the same with the host leaving and the joiner winning.
 - crusades: both players enter the Darien Crusades, and an overlay launch
   names a territory's battle: 250 units a player, a tournament and nobody
   watching. Both rooms must take these rules, and the battle is played until
@@ -53,8 +55,12 @@ side must name.
   in the room, and each plays to tick 300 under the launch's rules with no
   direct packet, over a relay that carries all four.
 
+Each player tells the service once that it has left a launched battle: when it
+leaves the room or the battle, when a join fails, and after a battle played to
+its end when the page of scores is closed.
+
 In the Crusades the players ask from the war room of the Crusades' own
-console. The live, idle, leave, gone and locked pairs run at the player's pace on the
+console. The live, idle, leave, gone, hostgone and locked pairs run at the player's pace on the
 dummy drivers; the others run headless.
 """
 
@@ -93,12 +99,15 @@ SHARED_DATA = (
 )
 PASSED = "Kingdoms war room launch: passed"
 RETURNED = "Kingdoms war room launch: returned to the War Room"
+WAR_CONSOLE_SCREEN = "Multiplayer screen bywarconsole"
+MAIN_MENU = "OA screen mainmenu1"
 WAR_ROOM = "Multiplayer screen byupdateconsole"
 BATTLE_ROOM = "Multiplayer screen bybattlemenumulti"
 SEARCHING = "Kingdoms war room launch: looking for the battle room"
 HOSTED = "Kingdoms war room launch: the battle room is hosted"
 LEFT_ROOM = "Kingdoms war room launch: left the battle room"
 JOINER_GONE = "Kingdoms player oa_joiner left the room."
+HOST_GONE = "The other Kingdoms player left the game."
 CANCELLED = "Kingdoms war room launch: cancelled with the War Room"
 GUEST_READY = "Kingdoms war room launch: the guest pressed Ready"
 HOST_PLAYED = "Kingdoms war room launch: the host pressed Play"
@@ -107,6 +116,8 @@ ROOM = re.compile(r"^Kingdoms room (.+) players (\d+)$", re.M)
 RULES = re.compile(r"^Kingdoms room rules .+\n", re.M)
 DIRECT = re.compile(r"^Kingdoms war room launch: direct packets (\d+)$", re.M)
 SCORE_PREFIX = "Kingdoms war room launch: score report "
+LEFT_PREFIX = "Kingdoms war room launch: battle left "
+LEFT_BATTLE = "{[GameManager<U:area_id=%x><S:command=left_game><S:game_id=%s>]}"
 TICKS = re.compile(r"^Ticks run: 300 of 300\.$", re.M)
 MAP = " adamantine gate"  # the package's file name starts with a space
 MAP_OF_FOUR = "abnar's terrace"
@@ -437,6 +448,18 @@ def score_lines(text):
     return [line for line in text.splitlines() if line.startswith(SCORE_PREFIX)]
 
 
+def left_battles(text, launches=1, area=1):
+    """Whether this side told the service it left each launched battle, once."""
+    told = [line for line in text.splitlines() if line.startswith(LEFT_PREFIX)]
+    return told == [LEFT_PREFIX + LEFT_BATTLE % (area, GAME_ID)] * launches
+
+
+def in_the_war_room(text):
+    """Whether a player who returned from a battle stands in the War Room, still signed in."""
+    after = text.partition(RETURNED)[2]
+    return WAR_CONSOLE_SCREEN in after and MAIN_MENU not in after
+
+
 def report(label, role, code, text, good):
     lines = text.splitlines()
     shown = [
@@ -536,6 +559,7 @@ def play_ticks(args, pair, overlay, launches):
             "the launch's map": ROOM_MAP in text,
             "no score report": not score_lines(text),
             "the launch's rules": text.count(rules) == launches,
+            "the battles left": left_battles(text, launches),
         } | asked_for(side.role, text, launches=launches)
         if side.role == "join":
             checks["the host's game"] = re.search(SESSION % MAP, text, re.M) is not None
@@ -641,6 +665,8 @@ def play_live(args):
             and 0 <= text.find(pressed) < started.start(),
             "past tick 1": bool(ticks) and max(ticks) > 1,
             "War Room after the battle": WAR_ROOM in text[text.find(pressed):],
+            "still signed in": in_the_war_room(text),
+            "the battle left": left_battles(text),
             "no direct packets": no_direct_packets(text),
             "no score report": not score_lines(text),
         }
@@ -682,6 +708,8 @@ def play_idle(args):
             "no button counted": HOST_PLAYED not in text and GUEST_READY not in text,
             "no battle": BATTLE_TICK.search(text) is None,
             "no score report": not score_lines(text),
+            # The guest may outlive its host, and then it leaves the room it was left in.
+            "nobody left while both were there": left_battles(text.partition(HOST_GONE)[0], 0),
         }) and ok  # fmt: skip
     return ok
 
@@ -712,6 +740,7 @@ def play_leave(args):
         "left while searching": left and in_order(text, SEARCHING, CANCELLED),
         "left promptly": seconds < LEAVE_SECONDS,
         "stayed out of the room": BATTLE_ROOM not in text and ROOM_MAP not in text,
+        "the battle left": left_battles(text),
         "no score report": not score_lines(text),
     })  # fmt: skip
     return judge("leave", "host", host_code, host_text, {
@@ -746,6 +775,7 @@ def play_emptied(args):
             "not in the room again": BATTLE_ROOM not in after,
             "no battle": HOST_PLAYED not in text and BATTLE_TICK.search(text) is None,
             "no score report": not score_lines(text),
+            "the battle left": left_battles(text),
         }) and ok  # fmt: skip
     return ok
 
@@ -768,6 +798,7 @@ def play_wrong(args):
         "refused": "Wrong password for game" in text,
         "no room": BATTLE_ROOM not in text and ROOM_MAP not in host_text,
         "no battle": "Ticks run" not in text and PASSED not in text,
+        "the battle left": left_battles(text),
         "no score report": not score_lines(text) and not score_lines(host_text),
     })  # fmt: skip
 
@@ -859,6 +890,7 @@ def play_result(args, pair="result", crusades=False):
             "attack ordered": ATTACK.search(text) is not None,
             "returned": RETURNED in text and PASSED in text,
             "the launch's map": ROOM_MAP in text,
+            "the battle left": left_battles(text, area=TERRITORY if crusades else 1),
         }
         if crusades:
             checks["the launch's rules"] = text.count(CRUSADES_ROOM_RULES) == 1
@@ -910,40 +942,65 @@ PEER = re.compile(r"^Kingdoms local (\d+) remote (\d+)$", re.M)
 SCORE_SEAT = re.compile(r"<U:dpid=([0-9a-f]+)>.*<I:last=1>.*<I:winner=([01])>")
 
 
-def play_gone(args):
-    """The joiner leaves a live battle; the host wins it and reports both seats."""
-    leaving = leave_steps(2400)
-    host_steps = {frame: click(*PLAY) for frame in range(1500, 2000, 60)}
+# The page of scores of a battle won, and the press on its Ok. The press comes long after the
+# battle's end, so a run that opens the War Room by itself has done so before it.
+SCORES = re.compile(r"^Opened guis/Victory[A-Z]*\.gui$", re.M)
+SCORES_OK, SCORES_FRAME = (552, 432), 5100
+SCORES_CLOSED = "Opened the War Room."
+
+
+def play_gone(args, pair="gone", leaver="join"):
+    """One player leaves a live battle; the other wins it, reports both seats and reads the scores."""
+    starting = {
+        "host": {frame: click(*PLAY) for frame in range(1500, 2000, 60)},
+        "join": {1200: click(*READY)},
+    }
     sides = []
     try:
-        sides.append(start_side(args, "gone", "host", frames=5400, steps=host_steps, headless=False))
-        sides.append(
-            start_side(
-                args, "gone", "join", frames=3600, steps={1200: click(*READY)} | leaving,
-                headless=False,
-            )
-        )
+        for role in ("host", "join"):
+            ending = leave_steps(2400) if role == leaver else {SCORES_FRAME: click(*SCORES_OK)}
+            sides.append(start_side(
+                args, pair, role, frames=3600 if role == leaver else 5700,
+                steps=starting[role] | ending, headless=False,
+            ))
         deadline = time.monotonic() + args.timeout
-        results = [(side, *side.wait(deadline)) for side in sides]
+        results = {side.role: side.wait(deadline) for side in sides}
     finally:
         for side in sides:
             side.stop()
-    (host, host_code, host_text), (guest, guest_code, guest_text) = results
-    ids = PEER.search(host_text)
-    seats = [SCORE_SEAT.search(line) for line in score_lines(host_text)]
-    named = sorted((int(seat[1], 16), seat[2]) for seat in seats if seat)
-    ok = judge("gone", "join", guest_code, guest_text, {
-        "exit 0": guest_code == 0,
-        "left the battle": in_order(guest_text, GUEST_READY, RETURNED, PASSED),
-        "no score report": not score_lines(guest_text),
+    winner = "host" if leaver == "join" else "join"
+    pressed = {"host": HOST_PLAYED, "join": GUEST_READY}
+    code, text = results[leaver]
+    ok = judge(pair, leaver, code, text, {
+        "exit 0": code == 0,
+        "left the battle": in_order(text, pressed[leaver], RETURNED, PASSED),
+        "still signed in": in_the_war_room(text),
+        "no scores to read": SCORES.search(text) is None,
+        "no score report": not score_lines(text),
+        "the battle left": left_battles(text),
     })  # fmt: skip
-    return judge("gone", "host", host_code, host_text, {
-        "exit 0": host_code == 0,
-        "played on and returned": in_order(host_text, HOST_PLAYED, "Kingdoms dropped player", RETURNED),
+    code, text = results[winner]
+    ids = PEER.search(text)
+    seats = [SCORE_SEAT.search(line) for line in score_lines(text)]
+    named = sorted((int(seat[1], 16), seat[2]) for seat in seats if seat)
+    page = SCORES.search(text)
+    return judge(pair, winner, code, text, {
+        "exit 0": code == 0,
+        "played on and returned": in_order(text, pressed[winner], "Kingdoms dropped player", RETURNED),
         "both seats under the ids they played with": ids is not None
         and len(seats) == 2
         and named == sorted([(int(ids[1]), "1"), (int(ids[2]), "0")]),
+        "the scores, then the War Room": page is not None
+        and SCORES_CLOSED in text[page.start():]
+        and in_order(text[page.start():], RETURNED, PASSED),
+        "the service has the scores first": in_order(text, SCORE_PREFIX, SCORES_CLOSED, LEFT_PREFIX),
+        "still signed in": in_the_war_room(text),
+        "the battle left": left_battles(text),
     }) and ok  # fmt: skip
+
+
+def play_hostgone(args):
+    return play_gone(args, "hostgone", leaver="host")
 
 
 # The launch allows a player without a team, whose letters are pairs of a T
@@ -1003,7 +1060,7 @@ PLAYS = {
     "overlay": play_overlay, "plain": play_plain, "live": play_live,
     "idle": play_idle, "leave": play_leave, "wrong": play_wrong, "result": play_result,
     "gone": play_gone, "emptied": play_emptied, "rehost": play_rehost,
-    "crusades": play_crusades, "locked": play_locked,
+    "crusades": play_crusades, "locked": play_locked, "hostgone": play_hostgone,
     "four": play_four,  # last, because it also takes the addresses of the pair after it
 }  # fmt: skip
 PAIRS = list(PLAYS)
