@@ -187,10 +187,9 @@ void choose_online_features(oa::platform::preferences::Values& values, bool on);
 
 /// Measures the downloaded packages in a folder.
 ///
-/// Counts the bytes of regular files in `folder` itself whose names end in
-/// `.oalang`, `.oamod`, `.oamap` or `.installer`, and of the matching `.part` files. A
-/// file in a subfolder is not counted, and nor is `queue.yaml` or any other
-/// name. A folder that cannot be read measures 0.
+/// Counts regular files in `folder` itself with a Library package extension
+/// or `.installer`, including the matching `.part` files. A folder that cannot
+/// be read measures 0.
 ///
 /// @param folder the downloads folder
 /// @return the total size, in bytes
@@ -204,8 +203,7 @@ struct EmptyResult {
 
 /// Removes downloaded packages from a folder, except the ones in use.
 ///
-/// Removes regular files in `folder` itself whose names end in `.oalang`,
-/// `.oamod`, `.oamap` or `.installer`, and the matching `.part` files. Never removes
+/// Removes the files counted by `downloaded_bytes` except those in use. Never removes
 /// `queue.yaml`, a file named in `in_use`, a directory, a link, or anything
 /// outside `folder`. A name in `in_use` may be the file's path or its name
 /// in `folder`.

@@ -20,7 +20,7 @@
            button of Settings is listed where it is drawn, in view or not; and the
            preferences answered are the stored ones once Settings has changed them.
   switch   Total Annihilation goes to Kingdoms from its Library and the same
-           client goes on: it is told Kingdoms' screen and quits the game.
+           client goes on. Empty in Settings clears the player's downloads in each game.
 
 Each opens a window on SDL's dummy drivers. The endpoint is refused where no
 window is, which `defeat` checks first.
@@ -472,9 +472,33 @@ def own(player):
     check_preferences(player)
 
 
+def check_downloads(player):
+    """Empty counts the Library's downloads, removes them and leaves other files alone."""
+    folder = player.game.preferences.parent / "data" / "content" / "downloads"
+    folder.mkdir(parents=True, exist_ok=True)
+    packages = [folder / f"kept.{kind}" for kind in ("oamut", "oabrain", "oakeys", "oagfx")]
+    for package in packages:
+        package.write_bytes(b"package")
+    other = folder / "notes.part"
+    other.write_bytes(b"notes")
+
+    client = player.client
+    hits.open_settings(client)
+    hits.show_section(client, "oa.settings.nav.downloads")
+    name = "oa.settings.downloaded-files.empty"
+    empty = hits.bring_into_view(client, name)
+    expect("Empty with downloads", empty["enabled"], True)
+    hits.click(client, empty)
+    expect("Empty after removal", listed(client)[name]["enabled"], False)
+    hits.close_settings(client)
+    expect("downloads left after Cancel", [p.name for p in packages if p.exists()], [])
+    expect("unrelated file", other.read_bytes(), b"notes")
+
+
 def switch(player):
     client = player.client
     player.reach("main_menu", [])
+    check_downloads(player)
     # The Library's buttons are placed in the window, which here is the canvas.
     player.press("oa.button")
     player.until("the Library", lambda shown: shown["dialogs"] == ["oa.library"])
@@ -483,6 +507,7 @@ def switch(player):
     names = {control["name"] for control in client.ask("controls")["controls"]}
     if "PlayComputer" not in names:
         raise Failure(f"Kingdoms' menu was not listed: {names}")
+    check_downloads(player)
     heard = [(event["name"], event["previous"]) for event in client.heard("screen")]
     expect("the screens", heard, [("main_menu", None), ("mainmenu1", None)])
 

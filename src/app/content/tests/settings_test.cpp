@@ -283,6 +283,27 @@ void check_downloads() {
     std::filesystem::create_directories(outside);
     std::filesystem::create_directories(directory);
 
+    // A package and its unfinished download are both kept while the queue uses them.
+    constexpr const char* kinds[]{
+        "oamut", "oabrain", "oakeys", "oagfx", "oaexp", "oashader", "installer"
+    };
+    for (const auto* kind : kinds) {
+        const auto package = folder / (std::string("kit.") + kind);
+        const auto part = folder / (std::string("kit.") + kind + ".part");
+        write_file(package, "abc");
+        write_file(part, "a");
+        OA_CHECK(downloaded_bytes(folder) == 4);
+        const std::filesystem::path active[] = {package, part.filename()};
+        const EmptyResult held = empty_downloads(folder, active);
+        OA_CHECK(held.kept == 2);
+        OA_CHECK(held.removed_bytes == 0);
+        OA_CHECK(std::filesystem::is_regular_file(package));
+        OA_CHECK(std::filesystem::is_regular_file(part));
+        OA_CHECK(empty_downloads(folder, {}).removed_bytes == 4);
+        OA_CHECK(!std::filesystem::exists(package));
+        OA_CHECK(!std::filesystem::exists(part));
+    }
+
     write_file(folder / "aaa.oamod", std::string(mod_bytes, 'a'));
     write_file(folder / "bbb.oalang", std::string(language_bytes, 'b'));
     write_file(folder / "ccc.oamap", std::string(map_bytes, 'c'));

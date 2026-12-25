@@ -6,6 +6,7 @@
 #include "oa/app/content/settings.hpp"
 
 #include "oa/app/content/downloads.hpp"
+#include "oa/app/package_install.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/platform/random.hpp"
 
@@ -57,18 +58,6 @@ constexpr std::string_view updates_library = "library";
 /// Stored word for checking only on Check now.
 constexpr std::string_view updates_never = "never";
 
-/// Name endings of a downloaded package and of a partial download.
-constexpr std::array<std::string_view, 8> download_suffixes{
-    ".oalang",
-    ".oamod",
-    ".oamap",
-    ".oalang.part",
-    ".oamod.part",
-    ".oamap.part",
-    ".installer",
-    ".installer.part"
-};
-
 /// Reports whether `index` is one of the hyphen positions.
 bool hyphen_at(std::size_t index) noexcept {
     for (const std::size_t hyphen : install_id_hyphens) {
@@ -95,8 +84,13 @@ std::string format_install_id(const std::array<uint8_t, install_id_bytes>& bytes
 
 /// Reports whether a file name is a downloaded package or a partial download.
 bool is_download_name(std::string_view name) noexcept {
-    for (const std::string_view suffix : download_suffixes) {
-        if (name.size() >= suffix.size() && name.substr(name.size() - suffix.size()) == suffix)
+    if (name.ends_with(part_suffix))
+        name.remove_suffix(part_suffix.size());
+    // Demo installers use the download queue but are unpacked by Game files.
+    if (name.ends_with(".installer"))
+        return true;
+    for (const auto& kind : package_install::package_kinds()) {
+        if (name.ends_with(kind.extension))
             return true;
     }
     return false;
