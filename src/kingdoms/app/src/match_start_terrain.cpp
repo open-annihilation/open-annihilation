@@ -15,6 +15,7 @@
 #include "oa/kingdoms/data/defs_units.hpp"
 #include "oa/kingdoms/present/core/render_core_07.hpp"
 #include "oa/kingdoms/present/scene/frame.hpp"
+#include "oa/kingdoms/present/terrain/sections.hpp"
 #include "oa/kingdoms/sim/features/placement.hpp"
 #include "oa/kingdoms/sim/movement/path_search.hpp"
 #include "oa/kingdoms/sim/visibility/shroud.hpp"
@@ -25,7 +26,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
+#include <optional>
 #include <span>
+#include <string>
 
 namespace oa::kingdoms::app {
 
@@ -42,7 +45,15 @@ void bind_terrain(Setup& setup) {
         auto plane = active.radar_images.allocate(name, width, height);
         if (plane.picture && active.chapter && !active.game.minimap) {
             auto* pixels = active.radar_images.access().pixels(*plane.picture);
-            ui::hud::prime_chapter_minimap({pixels, static_cast<std::size_t>(width) * height});
+            std::optional<AssetData> file;
+            if (active.last_ground_picture) {
+                const auto stem = present::terrain::picture_stem(*active.last_ground_picture);
+                file = active.catalogue.files->read_if_present(std::string(stem.data()) + ".jpg");
+            }
+            ui::hud::prime_chapter_minimap(
+                {pixels, static_cast<std::size_t>(width) * height},
+                file ? std::span<const uint8_t>{file->bytes} : std::span<const uint8_t>{}
+            );
         }
         return plane;
     };

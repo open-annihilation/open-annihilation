@@ -32,6 +32,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <unordered_set>
 
 namespace oa::kingdoms::app {
 
@@ -83,6 +84,16 @@ int32_t ground_view_pixels(float value) noexcept {
     return bits;
 }
 
+/// Names the picture that is read last when each is read at its first square.
+std::optional<uint32_t> last_picture(std::span<const KingdomsGraphicCell> cells) {
+    std::unordered_set<uint32_t> read;
+    std::optional<uint32_t> last;
+    for (const auto& cell : cells)
+        if (read.insert(cell.texture_name).second)
+            last = cell.texture_name;
+    return last;
+}
+
 } // namespace
 
 namespace match_calls {
@@ -125,6 +136,7 @@ void load_sections(
     textures.release = [](void* context, oa_ref32 texture) {
         static_cast<Setup*>(context)->software->backend.release_surface(texture);
     };
+    active.last_ground_picture = last_picture(cells);
     active.sections = present::terrain::place_sections(cells, texels);
     if (active.sections.size() * cache::section_bytes > budget) {
         const char* kingdom = scenario::mission_files::map_get_mission_name(active.selected);

@@ -981,6 +981,8 @@ struct Setup {
     present::terrain_cache::SectionCache ground_cache{};
     std::optional<present::terrain::GroundPalette> indexed_ground{};
     present::terrain::GroundSheet held_sheet{};
+    /// The ground picture a load in the order of the map's squares reads last.
+    std::optional<uint32_t> last_ground_picture{};
     /// Longest desktop pump whose terrain was already uploaded, in microseconds
     /// of this process's own processor time. frame_microseconds is that kind of
     /// frame. A pump that decodes new sections is timed in slowest_cold_us

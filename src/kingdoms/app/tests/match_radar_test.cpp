@@ -7,13 +7,17 @@
 
 #include "oa/base/bytes.hpp"
 #include "oa/test/check.hpp"
+#include "oa/test/scratch_directory.hpp"
 
 #include <array>
 #include <bit>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <span>
+#include <string>
+#include <system_error>
 #include <vector>
 
 namespace {
@@ -349,6 +353,33 @@ void check_campaign_picture() {
         OA_CHECK(pixels[kept.at] == kept.value);
 }
 
+/// The small picture of a chapter whose last ground picture has a file of this size.
+void check_picture_file(std::size_t size, bool shown) {
+    const auto folder = oa::test::make_scratch_directory("kingdoms-ground-file");
+    std::filesystem::create_directory(folder / "terrain");
+    std::string file(size, '\0');
+    for (std::size_t i = 0; i < size; ++i)
+        file[i] = static_cast<char>(i % 251 + 1);
+    std::ofstream(folder / "terrain" / "0713df5a.jpg", std::ios::binary) << file;
+    oa::AssetStore artwork{folder};
+    auto state = std::make_unique<app::MatchState>();
+    auto match = std::make_unique<app::match_calls::Setup>(artwork, *state);
+    match->chapter.emplace();
+    match->catalogue.files = &artwork;
+    match->last_ground_picture = 0x713df5a;
+    app::match_calls::bind_terrain(*match);
+    const auto& load = match->terrain_hooks;
+    const auto map = load.allocate_picture(load.context, "TED GENERATED PIC", 126, 126);
+    const auto* pixels = load.pictures.pixels(*map.picture);
+    // The map's record of 24 bytes covers the start of the file.
+    OA_CHECK((pixels[0] == 25) == shown);
+    OA_CHECK((pixels[9648] == (9648 + 24) % 251 + 1) == shown);
+    // The reader's tables hold 255 here. The file of 13297 bytes ends before.
+    OA_CHECK((pixels[13536] == 255) == !shown);
+    std::error_code ignored;
+    std::filesystem::remove_all(folder, ignored);
+}
+
 /// The map opened over the battlefield covers it with its black, and the small
 /// map in the panel keeps its plain samples.
 void check_opened_map_black() {
@@ -431,6 +462,12 @@ int main() {
     check_terrain(radar);
 
     check_campaign_picture();
+    // The sizes of the last pictures of six chapters, and whether the original
+    // shows the file beneath the small map.
+    for (const std::size_t size : {13297, 17915, 26864})
+        check_picture_file(size, true);
+    for (const std::size_t size : {40177, 45281, 46407})
+        check_picture_file(size, false);
     check_opened_map_black();
     check_markers(radar);
     return oa::test::check_exit_status();

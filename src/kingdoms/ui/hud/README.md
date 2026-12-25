@@ -34,9 +34,11 @@ their own limits. `kingdoms-ui-hud-radar-map` checks both directions of projecti
 (`oa/present/drawing/radar.hpp`) the map's picture and the radar's palette indices.
 
 `prime_chapter_minimap` fills the plane beneath a chapter's small map with the
-tables of the JPEG reader, whose memory the original draws the map on. The samples
-its picture leaves out show them as specks. `kingdoms-app-match-radar` checks them
-against the original's memory.
+memory the original draws the map on: the file of the last ground picture where that
+is short, else the tables of the JPEG reader. The samples the map's picture
+leaves out show it as specks. `kingdoms-app-match-radar` checks the choice and the
+tables, and `kingdoms-app-chapter-small-map-data` the finished picture of four
+chapters against the original's.
 
 `render_size_radar_pictures` uses the same panel. It releases the previous textures
 and owned images, centers the map and creates the sight and contact layers. Large

@@ -1,13 +1,21 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// A chapter's small map lies in memory that the reader of the terrain's JPEG
+// A chapter's small map lies in memory that the loading of the ground's JPEG
 // pictures used last. Palette index zero of the map's picture leaves the
-// destination intact, so the reader's tables show as specks. Every terrain
-// picture carries the standard tables at quality 75, so these are the same
-// whatever the map.
-// They were found on four of five maps whose memory was read. The fifth, the
-// thirteenth chapter of The Iron Plague, lies on other memory, not rebuilt here.
+// destination intact, so that memory shows as specks. In all but one of the
+// chapters where it shows it is the file of the last picture, or the tables of the
+// reader.
+//
+// The tables are those of the standard at quality 75, which all but three of the
+// game's 3261 ground pictures carry. No chapter whose small map leaves samples
+// out uses one of the three.
+//
+// Six chapters leave samples out. The 33rd of the Book of Darien and the 13th and
+// 16th of The Iron Plague show the file on every sample. The 15th of The Iron
+// Plague and the 32nd of the Book of Darien show the tables, but for three samples
+// of the latter. The 41st of the Book of Darien shows neither, and its five
+// samples stay as the tables have them.
 
 #include "oa/base/bytes.hpp"
 #include "oa/kingdoms/ui/hud/radar_setup.hpp"
@@ -150,9 +158,22 @@ struct AddressTop {
 
 constexpr std::array<AddressTop, 3> address_tops{{{9803, 3}, {10267, 9}, {10271, 9}}};
 
+/// The map's record stands before its samples, over the start of the file.
+constexpr std::size_t record_bytes = 24;
+/// A longer file is not reused for the map. The longest one seen beneath a
+/// chapter has 26864 bytes, and the shortest one passed over has 40177.
+constexpr std::size_t longest_file = 32768;
+
 } // namespace
 
-void prime_chapter_minimap(std::span<uint8_t> pixels) noexcept {
+void prime_chapter_minimap(
+    std::span<uint8_t> pixels, std::span<const uint8_t> last_picture
+) noexcept {
+    if (last_picture.size() > record_bytes && last_picture.size() <= longest_file) {
+        const auto file = last_picture.subspan(record_bytes);
+        std::copy_n(file.begin(), std::min(file.size(), pixels.size()), pixels.begin());
+        return;
+    }
     if (pixels.size() < colour_end)
         return;
     Workspace work{};

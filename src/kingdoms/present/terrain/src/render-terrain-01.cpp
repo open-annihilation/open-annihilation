@@ -130,13 +130,6 @@ bool read_picture(
     return false;
 }
 
-/// Names a ground picture's file, without its extension.
-std::array<char, sizeof("terrain/00000000")> picture_stem(uint32_t name) {
-    std::array<char, sizeof("terrain/00000000")> stem{};
-    std::snprintf(stem.data(), stem.size(), "terrain/%08x", static_cast<unsigned>(name));
-    return stem;
-}
-
 /// Appends one section in the space reserved by the map owner.
 void append(SectionStorage storage, KingdomsTerrainTile tile) {
     auto& set = storage.set;
@@ -238,6 +231,12 @@ KingdomsTerrainTexel lookup(std::span<const KingdomsTerrainTile> tiles, Kingdoms
 }
 
 } // namespace
+
+std::array<char, sizeof("terrain/00000000")> picture_stem(uint32_t name) {
+    std::array<char, sizeof("terrain/00000000")> stem{};
+    std::snprintf(stem.data(), stem.size(), "terrain/%08x", static_cast<unsigned>(name));
+    return stem;
+}
 
 std::optional<GroundPalette> ground_palette(std::span<const uint8_t> picture) {
     const auto colours = formats::palette_sets::palette_from_picture(picture);

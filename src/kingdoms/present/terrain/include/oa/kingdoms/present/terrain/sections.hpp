@@ -36,6 +36,12 @@ inline constexpr std::size_t section_bytes = std::size_t{section_pixels} * secti
 /// The kingdom's 256 RGB triples for indexed JPEG pictures.
 using GroundPalette = std::array<uint8_t, 768>;
 
+/// Names a ground picture's file, without its extension.
+///
+/// @param name the picture's number in the map's squares
+/// @return the path in the game's files, ended by a zero
+[[nodiscard]] std::array<char, sizeof("terrain/00000000")> picture_stem(uint32_t name);
+
 /// Packs the colours of a kingdom picture for the ground cache and the section loader.
 ///
 /// @param picture bytes of the kingdom PCX
