@@ -24,6 +24,11 @@ past the limit is left unread: its keys and rectangles are not taken.
 Given seven sides, 3.1c itself stops at start-up rather than leaving the
 extra sections out. Given five it starts, and its skirmish still offers
 only ARM and CORE.
+Open Annihilation's skirmish offers a side past CORE only when the
+skirmish's side art has a picture of it, or the profile plays it, such as
+with this limit above five
+([8.2](../oamod-standard.md#82-behaviour-mods-rely-on-without-a-profile-entry)).
+With the base art, five sides offer ARM and CORE alone.
 
 ## Configuration example
 

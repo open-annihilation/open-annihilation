@@ -169,7 +169,7 @@ void update_alliance_images(const Settings& s, Host& h) {
 /// @param value The slot.
 /// @return bit n set for a side the button never offers
 uint32_t slot_hidden_sides(const UiState& ui, const game_entry::SkirmishSlot& value) noexcept {
-    uint32_t hidden = ui.hidden_sides;
+    uint32_t hidden = ui.hidden_sides | ui.art_hidden_sides;
     if (value.controller == game_entry::controller::computer)
         hidden |= ui.computer_hidden_sides;
     return hidden;
@@ -370,6 +370,8 @@ void setup(State&, Settings& s, Preferences& p, UiState& ui, Host& h) {
     const auto menu = h.load_menu("SKIRMISH.GUI");
     h.install_event_callback(menu);
     h.load_background("Skirmsetup4x");
+    // The Side button offers the sides past Core the loaded art pictures.
+    ui.art_hidden_sides = h.sides_without_art();
     p.difficulty = p.skirmish_difficulty;
     if (p.difficulty <= 2) {
         constexpr std::string_view names[] = {"Easy", "Medium", "Hard"};
@@ -394,6 +396,19 @@ void setup(State&, Settings& s, Preferences& p, UiState& ui, Host& h) {
     h.set_input_enabled(1);
     h.add_menu_flags(0x40);
     h.select_cursor_animation(active_cursor_index);
+}
+
+uint32_t
+sides_without_art(int32_t side_count, uint32_t side_art, bool mod_plays_more_sides) noexcept {
+    if (mod_plays_more_sides)
+        return 0;
+    uint32_t left_out = 0;
+    for (int32_t side = 2; side < std::min<int32_t>(side_count, 32); ++side) {
+        const uint32_t bit = 1U << static_cast<uint32_t>(side);
+        if ((side_art & bit) == 0)
+            left_out |= bit;
+    }
+    return left_out;
 }
 
 int32_t offered_side(int32_t side, int32_t side_count, uint32_t hidden_sides) noexcept {

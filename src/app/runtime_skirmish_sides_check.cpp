@@ -156,7 +156,8 @@ void Runtime::check_skirmish_sides() {
     require(table_count > 0, "SIDEDATA lists no sides");
     const auto hidden = [&](int32_t side) {
         return side >= 0 && side < 32 &&
-               (skirmish_ui_.hidden_sides & (1U << static_cast<uint32_t>(side))) != 0;
+               ((skirmish_ui_.hidden_sides | skirmish_ui_.art_hidden_sides) &
+                (1U << static_cast<uint32_t>(side))) != 0;
     };
     int offered = 0;
     for (int32_t side = 0; side < table_count; ++side)

@@ -14564,6 +14564,21 @@ class Runtime final : public menu::Host,
     /// std::runtime_error when that file fails or defines no side.
     void load_side_table();
 
+    /// Returns the sides past Core the skirmish Side button leaves out for want
+    /// of art of their own (skirmish::sides_without_art), from the loaded
+    /// panel's art; skirmish::setup asks for them once SKIRMISH.GUI is loaded.
+    ///
+    /// A side has art when the skirmish's SIDEx art has a frame for it that
+    /// draws a picture over the button's face (a frame of layers), other than
+    /// the WATCH frame identity.watcher-side-frame names; a frame of one bare
+    /// face, or none, is no art. Every side is offered when the profile plays
+    /// sides past Core: limits.sides above five, more than two
+    /// identity.side-names, or a side past Core in
+    /// identity.skirmish-hidden-sides or identity.computer-player-sides.
+    ///
+    /// @return bit n set for each side the button leaves out
+    [[nodiscard]] uint32_t sides_without_art() const override;
+
     /// Reads gamedata/sidedata.tdf again for the match about to start, in the language the run
     /// started with.
     ///
