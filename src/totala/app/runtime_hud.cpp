@@ -390,11 +390,12 @@ void Runtime::press_match_panel_page(oa::ui::hud::BuildPanelClick press, bool cy
 void Runtime::drop_fallen_selection() {
     if (!match_ || selected_match_unit_ == 0 || match_unit_present(selected_match_unit_))
         return;
-    for (const auto& slot : match_->world().slots)
-        if ((slot.record.flags & OA_UNIT_FLAG_SELECTED) != 0 && match_unit_present(slot.unit_index))
-            return;
-    selected_match_unit_ = 0;
-    apply_match_hud_for_selection();
+    // The next chosen unit that lives is followed from now on: a new unit may
+    // take the fallen one's slot at once.
+    const auto living = selected_local_ids();
+    selected_match_unit_ = living.empty() ? uint16_t{0} : living.front();
+    if (living.empty())
+        apply_match_hud_for_selection();
 }
 
 void Runtime::load_match_chrome() {

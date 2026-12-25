@@ -20959,10 +20959,11 @@ class Runtime final : public menu::Host,
     /// Has chosen units of a new skirmish destroy themselves, the whole
     /// countdown and blast within one frame's ticks.
     ///
-    /// First one unit alone, then the commander and two more: the side panel
-    /// must show the idle page once all are dead, and the log the commander's
-    /// last count, with its name, before the line of its forces' end, which
-    /// nothing may follow. Throws std::runtime_error on a failure.
+    /// First one unit alone, then two, of which one falls first and a new unit
+    /// takes its slot, then the commander and two more: the side panel must
+    /// show the idle page once all are dead, and the log the commander's last
+    /// count, with its name, before the line of its forces' end, which nothing
+    /// may follow. Throws std::runtime_error on a failure.
     void check_last_words();
 
     /// Plays skirmishes with the mutators the command line named.
@@ -23234,7 +23235,8 @@ class Runtime final : public menu::Host,
     ///
     /// finish_match_steps() calls this after a frame's ticks. While the unit
     /// the panel follows lives, or any other chosen unit does, the panel stays
-    /// as it is.
+    /// as it is; when the unit it follows falls, it follows the first chosen
+    /// unit that lives.
     void drop_fallen_selection();
 
     /// Tests whether a canvas point is on the radar picture.

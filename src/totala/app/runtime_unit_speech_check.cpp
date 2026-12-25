@@ -235,8 +235,7 @@ void Runtime::check_last_words() {
         idle_name, sizeof idle_name, match_side_name_prefix().c_str()
     );
     const std::string idle = oa::data::defs::gui_path(idle_name);
-    // The units, alone chosen, count down and die within one frame's ticks.
-    const auto destroy = [&](const std::vector<uint16_t>& units, const std::string& what) {
+    const auto choose = [&](const std::vector<uint16_t>& units, const std::string& what) {
         for (auto& slot : match_->world().slots)
             if (slot.unit != nullptr)
                 slot.unit->flags &= ~static_cast<uint32_t>(OA_UNIT_FLAG_SELECTED);
@@ -245,17 +244,41 @@ void Runtime::check_last_words() {
         adopt_selected_units();
         if (selected_local_ids() != units || match_hud_panel_ == idle)
             fail(what + ": the side panel does not show the chosen units");
+    };
+    // The units count down and die within one frame's ticks.
+    const auto destroy = [&](const std::vector<uint16_t>& units, const std::string& what) {
         match_->toggle_self_destruct(units);
         std::ignore = run_granted_ticks(kLastWordsTicks);
         for (const auto unit : units)
             if (match_unit_present(unit))
                 fail(what + ": a unit outlived its countdown");
+    };
+    const auto check_emptied = [&](const std::string& what) {
         if (selected_match_unit_ != 0 || match_hud_panel_ != idle)
             fail(what + ": once dead, they leave " + match_hud_panel_ + " in the side panel");
     };
-    destroy({beside(1)}, "a unit chosen alone");
+    const std::string alone = "a unit chosen alone";
+    const std::vector<uint16_t> one{beside(1)};
+    choose(one, alone);
+    destroy(one, alone);
+    check_emptied(alone);
 
-    std::vector<uint16_t> last{commander, beside(1), beside(-1)};
+    // The first of two falls and a new unit takes its slot, as a factory's
+    // next one does: the panel still empties with the second.
+    const std::string pair = "two units, the first one's slot taken again";
+    std::vector<uint16_t> two{beside(3), beside(-3)};
+    std::sort(two.begin(), two.end());
+    choose(two, pair);
+    destroy({two.front()}, pair);
+    if (match_hud_panel_ == idle)
+        fail(pair + ": the panel emptied while a chosen unit lives");
+    const uint16_t newcomer = beside(3);
+    if (newcomer != two.front())
+        fail(pair + ": the new unit did not take the fallen one's slot");
+    destroy({two.back()}, pair);
+    check_emptied(pair);
+
+    std::vector<uint16_t> last{commander, newcomer, beside(-1)};
     const auto* definition = definition_for(commander);
     if (definition == nullptr)
         fail("the commander has no unit definition");
@@ -268,7 +291,10 @@ void Runtime::check_last_words() {
         fail("the local player has no side");
     const std::string forces = std::string(oa::data::defs::side_name(setup->side)) + ' ';
     std::sort(last.begin(), last.end());
-    destroy(last, "the commander and two more");
+    const std::string commanded = "the commander and two more";
+    choose(last, commanded);
+    destroy(last, commanded);
+    check_emptied(commanded);
     // What is still queued is read out too, as the next frames would.
     for (std::size_t pump = 0; pump < oa::audio::game_audio::AnnouncementQueue::capacity; ++pump)
         present_unit_announcements();
