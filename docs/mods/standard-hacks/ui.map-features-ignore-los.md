@@ -15,6 +15,8 @@
 
 Draws the features a map places that hide under the gray fog, such as dragon's teeth and walls, even where the viewer has no line of sight. 3.1c hides them there; rocks, trees and the other features are drawn under the fog either way.
 
+![Slated Fate with line of sight and the map not mapped, the same view out of sight: off, the gray ground shows no feature; on, the map's line of dragon's teeth is drawn across it](images/ui.map-features-ignore-los.png)
+
 In the original game, 3.1c, a map's dragon's teeth vanish under the gray fog:
 
 ![Slated Fate in 3.1c with the map mapped and true line of sight: under the gray fog a line of the map's dragon's teeth is hidden; after the +LOS cheat the same view shows them](images/ui.map-features-ignore-los-original.png)
