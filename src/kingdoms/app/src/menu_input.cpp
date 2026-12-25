@@ -3277,6 +3277,24 @@ void MenuInput::update_unit_menu(
     active = std::move(desktop);
 }
 
+void MenuInput::clear_unit_menu(oa::formats::gui::Widget& menu) {
+    Records& r = *records_;
+    if (!r.unit_panel)
+        return;
+    ui::hud::CommandUi commands{};
+    commands.store = r.store;
+    commands.hooks = r.hooks;
+    ui::hud::ui_hud_set_unit_menu_help(&r.record<KingdomsWindow>(r.panel), commands);
+    const gui::ToolkitAccess access(r.store, r.hooks);
+    auto& window = r.record<KingdomsWindow>(r.unit_panel);
+    menu.state = window.state_index;
+    for (size_t i = 0; i < menu.children.size(); ++i) {
+        const auto* child = access.child_at(&window, static_cast<int32_t>(i));
+        menu.children[i].state = child->state_index;
+        menu.children[i].enabled = child->enabled;
+    }
+}
+
 bool MenuInput::handle(const MenuEvent& event) {
     Records& r = *records_;
     if (r.modal && closed())

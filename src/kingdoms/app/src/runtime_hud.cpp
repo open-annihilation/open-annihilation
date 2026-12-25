@@ -518,7 +518,6 @@ void drop_gone_orders(Setup& setup, formats::gui::Widget& root) {
     // A still view counts the chosen units again after its last step.
     if (setup.panel_selection.count != 0 && !panel_units_gone(setup))
         return;
-    constexpr std::string_view kept[] = {"CrystalBall", "HelpText", "PositiveM", "NegativeM"};
     for (auto& panel : root.children) {
         if (panel.state == 0 || !same_name(panel.name.text, "UnitMenu"))
             continue;
@@ -526,12 +525,7 @@ void drop_gone_orders(Setup& setup, formats::gui::Widget& root) {
         refresh_unit_panel(&setup);
         setup.build_buttons.reset();
         setup.build_owner = 0;
-        panel.state = 0;
-        for (auto& control : panel.children)
-            if (std::ranges::none_of(kept, [&](std::string_view name) {
-                    return same_name(control.name.text, name);
-                }))
-                control.enabled = false;
+        setup.battle_controls->clear_unit_menu(panel);
     }
 }
 

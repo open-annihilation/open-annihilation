@@ -392,6 +392,10 @@ class MenuInput {
         GameSound* playback
     );
 
+    /// Takes the orders off the unit panel this desktop holds, as with no unit chosen.
+    /// @param[in,out] menu installed description of the unit panel
+    void clear_unit_menu(oa::formats::gui::Widget& menu);
+
     /// Rebuilds the battle desktop's build menu for a single selected builder.
     /// @param[in,out] root installed interface
     /// @param files mounted game data
