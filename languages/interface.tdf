@@ -3258,6 +3258,14 @@
 	it=Chatta in qualsiasi lingua con i giocatori che ce l'hanno, gli altri vedono ? per le lettere che non hanno.;
 	}
 
+[Chat Layout]
+	{
+	de=Chat-Anordnung;
+	fr=Disposition de la discussion;
+	es=Disposición del chat;
+	it=Disposizione della chat;
+	}
+
 [Chat line]
 	{
 	de=Chatzeile;

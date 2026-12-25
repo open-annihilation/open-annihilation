@@ -387,6 +387,38 @@ struct UiAircraftRepairSpray {
     bool operator==(const UiAircraftRepairSpray&) const = default;
 };
 
+/// The values of ui.chat-layout anchor.
+enum class UiChatLayoutAnchor : uint8_t {
+    top_left, ///< top-left
+    top_center, ///< top-center
+    bottom_center, ///< bottom-center
+};
+/// @return the number of UiChatLayoutAnchor values
+[[nodiscard]] constexpr size_t enum_size(UiChatLayoutAnchor) noexcept { return 3; }
+
+/// ui.chat-layout: The message log starts at the chosen place of the battlefield, moved by an
+/// offset, shows at most a number of rows and may grow upwards; game messages may stay at the top
+/// left while the players' chat moves (3.1c: every line from the top left down).
+struct UiChatLayout {
+    bool enabled{}; ///< the profile turns the hack on
+    /// anchor; 3.1c: top-left
+    UiChatLayoutAnchor anchor{UiChatLayoutAnchor::top_left};
+    /// offset-x (pixels); 3.1c: 0
+    int32_t offset_x{0};
+    /// offset-y (pixels); 3.1c: 0
+    int32_t offset_y{0};
+    /// rows (rows); 3.1c: 30
+    int32_t rows{30};
+    /// grow-up; 3.1c: false
+    bool grow_up{false};
+    /// split; 3.1c: false
+    bool split{false};
+    /// game-rows (rows); 3.1c: 30
+    int32_t game_rows{30};
+    /// Compares every field.
+    bool operator==(const UiChatLayout&) const = default;
+};
+
 /// ui.shading-floor: A corner of a lit model whose light works out at shade level 0 takes this
 /// level of the shade table instead (3.1c: level 0, the darkest, which speckles some models).
 struct UiShadingFloor {
@@ -606,6 +638,7 @@ struct UiRules {
     UiHealthBarColours health_bar_colours{};
     UiUnitCounters unit_counters{};
     UiAircraftRepairSpray aircraft_repair_spray{};
+    UiChatLayout chat_layout{};
     UiShadingFloor shading_floor{};
     UiTeamColouredNanolathe team_coloured_nanolathe{};
     UiMapFeaturesIgnoreLos map_features_ignore_los{};

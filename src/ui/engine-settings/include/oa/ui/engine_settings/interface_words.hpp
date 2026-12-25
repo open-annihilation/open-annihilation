@@ -127,6 +127,7 @@ inline constexpr std::string_view interface_words[] = {
     "Change layout…",
     "Chat Extension Channel",
     "Chat in any language with players who have it; others see ? for letters they lack.",
+    "Chat Layout",
     "Check for content updates",
     "Check for updates",
     "Checked against the keys you trust for {name}",

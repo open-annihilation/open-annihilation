@@ -361,7 +361,9 @@ int32_t Runtime::message_log_step() {
     );
 }
 
-std::vector<std::string> Runtime::message_log_rows(std::string_view text, int32_t x) {
+std::vector<std::string> Runtime::message_log_rows(
+    std::string_view text, int32_t x, const oa::ui::display_layout::Point& corner
+) {
     std::vector<std::string> rows;
     if (!match_ || text.empty())
         return rows;
@@ -382,7 +384,6 @@ std::vector<std::string> Runtime::message_log_rows(std::string_view text, int32_
     // starts.
     const int scale = hud_text_scale();
     const auto area = message_log_area();
-    const auto corner = message_log_corner(match_layout_, area);
     const int right = area.x + area.width;
     const int width = right - (corner.x + (x - oa::ui::hud::kMessageLogLeft) * scale);
     for (const auto& span :
@@ -402,9 +403,42 @@ oa::ui::display_layout::Rect Runtime::message_log_area() const {
     return area;
 }
 
-int32_t Runtime::message_log_most_rows(int32_t step) {
+std::vector<Runtime::MessageLogPlace> Runtime::message_log_places() {
+    using oa::ui::hud::MessageLogPart;
+    using Anchor = decltype(oa::data::mod_profile::UiChatLayout::anchor);
     const auto area = message_log_area();
-    const auto corner = message_log_corner(match_layout_, area);
+    const auto top_left = message_log_corner(match_layout_, area);
+    const auto& rule = ui_rules().chat_layout;
+    if (!rule.enabled)
+        return {{top_left}};
+    const int scale = hud_text_scale();
+    const int step = std::max(message_log_step() * scale, 1);
+    MessageLogPlace chat{top_left, MessageLogPart::all, rule.rows, rule.grow_up};
+    if (rule.anchor != Anchor::top_left)
+        chat.corner.x = area.x + area.width / 2;
+    if (rule.anchor == Anchor::bottom_center)
+        chat.corner.y = area.y + area.height - step * (rule.grow_up ? 1 : rule.rows);
+    // An offset leaves the log's first row on the battlefield.
+    constexpr int kept_columns = 16;
+    chat.corner.x = std::clamp(
+        chat.corner.x + rule.offset_x * scale,
+        area.x,
+        std::max(area.x, area.x + area.width - kept_columns * scale)
+    );
+    chat.corner.y = std::clamp(
+        chat.corner.y + rule.offset_y * scale, area.y, std::max(area.y, area.y + area.height - step)
+    );
+    if (!rule.split)
+        return {chat};
+    chat.part = MessageLogPart::chat;
+    return {{top_left, MessageLogPart::game, rule.game_rows, false}, chat};
+}
+
+int32_t Runtime::message_log_most_rows(int32_t step, const MessageLogPlace& place) {
+    const auto area = message_log_area();
+    const auto& corner = place.corner;
+    if (place.grow_up)
+        return std::max((corner.y - area.y) / std::max(step * hud_text_scale(), 1) + 1, 1);
     int bottom = area.y + area.height;
     // The rows stop a row above the clock while it shows.
     const int scale = hud_text_scale();
@@ -417,6 +451,11 @@ void Runtime::draw_match_message_log() {
     if (!match_)
         return;
     ensure_gui_font();
+    for (const auto& place : message_log_places())
+        draw_message_log_at(place);
+}
+
+void Runtime::draw_message_log_at(const MessageLogPlace& place) {
 
     // A row of a line's text, written once every backdrop is laid, so that
     // no row's backdrop covers the row above's descenders and shadow.
@@ -435,6 +474,7 @@ void Runtime::draw_match_message_log() {
         const oa::formats::fnt::Font* font{};
         std::array<uint8_t, 3> color{};
         oa::ui::display_layout::Point corner{};
+        oa::ui::display_layout::Point canvas_corner{}; ///< the same corner on the canvas
         int scale{};
         int32_t step{};               ///< source rows from one row to the next
         int32_t size{};               ///< the text size, in percent
@@ -445,12 +485,13 @@ void Runtime::draw_match_message_log() {
     const bool gui = !gui_font_.sequences.empty();
     // The log is painted on the battlefield's layer, from its corner in the
     // overlays' area.
-    const auto log_corner = message_log_corner(match_layout_, message_log_area());
+    const auto& log_corner = place.corner;
     Paint paint{
         this,
         &message_font(),
         {255, 255, 255},
         canvas_paint(log_corner.x, log_corner.y),
+        log_corner,
         hud_text_scale(),
         message_log_step(),
         oa::present::game_text_size(),
@@ -524,11 +565,17 @@ void Runtime::draw_match_message_log() {
     // that fit above the clock or the battlefield's bottom.
     if (game_text_settings().style.modern_fonts) {
         sink.rows = [](void* user, const char* text, int32_t x) {
-            const auto rows = static_cast<Paint*>(user)->runtime->message_log_rows(text, x);
+            const auto& target = *static_cast<Paint*>(user);
+            const auto rows = target.runtime->message_log_rows(text, x, target.canvas_corner);
             return std::max(static_cast<int32_t>(rows.size()), int32_t{1});
         };
-        sink.most_rows = message_log_most_rows(paint.step);
+        sink.most_rows = message_log_most_rows(paint.step, place);
     }
+    if (place.most_rows > 0)
+        sink.most_rows =
+            sink.most_rows > 0 ? std::min(sink.most_rows, place.most_rows) : place.most_rows;
+    sink.part = place.part;
+    sink.grow_up = place.grow_up;
     // Gadget text: the GUI's font when it has one, else a label in the
     // line's colour.
     sink.text = [](void* user, const char* text, int32_t x, int32_t y) {
@@ -540,7 +587,7 @@ void Runtime::draw_match_message_log() {
         const auto settings = runtime.game_text_settings();
         const bool boxed = runtime.chat_backdrop_shown() ||
                            (settings.style.background && settings.style.modern_fonts);
-        auto rows = runtime.message_log_rows(text, x);
+        auto rows = runtime.message_log_rows(text, x, target.canvas_corner);
         const bool broken = !rows.empty();
         if (!broken)
             rows.emplace_back(text);

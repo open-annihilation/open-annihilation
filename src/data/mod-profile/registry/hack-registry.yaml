@@ -1773,6 +1773,23 @@ entries:
     ownership: local-view
     scope: view
     params: {}
+  ui.chat-layout:
+    kind: hack
+    title: Chat Layout
+    implemented: true
+    area: ui
+    visual: true
+    summary: "The message log starts at the chosen place of the battlefield, moved by an offset, shows at most a number of rows and may grow upwards; game messages may stay at the top left while the players' chat moves (3.1c: every line from the top left down)."
+    ownership: local-view
+    scope: view
+    params:
+      anchor: {type: enum, values: [top-left, top-center, bottom-center], baseline: top-left, default: bottom-center, adjustable: fixed, scope: view}
+      offset-x: {type: int, min: -4096, max: 4096, unit: pixels, baseline: 0, default: 0, adjustable: fixed, scope: view}
+      offset-y: {type: int, min: -4096, max: 4096, unit: pixels, baseline: 0, default: 0, adjustable: fixed, scope: view}
+      rows: {type: int, min: 1, max: 30, unit: rows, baseline: 30, default: 8, adjustable: fixed, scope: view}
+      grow-up: {type: bool, baseline: false, default: false, adjustable: fixed, scope: view}
+      split: {type: bool, baseline: false, default: false, adjustable: fixed, scope: view}
+      game-rows: {type: int, min: 1, max: 30, unit: rows, baseline: 30, default: 30, adjustable: fixed, scope: view}
   ui.shading-floor:
     kind: hack
     title: Shading Floor

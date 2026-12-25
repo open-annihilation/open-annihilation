@@ -607,6 +607,7 @@ and the hacks within each follow their titles alphabetically. Scope is
 | [Build Preview](standard-hacks/ui.build-preview.md) | `ui.build-preview` | Shows the building under the build cursor before it is placed. | view | implemented |
 | [Build Tools](standard-hacks/ui.build-tools.md) | `ui.build-tools` | Adds line and ring building, dragging of queued orders, and a warning colour when units must clear a site. | view | implemented |
 | [Camera Sharing](standard-hacks/ui.camera-sharing.md) | `ui.camera-sharing` | Allies' camera positions show on the minimap, and watchers can follow a player's camera. | view | implemented |
+| [Chat Layout](standard-hacks/ui.chat-layout.md) | `ui.chat-layout` | The chat can sit elsewhere on the screen, apart from the game's own messages. | view | implemented |
 | [Click Snap](standard-hacks/ui.click-snap.md) | `ui.click-snap` | Build and reclaim cursors snap to the nearest metal spot or feature. | view | implemented |
 | [Display Modes](standard-hacks/ui.display-modes.md) | `ui.display-modes` | Display changes: a 1024x768 minimum, the menu resolution and screenshots. | view | implemented |
 | [Effects Tweaks](standard-hacks/ui.effects-tweaks.md) | `ui.effects-tweaks` | Changes explosion effects: end-smoke weapons add the explosion, and the extra smoke puff can go. | view | implemented |

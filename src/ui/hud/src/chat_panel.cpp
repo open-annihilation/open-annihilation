@@ -239,6 +239,22 @@ LogoBlit player_logo_blit(
     };
 }
 
+namespace {
+
+/// Tells whether a line belongs to the players' chat rather than the game's
+/// own messages.
+///
+/// @param line the stored line
+/// @return whether a player wrote it
+bool written_by_player(const sim::messages::MessageLine& line) {
+    const uint8_t kind = line.kind & sim::messages::kind_mask;
+    if (kind == sim::messages::kind_unit_report)
+        return line.value == 0 && line.sender != sim::messages::sender_none;
+    return kind != sim::messages::kind_status && line.text[0] == '<';
+}
+
+} // namespace
+
 void draw_message_log(const World& world, const MessageLogSink& sink) {
     const Game& game = world.game;
     const int32_t capacity = message_lines(game);
@@ -284,6 +300,9 @@ void draw_message_log(const World& world, const MessageLogSink& sink) {
             if (text[0] == '<' && std::strstr(text, "> ") != nullptr)
                 continue;
         }
+        if (sink.part != MessageLogPart::all &&
+            written_by_player(entry.line) != (sink.part == MessageLogPart::chat))
+            continue;
         entry.x = kMessageLogLeft;
         if (entry.line.sender != sim::messages::sender_none &&
             entry.line.sender < OA_PLAYER_COUNT) {
@@ -306,6 +325,11 @@ void draw_message_log(const World& world, const MessageLogSink& sink) {
             rows -= shown[first++].rows;
     }
     int32_t y = kMessageLogTop;
+    if (sink.grow_up) {
+        for (std::size_t at = first; at < count; ++at)
+            y -= line_height * shown[at].rows;
+        y += line_height;
+    }
     for (std::size_t at = first; at < count; ++at) {
         const Shown& entry = shown[at];
         if (sink.set_color != nullptr)

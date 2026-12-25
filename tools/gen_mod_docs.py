@@ -313,6 +313,8 @@ SENTENCES = {
         "Shows a unit's stockpiled shots and a transport's load above its health bar.",
     "ui.aircraft-repair-spray":
         "A repairing aircraft sprays nanolathe only while the repair goes on.",
+    "ui.chat-layout":
+        "The chat can sit elsewhere on the screen, apart from the game's own messages.",
     "ui.shading-floor":
         "Model corners that would be drawn at the darkest shade get a lighter one.",
     "ui.team-coloured-nanolathe":

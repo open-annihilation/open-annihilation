@@ -71,6 +71,7 @@
 #include "oa/ui/hud/boundary.hpp"
 #include "oa/ui/hud/build_page_fit.hpp"
 #include "oa/ui/hud/camera_scroll.hpp"
+#include "oa/ui/hud/chat_panel.hpp"
 #include "oa/ui/hud/command_buttons.hpp"
 #include "oa/ui/hud/game_clock.hpp"
 #include "oa/ui/hud/health_bar.hpp"
@@ -20809,6 +20810,26 @@ class Runtime final : public menu::Host,
     /// give way while the rows do not fit (message_log_most_rows).
     void draw_match_message_log();
 
+    /// Where a part of the message log is drawn.
+    struct MessageLogPlace {
+        oa::ui::display_layout::Point corner{}; ///< canvas pixels of the log's first row
+        oa::ui::hud::MessageLogPart part{oa::ui::hud::MessageLogPart::all};
+        int32_t most_rows{}; ///< rows shown at most; 0 for no limit of the layout's own
+        bool grow_up{};      ///< corner is the last row's, and older rows lie above it
+    };
+
+    /// Returns where the message log's lines are drawn: all of them from the
+    /// top left, or as ui.chat-layout places them.
+    ///
+    /// @return one place for the whole log, or the game's messages' and the
+    ///         players' chat's
+    [[nodiscard]] std::vector<MessageLogPlace> message_log_places();
+
+    /// Draws one part of the message log.
+    ///
+    /// @param place where, and which lines
+    void draw_message_log_at(const MessageLogPlace& place);
+
     /// Returns the step from one row of the message log to the next: the
     /// log font's height at the size game text is drawn at
     /// (oa::present::game_text_size).
@@ -20822,17 +20843,21 @@ class Runtime final : public menu::Host,
     ///
     /// @param text the line's game text
     /// @param x the source column the line's text starts at
+    /// @param corner the log's corner, in canvas pixels
     /// @return each row's UTF-8 text; none while the game's fonts draw the
     ///         line, which is never broken
-    [[nodiscard]] std::vector<std::string> message_log_rows(std::string_view text, int32_t x);
+    [[nodiscard]] std::vector<std::string>
+    message_log_rows(std::string_view text, int32_t x, const oa::ui::display_layout::Point& corner);
 
     /// Returns the most rows the message log may take: those that fit
     /// between its top and the overlays' area's bottom, or a row above the
-    /// clock while it shows.
+    /// clock while it shows. A log that grows upwards has the rows from the
+    /// area's top to its own last one.
     ///
     /// @param step the step from one row to the next, in source pixels
+    /// @param place where the log is drawn
     /// @return the rows, 1 or more
-    [[nodiscard]] int32_t message_log_most_rows(int32_t step);
+    [[nodiscard]] int32_t message_log_most_rows(int32_t step, const MessageLogPlace& place);
 
     /// Returns where the message log may draw: the overlays' area, less the
     /// rows the Brain Lab panels cover at its top and bottom, so a game

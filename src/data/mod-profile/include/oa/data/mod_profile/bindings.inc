@@ -242,6 +242,14 @@ template <class Visitor, class Profile> void visit_bindings(Visitor& visitor, Pr
     visitor.parameter("ui.unit-counters", "transport-colour", profile.ui.unit_counters.transport_colour);
     visitor.parameter("ui.unit-counters", "group-colour", profile.ui.unit_counters.group_colour);
     visitor.hack("ui.aircraft-repair-spray", profile.ui.aircraft_repair_spray.enabled);
+    visitor.hack("ui.chat-layout", profile.ui.chat_layout.enabled);
+    visitor.parameter("ui.chat-layout", "anchor", profile.ui.chat_layout.anchor);
+    visitor.parameter("ui.chat-layout", "offset-x", profile.ui.chat_layout.offset_x);
+    visitor.parameter("ui.chat-layout", "offset-y", profile.ui.chat_layout.offset_y);
+    visitor.parameter("ui.chat-layout", "rows", profile.ui.chat_layout.rows);
+    visitor.parameter("ui.chat-layout", "grow-up", profile.ui.chat_layout.grow_up);
+    visitor.parameter("ui.chat-layout", "split", profile.ui.chat_layout.split);
+    visitor.parameter("ui.chat-layout", "game-rows", profile.ui.chat_layout.game_rows);
     visitor.hack("ui.shading-floor", profile.ui.shading_floor.enabled);
     visitor.parameter("ui.shading-floor", "level", profile.ui.shading_floor.level);
     visitor.hack("ui.team-coloured-nanolathe", profile.ui.team_coloured_nanolathe.enabled);
