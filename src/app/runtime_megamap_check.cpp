@@ -9,16 +9,19 @@
 // and filters, the unit panel's unit, the unit taken where icons overlap, an
 // armed building's footprint and the line build tool's row, orders on the
 // press, the team menu beside it), the clicks of
-// the panels over it, and the touch controls' fingers on it, through
+// the panels over it, the touch controls' fingers on it, and the minimap's
+// rings following a selection made while the game is paused, through
 // synthetic SDL input on a skirmish.
 #include "device_state.hpp"
 #include "engine_settings_state.hpp"
 #include "oa/app/runtime.hpp"
 #include "touch_state.hpp"
 #include "oa/data/defs/layout.hpp"
+#include "oa/present/world_renderer/world_radar.hpp"
 #include "oa/sim/match_runtime/attack_orders.hpp"
 #include "oa/sim/match_runtime/construction_orders.hpp"
 #include "oa/ui/hud/megamap.hpp"
+#include "oa/ui/console/game_fields.hpp"
 #include "oa/ui/hud/shared_views.hpp"
 #include "oa/ui/touch_hud.hpp"
 
@@ -81,6 +84,8 @@ constexpr uint64_t kHoldStepMs = 100;
 constexpr int kDragSteps = 8;
 /// Megamap pixels a dragged box reaches past the icons it takes in.
 constexpr float kBoxMargin = 12.0F;
+/// Minimap pixels a selected radar tower's ring adds at the least.
+constexpr std::size_t kRingPixels = 16;
 /// Map pixels a building's site may lie from the point tapped, snapped to its
 /// footprint.
 constexpr int32_t kSiteReach = 48;
@@ -622,6 +627,106 @@ void Runtime::check_megamap_clicks() {
             failures.push_back(std::string(one.name) + " (megamap: " + describe(megamap) + ")");
     }
 
+    {
+        // A selection made while the game is paused shows on the minimap at
+        // once, made on the battlefield or on the megamap: a radar tower
+        // selected draws its radar ring there, and a cleared selection takes
+        // it away, with no tick run.
+        namespace console = oa::ui::console;
+        namespace wr = oa::present::world_renderer;
+        auto& game = world.game;
+        const auto tower =
+            spawn("ARMRAD", local, map_x(mover) + way_x * kApart, map_z(mover) + way_z * kApart);
+        // Switched on, as the minimap draws only a working sensor's rings.
+        slots[tower].unit->state_flags |= OA_UNIT_STATE_ACTIVE;
+        const auto press_pause = [&] {
+            SDL_Event event{};
+            event.type = SDL_EVENT_KEY_DOWN;
+            event.key.windowID = SDL_GetWindowID(sdl_.window);
+            event.key.key = SDLK_PAUSE;
+            event.key.scancode = SDL_SCANCODE_PAUSE;
+            event.key.down = true;
+            dispatch_event(event, running);
+        };
+        // The minimap's pixels in the sensor rings' colour, as the frame
+        // draws it.
+        const auto ring_pixels = [&] {
+            render_match_surface();
+            const ::oa::Surface* well = radar_state_.well;
+            require(well != nullptr, "the match has no minimap");
+            const uint8_t ink = wr::game_ui_color(game, wr::ui_color_sensor_range);
+            std::size_t count = 0;
+            for (int32_t y = 0; y < game.radar_height; ++y) {
+                const uint8_t* line =
+                    well->pixels +
+                    static_cast<std::ptrdiff_t>(game.radar_offset_y + y) * well->pitch +
+                    game.radar_offset_x;
+                count += static_cast<std::size_t>(std::count(line, line + game.radar_width, ink));
+            }
+            return count;
+        };
+        const auto tower_selected = [&] {
+            return (slots[tower].unit->flags & OA_UNIT_FLAG_SELECTED) != 0;
+        };
+        game.interface_type = input::interface_left_click;
+        set_megamap_open(false);
+        reset_match_command();
+        clear_local_selection();
+        apply_match_hud_for_selection();
+        press_pause();
+        require((game.sim_run_flags & console::kSimRunPaused) != 0, "Pause did not pause the game");
+        const uint32_t paused_tick = match_->simulation().tick;
+        const auto unselected = ring_pixels();
+        click(SDL_BUTTON_LEFT, battlefield_at(tower));
+        require(tower_selected(), "a click on the radar tower did not select it while paused");
+        const auto battlefield_rings = ring_pixels();
+        require(
+            battlefield_rings >= unselected + kRingPixels,
+            "the radar tower selected on the battlefield while paused drew no ring on the minimap "
+            "(" +
+                std::to_string(unselected) + " ring pixels before, " +
+                std::to_string(battlefield_rings) + " after)"
+        );
+        clear_local_selection();
+        apply_match_hud_for_selection();
+        set_megamap_open(true);
+        const auto cleared = ring_pixels();
+        require(
+            cleared + kRingPixels <= battlefield_rings,
+            "the selection cleared while paused left the radar tower's ring on the minimap"
+        );
+        const auto tower_at = megamap_spot(tower);
+        send(SDL_EVENT_MOUSE_MOTION, 0, tower_at.first - kBoxMargin, tower_at.second - kBoxMargin);
+        send(
+            SDL_EVENT_MOUSE_BUTTON_DOWN,
+            SDL_BUTTON_LEFT,
+            tower_at.first - kBoxMargin,
+            tower_at.second - kBoxMargin
+        );
+        send(SDL_EVENT_MOUSE_MOTION, 0, tower_at.first + kBoxMargin, tower_at.second + kBoxMargin);
+        send(
+            SDL_EVENT_MOUSE_BUTTON_UP,
+            SDL_BUTTON_LEFT,
+            tower_at.first + kBoxMargin,
+            tower_at.second + kBoxMargin
+        );
+        require(tower_selected(), "a box round the radar tower on the megamap did not select it");
+        const auto megamap_rings = ring_pixels();
+        require(
+            megamap_rings >= cleared + kRingPixels,
+            "the radar tower boxed on the megamap while paused drew no ring on the minimap (" +
+                std::to_string(cleared) + " ring pixels before, " + std::to_string(megamap_rings) +
+                " after)"
+        );
+        require(match_->simulation().tick == paused_tick, "the paused game ran a tick");
+        press_pause();
+        require((game.sim_run_flags & console::kSimRunPaused) == 0, "Pause again kept the pause");
+        set_megamap_open(false);
+        clear_local_selection();
+        match_->kill_unit(tower, static_cast<uint8_t>(orders::DeathKind::dismissed));
+        render_match_surface();
+    }
+
     // What the original megamap draws and does, each checked on its own.
     std::vector<std::string> rule_failures;
     const auto rule = [&](bool ok, const std::string& what) {
@@ -682,14 +787,21 @@ void Runtime::check_megamap_clicks() {
                 "the cursor on the bars beside the picture is not the arrow"
             );
         }
-        // The player's colours are the profile's (dot-colours): 3.1c's data
-        // has no icon set, so the mover is a square of its owner's colour.
+        // The player's colours are the profile's (dot-colours), which the
+        // check's profile binds to the player's settings file, where the
+        // player's own colour differs from 3.1c's: 3.1c's data has no icon
+        // set, so the mover is a square of its owner's colour.
         const uint8_t dot = hud::player_dot_color(world, local);
+        const auto colour = static_cast<std::size_t>(
+            oa::world_player_info(&world, &world.game.players[local])->color % 10
+        );
         rule(
-            dot == ui_rules().megamap.dot_colours[static_cast<std::size_t>(
-                       oa::world_player_info(&world, &world.game.players[local])->color % 10
-                   )],
+            dot == ui_rules().megamap.dot_colours[colour],
             "the player's colour is not the profile's dot colour"
+        );
+        rule(
+            ui_rules().megamap.dot_colours[colour] != hud::kPlayerDotColors[colour],
+            "the player's dot colour is 3.1c's, not the one in the settings file"
         );
         render_match_surface();
         rule(

@@ -85,14 +85,18 @@ script extension or data key; a value of the wrong type, out of range, not
 a multiple, too long, not matching its pattern, repeated or not ascending;
 an index mounted twice, inside 3.1c's own range or holding an extension of
 the other direction; one extension mounted twice; a fixed parameter bound
-to a setting; a constraint broken; side keys past limits.sides (more
+to a setting; a list of settings whose count is not the list parameter's
+length, or given for a parameter that is not a list of a fixed length; a
+constraint broken; side keys past limits.sides (more
 side-names than that count, a hidden side or a computer-player side at or
 past it, a hidden list that hides every side, or a computer-player list
 whose every side is hidden from the skirmish or from the battle room); a
 data key whose hack is off; a hack not
 implemented yet. A setting that does not read as its type is ignored with a
 warning, and one out of bounds is clamped with a warning, as the original
-game treats its INI and registry.
+game treats its INI and registry. A list parameter bound one setting per
+item takes each item the player's settings hold and keeps the profile's
+value for the rest.
 
 The full hash is the SHA-256 of the canonical form; the sim hash, the one
 every machine of a network game must share, that of the sim-scope part,
@@ -152,7 +156,8 @@ that game's overrides under `base_game_id`, `ta-3.1c`.
 ## Tests
 
 - `data-mod-profile`: every way of writing an entry, settings with seeds,
-  clamping and the unit-type step, match options, mounts, data keys, the
+  clamping and the unit-type step, a list bound one setting per item (every
+  item set, some missing, a value that does not read, the wrong count), match options, mounts, data keys, the
   records filled, a profile that changes nothing giving 3.1c's records, every
   refusal with its path and position, the canonical form, and hashes pinned
   to what the reference resolver gives for the same profiles; and the

@@ -385,13 +385,58 @@ struct WrittenMount {
     std::optional<std::string> extension{}; ///< nullopt for false
 };
 
+/// Where a settings binding reads its value from.
+struct BindingSource {
+    std::string kind{};               ///< "ini" or "registry"
+    std::vector<std::string> names{}; ///< the key or value name, or one per item of a list
+    bool per_item{};                  ///< written as a list: names[i] sets item i
+};
+
 /// One settings binding as the profile writes it.
 struct WrittenBinding {
     std::string path{};
-    std::optional<std::pair<std::string, std::string>>
-        source{}; ///< kind and name; nullopt for false
+    std::optional<BindingSource> source{}; ///< nullopt for false
     TextPosition position{};
 };
+
+/// Tells whether a value type holds several values: a list or a set.
+///
+/// @param type the type
+/// @return true for a list or set type
+bool list_type(ValueType type) noexcept {
+    return type == ValueType::integer_list || type == ValueType::decimal_list ||
+           type == ValueType::enumeration_list || type == ValueType::string_list ||
+           type == ValueType::enumeration_set;
+}
+
+/// Tells whether a parameter holds a list of a fixed number of items, the
+/// kind a binding may set item by item.
+///
+/// @param spec the parameter's type and bounds
+/// @return true for a list type whose length is fixed
+bool fixed_length_list(const registry::ValueSpec& spec) noexcept {
+    const bool list =
+        spec.type == ValueType::integer_list || spec.type == ValueType::decimal_list ||
+        spec.type == ValueType::enumeration_list || spec.type == ValueType::string_list;
+    return list && spec.has_length && spec.length_minimum == spec.length_maximum;
+}
+
+/// The type of one item of a list parameter.
+///
+/// @param type a list type
+/// @return the item's type
+ValueType item_type(ValueType type) noexcept {
+    switch (type) {
+    case ValueType::integer_list:
+        return ValueType::integer;
+    case ValueType::decimal_list:
+        return ValueType::decimal;
+    case ValueType::enumeration_list:
+        return ValueType::enumeration;
+    default:
+        return ValueType::string;
+    }
+}
 
 /// The release this build is, parsed once from OA_ENGINE_VERSION.
 ///
@@ -1242,17 +1287,72 @@ class Resolver {
                                binding.children[0].key.kind == KeyKind::string &&
                                (binding.children[0].key.text == "ini" ||
                                 binding.children[0].key.text == "registry") &&
-                               binding.children[0].kind == NodeKind::string;
+                               (binding.children[0].kind == NodeKind::string ||
+                                binding.children[0].kind == NodeKind::sequence);
             if (!shape) {
-                error(binding.position, where, "expected {ini: Section/Key} or {registry: Name}");
+                error(
+                    binding.position,
+                    where,
+                    "expected {ini: Section/Key}, {registry: Name}, or a list of either for a "
+                    "list parameter"
+                );
                 continue;
             }
             const Node& source = binding.children[0];
-            if (source.key.text == "ini" && source.text.find('/') == std::string::npos) {
+            BindingSource made{source.key.text, {}, source.kind == NodeKind::sequence};
+            if (made.per_item) {
+                bool names = true;
+                for (const Node& item : source.children) {
+                    names = names && item.kind == NodeKind::string;
+                    made.names.push_back(item.text);
+                }
+                if (!names) {
+                    error(source.position, where, "a list binding names one key per item, as text");
+                    continue;
+                }
+            } else {
+                made.names.push_back(source.text);
+            }
+            if (made.kind == "ini" &&
+                std::any_of(made.names.begin(), made.names.end(), [](const std::string& name) {
+                    return name.find('/') == std::string::npos;
+                })) {
                 error(source.position, where, "ini binding must be Section/Key");
                 continue;
             }
-            written.source = std::pair{source.key.text, source.text};
+            if (!made.per_item && entry != nullptr && parameter >= 0 &&
+                list_type(
+                    registry::parameters_of(*entry)[static_cast<size_t>(parameter)].value.type
+                )) {
+                warn(
+                    source.position,
+                    where,
+                    "a list parameter binds one key per item, written as a list; binding ignored"
+                );
+            }
+            if (made.per_item && entry != nullptr && parameter >= 0) {
+                const registry::ValueSpec& spec =
+                    registry::parameters_of(*entry)[static_cast<size_t>(parameter)].value;
+                if (!fixed_length_list(spec)) {
+                    error(
+                        source.position,
+                        where,
+                        "a list of keys binds only a list parameter of a fixed length"
+                    );
+                    continue;
+                }
+                if (made.names.size() != spec.length_minimum) {
+                    error(
+                        source.position,
+                        where,
+                        "names " + std::to_string(made.names.size()) +
+                            " keys; the parameter holds " + std::to_string(spec.length_minimum) +
+                            " items, one key each"
+                    );
+                    continue;
+                }
+            }
+            written.source = std::move(made);
             bindings_.push_back(std::move(written));
         }
     }
@@ -1510,7 +1610,7 @@ class Resolver {
         }
         if (type == ValueType::string)
             return make_string(text);
-        warn({}, where, "list parameters cannot be bound to a setting; ignored");
+        warn({}, where, "a list parameter binds one key per item, written as a list; ignored");
         return std::nullopt;
     }
 
@@ -1557,13 +1657,22 @@ class Resolver {
                 );
                 continue;
             }
-            const auto& [kind, name] = *binding->source;
+            const BindingSource& source = *binding->source;
+            const std::string& kind = source.kind;
             const auto& values = kind == "ini" ? ini : registry_values;
+            const Parameter& parameter =
+                registry::parameters_of(*entry)[static_cast<size_t>(index)];
+            if (source.per_item) {
+                apply_item_settings(*binding, *entry, index, values);
+                continue;
+            }
+            // One key for a whole list binds nothing; reading said so.
+            if (list_type(parameter.value.type))
+                continue;
+            const std::string& name = source.names.front();
             const auto found = values.find(lower(name));
             if (found == values.end())
                 continue;
-            const Parameter& parameter =
-                registry::parameters_of(*entry)[static_cast<size_t>(index)];
             const std::string label = where + " (" + kind + " " + name + ")";
             auto coerced = coerce_setting(parameter, found->second, label);
             if (!coerced)
@@ -1584,6 +1693,63 @@ class Resolver {
             resolved->values[static_cast<size_t>(index)] = normal;
             resolved->sources[static_cast<size_t>(index)] = "settings " + kind + ":" + name;
         }
+    }
+
+    /// Applies a binding that names one setting per item of a list
+    /// parameter. Each item the player's settings hold replaces that item of
+    /// the value resolved so far; an item whose setting is missing or does
+    /// not read as the item's type keeps it, and one outside the bounds is
+    /// clamped into them. A list that then breaks the parameter's other rules
+    /// is ignored with a warning.
+    ///
+    /// @param binding the binding, with a per-item source
+    /// @param entry the parameter's entry, in the profile
+    /// @param index the parameter within the entry
+    /// @param values the player's settings of the binding's kind, by lower-case name
+    void apply_item_settings(
+        const WrittenBinding& binding,
+        const Entry& entry,
+        int index,
+        const std::map<std::string, std::string>& values
+    ) {
+        const BindingSource& source = *binding.source;
+        const std::string where = "settings." + binding.path;
+        Parameter item_parameter = registry::parameters_of(entry)[static_cast<size_t>(index)];
+        const registry::ValueSpec list_spec = item_parameter.value;
+        item_parameter.value.type = item_type(list_spec.type);
+        ResolvedEntry* resolved = find_resolved(&entry);
+        Value list = resolved->values[static_cast<size_t>(index)];
+        if (list.kind != ValueKind::list || list.items.size() != source.names.size())
+            return;
+        std::string read{};
+        for (size_t item = 0; item < source.names.size(); ++item) {
+            const std::string& name = source.names[item];
+            const auto found = values.find(lower(name));
+            if (found == values.end())
+                continue;
+            const std::string label = where + " (" + source.kind + " " + name + ")";
+            auto coerced = coerce_setting(item_parameter, found->second, label);
+            if (!coerced)
+                continue;
+            Value clamped = clamp(list_spec, *coerced);
+            if (!values_equal(clamped, *coerced))
+                warn(
+                    binding.position,
+                    label,
+                    value_text(*coerced) + " clamped to " + value_text(clamped)
+                );
+            list.items[item] = std::move(clamped);
+            read += (read.empty() ? "" : ",") + name;
+        }
+        if (read.empty())
+            return;
+        Value normal{};
+        if (auto problem = registry::check_value(list_spec, list, where, normal)) {
+            warn(binding.position, where, problem->message + "; binding ignored");
+            return;
+        }
+        resolved->values[static_cast<size_t>(index)] = normal;
+        resolved->sources[static_cast<size_t>(index)] = "settings " + source.kind + ":" + read;
     }
 
     /// Puts an entry that was off at the registry's defaults and marks it present.
@@ -2035,8 +2201,16 @@ class Resolver {
             return left->path < right->path;
         });
         for (const WrittenBinding* binding : sorted) {
+            const BindingSource& written = *binding->source;
+            Value names = make_list();
+            for (const std::string& name : written.names)
+                names.items.push_back(make_string(name));
             Value source = make_map();
-            set_member(source, binding->source->first, make_string(binding->source->second));
+            set_member(
+                source,
+                written.kind,
+                written.per_item ? std::move(names) : make_string(written.names.front())
+            );
             set_member(bindings, binding->path, std::move(source));
         }
         set_member(settings, "bindings", std::move(bindings));

@@ -608,7 +608,7 @@ For each parameter:
 | `default-from` | A default that follows another parameter: `{param, factor}` | — |
 | `adjustable` | Who may change it: `fixed` (the profile only), `install` (the player's settings, once the profile binds them), `match` (as `install`, and the host may also change it for one game) | `fixed` |
 | `scope` | `sim` (part of the sim hash; every machine must agree) or `view` (local display, input, sound or files; not in the sim hash) | `sim` |
-| `setting` | The INI key (`Section/Key`) or registry value the game reads for it, for a settings binding | — |
+| `setting` | The INI key (`Section/Key`) or registry value the game reads for it, for a settings binding; for a list of a fixed length, one per item | — |
 | `clamp-between` | Two parameters a setting or host value is held between | — |
 | `per-unit`, `per-weapon` | The data-key meaning that overrides the value for one unit or weapon type | — |
 
@@ -690,6 +690,18 @@ settings:
   limits.units-per-player.default: {registry: UnitLimit}
   limits.effects.queue: {ini: Preferences/SfxLimit}
   limits.path-search-budget: {ini: Preferences/AISearchMapEntries}
+  ui.megamap.dot-colours:                # a list: one key per item, in order
+    ini:
+      - Preferences/Player1DotColors
+      - Preferences/Player2DotColors
+      - Preferences/Player3DotColors
+      - Preferences/Player4DotColors
+      - Preferences/Player5DotColors
+      - Preferences/Player6DotColors
+      - Preferences/Player7DotColors
+      - Preferences/Player8DotColors
+      - Preferences/Player9DotColors
+      - Preferences/Player10DotColors
   registry-seeds:
     GameSpeed: 10
 ```
@@ -706,9 +718,19 @@ settings:
   end is dropped, and in an INI file a `;` ends the value. Numbers are
   decimal and may have leading zeros. A boolean reads `1`, `0`, `true`,
   `false`, `yes`, `no`, `on` or `off`, without case. An enum reads one of
-  its values, without case. List parameters cannot be bound.
+  its values, without case.
 - A setting that does not read as its type is ignored with a warning. One
   outside the parameter's bounds is clamped into them, with a warning.
+- A list parameter of a fixed length binds one setting per item:
+  `{ini: [Section/Key, ...]}` or `{registry: [Name, ...]}`, as many names as
+  the list holds items, the first for the first item. Each item whose
+  setting the player has takes it, read as one value of the item's type;
+  an item whose setting is missing, or does not read as its type, keeps
+  the value the profile gives it, and one outside the bounds is clamped.
+  A list that then breaks another of the parameter's rules, such as its
+  order, is ignored with a warning. A list of names of another length, or
+  one for a parameter that is not a list of a fixed length, is an error;
+  a list parameter bound to a single name binds nothing, with a warning.
 - `limits.unit-types.bitset-bits` takes its setting in steps of 512: a
   value up to 512 gives 512, and a larger value `v` gives
   `((v >> 9) + 1) * 512`.
