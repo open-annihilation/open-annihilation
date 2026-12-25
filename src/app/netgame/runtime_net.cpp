@@ -5086,6 +5086,11 @@ int NetworkPlay::run_net_loopback_check(std::size_t ticks) {
         host_info.max_units = static_cast<uint16_t>(
             std::min<std::size_t>(burst + kLoopbackUnitsPerPlayer, UINT16_MAX)
         );
+    // A commander start sync is taken only while the game is younger than
+    // the unit limit, so the limit reaches past the tick the sync is sent at.
+    if (const uint16_t sync_tick = host.lobby->wire_rules.commander_sync_tick;
+        sync_tick != 0 && host_info.max_units <= sync_tick)
+        host_info.max_units = static_cast<uint16_t>(std::min(sync_tick + 1, int{UINT16_MAX}));
     host_info.metal_hundreds = 10;
     host_info.energy_hundreds = 10;
     host_info.side = 0;
@@ -6261,6 +6266,10 @@ int NetworkPlay::run_net_loopback_check(std::size_t ticks) {
     // owner's next records, so only the sync and the settled worlds are held.
     if (host_net.rules.commander_sync_tick != 0) {
         require(host_net.commander_syncs_sent > 0, "the host sent no commander start sync");
+        require(
+            client_net.commander_syncs_applied > 0,
+            "the client placed the commander from no commander start sync"
+        );
         std::cout << "net loopback check: the host sent " << host_net.commander_syncs_sent
                   << " commander start sync records; the client placed the commander from "
                   << client_net.commander_syncs_applied << "\n";
