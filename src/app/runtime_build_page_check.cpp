@@ -787,7 +787,12 @@ void Runtime::check_unit_page_memory() {
     select(commander, false);
     expect(commander, 2, "selecting the commander after the keys");
 
-    // A save and a load keep each unit's page in its flags.
+    // A save and a load keep each unit's page in its flags, and the
+    // selection: the lab, selected alone as the game is saved, is selected
+    // alone after the load, its page shown and its ranges the ones shown,
+    // and the commander is not selected.
+    select(lab, false);
+    expect(lab, 0, "selecting the lab before the save");
     const auto save = report_directory / "unit-page-memory.sav";
     if (!save_match_game(
             save,
@@ -802,6 +807,21 @@ void Runtime::check_unit_page_memory() {
             page_memory_fail("lost a unit in its slot through the save");
     if (kept_page(commander) != 2 || kept_page(lab) != 0)
         page_memory_fail("lost the units' pages through the save");
+    {
+        const auto selected = selected_local_ids();
+        if (selected != std::vector<uint16_t>{lab} || selected_match_unit_ != lab) {
+            std::string ids;
+            for (const auto id : selected)
+                ids += (ids.empty() ? "" : ", ") + name_of(id);
+            page_memory_fail(
+                "did not keep the saved selection, the lab alone; selected after the load:",
+                ids.empty() ? std::string("nothing") : ids
+            );
+        }
+    }
+    expect(lab, 0, "the load");
+    if (match_->state().game.panel_unit_id != lab)
+        page_memory_fail("did not show the ranges of the lab, selected alone, after the load");
     select(lab, false);
     expect(lab, 0, "selecting the lab after the load");
     select(commander, false);
@@ -862,7 +882,8 @@ void Runtime::check_unit_page_memory() {
     expect(commander, 2, "selecting the commander alone");
     std::cout << "unit page memory check: " << name_of(commander) << " and " << name_of(lab)
               << " kept the pages ORDERS, BUILD, PREV, NEXT and the page keys chose through "
-                 "reselection and a save and a load; the keys turned through the order page "
+                 "reselection and a save and a load, which kept the lab selected alone; the keys "
+                 "turned through the order page "
                  "with nextbuildmenu, a held key a page with each repeat, "
               << name_of(peewee)
               << " kept its general page, and two selected showed the general page with BUILD "

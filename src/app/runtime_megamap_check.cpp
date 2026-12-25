@@ -4,7 +4,8 @@
 // The megamap's picture (ui.megamap), then its clicks against the
 // battlefield's, in both interface types, what it draws and does as the
 // original megamap does (the pointer's cursor, colours, lifted icons, rings,
-// blinking, shots, the orders with the order-queue modifier, a box's colour
+// blinking, shots, the orders and the weapon rings of the hovered unit and
+// the unit whose ranges are shown with the order-queue modifier, a box's colour
 // and filters, the unit panel's unit, the unit taken where icons overlap, an
 // armed building's footprint and the line build tool's row, orders on the
 // press, the team menu beside it), the clicks of
@@ -1231,6 +1232,192 @@ void Runtime::check_megamap_clicks() {
         rule(selected_beside, "a click on the megamap beside the team menu did not select");
         rule(menu_gone, "closing the megamap did not take the team menu away");
         clear_local_selection();
+        // With the order-queue modifier held the megamap draws the weapon
+        // rings of the unit under the pointer and of the unit whose ranges
+        // are shown, Game.panel_unit_id, and of no other unit. The order panel
+        // names that unit when it shows one unit's page. Every change the
+        // megamap makes to the selection drops it, even beside the team
+        // menu, which holds the panel on the page it showed.
+        {
+            const int32_t spot_x = map_x(mover) + way_x * kApart;
+            const int32_t spot_z = map_z(mover) + way_z * kApart;
+            const auto shown = spawn("ARMROCK", local, spot_x, spot_z);
+            const auto other =
+                spawn("ARMPW", local, spot_x + way_x * kApart / 2, spot_z + way_z * kApart / 2);
+            match_->stop_orders(shown);
+            match_->stop_orders(other);
+            // Each unit's ring radii in picture pixels, and the picture
+            // pixel its icon is drawn on.
+            const auto radii_of = [&](uint16_t id) {
+                std::array<hud::MegamapWeaponRing, 3> rings{};
+                const auto count = hud::megamap_weapon_rings(world, world.units[id], rings);
+                std::vector<double> radii;
+                for (uint32_t index = 0; index < count; ++index)
+                    radii.push_back(
+                        static_cast<double>(rings[index].radius) * megamap_.layout.width /
+                        megamap_.layout.map_width
+                    );
+                return radii;
+            };
+            const auto centre_of = [&](uint16_t id) {
+                const auto at = megamap_spot(id);
+                return std::pair<double, double>{
+                    at.first - static_cast<float>(match_layout_.left + megamap_.layout.left),
+                    at.second - static_cast<float>(match_layout_.top + megamap_.layout.top)
+                };
+            };
+            const std::array<uint16_t, 2> pair{shown, other};
+            // The pixels the modifier changes that lie on each unit's rings
+            // and on no ring of the other unit, with the pointer where it is.
+            const auto ring_pixels = [&] {
+                render_match_surface();
+                const auto without_rings = megamap_.picture;
+                device_state::hold_key(SDL_SCANCODE_LSHIFT, true);
+                render_match_surface();
+                const auto with_rings = megamap_.picture;
+                device_state::hold_key(SDL_SCANCODE_LSHIFT, false);
+                render_match_surface();
+                const auto width = static_cast<std::size_t>(megamap_.layout.width);
+                const auto on_ring = [&](uint16_t id, double x, double y) {
+                    const auto centre = centre_of(id);
+                    const double distance = std::hypot(x - centre.first, y - centre.second);
+                    for (const double radius : radii_of(id))
+                        if (std::abs(distance - radius) <= 1.5)
+                            return true;
+                    return false;
+                };
+                std::array<std::size_t, 2> counts{};
+                for (std::size_t at = 0; at < std::min(with_rings.size(), without_rings.size());
+                     ++at) {
+                    if (with_rings[at] == without_rings[at])
+                        continue;
+                    const auto x = static_cast<double>(at % width);
+                    const auto y = static_cast<double>(at / width);
+                    const bool first = on_ring(pair[0], x, y);
+                    const bool second = on_ring(pair[1], x, y);
+                    if (first != second)
+                        ++counts[first ? 0 : 1];
+                }
+                return counts;
+            };
+            // A unit's rings are drawn when at least as many pixels as its
+            // widest ring's radius lie on them, and are not when hardly any do.
+            const auto widest = [&](uint16_t id) {
+                double reach = 0.0;
+                for (const double radius : radii_of(id))
+                    reach = std::max(reach, radius);
+                return static_cast<std::size_t>(reach);
+            };
+            const auto drawn = [&](const std::array<std::size_t, 2>& counts, std::size_t index) {
+                return widest(pair[index]) > 0 && counts[index] >= widest(pair[index]);
+            };
+            const auto absent = [&](const std::array<std::size_t, 2>& counts, std::size_t index) {
+                return counts[index] * 8 < widest(pair[index]);
+            };
+            const auto rings_text = [&](const std::array<std::size_t, 2>& counts) {
+                return std::to_string(counts[0]) + " pixels on the Rocko's rings and " +
+                       std::to_string(counts[1]) + " on the PeeWee's";
+            };
+            Case plain = start;
+            plain.mover_selected = false;
+            prepare(plain);
+            set_megamap_open(true);
+            render_match_surface();
+            // The Rocko selected alone shows its page, and so its ranges.
+            click(SDL_BUTTON_LEFT, megamap_at(shown));
+            rule(
+                world.game.panel_unit_id == shown,
+                "a click selecting the Rocko alone shows the ranges of unit " +
+                    std::to_string(world.game.panel_unit_id) + ", not the Rocko's"
+            );
+            std::ignore = megamap_at(other);
+            const auto hovered_and_shown = ring_pixels();
+            rule(
+                drawn(hovered_and_shown, 0) && drawn(hovered_and_shown, 1),
+                "with the PeeWee under the pointer and the Rocko's ranges shown, the modifier "
+                "drew " +
+                    rings_text(hovered_and_shown)
+            );
+            std::ignore = megamap_at(0);
+            const auto shown_alone = ring_pixels();
+            rule(
+                drawn(shown_alone, 0) && absent(shown_alone, 1),
+                "with the Rocko's ranges shown and the pointer on open ground, the modifier "
+                "drew " +
+                    rings_text(shown_alone)
+            );
+            // Two units selected: the panel shows no unit's page, and no
+            // unit's ranges are shown.
+            {
+                const auto a = megamap_spot(shown);
+                const auto b = megamap_spot(other);
+                const float left = std::min(a.first, b.first) - kBoxMargin;
+                const float top = std::min(a.second, b.second) - kBoxMargin;
+                const float right = std::max(a.first, b.first) + kBoxMargin;
+                const float bottom = std::max(a.second, b.second) + kBoxMargin;
+                send(SDL_EVENT_MOUSE_MOTION, 0, left, top);
+                send(SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_LEFT, left, top);
+                send(SDL_EVENT_MOUSE_MOTION, 0, right, bottom);
+                send(SDL_EVENT_MOUSE_BUTTON_UP, SDL_BUTTON_LEFT, right, bottom);
+            }
+            std::ignore = megamap_at(0);
+            const auto both_selected = ring_pixels();
+            rule(
+                (slots[shown].unit->flags & OA_UNIT_FLAG_SELECTED) != 0 &&
+                    (slots[other].unit->flags & OA_UNIT_FLAG_SELECTED) != 0 &&
+                    world.game.panel_unit_id == 0 && absent(both_selected, 0) &&
+                    absent(both_selected, 1),
+                "with both selected by a box, unit " + std::to_string(world.game.panel_unit_id) +
+                    "'s ranges are shown and the modifier drew " + rings_text(both_selected)
+            );
+            set_megamap_open(false);
+            // Beside the team menu: the Rocko's page was shown as the megamap
+            // opened; a click selecting the PeeWee drops the Rocko's ranges,
+            // though the menu holds the panel on the Rocko's page.
+            prepare(plain);
+            adopt_selection(shown);
+            selected_match_unit_ = shown;
+            apply_match_hud_for_selection();
+            const Extension kept_extension = extension_;
+            extension_.state = [](void*, const Runtime&) -> uint32_t {
+                return extension_state::multiplayer | extension_state::shared_match;
+            };
+            set_megamap_open(true);
+            render_match_surface();
+            const bool menu_up = team_panel_open();
+            const auto shown_on_opening = world.game.panel_unit_id;
+            click(SDL_BUTTON_LEFT, megamap_at(other));
+            const auto shown_beside_menu = world.game.panel_unit_id;
+            std::ignore = megamap_at(0);
+            const auto beside_menu = ring_pixels();
+            set_megamap_open(false);
+            const auto shown_after_menu = world.game.panel_unit_id;
+            if (team_panel_open())
+                resume_match_pause();
+            extension_ = kept_extension;
+            rule(
+                menu_up && shown_on_opening == shown,
+                "opening the megamap beside the team menu shows the ranges of unit " +
+                    std::to_string(shown_on_opening) + ", not the selected Rocko's"
+            );
+            rule(
+                (slots[other].unit->flags & OA_UNIT_FLAG_SELECTED) != 0 &&
+                    (slots[shown].unit->flags & OA_UNIT_FLAG_SELECTED) == 0 &&
+                    shown_beside_menu == 0 && absent(beside_menu, 0) && absent(beside_menu, 1),
+                "a click beside the team menu selecting the PeeWee left the ranges of unit " +
+                    std::to_string(shown_beside_menu) + " shown, and the modifier drew " +
+                    rings_text(beside_menu)
+            );
+            rule(
+                shown_after_menu == other,
+                "closing the megamap and its team menu shows the ranges of unit " +
+                    std::to_string(shown_after_menu) + ", not the selected PeeWee's"
+            );
+            clear_local_selection();
+            match_->kill_unit(shown, static_cast<uint8_t>(orders::DeathKind::dismissed));
+            match_->kill_unit(other, static_cast<uint8_t>(orders::DeathKind::dismissed));
+            render_match_surface();
+        }
     }
     for (const auto& failure : rule_failures)
         failures.push_back(failure);
@@ -1238,7 +1425,8 @@ void Runtime::check_megamap_clicks() {
                  "go with the button too), the unit panel's unit, the unit taken where icons "
                  "overlap and its weapon reach, an armed building's footprint and the line build "
                  "tool's row, orders on the press, lifted ground, orders with the order-queue "
-                 "modifier, anti-nuke rings and the team menu beside it are checked\n";
+                 "modifier, anti-nuke rings, the team menu beside it and whose weapon rings the "
+                 "modifier shows are checked\n";
 
     // The panels over the open megamap take their own clicks, as they do over
     // the battlefield at every zoom, in both interface types, from the mouse

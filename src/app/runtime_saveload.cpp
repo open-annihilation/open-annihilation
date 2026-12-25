@@ -1472,6 +1472,9 @@ bool Runtime::restore_saved_session(persist::Bank* bank) {
         skirmish_settings_.slots[i].side = world.player_info[i].side;
         skirmish_settings_.slots[i].color = world.player_info[i].color;
     }
+    // The units came back with their selection flags; entering the match
+    // view keeps that selection.
+    match_selection_restored_ = true;
     return players;
 }
 
