@@ -74,6 +74,15 @@ void Recorder::write(bool flush) {
     stopped_ = true;
 }
 
+void Recorder::skirmish(uint32_t tick, uint8_t seat, std::span<const uint8_t> bytes) {
+    put(
+        {.kind = ChunkKind::skirmish,
+         .direction = static_cast<uint8_t>(seat + 1),
+         .tick = tick,
+         .payload = bytes}
+    );
+}
+
 void Recorder::sent(uint32_t tick, uint32_t from, uint32_t to, std::span<const uint8_t> sealed) {
     const auto payload = game_file::datagram_payload(from, to, sealed);
     put({.kind = ChunkKind::sent, .tick = tick, .payload = payload});

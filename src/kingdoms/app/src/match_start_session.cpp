@@ -520,6 +520,16 @@ void bind_session(Setup& setup) {
         }
         if (state.chapter)
             ++state.chapter->map_ticks;
+        if (state.recorder) {
+            // The skirmish clock stays local. Only the watcher needs an owner stream.
+            for (auto& player : state.game.players) {
+                if (!player.occupied || !player.units_begin)
+                    continue;
+                const auto body_tick = player.body_tick;
+                send_owner_state(state.walk.context, player);
+                player.body_tick = body_tick;
+            }
+        }
         // The scripted map is the tick's last work of its own.
         end_stats_tick(state.frame_stats);
     };

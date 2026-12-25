@@ -311,6 +311,7 @@ class KeyResolver;
 namespace oa::ui::oa_layer {
 class OaLayer;
 struct KeyEditorHost;
+struct RegistryHost;
 struct LibraryHost;
 struct MutatorListHold;
 struct BrainListHold;
@@ -10466,9 +10467,10 @@ class Runtime final : public menu::Host,
     /// (--check-challenge).
     void check_challenge();
 
-    /// The Add registry window as a screen of the OA layer
-    /// (runtime_registries.cpp).
-    struct AddRegistryScreen;
+    /// Returns the Library services used by the Add registry window.
+    ///
+    /// @return the host for one window
+    [[nodiscard]] oa::ui::oa_layer::RegistryHost registry_host();
 
     /// Opens the Add registry window over the Library or the main menu, to add a
     /// registry by its address: ADD REGISTRY… on the Library's Registries tab,

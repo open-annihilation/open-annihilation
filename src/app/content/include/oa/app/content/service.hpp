@@ -28,6 +28,12 @@ namespace oa::app::content {
 /// The folder under the data folder that holds cached catalogues.
 inline constexpr std::string_view content_folder_name = "content";
 
+/// Drops leading and trailing spaces and tabs from a signing key.
+///
+/// @param text the field's text
+/// @return the key, or empty when the field was blank
+[[nodiscard]] std::string trimmed_signing_key(std::string_view text);
+
 /// True when this system reads an https registry address as http.
 ///
 /// Settings › Downloads says so once when this is true. The game still

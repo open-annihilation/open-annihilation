@@ -1486,7 +1486,7 @@ std::vector<ReplayButton> replay_buttons(const Library& library) {
     // release: that restart seeks to the same tick. It is not offered beside
     // Check for updates, or while a download is being cancelled.
     const auto add_watch_from = [&](bool enabled) {
-        if (!row->replay.watched_tick.has_value())
+        if (!library.inputs.replays.resume_offered || !row->replay.watched_tick.has_value())
             return;
         const std::string when = replay_tick_text(*row->replay.watched_tick);
         buttons.push_back(

@@ -161,14 +161,8 @@ void append_unique(std::vector<formats::url::Url>& urls, const formats::url::Url
     urls.push_back(url);
 }
 
-/// Joins the reasons a catalogue was not usable.
-///
-/// @param errors one reason per source that was tried
-/// @return the reasons separated by a semicolon, or a short fallback
-/// Drops leading and trailing spaces and tabs from a signing key.
-///
-/// @param text the field's text
-/// @return the key, or empty when the field was blank
+} // namespace
+
 std::string trimmed_signing_key(std::string_view text) {
     std::size_t begin = 0;
     while (begin < text.size() && (text[begin] == ' ' || text[begin] == '\t'))
@@ -178,6 +172,8 @@ std::string trimmed_signing_key(std::string_view text) {
         --end;
     return std::string(text.substr(begin, end - begin));
 }
+
+namespace {
 
 /// Reports whether a catalogue verdict is a signature the typed key did not make.
 ///
@@ -213,6 +209,10 @@ void use_typed_key(registry::Descriptor& descriptor, const base::signing::Public
     descriptor.keys.push_back(std::move(chosen));
 }
 
+/// Joins the reasons a catalogue was not usable.
+///
+/// @param errors one reason per source that was tried
+/// @return the reasons separated by a semicolon, or a short fallback
 std::string join_errors(const std::vector<std::string>& errors) {
     if (errors.empty())
         return "no usable catalogue";

@@ -422,8 +422,8 @@ latched the closing key and drew a backdrop.
   else, closes it. A check that arrives while a game loads or runs waits
   until the next menu, and a game that starts hides the window without
   cancelling the download. A new code refreshes the same window.
-- **Registries.** `runtime_registries.cpp` hosts the Add registry window,
-  a screen named `add-registry` (`Runtime::AddRegistryScreen`, modal, over
+- **Registries.** `runtime_registries.cpp` opens the OA layer's Add registry window,
+  a screen named `add-registry` (modal, over
   a backdrop, centred over the front end at the view's size class, nowhere
   in a match) and drawn by `draw_add_registry`. ADD REGISTRY… on the
   Library's Registries tab opens it empty (`open_add_registry`); a caller

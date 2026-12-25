@@ -30,6 +30,7 @@ struct SetupPickers {
     layer::MutatorListHold mutator_hold{};        ///< the mutator list's catalogue and pictures
     layer::BrainListHold brain_hold{};            ///< the brain list's pictures
     oa::data::brain_library::Listing installed{}; ///< the player's Brains folder, listed
+    std::string default_brain{};                  ///< chosen when the room opened
     bool shown{};                                 ///< a room showed when it was last asked
     oa::app::MutatorPickerFeed mutator_feed{};    ///< where the mutator picker reads
     oa::app::BrainPickerFeed brain_feed{};        ///< where the brain picker reads
@@ -67,19 +68,27 @@ SetupPickers& pickers_of(Runtime& runtime) {
 
 /// Lists the computer players of the skirmish's room.
 ///
-/// @param battle the room
+/// @param[in,out] battle the room
+/// @param fallback the default for new computer seats
 /// @param[out] seats the computer players that have a row
-void fill_seats(const setup::Battle& battle, std::vector<oa::app::SetupSeat>& seats) {
+void fill_seats(
+    setup::Battle& battle, std::string_view fallback, std::vector<oa::app::SetupSeat>& seats
+) {
     for (int32_t slot = 0; slot < kRows; ++slot) {
         if (!setup::computer_seat(battle, slot))
             continue;
+        // Even a deliberate choice of the built-in player has a spec.
+        // Only a new computer seat starts with none.
+        const auto index = static_cast<std::size_t>(slot);
+        if (!fallback.empty() && battle.brains[index].empty())
+            setup::name_brain(battle, index, fallback);
         oa::app::SetupSeat seat;
         seat.slot = slot;
         const auto& name = battle.game.players[slot].name;
         seat.name.assign(std::begin(name), std::ranges::find(name, '\0'));
         seat.button = kBrainButton;
         seat.button.y += kRowHeight * slot;
-        seat.choice = battle.brain_choices[static_cast<std::size_t>(slot)];
+        seat.choice = battle.brain_choices[index];
         seats.push_back(std::move(seat));
     }
 }
@@ -153,10 +162,19 @@ bool room_setup_shown(Runtime& runtime, oa::app::SetupShown& shown) {
         runtime.setup_stops.clear();
     if (room == BattleRoom::none)
         return false;
-    if (opened)
+    if (opened) {
         pickers.installed = oa::data::brain_library::list_installed(
             packages_folder(runtime) / std::string(oa::data::brain_library::brains_folder_name)
         );
+        pickers.default_brain.clear();
+        if (room == BattleRoom::skirmish && runtime.preferences_file) {
+            const auto values = oa::platform::preferences::load(*runtime.preferences_file);
+            const auto saved = values.find(default_brain_key);
+            if (saved != values.end() &&
+                oa::data::brain_library::find(pickers.installed, saved->second))
+                pickers.default_brain = saved->second;
+        }
+    }
     shown.kind = room == BattleRoom::network ? picker::Setup::multiplayer : picker::Setup::skirmish;
     shown.host = room != BattleRoom::network || hosts(*runtime.lan);
     shown.mutators_button = kMutatorsButton;
@@ -165,7 +183,7 @@ bool room_setup_shown(Runtime& runtime, oa::app::SetupShown& shown) {
     // names the levels Easy, Medium and Hard itself, in the language shown.
     shown.level_fixed = true;
     if (room == BattleRoom::skirmish && !pickers.installed.brains.empty())
-        fill_seats(*runtime.setup_battle, shown.seats);
+        fill_seats(*runtime.setup_battle, pickers.default_brain, shown.seats);
     list_stops(shown, runtime.setup_stops);
     return true;
 }

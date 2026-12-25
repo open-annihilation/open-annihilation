@@ -1,25 +1,27 @@
 # Kingdoms recordings
 
-Open Annihilation records the network games you play in Kingdoms and plays
-them back. The other players are not told and nothing extra is sent, so a
-game with players on the original is recorded too. It holds what your
-machine sent and received.
+Open Annihilation records skirmishes and network games in Kingdoms and
+plays them back. In a skirmish it keeps each player's unit updates and
+events. In a network game it keeps what your machine sent and received.
+The other players are not told and nothing extra is sent, so a game
+with players on the original is recorded too.
 
 ## Recording
 
 **Settings** › **Replays** › [**Record my games**](../settings.md#replays) is
 on until you turn it off. Both games read it, so turning it off in one game
-turns it off in both. A game is recorded from the opening of its battle room.
+turns it off in both. Recording begins when you start a new skirmish or open
+a network battle room. Loading a saved skirmish does not start a recording.
 
 - Files go in **Recordings** in the Kingdoms folder of your Open Annihilation
   folder, in a folder named after the mod, or `default` without one.
 - A file is named after the date, time and map: `2026-10-05 1432 Athri Cay.tkd`.
   If the name is taken, ` (2)` is added.
-- To choose the name, type `.record NAME` in the battle room's chat line and press Enter.
+- To choose the name in a network game, type `.record NAME` in the battle room's chat line and press Enter.
   `NAME` is one word of at most 31 bytes. The line stays on your machine. `.record` alone goes back to the date, time and map.
 - When the battle opens, the message list says, to you alone, that the game
   is being recorded and under which name, or why it is not.
-- `--net-record FILE` records the next network game to `FILE`, replacing it,
+- `--net-record FILE` records the next skirmish or network game to `FILE`, replacing it,
   whatever the setting says. A run without a window records only this way.
 
 ## Watching
@@ -34,7 +36,8 @@ While the list is empty, and under the **Imported** filter, **Open a replay file
 asks for a `.tkd` file from anywhere on your computer and copies it into
 **Recordings** › **Imported**.
 
-A recording is refused, with the reason, if its map is not installed, if it
+Watching takes one of the ten seats, so a recording with ten players cannot
+be watched. A recording is also refused, with the reason, if its map is not installed, if it
 was played with another mod, or if a newer version of Open Annihilation made it.
 
 **Keep** marks a recording, and the **Kept** filter lists those. **Delete replay**
@@ -73,7 +76,7 @@ Chunks follow until the file ends:
 | Offset | Size | What it holds |
 |---|---|---|
 | 0 | 1 | Kind |
-| 1 | 1 | Direction, the relay log's own byte; 0 in other chunks |
+| 1 | 1 | Direction in a relay log, seat number starting at 1 in a skirmish, otherwise 0 |
 | 2 | 2 | 0 |
 | 4 | 4 | Milliseconds since the recording began |
 | 8 | 4 | The tick the recording machine was on, 0 before the battle |
@@ -89,6 +92,7 @@ Chunks follow until the file ends:
 | 5, input | What the recording player did, below |
 | 6, relayed | One payload of a relay log, unchanged |
 | 7, end | Nothing. The tick is the game's last. No chunk follows. |
+| 8, skirmish | One game record from the named seat, including its type byte, without a network envelope |
 
 A reader passes over a kind it does not know. A file without an end, or cut
 inside its last chunk, was left by a crash and plays as far as it goes.

@@ -126,8 +126,9 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
     or "default". Both filters count it.
     It is marked Default unless `Inputs::default_brain` names
     an installed brain. It reads Built in where a package reads its version.
-    While it is not the default it offers Use by default, and it always
-    offers Open in Brain Lab (off during a game). Keys lists OA default first
+    While it is not the default it offers Use by default. Hosts with
+    `Inputs::brain_lab_offered` also show Open in Brain Lab (off during a game).
+    Keys lists OA default first
     (`@oa-default`), then every key layout the player has or a registry
     lists. OA default is not a package: it shows on Keys under All and
     Installed only, and it is counted there, so the count is the rows
@@ -260,14 +261,14 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
     (Cancel while queued, Retry after a failure that can be retried; each
     stays on when the brain does not fit), then Use by default when an
     installed copy is not the default, then Open in Brain Lab when it is
-    installed (off during a game), then Check with this mod when an
+    installed and the host offers the lab (off during a game), then Check with this mod when an
     installed copy's verdict is set (off during a game and while a check
     runs), then Uninstall, Open folder and Homepage. Open in Brain Lab hands
     the host the brain, which opens the Brain Lab setup with it in the
     first seat. The host's check loads
     the brain on the Library's worker and runs fits against the game being
-    played. It does not seat the brain. Use by default writes
-    `open-annihilation.brain.default`, or erases it for the built-in player;
+    played. It does not seat the brain. Use by default writes the game's
+    default brain preference, or erases it for the built-in player;
   - the facts Installed, Latest, Author, Size, Base, Games, Needs, Hacks, Rules,
     Graphics, Maps, Coverage and From, in a long and a short form. Graphics
     shows for a mod that carries graphics packs, with how many ("2 graphics
@@ -445,8 +446,8 @@ app removes the folder (`Runtime::library_uninstall`,
   be switched on until it is back. For the default brain it adds, before
   that last paragraph, "It is your default computer player: new computer
   seats go back to the built-in player." The host uses this form. After
-  the folder is removed, uninstalling the default erases
-  `open-annihilation.brain.default`. The answer and the removal are
+  the folder is removed, uninstalling the default erases the game's
+  default brain preference. The answer and the removal are
   unchanged.
 - `uninstall_notice(entry, step)` makes the notice for a package in use,
   and `uninstall_failed_notice(name, problem)` the one for an uninstall
@@ -512,7 +513,8 @@ Core Prime there is one list, so the switch over it goes too.
   `replay_note` (a delete the trash refused, then a damaged file's two
   sentences, or the game's refusal),
   `replay_buttons` (Watch, off for a damaged file and in a game; Watch from,
-  beside Watch once a Watch was left part way, naming that time, including
+  beside Watch when `resume_offered` is set and a Watch was left part way,
+  naming that time, including
   when Watch restarts to play another release or to turn content on, which
   starts where the replay was left, and not beside Check for updates, or
   while the replay's packages are being fetched (the button then reads Cancel);

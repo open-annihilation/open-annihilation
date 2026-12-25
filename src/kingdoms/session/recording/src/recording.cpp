@@ -769,6 +769,18 @@ void walk_game(Walk& walk, std::span<const uint8_t> view) {
                 fail(read, kIncomplete);
                 return;
             }
+        } else if (chunk.kind == skirmish) {
+            uint16_t length = 0;
+            if (!chunk.direction || chunk.direction > OA_KINGDOMS_PLAYER_COUNT ||
+                net::record_wire_length(payload.data(), payload.size(), &length, &layout) !=
+                    net::WireError::ok ||
+                length != payload.size()) {
+                fail(read, kIncomplete);
+                return;
+            }
+            frames.sender = chunk.direction;
+            frames.target = 0;
+            note_record(walk, payload, chunk.tick);
         } else if (chunk.kind == player) {
             name_player(read, payload);
         } else if (chunk.kind == left && payload.size() >= sizeof(uint32_t)) {
@@ -1044,6 +1056,7 @@ bool summarise_game(const std::filesystem::path& path, Summary& summary) {
     game_file::Chunk chunk;
     while (game_file::next_chunk(front, at, chunk) == game_file::Next::chunk) {
         summary.relayed = summary.relayed || chunk.kind == game_file::ChunkKind::relayed;
+        summary.skirmish = summary.skirmish || chunk.kind == game_file::ChunkKind::skirmish;
         if (chunk.kind == game_file::ChunkKind::player)
             name_player(read, chunk.payload);
     }

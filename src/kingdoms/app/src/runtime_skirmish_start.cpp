@@ -24,6 +24,7 @@
 #include "terrain.hpp"
 
 #include "oa/base/sha256.hpp"
+#include "oa/base/text.hpp"
 #include "oa/data/key_library/library.hpp"
 #include "oa/data/limits.hpp"
 #include "oa/data/mission_bind.hpp"
@@ -50,6 +51,7 @@
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/kingdoms/present/terrain_cache.hpp"
 #include "oa/kingdoms/session/demo.hpp"
+#include "oa/kingdoms/session/recording/game_file.hpp"
 #include "oa/kingdoms/sim/core/commands.hpp"
 #include "oa/kingdoms/sim/core/phases.hpp"
 #include "oa/kingdoms/sim/core/tick.hpp"
@@ -123,6 +125,7 @@ void finish_start(
 ) {
     release_menu_pictures(runtime);
     const bool resume = battle->resume.has_value();
+    battle->record_skirmish = !resume && records_games(runtime);
     const auto* setup = battle->loaded ? battle->loaded.get() : runtime.setup_battle.get();
     const auto& map = resume ? saved_map : setup->map;
     std::string report;
@@ -169,6 +172,30 @@ void finish_start(
     runtime.pending.push_back(problem.empty() ? std::move(report) : problem);
     if (!problem.empty() || !runtime.match_completed)
         return;
+    if (battle->record_skirmish) {
+        auto& state = *battle->state;
+        const auto file = next_recording(runtime, map, {});
+        std::vector<session::recording::NamedPlayer> players;
+        for (const auto& seat : state.game.players)
+            if (seat.occupied)
+                players.push_back(
+                    {seat.index + 1u, {seat.name, strnlen(seat.name, sizeof seat.name)}}
+                );
+        const auto failure = state.recorder->open(
+            {.map = map,
+             .game = {},
+             .player = players.front().name,
+             .mod = played_mod(runtime),
+             .engine = OA_ENGINE_VERSION},
+            players,
+            file
+        );
+        state.recording_note = recording_notice(runtime, file, failure);
+        if (!failure.empty()) {
+            state.delivery.hooks.record_local = nullptr;
+            state.recorder.reset();
+        }
+    }
     // The battle comes back to the room it was started or loaded from.
     if (runtime.skirmish)
         runtime.skirmish->start_battle();
@@ -236,6 +263,37 @@ constexpr int32_t network_kind = 3;
 /// The tick at which --give-orders sends each monarch of a network match
 /// against another player's monarch, after its opening move.
 constexpr uint32_t network_attack_tick = 60;
+
+/// Keeps the room's seats and unit catalogue before the map places the monarchs.
+void record_skirmish(Setup& state) {
+    constexpr uint8_t player_setup = 0x1e, unit_names = 0x2d, playing = 1;
+    state.recorder = std::make_unique<session::recorder::Recorder>();
+    auto& recorder = *state.recorder;
+    for (const auto& seat : state.game.players) {
+        if (!seat.occupied)
+            continue;
+        records::wire::PlayerSetup block{player_setup, state.info[seat.index]};
+        auto& info = block.info;
+        info.lobby_role = playing;
+        info.host = seat.index == state.game.local_seat;
+        if (info.host) {
+            store_settings(info, state.rules);
+            base::text::copy_terminated(info.map_name, state.selected.mission_name);
+        }
+        recorder.skirmish(0, seat.index, std::bit_cast<std::array<uint8_t, sizeof block>>(block));
+    }
+    constexpr auto prefix = sizeof(records::UnitRecordHeader);
+    std::array<uint8_t, prefix + sizeof(uint32_t)> names{unit_names};
+    base::bytes::store_le16(names.data() + 1, names.size());
+    base::bytes::store_le32(names.data() + prefix, recorded_names_checksum(state));
+    recorder.skirmish(0, state.game.local_seat, names);
+    state.delivery.hooks.context = &state;
+    state.delivery.hooks.record_local =
+        [](void* owner, uint8_t seat, std::span<const uint8_t> bytes) {
+            auto& active = match(owner);
+            active.recorder->skirmish(active.game.sim_tick, seat, bytes);
+        };
+}
 
 /// Unmounts a layer this start mounted, unless the live match keeps it.
 struct MutatorLayerHold {
@@ -785,8 +843,8 @@ std::string check_match(
     if (!select_types(*setup, store, context, out))
         return "Missing commander in the match unit table.";
     if (watch) {
-        if (auto error = check_recorded_names(*setup, *watch); !error.empty())
-            return error;
+        if (recorded_names_checksum(*setup) != watch->names_checksum)
+            return "The recording was played with other unit files than this installation's.";
         out << "Recorded unit names agreed.\n";
     }
     if (lan) {
@@ -822,6 +880,8 @@ std::string check_match(
             return error;
     }
     uint32_t local_slot = 0;
+    if (live && live->record_skirmish)
+        record_skirmish(*setup);
     const auto pending = ui_start_match_loading(*setup, out);
     // The match loader has now finished the textures, mission tables and starts.
     if (pending.empty() && picture && picture->present_loading) {

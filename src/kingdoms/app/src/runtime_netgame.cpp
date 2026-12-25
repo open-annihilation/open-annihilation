@@ -397,45 +397,14 @@ bool ask_password(Runtime& runtime, const ui::frontend::messages::ListedGame& ga
     return true;
 }
 
-/// Tells whether the next network game is recorded. A run with no window
-/// records only the file `--net-record` names.
-bool records_network_games(const Runtime& runtime) {
-    if (!runtime.net_record.empty())
-        return true;
-    if (runtime.headless)
-        return false;
-    return oa::app::replays_record_setting(
-        prefs::load(runtime.preferences_file.value_or(prefs::default_file()))
-    );
-}
-
 /// Opens the recording of the game the room has just started, and leaves the
 /// line the battle shows this machine's player about it.
 void open_recording(Runtime& runtime, LanRoom& lan) {
     if (!lan.listening())
         return;
-    const auto mod = played_mod(runtime);
-    const auto& asked = runtime.recording_name;
-    const auto name = oa::app::recording_file_name(
-        asked.empty() ? oa::app::local_time_text("%Y-%m-%d %H%M") : std::string{},
-        asked.empty() ? setup::titled_map_name(setup::shown_map_name(lan.host_info().map_name))
-                      : asked,
-        oa::kingdoms::session::recorder::extension
-    );
-    const auto free =
-        oa::app::free_file_name(name, oa::app::recordings_folder(runtime.user_folder, mod));
-    const auto file = oa::app::recording_file(
-        std::exchange(runtime.net_record, {}),
-        runtime.user_folder,
-        mod,
-        oa::platform::path_from_utf8(free)
-    );
-    const auto problem = lan.open_recording(file, mod, OA_ENGINE_VERSION);
-    auto line = problem.empty() ? "This game is being recorded as " +
-                                      oa::platform::path_to_utf8(file.stem()) + "."
-                                : "This game is not being recorded. " + problem;
-    runtime.pending.push_back(line);
-    lan.note_recording(std::move(line));
+    const auto file = next_recording(runtime, lan.host_info().map_name, runtime.recording_name);
+    const auto problem = lan.open_recording(file, played_mod(runtime), OA_ENGINE_VERSION);
+    lan.note_recording(recording_notice(runtime, file, problem));
 }
 
 } // namespace
@@ -554,7 +523,7 @@ bool connect_room(
     if (!list_room_maps(runtime))
         return false;
     bind_map_scripts(runtime, lan);
-    if (records_network_games(runtime))
+    if (records_games(runtime))
         lan.listen();
     runtime.recording_name.clear();
     if (auto error = lan.connect(runtime.room_maps); !error.empty())

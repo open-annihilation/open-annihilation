@@ -4,11 +4,13 @@
 
 """Start a skirmish twice through the menu and follow the local commander."""
 
+from contextlib import closing
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import struct
 import sys
 import tempfile
 
@@ -789,6 +791,91 @@ def contact(command, hover):
         sys.exit(f"Expected a surviving wounded commander\n{report}")
 
 
+def watch_recording(native, user, size, device):
+    """Start the skirmish from the main menu's Replays tab with one input device."""
+    from check_native_fark import Player, automation, connect, hits, listed
+    from check_native_library_actions import LIBRARY, activate
+
+    with tempfile.TemporaryDirectory() as folder:
+        game = automation.Game(
+            native, os.environ["OA_KINGDOMS_GAME_DIR"], Path(folder),
+            ["--game", "kingdoms", "--user-folder", str(user), "--resolution", size],
+            keeps_data=False)
+        try:
+            with closing(connect(game)) as client:
+                player = Player(client, game)
+                player.reach("mainmenu1", [])
+                hits.click_named(client, "oa.button")
+                hits.click_named(client, LIBRARY + "tab.replays")
+                if LIBRARY + "details" in listed(client):
+                    activate(player, "details", device)
+                activate(player, "action.watch", device)
+                player.reach("battle")
+                client.send_raw(automation.encode({"id": client.next_id + 1, "op": "quit"}))
+                game.wait_end()
+        finally:
+            game.stop()
+    print(f"Kingdoms {size} {device}: Watch opened the skirmish")
+
+
+def recording(command):
+    """Watch a room's skirmish from the Library, with both monarchs on its map."""
+    from battle_steps import without_seed
+    from check_native_library_actions import INPUTS
+    from check_native_playback import WATCH_LISTED, press_f1, STOP, click as press
+
+    with tempfile.TemporaryDirectory() as folder:
+        home = Path(folder)
+        user = home / "player"
+        replay = user / "Recordings" / "default" / "skirmish.tkd"
+        game = [*command, "--user-folder", str(user)]
+        orders = fixed_start() + [click(256, 185), None, None, click(320, 185)]
+        play = orders + [None] * 180 + leave_battle()
+        report = check(game, "record a skirmish", play, None, "Skirmish battle at tick 1,",
+                       extra=["--net-record", str(replay)], profile_home=home)
+        check_arrival(report)
+        if not replay.is_file():
+            sys.exit("The skirmish did not leave a recording.")
+        window = [word for word in without_seed(command) if word != "--headless-check"]
+        for setting in ("default", "off"):
+            root = home / setting
+            prefs = {} if setting == "default" else {"open-annihilation.replays.record": "off"}
+            check(window, f"recording {setting}", fixed_start() + [None] * 15, None,
+                  "Skirmish battle at tick ", extra=["--user-folder", str(root)],
+                  preferences=prefs)
+            files = list((root / "Recordings" / "default").glob("*.tkd"))
+            if len(files) != int(setting == "default"):
+                sys.exit(f"Recording {setting} left {files}.")
+        for size in ("640x480", "1920x1080"):
+            for device in INPUTS:
+                watch_recording(command[0], user, size, device)
+        os.environ["OA_NOTE_LIBRARY"] = "1"
+        watch = [None] * 245
+        for frame, events in [*WATCH_LISTED, (233, press_f1()), (238, press(*STOP))]:
+            watch[frame - 1] = events
+        seen = check(game, "watch the skirmish", watch, None, "WATCH slot ",
+                     " ARAKING #14 XYZ ", " TARNECRO #59 XYZ ", profile_home=home,
+                     ordered=["OA screen oa_library", "Recorded battle at tick 1,",
+                              "Recording ended at tick ", "Stop watching", "OA screen oa_library"])
+        if not re.search(r"^Dialog value library\.row\.replay\.1 .* Skirmish ", seen, re.M):
+            sys.exit("The Library did not identify the skirmish.")
+        moved = re.search(r"^WATCH slot \d+ ARAKING #14 XYZ (-?\d+),(-?\d+),(-?\d+) ", seen, re.M)
+        if not moved:
+            sys.exit("The recorded commander did not appear.")
+        check_destination(moved)
+
+        # The first local record follows the player names. Zero is no player's seat.
+        data = bytearray(replay.read_bytes())
+        at = struct.unpack_from("<H", data, 6)[0]
+        while data[at] != 8:
+            at += 16 + struct.unpack_from("<I", data, at + 12)[0]
+        data[at + 1] = 0
+        replay.write_bytes(data)
+        check(game, "watch a recording with no sender", watch[:25], None,
+              "The recording is incomplete.", without=("Recorded battle at tick ",),
+              profile_home=home)
+
+
 def main(command):
     """Start twice with the same seed and follow each commander through the menu."""
     play = click(563, 432)
@@ -1126,11 +1213,16 @@ def check_arrival(report):
                       report, re.MULTILINE)
     if f"{move} Move_Ground target XYZ 42991616,4063232,199229440" not in report or not final:
         sys.exit(f"The commander did not reach the requested ground area\n{report}")
+    check_destination(final)
+
+
+def check_destination(final):
+    """Check the destination in both the battle and the recording."""
     x, y, z = map(int, final.groups())
     # The click is four map cells east. The walker stops within a cell of its goal.
     cell = 16 * 65536
     if abs(x - 42991616) > cell or y != 4063232 or abs(z - 199229440) > cell:
-        sys.exit(f"The arrival report is outside the target cell's neighbourhood\n{report}")
+        sys.exit(f"{x},{y},{z} is outside the target cell's neighbourhood.")
 
 
 if __name__ == "__main__":
@@ -1145,6 +1237,8 @@ if __name__ == "__main__":
         production(sys.argv[2:])
     elif sys.argv[1] == "--mind-control":
         mind_control(sys.argv[2:])
+    elif sys.argv[1] == "--recording":
+        recording(sys.argv[2:])
     elif sys.argv[1] == "--both-computers":
         both_computers(sys.argv[2:])
     elif sys.argv[1] == "--conversion":

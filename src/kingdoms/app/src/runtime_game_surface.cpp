@@ -33,6 +33,7 @@
 #include "oa/platform/screen_reader.hpp"
 #include "oa/platform/trash.hpp"
 #include "oa/ui/oa_layer.hpp"
+#include "oa/ui/library/mod_questions.hpp"
 #include "oa/ui/library/prerequisites.hpp"
 #include "oa/ui/library/replays.hpp"
 #include "oa/ui/library/text.hpp"
@@ -46,6 +47,7 @@
 #include "oa/ui/oa_layer/key_use.hpp"
 #include "oa/ui/oa_layer/keys_overlay_screen.hpp"
 #include "oa/ui/oa_layer/library_screen.hpp"
+#include "oa/ui/oa_layer/registry_screen.hpp"
 #include "oa/ui/replay_shelf/replay_shelf.hpp"
 #include "oa/ui/settings/pages.hpp"
 #include "oa/ui/touch_hud.hpp"
@@ -421,7 +423,7 @@ struct OaScreens::Parts {
     void keep_downloads(const graphics::Dialog& dialog);
     bool take_page_request(graphics::Dialog& dialog, graphics::DialogAction action);
     void close_settings();
-    bool open_settings();
+    bool open_settings(bool from_library = false);
 
     // -- The player's keys
     [[nodiscard]] keys::Contexts key_contexts() const;
@@ -446,6 +448,10 @@ struct OaScreens::Parts {
     [[nodiscard]] oa::app::LibraryFacts library_facts() const;
     void read_library();
     LayerAnswer perform(const library::ScreenResult& result);
+    /// Changes the mod after Play now or a confirmed Switch off.
+    void switch_mod(library::Action action, const library::EntryId& id);
+    /// Keeps the default computer player, erasing the choice for the built-in one.
+    void keep_brain(std::string_view id);
     void use_layout();
     [[nodiscard]] library::KeyMoves layout_moves(std::string_view from, std::string_view to);
     void ask_uninstall(const library::EntryId& entry);
@@ -942,8 +948,12 @@ void OaScreens::Parts::close_settings() {
         layer->close(open);
 }
 
-bool OaScreens::Parts::open_settings() {
-    if (layer->modal_shown(in_match()) || layer->screen_fonts() == nullptr)
+bool OaScreens::Parts::open_settings(bool from_library) {
+    if (from_library && layer->find(settings_screen_name)) {
+        layer->return_to(settings_screen_name);
+        return true;
+    }
+    if ((!from_library && layer->modal_shown(in_match())) || layer->screen_fonts() == nullptr)
         return false;
     if (in_match()) {
         // The battle menu has its keys back once Settings closes.
@@ -1736,8 +1746,28 @@ void OaScreens::Parts::read_library() {
             oa::data::key_library::list_installed(keys_folder(runtime)), keys::builtin_layout_id
         )
     );
+    inputs.brain_lab_offered = false;
+    if (const auto saved = preferences.find(default_brain_key); saved != preferences.end())
+        inputs.default_brain = saved->second;
+    const auto& language = oa::data::languages::interface_language();
+    inputs.language.tag = language.tag;
+    if (language.tag != oa::data::languages::english().tag)
+        inputs.language.name = language.endonym;
+    if (language.english_name != language.endonym)
+        inputs.language.english = language.english_name;
+    for (auto& package : inputs.installed) {
+        if (package.kind != library::Kind::language || package.key != language.tag)
+            continue;
+        package.in_use = true;
+        inputs.language.pack = package.name;
+        inputs.language.version = package.version;
+        inputs.language.revision = package.revision;
+    }
     inputs.games.only_section = false;
     inputs.replays = library_host.model.inputs.replays;
+    inputs.replays.resume_offered = false;
+    inputs.replays.export_offered = false;
+    inputs.replays.core_prime_offered = false;
     library::refresh(library_host.model, std::move(inputs));
     library_host.update_count = library::update_count(library_host.model);
     library_host.refreshed = true;
@@ -1764,22 +1794,98 @@ LayerAnswer OaScreens::Parts::perform(const library::ScreenResult& result) {
         (void)oa_layer::open_key_editor(key_editor_host(), false, {}, {});
         return LayerAnswer::redraw;
     }
-    const auto& hooks = game_switch::switch_hooks();
-    if (result.action && hooks.act_on_package != nullptr &&
-        hooks.act_on_package(hooks.context, *result.action, library_host.model, result.entry)
-            .reload) {
-        const auto* entry = library::find_entry(library_host.model, result.entry);
-        if (*result.action == library::Action::switch_off)
-            chosen_mod.emplace();
-        else if (
-            *result.action == library::Action::play_now && entry != nullptr &&
-            entry->installed != nullptr
-        )
-            chosen_mod = entry->installed->folder;
-        read_library();
+    if (result.action == library::Action::settings) {
+        (void)open_settings(true);
+        return LayerAnswer::redraw;
+    }
+    const auto& model = library_host.model;
+    const auto* entry = library::find_entry(model, result.entry);
+    if (result.action == library::Action::open_folder) {
+        if (entry && entry->installed) {
+            const auto opening = open_folder(entry->installed->folder);
+            if (!opening.opened)
+                show_failure(notice_of(
+                    std::string(library::action_text(*result.action, model.text)),
+                    opening.reason.empty()
+                        ? std::string(interface_text(oa::app::file_manager_failed_text))
+                        : opening.reason
+                ));
+        }
+        return LayerAnswer::redraw;
+    }
+    if (result.action == library::Action::use_by_default) {
+        if (entry && entry->id.kind == library::Kind::brain &&
+            (entry->installed || library::is_built_in_brain(entry->id)))
+            keep_brain(library::is_built_in_brain(entry->id) ? std::string_view{} : entry->id.key);
+        return LayerAnswer::redraw;
+    }
+    if (result.action == library::Action::use_now) {
+        if (entry && library::package_can_run(model, *entry)) {
+            const std::string tag = library::is_built_in_language(entry->id)
+                                        ? std::string(library::built_in_language_tag(entry->id))
+                                        : entry->id.key;
+            offer_language_packs(runtime);
+            const auto* language = oa::data::languages::find_by_tag(tag);
+            if (language && oa::data::languages::playable(*language)) {
+                apply_language(runtime, tag);
+                read_library();
+            } else {
+                show_failure(
+                    notice_of(tag, std::string(interface_text("This language is not available.")))
+                );
+            }
+        }
+        return LayerAnswer::redraw;
+    }
+    if (result.action == library::Action::play_now && !library::is_base_game(result.entry)) {
+        switch_mod(*result.action, result.entry);
+        return LayerAnswer::redraw;
+    }
+    if (result.action == library::Action::switch_off ||
+        result.action == library::Action::play_now) {
+        for (const auto& mod : model.entries) {
+            if (mod.id.kind != library::Kind::mod || !mod.installed || !mod.installed->playing)
+                continue;
+            auto asked = library::switch_off_question(model.text);
+            const auto confirm = asked.primary_button;
+            show(std::move(asked), library_id, [this, confirm, id = mod.id](int32_t button) {
+                if (button == confirm)
+                    switch_mod(library::Action::switch_off, id);
+            });
+            break;
+        }
         return LayerAnswer::redraw;
     }
     return result.redraw || result.game ? LayerAnswer::redraw : LayerAnswer::none;
+}
+
+void OaScreens::Parts::switch_mod(library::Action action, const library::EntryId& id) {
+    const auto& hooks = game_switch::switch_hooks();
+    const auto& model = library_host.model;
+    const auto* entry = library::find_entry(model, id);
+    if (!hooks.act_on_package || !entry || !entry->installed || !library::can_switch(model))
+        return;
+    if (!hooks.act_on_package(hooks.context, action, model, id).reload)
+        return;
+    if (action == library::Action::switch_off)
+        chosen_mod.emplace();
+    else
+        chosen_mod = entry->installed->folder;
+    read_library();
+}
+
+void OaScreens::Parts::keep_brain(std::string_view id) {
+    if (id.empty())
+        preferences.erase(default_brain_key);
+    else
+        preferences[default_brain_key] = id;
+    try {
+        write_preferences();
+    } catch (const std::exception& failure) {
+        read_preferences();
+        show_failure(notice_of(std::string(interface_text("Use by default")), failure.what()));
+    }
+    read_library();
 }
 
 void OaScreens::Parts::use_layout() {
@@ -1858,7 +1964,10 @@ void OaScreens::Parts::uninstall(const library::EntryId& entry) {
         );
         return;
     }
-    read_library();
+    if (entry.kind == library::Kind::brain && model.inputs.default_brain == entry.key)
+        keep_brain({});
+    else
+        read_library();
     // The shell has forgotten the choice of a layout that is gone.
     if (entry.kind == library::Kind::key_layout) {
         reload_keys();
@@ -2064,15 +2173,17 @@ bool OaScreens::Parts::act_on_offers(const library::ScreenResult& result) {
         return true;
     }
     case library::Action::add_registry:
-    case library::Action::add_mirror:
-        show_failure(notice_of(
-            std::string(interface_text("Registries")),
-            std::string(interface_text(
-                "Total Annihilation's Library adds registries and mirrors. Both games use the "
-                "same ones."
-            ))
-        ));
+    case library::Action::add_mirror: {
+        oa_layer::RegistryHost host{*layer, session.service(), [this] {
+                                        offers.registries_notice.clear();
+                                        read_library();
+                                    }};
+        if (*result.action == library::Action::add_mirror)
+            oa_layer::open_add_mirror(std::move(host), result.registry);
+        else
+            oa_layer::open_add_registry(std::move(host));
         return true;
+    }
     case library::Action::homepage:
         if (entry != nullptr && entry->listing != nullptr)
             (void)oa::app::open_web_address(entry->listing->homepage.c_str());
@@ -2131,6 +2242,7 @@ void OaScreens::Parts::show_recordings() {
     );
     replay_shelf::fill(library_host, source, shown);
     shown.open_file = oa_layer::has_key_file_dialog();
+    shown.resume_offered = false;
     shown.export_offered = false;
     shown.core_prime_offered = false;
     library::update_replays(library_host.model);

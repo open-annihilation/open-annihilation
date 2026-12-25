@@ -125,6 +125,7 @@
 #include "oa/kingdoms/present/view/camera.hpp"
 #include "oa/kingdoms/present/view/projection.hpp"
 #include "oa/kingdoms/session/demo.hpp"
+#include "oa/kingdoms/session/recorder.hpp"
 #include "oa/kingdoms/sim/ai/knowledge.hpp"
 #include "oa/kingdoms/sim/ai/squads.hpp"
 #include "oa/kingdoms/sim/combat/announcements.hpp"
@@ -1294,6 +1295,9 @@ struct Setup {
     std::array<std::vector<uint8_t>, OA_KINGDOMS_PLAYER_COUNT> los{};
 
     LanRoom* room{};
+    /// The local battle has no network room to keep its recording.
+    std::unique_ptr<session::recorder::Recorder> recorder{};
+    std::string recording_note{};
     /// The recording this battle shows, when it shows one, and its records' buffer.
     std::optional<session::demo::Playback> recorded{};
     std::vector<uint8_t> recorded_packet{};
@@ -2644,9 +2648,10 @@ std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOutput ou
 /// Writes the player rows the loading screen last drew.
 void report_loading_players(const formats::gui::Widget& panel, std::ostream& out);
 
-/// Compares this match's unit catalogue with the one the recorded players
-/// agreed. Records name units by their place in it.
-std::string check_recorded_names(Setup& setup, const session::demo::Watch& watch);
+/// Identifies the unit catalogue used to record or watch a battle.
+/// @param setup the battle with its loaded units
+/// @return the checksum of the units in order
+uint32_t recorded_names_checksum(Setup& setup);
 
 // Defined in runtime_pointer.cpp.
 
@@ -3487,6 +3492,8 @@ struct LiveBattle {
 
     /// Has the turned view forget the match (defined in match_turned.cpp).
     ~LiveBattle();
+
+    bool record_skirmish{};
 
     std::optional<data::persist::SavedGame> resume{};
     bool external_saves{};

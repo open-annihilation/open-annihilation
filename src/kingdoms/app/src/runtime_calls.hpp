@@ -952,6 +952,27 @@ void resume_finish(Runtime& runtime, const SkirmishFinish& position);
 
 // Defined in runtime_recordings.cpp.
 
+/// Tells whether to record the next game.
+/// @param runtime the run whose preferences and command line decide
+/// @return true when the game should be kept
+bool records_games(const Runtime& runtime);
+
+/// Chooses the next recording's file, taking any explicit file name.
+/// @param[in,out] runtime the run starting a battle
+/// @param map the map the players chose
+/// @param asked name requested in room chat, empty for the date and map
+/// @return the file to write
+std::filesystem::path
+next_recording(Runtime& runtime, std::string_view map, std::string_view asked);
+
+/// Tells the player whether the battle is being recorded.
+/// @param[in,out] runtime the run starting a battle
+/// @param file where the game is being recorded
+/// @param problem why the recording could not start, empty on success
+/// @return the same line for the battle's message list
+std::string
+recording_notice(Runtime& runtime, const std::filesystem::path& file, const std::string& problem);
+
 /// Readies one recording for watching. The battle is always the recorded map's.
 /// @param runtime the run whose battle will show the recording
 /// @param path recording to watch

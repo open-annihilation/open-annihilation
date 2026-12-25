@@ -46,6 +46,8 @@ struct RecordHooks {
     uint8_t (*progress)(void*){};
     /// Reads the mission's ready byte.
     uint8_t (*ready)(void*, oa_ref32 mission){};
+    /// Keeps a local record when a skirmish is being recorded with no network.
+    void (*record_local)(void*, uint8_t, std::span<const uint8_t>){};
 };
 
 /// Delivery state for one match.

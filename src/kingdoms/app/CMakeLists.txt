@@ -1954,7 +1954,7 @@ Ticks run: 3000 of 3000.
       set_tests_properties(native-kingdoms-pickers PROPERTIES TIMEOUT 300 PROCESSORS 4)
     endif()
     oa_kingdoms_hosting_checks(native-kingdoms-pickers)
-    foreach(route IN ITEMS mind-control conversion both-computers)
+    foreach(route IN ITEMS mind-control conversion both-computers recording)
       set(name native-kingdoms-skirmish-${route})
       oa_add_kingdoms_native_check(${name} ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_skirmish.py" --${route}

@@ -92,6 +92,8 @@ void release_build_preview(Setup& setup, oa_ref32 model) {
 }
 
 Setup::~Setup() {
+    if (recorder)
+        recorder->finish(game.sim_tick);
     if (selection.machine)
         release_build_preview(*this, selection.machine);
     for (auto& layer : shot_layers)

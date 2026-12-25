@@ -10,6 +10,43 @@ namespace oa::kingdoms::app {
 
 namespace runtime_calls {
 
+bool records_games(const Runtime& runtime) {
+    if (!runtime.net_record.empty())
+        return true;
+    if (runtime.headless)
+        return false;
+    return oa::app::replays_record_setting(
+        prefs::load(runtime.preferences_file.value_or(prefs::default_file()))
+    );
+}
+
+std::filesystem::path
+next_recording(Runtime& runtime, std::string_view map, std::string_view asked) {
+    const auto mod = played_mod(runtime);
+    const auto name = oa::app::recording_file_name(
+        asked.empty() ? oa::app::local_time_text("%Y-%m-%d %H%M") : std::string{},
+        asked.empty() ? setup::titled_map_name(setup::shown_map_name(map)) : std::string(asked),
+        oa::kingdoms::session::recorder::extension
+    );
+    const auto free =
+        oa::app::free_file_name(name, oa::app::recordings_folder(runtime.user_folder, mod));
+    return oa::app::recording_file(
+        std::exchange(runtime.net_record, {}),
+        runtime.user_folder,
+        mod,
+        oa::platform::path_from_utf8(free)
+    );
+}
+
+std::string
+recording_notice(Runtime& runtime, const std::filesystem::path& file, const std::string& problem) {
+    auto line = problem.empty() ? "This game is being recorded as " +
+                                      oa::platform::path_to_utf8(file.stem()) + "."
+                                : "This game is not being recorded. " + problem;
+    runtime.pending.push_back(line);
+    return line;
+}
+
 std::string ready_watch(
     const Runtime& runtime,
     const std::filesystem::path& path,
@@ -97,7 +134,8 @@ bool fill_kingdoms_recording(
             seen.refusal = read.problem;
     }
     replay.map = std::move(seen.map);
-    replay.kind = oa::data::replays::kind_multiplayer;
+    replay.kind =
+        seen.skirmish ? oa::data::replays::kind_skirmish : oa::data::replays::kind_multiplayer;
     replay.mod_id = std::move(seen.mod);
     replay.refusal = std::move(seen.refusal);
     // A recording that does not say when it was made was made when its file was.

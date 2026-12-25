@@ -56,8 +56,18 @@ void open_darien_atlas(Runtime& runtime) {
         );
         return;
     }
-    if (runtime.window != nullptr)
-        runtime.window->show_folder(prepared.index, runtime.opener);
+    // The browser gets only the local index made for this install. A run
+    // without a desktop keeps the request through the same link hooks.
+    const auto& browser = runtime.web_links.opener;
+    std::error_code error;
+    if (browser.open && std::filesystem::is_regular_file(prepared.index, error) &&
+        browser.open(browser.context, oa::app::file_uri(prepared.index).c_str()))
+        return;
+    runtime.oa_screens->notice_now(
+        "oa_box_atlas",
+        "Atlas of Darien",
+        "The browser could not open the Atlas. The pages are in " + folder + "."
+    );
 }
 
 bool open_main_menu(Runtime& runtime, bool earlier) {

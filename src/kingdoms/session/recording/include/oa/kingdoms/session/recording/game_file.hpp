@@ -38,6 +38,7 @@ enum class ChunkKind : uint8_t {
     input = 5,    ///< a key, button or pointer event of this machine's player
     relayed = 6,  ///< a payload of a relay log, as the log held it
     end = 7,      ///< the recording was finished; nothing follows
+    skirmish = 8, ///< one local player's record, without a network envelope
 };
 
 /// What the header says of the game.
@@ -53,7 +54,7 @@ struct Header {
 /// One chunk. The payload views the bytes it was read from.
 struct Chunk {
     ChunkKind kind{};
-    uint8_t direction{}; ///< a relay log's own direction byte, zero in other chunks
+    uint8_t direction{}; ///< relay direction or one-based skirmish seat, otherwise zero
     uint32_t ms{};       ///< milliseconds since the game began
     uint32_t tick{};     ///< the tick this machine was on, zero before the battle
     std::span<const uint8_t> payload{};

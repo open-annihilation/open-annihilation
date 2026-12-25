@@ -1,0 +1,709 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The Library's registry window checks the typed address first. The
+// content service applies the registry rules, verifies each catalogue
+// with the keys being trusted and saves changes the player confirms.
+
+#include "oa/ui/oa_layer/registry_screen.hpp"
+
+#include "oa/data/catalogue/catalogue.hpp"
+#include "oa/base/signing/ed25519.hpp"
+#include "oa/data/registry/descriptor.hpp"
+#include "oa/data/registry/trust.hpp"
+#include "oa/formats/url.hpp"
+#include "oa/ui/engine_settings/add_registry.hpp"
+#include "oa/ui/engine_settings/dialog.hpp"
+#include "oa/ui/kit/components.hpp"
+#include "oa/ui/kit/input.hpp"
+#include "oa/ui/kit/layout.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <iostream>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace oa::ui::oa_layer {
+
+using oa::app::ScreenInputKind;
+
+namespace {
+
+namespace settings = oa::ui::engine_settings;
+namespace kit = oa::ui::kit;
+namespace content = oa::app::content;
+namespace registry = oa::data::registry;
+namespace url = oa::formats::url;
+
+/// The window's name on the OA layer.
+constexpr std::string_view kScreenName = "add-registry";
+
+/// One refusal and the sentence the window shows for it. {name} is the
+/// checked registry's name (for a mirror, the registry's own), or the
+/// address when the check read no descriptor; {built-in name} the built-in
+/// registry it would pass for; {most} the most registries a player adds.
+struct RefusalSentence {
+    registry::Refusal refusal{}; ///< the refusal
+    std::string_view sentence{}; ///< what the window says, in English
+};
+
+/// The sentence for each refusal the window explains on its own. Every
+/// other refusal says what the content service found (kOtherSentence).
+constexpr std::array<RefusalSentence, 12> kRefusalSentences{{
+    {registry::Refusal::built_in_id, "{name} is built in, so it can't be added again."},
+    {registry::Refusal::built_in_name, "{name} is built in, so it can't be added again."},
+    {registry::Refusal::built_in_key,
+     "This registry uses {built-in name}'s keys or address, so OA refuses it."},
+    {registry::Refusal::built_in_host,
+     "This registry uses {built-in name}'s keys or address, so OA refuses it."},
+    {registry::Refusal::unsigned_needs_developer_mode,
+     "Unsigned registries can be added only in Developer mode, from 127.0.0.1."},
+    {registry::Refusal::unsigned_needs_loopback,
+     "Unsigned registries can be added only in Developer mode, from 127.0.0.1."},
+    {registry::Refusal::already_added,
+     "{name} is already added. To give it another address, use ADD MIRROR… on its row."},
+    {registry::Refusal::too_many_registries,
+     "OA keeps at most {most} added registries. Remove one first."},
+    {registry::Refusal::built_in_mirror, "Mirrors of {name} come only from its own catalogue."},
+    {registry::Refusal::mirror_listed, "{name} already lists that mirror."},
+    {registry::Refusal::bad_mirror, "That isn't a web address OA can read."},
+    {registry::Refusal::shipped_logo, "{name} can't use the Open Annihilation logo."},
+}};
+/// An https address this system read as http, when that host served no http.
+constexpr std::string_view kNeedsHttps = "This registry needs HTTPS, which this system cannot use";
+/// Any other address the address reader refuses, before any check.
+constexpr std::string_view kNotAddressSentence = "That isn't a web address OA can read.";
+/// A signing key that is not `ed25519:` and 44 characters of base64.
+constexpr std::string_view kSigningKeyUnreadable = "The signing key could not be read.";
+/// A typed key that did not verify the catalogue.
+constexpr std::string_view kCatalogueNotSigned = "The catalogue isn't signed by this key.";
+
+/// Every other refusal: unreadable, and what no row above names. {address}
+/// is the address checked, or the file's name, and {detail} what the
+/// content service found: the reader's reason, the catalogue's verdict or
+/// the fetch's failure.
+constexpr std::string_view kOtherSentence = "OA couldn't use {address}: {detail}.";
+
+/// Fills one {place} of a sentence.
+///
+/// @param text the sentence
+/// @param place the place's name, without its braces
+/// @param value what stands in its place
+/// @return the sentence
+std::string filled(std::string text, std::string_view place, std::string_view value) {
+    const std::string marker = "{" + std::string(place) + "}";
+    for (std::size_t at = text.find(marker); at != std::string::npos;
+         at = text.find(marker, at + value.size()))
+        text.replace(at, marker.size(), value);
+    return text;
+}
+
+/// What a refusal's sentence names.
+struct Named {
+    std::string name;          ///< the registry's name, or the address without one
+    std::string built_in_name; ///< the built-in registry it would pass for
+    std::string address;       ///< the address checked, or the file's name
+    std::string detail;        ///< what the content service found
+};
+
+/// Returns the sentence the window shows for a refusal.
+///
+/// @param refusal the refusal
+/// @param named what the sentence names
+/// @return one sentence
+std::string refusal_sentence(registry::Refusal refusal, const Named& named) {
+    for (const RefusalSentence& row : kRefusalSentences) {
+        if (row.refusal != refusal)
+            continue;
+        std::string text = filled(std::string(row.sentence), "name", named.name);
+        text = filled(std::move(text), "built-in name", named.built_in_name);
+        return filled(std::move(text), "most", std::to_string(registry::max_added_registries));
+    }
+    // The detail is a sentence of its own or a phrase; the sentence ends it.
+    std::string detail = named.detail;
+    while (!detail.empty() && (detail.back() == '.' || detail.back() == ' '))
+        detail.pop_back();
+    if (detail.empty())
+        detail = registry::refusal_text(refusal);
+    while (!detail.empty() && detail.back() == '.')
+        detail.pop_back();
+    std::string text = filled(std::string(kOtherSentence), "address", named.address);
+    return filled(std::move(text), "detail", detail);
+}
+
+/// Returns the hosts a descriptor names: its catalogue's, its mirrors', its
+/// download API's and its homepage's.
+///
+/// @param descriptor the descriptor
+/// @return the hosts
+std::vector<std::string> hosts_of(const registry::Descriptor& descriptor) {
+    std::vector<std::string> hosts{descriptor.catalogue.host};
+    for (const url::Url& mirror : descriptor.mirrors)
+        hosts.push_back(mirror.host);
+    if (descriptor.api)
+        hosts.push_back(descriptor.api->host);
+    if (descriptor.homepage)
+        hosts.push_back(descriptor.homepage->host);
+    return hosts;
+}
+
+/// Returns the built-in registry a refused descriptor would pass for: the
+/// one sharing a key, else the one whose host a host of it is or lies under.
+///
+/// @param snapshot the registries in effect
+/// @param check the check
+/// @return its name; the first built-in registry's when none matches
+std::string
+built_in_name_for(const content::Snapshot& snapshot, const content::RegistryCheck& check) {
+    std::string first;
+    for (const content::RegistryView& listed : snapshot.registries) {
+        if (listed.registry.origin != registry::Origin::built_in)
+            continue;
+        if (first.empty())
+            first = listed.registry.descriptor.name;
+        for (const std::string& key : check.fingerprints)
+            if (std::find(listed.fingerprints.begin(), listed.fingerprints.end(), key) !=
+                listed.fingerprints.end())
+                return listed.registry.descriptor.name;
+        if (!check.descriptor)
+            continue;
+        for (const std::string& host : hosts_of(*check.descriptor))
+            for (const std::string& built_in : hosts_of(listed.registry.descriptor))
+                if (url::host_within(host, built_in))
+                    return listed.registry.descriptor.name;
+    }
+    return first.empty() ? std::string("a built-in registry") : first;
+}
+
+/// Returns how a registry's packages are downloaded, as the window says it.
+///
+/// @param descriptor the descriptor
+/// @return "direct", "with download keys", or that and "needs an install ID"
+std::string downloads_text(const registry::Descriptor& descriptor) {
+    if (descriptor.mode == registry::DownloadMode::direct)
+        return "direct";
+    if (descriptor.install_id == registry::InstallIdUse::required)
+        return "with download keys · needs an install ID";
+    return "with download keys";
+}
+
+/// Returns a kind of package as the window names it.
+///
+/// @param kind the kind
+/// @return "mods", "maps", "languages", "expansions", "mutators", "brains", "key layouts",
+///         "graphics packs" or "demo installers"
+std::string kind_text(oa::data::catalogue::Kind kind) {
+    switch (kind) {
+    case oa::data::catalogue::Kind::oamod:
+        return "mods";
+    case oa::data::catalogue::Kind::oamap:
+        return "maps";
+    case oa::data::catalogue::Kind::oalang:
+        return "languages";
+    case oa::data::catalogue::Kind::expansion:
+        return "expansions";
+    case oa::data::catalogue::Kind::oamut:
+        return "mutators";
+    case oa::data::catalogue::Kind::oabrain:
+        return "brains";
+    case oa::data::catalogue::Kind::oakeys:
+        return "key layouts";
+    case oa::data::catalogue::Kind::oagfx:
+        return "graphics packs";
+    case oa::data::catalogue::Kind::installer:
+        return "demo installers";
+    }
+    return "packages";
+}
+
+/// Returns the registry in effect of an id.
+///
+/// @param snapshot the registries in effect
+/// @param id the registry's id
+/// @return the registry; null when none has the id
+const content::RegistryView* view_of(const content::Snapshot& snapshot, std::string_view id) {
+    for (const content::RegistryView& listed : snapshot.registries)
+        if (!listed.registry.conflicting && listed.registry.descriptor.id == id)
+            return &listed;
+    return nullptr;
+}
+
+/// Writes a line to standard error, which the log keeps.
+///
+/// @param line the line
+void log_line(std::string_view line) {
+    std::cerr << "open-annihilation: registries: " << line << '\n';
+}
+
+/// The Add registry window as a screen of the OA layer: modal over a
+/// backdrop, centred over the front end, named add-registry. It reads a
+/// typed address before it asks the content service anything, polls the
+/// check each frame, and adds through the content service at ADD.
+struct AddRegistryScreen final : LayerScreen {
+    /// Makes the window.
+    ///
+    /// @param host the Library and its service
+    /// @param window what it shows first
+    /// @param registry_id the registry a mirror is for; empty otherwise
+    AddRegistryScreen(RegistryHost host, settings::AddRegistry window, std::string registry_id)
+        : host_(std::move(host)), model_(std::move(window)), registry_id_(std::move(registry_id)) {
+        settle();
+    }
+
+    AddRegistryScreen(const AddRegistryScreen&) = delete;
+    AddRegistryScreen& operator=(const AddRegistryScreen&) = delete;
+
+    /// Sets the keys the player trusts for the registry a mirror is for.
+    ///
+    /// @param keys their fingerprints
+    void set_mirror_keys(std::vector<std::string> keys) { mirror_keys_ = std::move(keys); }
+
+    /// Places the window's first focus, with the ring shown while Always
+    /// show focus asks for it.
+    void settle() {
+        settings::add_registry_settle(model_);
+        model_.interaction.focus_shown = host_.layer.always_show_focus();
+    }
+
+    /// Returns "add-registry".
+    ///
+    /// @return the name
+    [[nodiscard]] std::string_view name() const override { return kScreenName; }
+
+    /// Returns where the window shows: centred over the front end at the
+    /// view's size class; nowhere in a match or before the fonts are ready.
+    ///
+    /// @param placed_on what the screen is placed on
+    /// @return its place
+    [[nodiscard]] LayerPlacement placement(const LayerView& placed_on) const override {
+        const kit::Fonts* fonts = host_.layer.screen_fonts();
+        if (placed_on.match || fonts == nullptr)
+            return {};
+        settings::AddRegistry sized = model_;
+        sized.size_class = placed_on.frame.size_class;
+        LayerPlacement placed = centred_placement(
+            placed_on,
+            settings::add_registry_width(sized.size_class),
+            settings::add_registry_height(sized, fonts)
+        );
+        placed.corner_radius = kit::metrics_of(sized.size_class).dialog_radius;
+        return placed;
+    }
+
+    /// Lays the window out at the view's size class.
+    ///
+    /// @param placed_on what the screen is placed on
+    void lay_out(const LayerView& placed_on) override {
+        const kit::SizeClass size_class =
+            placed_on.match ? kit::SizeClass::compact : placed_on.frame.size_class;
+        if (model_.size_class == size_class)
+            return;
+        model_.size_class = size_class;
+        ++revision_;
+    }
+
+    /// Tells that the window takes every input.
+    ///
+    /// @return true
+    [[nodiscard]] bool modal() const override { return true; }
+
+    /// Tells that what lies under the window darkens.
+    ///
+    /// @return true
+    [[nodiscard]] bool backdrop() const override { return true; }
+
+    /// Draws the window.
+    ///
+    /// @param canvas where it draws
+    void draw(const kit::Canvas& canvas) const override {
+        settings::draw_add_registry(canvas, model_);
+    }
+
+    /// Takes a pointer's move, press or release. A finger's press takes the
+    /// control within reach.
+    ///
+    /// @param kind pointer_move, pointer_down or pointer_up
+    /// @param button the pointer's button; 1 is the left
+    /// @param at the pointer, in the window's points
+    /// @param finger_reach a finger's reach, in the window's points; 0 for a mouse
+    /// @return what the window did
+    LayerAnswer
+    pointer(ScreenInputKind kind, uint8_t button, kit::Point at, int32_t finger_reach) override {
+        const kit::Fonts* fonts = host_.layer.screen_fonts();
+        settings::AddRegistryAction action = settings::AddRegistryAction::none;
+        switch (kind) {
+        case ScreenInputKind::pointer_move:
+            action = settings::add_registry_pointer_move(model_, at, fonts);
+            break;
+        case ScreenInputKind::pointer_down:
+            if (button == 1)
+                action = finger_reach > 0
+                             ? settings::add_registry_finger_down(model_, at, finger_reach, fonts)
+                             : settings::add_registry_pointer_down(model_, at, fonts);
+            break;
+        case ScreenInputKind::pointer_up:
+            if (button == 1)
+                action = settings::add_registry_pointer_up(model_, at, fonts);
+            break;
+        default:
+            break;
+        }
+        return take(action);
+    }
+
+    /// Takes a key: Escape cancels, Enter checks the address or presses the
+    /// focused button, Space on the field starts typing.
+    ///
+    /// @param pressed the key
+    /// @return what the window did
+    LayerAnswer key(kit::Key pressed, uint32_t /*sdl_key*/) override {
+        return take(settings::add_registry_key(model_, pressed, host_.layer.screen_fonts()));
+    }
+
+    /// Takes a turn of the wheel, which does nothing under the window.
+    ///
+    /// @return none
+    LayerAnswer wheel(kit::Point /*at*/, float /*notches*/) override { return LayerAnswer::none; }
+
+    /// Takes typed or pasted text into the field.
+    ///
+    /// @param utf8 the text
+    /// @return what the window did
+    LayerAnswer text(std::string_view utf8) override {
+        return take(settings::add_registry_text(model_, utf8));
+    }
+
+    /// Returns the field while it takes typing and has the focus.
+    ///
+    /// @return the field's rectangle, in the window's points
+    [[nodiscard]] std::optional<kit::Rect> text_field() const override {
+        return settings::add_registry_field(model_);
+    }
+
+    /// Returns the window's display list.
+    ///
+    /// @return the list
+    [[nodiscard]] kit::DisplayList display_list() const override {
+        return settings::add_registry_list(model_, host_.layer.screen_fonts());
+    }
+
+    /// Returns the window's hover, press and focus.
+    ///
+    /// @return the interaction
+    [[nodiscard]] kit::Interaction interaction() const override { return model_.interaction; }
+
+    /// Polls the check the window waits on, and shows what it found. The
+    /// window closes, dropping its check, once a game starts.
+    ///
+    /// @return close in a game; redraw once the check has answered
+    LayerAnswer tick() override {
+        if (const auto& game = host_.layer.game();
+            game.place && game.place(game.context) == oa::app::GamePlace::match)
+            return LayerAnswer::close;
+        if (model_.phase == settings::AddRegistry::Phase::ready && !model_.shown.icon_url.empty() &&
+            model_.shown.icon_rgba.empty() && host_.picture) {
+            // The same picture cache as a badge. Nothing is fetched for the
+            // logo the game ships: that address is never stored here.
+            if (std::optional<oa::ui::library::Badge> picture =
+                    host_.picture(model_.shown.icon_registry, model_.shown.icon_url)) {
+                model_.shown.icon_width = picture->width;
+                model_.shown.icon_height = picture->height;
+                model_.shown.icon_rgba = std::move(picture->rgba);
+                ++revision_;
+                return LayerAnswer::redraw;
+            }
+            host_.ask_picture(model_.shown.icon_registry, model_.shown.icon_url);
+        }
+        if (model_.phase != settings::AddRegistry::Phase::checking || request_ == 0)
+            return LayerAnswer::none;
+        const std::optional<content::RegistryCheck> answered =
+            host_.service.registry_check(request_);
+        if (!answered)
+            return LayerAnswer::none;
+        show_check(*answered);
+        return LayerAnswer::redraw;
+    }
+
+    /// Returns the window's revision.
+    ///
+    /// @return the revision
+    [[nodiscard]] uint64_t revision() const override { return revision_; }
+
+    /// Drops the check: its answer is never used.
+    void close(bool /*by_key*/) override { request_ = 0; }
+
+    /// Checks an .oareg file's bytes, or shows why the file could not be read.
+    ///
+    /// @param bytes the file's bytes; none when it could not be read whole
+    /// @param why why it could not be read
+    void check_file(std::optional<std::vector<uint8_t>> bytes, std::string_view why) {
+        fallback_address_ = model_.file_name;
+        if (!bytes) {
+            Named named;
+            named.name = model_.file_name;
+            named.address = model_.file_name;
+            named.detail = std::string(why);
+            refuse(refusal_sentence(registry::Refusal::unreadable, named));
+            return;
+        }
+        ask(host_.service.check_registry_file(std::move(*bytes)), model_.file_name);
+    }
+
+    /// Checks the address in the field. An address the reader refuses is
+    /// refused here. http and https are both asked of the content service.
+    void check_address() {
+        const std::optional<url::Url> parsed = url::parse_http_url(model_.url);
+        if (!parsed) {
+            refuse(std::string(kNotAddressSentence));
+            return;
+        }
+        fallback_address_ = url::host_header(*parsed);
+        content::Service& service = host_.service;
+        if (model_.mode == settings::AddRegistry::Mode::mirror) {
+            ask(service.check_mirror(registry_id_, url::url_text(*parsed)), fallback_address_);
+            return;
+        }
+        const std::string signing_key = content::trimmed_signing_key(model_.signing_key);
+        if (!signing_key.empty() && !oa::base::signing::parse_public_key(signing_key)) {
+            refuse(std::string(kSigningKeyUnreadable));
+            return;
+        }
+        ask(service.check_registry_url(url::url_text(*parsed), signing_key), fallback_address_);
+    }
+
+  private:
+
+    /// Waits on a check the content service started.
+    ///
+    /// @param request the check; 0 when it could not start
+    /// @param address the address it checks, as the window names it
+    void ask(uint64_t request, std::string address) {
+        if (host_.checks)
+            ++*host_.checks;
+        if (request == 0) {
+            Named named;
+            named.name = address;
+            named.address = address;
+            named.detail = "the check could not start";
+            refuse(refusal_sentence(registry::Refusal::unreadable, named));
+            return;
+        }
+        request_ = request;
+        model_.checking = std::move(address);
+        model_.phase = settings::AddRegistry::Phase::checking;
+        model_.shown = {};
+        settle();
+        ++revision_;
+    }
+
+    /// Shows a refusal, the field editable again for an address.
+    ///
+    /// @param sentence why
+    void refuse(std::string sentence) {
+        request_ = 0;
+        model_.shown = {};
+        model_.shown.refusal = std::move(sentence);
+        model_.phase = settings::AddRegistry::Phase::refused;
+        settle();
+        ++revision_;
+        log_line("refused: " + model_.shown.refusal);
+    }
+
+    /// Returns what a refusal's sentence names for a check.
+    ///
+    /// @param check the check
+    /// @param detail what the content service found
+    /// @return the names
+    Named named_for(const content::RegistryCheck& check, std::string detail) const {
+        Named named;
+        named.address = !check.address.empty() ? check.address : fallback_address_;
+        if (model_.mode == settings::AddRegistry::Mode::mirror)
+            named.name = model_.mirror_of;
+        else if (check.descriptor)
+            named.name = check.descriptor->name;
+        else
+            named.name = named.address;
+        const std::shared_ptr<const content::Snapshot> snapshot = host_.service.snapshot();
+        if (snapshot)
+            named.built_in_name = built_in_name_for(*snapshot, check);
+        named.detail = std::move(detail);
+        return named;
+    }
+
+    /// Shows what a check found: what would be trusted, or why not.
+    ///
+    /// @param check the check
+    void show_check(const content::RegistryCheck& check) {
+        if (check.detail == kNeedsHttps) {
+            refuse(std::string(kNeedsHttps));
+            return;
+        }
+        if (check.detail == kSigningKeyUnreadable || check.detail == kCatalogueNotSigned) {
+            refuse(std::string(check.detail));
+            return;
+        }
+        if (check.refusal != registry::Refusal::none) {
+            refuse(refusal_sentence(check.refusal, named_for(check, check.detail)));
+            return;
+        }
+        settings::ProbeView shown;
+        shown.address = !check.address.empty() ? check.address : fallback_address_;
+        shown.packages = check.packages;
+        for (const auto& [kind, count] : check.kinds)
+            if (count > 0)
+                shown.kinds.push_back(kind_text(kind));
+        if (model_.mode == settings::AddRegistry::Mode::mirror) {
+            // The keys OA already trusts for the registry checked the mirror.
+            shown.name = model_.mirror_of;
+            shown.fingerprints = mirror_keys_;
+        } else if (check.descriptor) {
+            shown.name = check.descriptor->name;
+            shown.fingerprints = check.fingerprints;
+            shown.downloads = downloads_text(*check.descriptor);
+            shown.is_signed = check.descriptor->is_signed();
+            // A catalogue icon, resolved against the host that served the
+            // catalogue. The logo the game ships is never copied here: an
+            // added descriptor that names it is refused before this preview.
+            if (!check.descriptor->shipped_logo && check.catalogue &&
+                !check.catalogue->icon.empty() && check.served_from) {
+                if (const std::optional<url::Url> resolved =
+                        url::resolve_reference(*check.served_from, check.catalogue->icon)) {
+                    shown.icon_url = url::url_text(*resolved);
+                    shown.icon_registry = check.descriptor->id;
+                }
+            }
+        }
+        model_.shown = std::move(shown);
+        if (!model_.shown.icon_url.empty() && host_.ask_picture)
+            host_.ask_picture(model_.shown.icon_registry, model_.shown.icon_url);
+        model_.phase = settings::AddRegistry::Phase::ready;
+        settle();
+        ++revision_;
+    }
+
+    /// Carries out what an event asked.
+    ///
+    /// @param action what it asked
+    /// @return what the screen answers
+    LayerAnswer take(settings::AddRegistryAction action) {
+        switch (action) {
+        case settings::AddRegistryAction::none:
+            return LayerAnswer::none;
+        case settings::AddRegistryAction::redraw:
+            ++revision_;
+            return LayerAnswer::redraw;
+        case settings::AddRegistryAction::start_typing:
+            host_.layer.restart_text_input();
+            ++revision_;
+            return LayerAnswer::redraw;
+        case settings::AddRegistryAction::check:
+            check_address();
+            return LayerAnswer::redraw;
+        case settings::AddRegistryAction::add:
+            return add();
+        case settings::AddRegistryAction::cancel:
+            request_ = 0;
+            return LayerAnswer::close;
+        }
+        return LayerAnswer::none;
+    }
+
+    /// Adds what the check allowed. The content service applies the rules
+    /// again: a refusal now, the state having moved since the check, shows
+    /// as any other.
+    ///
+    /// @return close once it is added; redraw when refused
+    LayerAnswer add() {
+        if (request_ == 0)
+            return LayerAnswer::none;
+        content::Service& service = host_.service;
+        std::string why;
+        const bool mirror = model_.mode == settings::AddRegistry::Mode::mirror;
+        const registry::Refusal refusal = mirror ? service.add_checked_mirror(request_, &why)
+                                                 : service.add_checked_registry(request_, &why);
+        if (refusal != registry::Refusal::none) {
+            const std::optional<content::RegistryCheck> check = service.registry_check(request_);
+            refuse(refusal_sentence(
+                refusal, named_for(check ? *check : content::RegistryCheck{}, std::move(why))
+            ));
+            return LayerAnswer::redraw;
+        }
+        if (mirror)
+            log_line("mirror added for " + model_.mirror_of + ": " + model_.shown.address);
+        else
+            log_line("added " + model_.shown.name + ": " + model_.shown.address);
+        request_ = 0;
+        // The new registry is listed at once when the Library is open, and
+        // a refusal shown before this add is cleared.
+        host_.changed();
+        return LayerAnswer::close;
+    }
+
+    RegistryHost host_;                    ///< the Library and its service
+    settings::AddRegistry model_;          ///< what the window shows
+    std::string registry_id_;              ///< the registry a mirror is for
+    std::vector<std::string> mirror_keys_; ///< that registry's trusted keys
+    std::string fallback_address_;         ///< the address checked, before a descriptor names one
+    uint64_t request_{};                   ///< the check the window waits on; 0 for none
+    uint64_t revision_{};                  ///< counts the changes to what it shows
+};
+
+} // namespace
+
+void open_add_registry(RegistryHost host, std::optional<std::string> address) {
+    if (host.layer.find(kScreenName) != nullptr)
+        return;
+    settings::AddRegistry window;
+    window.mode = settings::AddRegistry::Mode::by_url;
+    if (address) {
+        window.url = *address;
+        window.caret = window.url.size();
+    }
+    auto screen = std::make_unique<AddRegistryScreen>(host, std::move(window), std::string());
+    AddRegistryScreen& shown = *screen;
+    host.layer.push(std::move(screen));
+    if (address)
+        shown.check_address();
+}
+
+void open_add_mirror(RegistryHost host, std::string_view registry_id) {
+    if (host.layer.find(kScreenName) != nullptr)
+        return;
+    const std::shared_ptr<const content::Snapshot> snapshot = host.service.snapshot();
+    const content::RegistryView* view = snapshot ? view_of(*snapshot, registry_id) : nullptr;
+    if (view == nullptr || view->registry.origin == registry::Origin::built_in) {
+        log_line("no mirror is offered for " + std::string(registry_id));
+        return;
+    }
+    settings::AddRegistry window;
+    window.mode = settings::AddRegistry::Mode::mirror;
+    window.mirror_of = view->registry.descriptor.name;
+    auto screen =
+        std::make_unique<AddRegistryScreen>(host, std::move(window), std::string(registry_id));
+    screen->set_mirror_keys(view->fingerprints);
+    host.layer.push(std::move(screen));
+}
+
+void open_registry_file(
+    RegistryHost host,
+    std::string name,
+    std::optional<std::vector<uint8_t>> bytes,
+    std::string_view why
+) {
+    settings::AddRegistry window;
+    window.mode = settings::AddRegistry::Mode::from_file;
+    window.file_name = std::move(name);
+    auto screen = std::make_unique<AddRegistryScreen>(host, std::move(window), std::string());
+    AddRegistryScreen& shown = *screen;
+    host.layer.push(std::move(screen));
+    shown.check_file(std::move(bytes), why);
+}
+
+} // namespace oa::ui::oa_layer

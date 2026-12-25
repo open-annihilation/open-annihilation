@@ -408,7 +408,7 @@ void end_released_order(Setup& state) {
 
 void record_input(const Setup& state, const MenuEvent& event) {
     namespace recorder = oa::kingdoms::session::recorder;
-    if (!state.room || !state.room->listening())
+    if (!state.recorder && (!state.room || !state.room->listening()))
         return;
     recorder::InputKind kind{};
     switch (event.kind) {
@@ -441,21 +441,25 @@ void record_input(const Setup& state, const MenuEvent& event) {
     }
     namespace flag = recorder::input_flag;
     const auto mark = [](bool set, uint8_t bit) { return set ? bit : uint8_t{}; };
-    state.room->record_input(
-        {.kind = kind,
-         .flags = static_cast<uint8_t>(
-             mark(event.right, flag::right) | mark(event.middle, flag::middle) |
-             mark(event.shift, flag::shift) | mark(event.primary, flag::primary) |
-             mark(event.double_click, flag::double_click) | mark(event.finger, flag::finger)
-         ),
-         .scancode = event.scancode,
-         .key = event.key,
-         .x = event.x,
-         .y = event.y,
-         .view_x = static_cast<int32_t>(state.game.view_x),
-         .view_y = static_cast<int32_t>(state.game.view_y),
-         .notches = event.notches}
-    );
+    const recorder::Input input{
+        .kind = kind,
+        .flags = static_cast<uint8_t>(
+            mark(event.right, flag::right) | mark(event.middle, flag::middle) |
+            mark(event.shift, flag::shift) | mark(event.primary, flag::primary) |
+            mark(event.double_click, flag::double_click) | mark(event.finger, flag::finger)
+        ),
+        .scancode = event.scancode,
+        .key = event.key,
+        .x = event.x,
+        .y = event.y,
+        .view_x = static_cast<int32_t>(state.game.view_x),
+        .view_y = static_cast<int32_t>(state.game.view_y),
+        .notches = event.notches
+    };
+    if (state.recorder)
+        state.recorder->input(state.game.sim_tick, input);
+    else
+        state.room->record_input(input);
 }
 
 void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chosen) {

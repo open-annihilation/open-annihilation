@@ -496,7 +496,7 @@ void report_loading_players(const formats::gui::Widget& panel, std::ostream& out
     out << '\n';
 }
 
-std::string check_recorded_names(Setup& setup, const session::demo::Watch& watch) {
+uint32_t recorded_names_checksum(Setup& setup) {
     const auto& types = setup.types.units;
     std::vector<records::UnitName> names(types.size() - 1);
     std::ranges::transform(types | std::views::drop(1), names.begin(), [](const auto& type) {
@@ -509,9 +509,7 @@ std::string check_recorded_names(Setup& setup, const session::demo::Watch& watch
     exchange.storage[0] = names;
     exchange.list.names[0].names_begin = 1;
     exchange.list.names[0].names_end = static_cast<uint32_t>(names.size()) + 1;
-    if (records::net_checksum_unit_names(exchange, 0) != watch.names_checksum)
-        return "The recording was played with other unit files than this installation's.";
-    return {};
+    return records::net_checksum_unit_names(exchange, 0);
 }
 
 } // namespace match_calls

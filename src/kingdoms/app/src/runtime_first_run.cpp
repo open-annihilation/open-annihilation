@@ -129,10 +129,8 @@ void apply_online(const Runtime& runtime, bool on) {
     runtime.oa_screens->follow_online(stored_values(runtime));
 }
 
-/// Shows the game in a language and stores it, as Settings' OK does.
-///
-/// @param runtime the runtime
-/// @param tag the language's tag
+} // namespace
+
 void apply_language(Runtime& runtime, const std::string& tag) {
     runtime_calls::set_language_choice(&runtime, tag);
     const auto& hooks = game_switch::switch_hooks();
@@ -145,8 +143,6 @@ void apply_language(Runtime& runtime, const std::string& tag) {
     runtime.oa_screens->marks.relabel();
     runtime.oa_screens->read_settings();
 }
-
-} // namespace
 
 namespace runtime_calls {
 

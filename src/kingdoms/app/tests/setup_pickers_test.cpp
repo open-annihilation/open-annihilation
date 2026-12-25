@@ -18,6 +18,7 @@
 #include "oa/data/languages.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/kingdoms/data/mods/archive_mount.hpp"
+#include "oa/platform/preferences.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
@@ -517,6 +518,24 @@ int main() {
         a_brain_is_chosen(world);
         keys_reach_the_buttons(world);
         the_match_plays_the_choices(world);
+    }
+    {
+        World world(installation, user);
+        auto& runtime = world.runtime;
+        runtime.preferences_file = user / "preferences.conf";
+        oa::platform::preferences::save(
+            *runtime.preferences_file,
+            {{"open-annihilation.kingdoms.brain.default", "ridge-walker"}}
+        );
+        world.open_room();
+        const auto& battle = *runtime.setup_battle;
+        OA_CHECK(battle.brains[0].empty());
+        OA_CHECK(battle.brains[1] == "ridge-walker");
+        OA_CHECK(battle.brain_choices[1].brain == "ridge-walker");
+        // A player who chose the built-in opponent keeps that choice on the next frame.
+        calls::set_room_brain(runtime, 1, {}, false);
+        world.layer->tick();
+        OA_CHECK(battle.brains[1] == "builtin");
     }
     fs::remove_all(user);
     SDL_Quit();

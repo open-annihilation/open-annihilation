@@ -65,7 +65,7 @@ inline constexpr uint8_t double_click = 16; ///< the second click of a double cl
 inline constexpr uint8_t finger = 32;       ///< a finger on a touch screen
 } // namespace input_flag
 
-/// Keeps one network game from the opening of its room.
+/// Keeps one skirmish or network game.
 ///
 /// The room's records are held in memory, because a file is named after the map
 /// and a room may close without a game. `open` writes them out and every later
@@ -79,6 +79,12 @@ class Recorder {
     ~Recorder();
     Recorder(const Recorder&) = delete;
     Recorder& operator=(const Recorder&) = delete;
+
+    /// Keeps a skirmish record without sending it to a network.
+    /// @param tick tick this machine is on
+    /// @param seat zero-based local seat
+    /// @param bytes one complete game record
+    void skirmish(uint32_t tick, uint8_t seat, std::span<const uint8_t> bytes);
 
     /// Keeps a datagram this machine sent.
     /// @param tick tick this machine is on

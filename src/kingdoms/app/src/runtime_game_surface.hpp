@@ -36,6 +36,16 @@ class OaLayer;
 namespace oa::kingdoms::app {
 
 struct Runtime;
+
+/// The installed brain new skirmish computer seats use.
+inline constexpr char default_brain_key[] = "open-annihilation.kingdoms.brain.default";
+
+/// Shows and stores a language chosen in the Library or the welcome tour.
+///
+/// @param[in,out] runtime the running game
+/// @param tag the language's tag
+void apply_language(Runtime& runtime, const std::string& tag);
+
 /// Works the open screens by their controls' names, for the tests.
 struct OaScreensProbe;
 

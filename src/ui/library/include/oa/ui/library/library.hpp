@@ -760,6 +760,8 @@ struct ReplayInputs {
 #else
     bool open_file{false};
 #endif
+    /// Watch from is available to viewers that can seek.
+    bool resume_offered{true};
     /// Export… is on the card. Off for a game whose recordings are not exported.
     bool export_offered{true};
     /// The switch over the list offers Core Prime's replays, and the empty
@@ -962,6 +964,7 @@ struct Inputs {
     /// The default brain's id. Empty means the built-in computer player,
     /// and so does an id no installed brain has.
     std::string default_brain{};
+    bool brain_lab_offered{true};           ///< the host can open the Brain Lab
     LanguageInUse language{};               ///< the language the game shows its words in
     std::vector<InstalledMaps> map_packs{}; ///< every installed map pack, with its maps
     /// Why the last change of a registry was refused, in the player's words.

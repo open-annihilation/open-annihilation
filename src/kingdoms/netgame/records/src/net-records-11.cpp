@@ -121,8 +121,11 @@ net_broadcast_record(RecordSession& session, uint32_t sender, std::span<const ui
         match::seat_of_id<const KingdomsPlayer, SeatAccess>(seats(game), sender, seat_rules);
     if (!from || !is_local(*from) || from->send_block)
         return 0;
-    if (!(game.send_enable & OA_KINGDOMS_SEND_ENABLE))
+    if (!(game.send_enable & OA_KINGDOMS_SEND_ENABLE)) {
+        if (hooks.record_local)
+            hooks.record_local(hooks.context, from->index, bytes);
         return 1;
+    }
     if (session.relay) {
         bool sent[OA_KINGDOMS_PLAYER_COUNT]{};
         for (uint8_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i) {

@@ -24,6 +24,8 @@
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/game_switch/game_switch.hpp"
 #include "oa/ui/key_bindings/loader.hpp"
+#include "oa/ui/library/replays.hpp"
+#include "oa/ui/oa_layer/library_screen.hpp"
 #include "oa/ui/settings/pages.hpp"
 #include "oa/ui/settings/profile.hpp"
 #include "oa/ui/settings/settings.hpp"
@@ -531,6 +533,57 @@ void settings_are_kept_and_put_back() {
     press("settings.cancel");
     OA_CHECK(!screens.modal() && shell.values() == changed);
     OA_CHECK(screens.display().sync);
+}
+
+/// Opens the converted Atlas page through the desktop with each input.
+void the_games_page_opens_the_atlas() {
+    Shell shell("oa-screens-atlas", {});
+    app::Launch launch;
+    launch.headless = true;
+    launch.data_folder = shell.folder / "player data";
+    const auto game = shell.folder / "game";
+    fs::create_directories(game / "atlas");
+    std::ofstream(game / "atlas" / "index.html") << "<html>Darien</html>";
+    const auto page = fs::weakly_canonical(shell.folder) / "player data/kingdoms-atlas/index.html";
+    const std::vector<std::string> expected{oa::app::file_uri(page)};
+    constexpr auto button = "settings.games.atlas.open";
+    for (const auto& [width, height] : {std::pair{640, 480}, std::pair{1920, 1080}}) {
+        Run run;
+        run.runtime.folder = game;
+        run.runtime.launch = &launch;
+        app::bind_lan(run.runtime);
+        auto& requests = run.runtime.web_links.requests;
+        run.runtime.screen.width = width;
+        run.runtime.screen.height = height;
+        run.screens.details = {"Kingdoms", "TA", true};
+        const auto& probe = run.probe;
+        OA_CHECK(run.screens.open_settings());
+        OA_CHECK(probe.press("settings.nav.games"));
+        OA_CHECK(probe.press(button));
+        OA_CHECK(fs::is_regular_file(page));
+        OA_CHECK(requests == expected);
+        requests.clear();
+
+        const auto focused = [&] {
+            const auto* top = probe.layer().top();
+            return top && top->interaction().focused == run.control(button).id;
+        };
+        for (size_t left = probe.list().controls.size(); left && !focused(); --left)
+            OA_CHECK(probe.key(keys::tab));
+        OA_CHECK(focused());
+        OA_CHECK(probe.key(' '));
+        OA_CHECK(requests == expected);
+        requests.clear();
+        OA_CHECK(probe.pad(PadButton::a));
+        OA_CHECK(requests == expected);
+        OA_CHECK(run.shows("oa_settings"));
+
+        const auto opener = run.runtime.web_links.opener;
+        run.runtime.web_links.opener = {};
+        OA_CHECK(probe.press(button));
+        OA_CHECK(run.shows("oa_box_atlas"));
+        run.runtime.web_links.opener = opener;
+    }
 }
 
 /// The Games page shows the folders, asks before it starts the other game,
@@ -1325,6 +1378,172 @@ void settings_lists_the_librarys_mods() {
     settings::set_kingdoms_mod_choices({});
 }
 
+/// Dispatch each action with redraw clear so a fallthrough returns none.
+/// Check unavailable actions against the buttons and the host's capabilities.
+void the_library_actions() {
+    namespace layer = oa::ui::oa_layer;
+    using library::Action;
+    Shell shell("oa-screens-actions", {});
+    shell.hooks.show_language = [](void*, std::string_view choice) {
+        languages::set_interface_language(nullptr, languages::chosen_language(choice, {}));
+    };
+    shell.bind();
+    const auto folder = shell.files / "Brains" / "steady";
+    fs::create_directories(folder);
+    std::ofstream(folder / "oabrain.yaml")
+        << "oabrain: 1\nid: steady\nname: Steady\nversion: \"1.0\"\nauthor: {name: Ada}\n"
+           "description: A brain.\ntags: [classic]\nworks-with: [tak-30bb]\n"
+           "levels:\n  - id: steady\n    name: Steady\n    difficulty: easy\nentry: brain.lua\n";
+    std::ofstream(folder / "brain.lua") << "return {}\n";
+    std::ofstream(shell.files / "Registries.yaml") << "disabled: [coreprime]\n";
+    app::Launch launch;
+    launch.headless = true;
+    launch.data_folder = shell.folder / "data";
+    launch.preferences_file = shell.profile;
+    Run run;
+    run.runtime.launch = &launch;
+    run.runtime.preferences_file = shell.profile;
+    run.runtime.user_folder = shell.files / "Kingdoms";
+    run.probe.click(544, 36);
+    auto& host = *static_cast<layer::LibraryHost*>(run.probe.layer().engine().library_host);
+    auto& model = host.model;
+    const library::EntryId brain{{}, library::Kind::brain, "steady"};
+    OA_CHECK(library::find_entry(model, brain));
+    const auto send = [&](library::ScreenResult result) {
+        return host.perform(host.context, host, &result);
+    };
+    const auto hidden = [&](Action action) {
+        for (const auto& entry : model.entries)
+            for (const auto& button : library::entry_actions(model, entry))
+                OA_CHECK(button.action != action);
+    };
+    for (int index = 0; index <= static_cast<int>(Action::open_brain_lab); ++index) {
+        const auto action = static_cast<Action>(index);
+        const auto& inputs = model.inputs;
+        switch (action) {
+        case Action::details:
+        case Action::back:
+            // The screen handles these before the host sees a result.
+            break;
+        case Action::roll_back:
+        case Action::turn_on:
+        case Action::check_with_mod:
+        case Action::open_brain_lab:
+            hidden(action);
+            break;
+        case Action::change_base_game:
+        case Action::copy_base_game:
+        case Action::add_expansion:
+        case Action::ask_expansion_off:
+            OA_CHECK(inputs.content.fixed && !library::active_content(model).change_offered);
+            break;
+        case Action::watch_from: {
+            library::ReplayRow row;
+            row.replay.path = "default/game.tkd";
+            row.replay.watched_tick = 12;
+            model.inputs.replays.rows = {row};
+            library::land_on_replay(model, row.replay.path);
+            const auto buttons = library::replay_buttons(model);
+            OA_CHECK(!buttons.empty());
+            for (const auto& button : buttons)
+                OA_CHECK(button.action != action && button.action != Action::export_replays);
+            break;
+        }
+        case Action::export_replays:
+        case Action::choose_export_folder:
+        case Action::run_export:
+        case Action::show_export_folder:
+        case Action::export_browse_up:
+        case Action::export_browse_open:
+        case Action::export_browse_use:
+            OA_CHECK(!inputs.replays.export_offered);
+            for (const auto& button : library::replay_buttons(model))
+                OA_CHECK(button.action != action);
+            break;
+        case Action::download_replay:
+        case Action::browse_core_prime:
+        case Action::sign_in:
+        case Action::submit_sign_in:
+        case Action::sign_out:
+        case Action::share_replay:
+        case Action::submit_share:
+        case Action::open_shared_replay:
+        case Action::cancel_sign_in:
+        case Action::cancel_share:
+            OA_CHECK(!inputs.replays.core_prime_offered && !inputs.replays.core_sign_in_offered);
+            break;
+        case Action::close:
+            OA_CHECK(send({.action = action}) == layer::LayerAnswer::close);
+            break;
+        case Action::use_by_default:
+            OA_CHECK(send({.action = action, .entry = brain}) == layer::LayerAnswer::redraw);
+            OA_CHECK(shell.values()["open-annihilation.kingdoms.brain.default"] == "steady");
+            OA_CHECK(model.inputs.default_brain == "steady");
+            OA_CHECK(
+                send({.action = action, .entry = library::built_in_brain_id()}) ==
+                layer::LayerAnswer::redraw
+            );
+            OA_CHECK(!shell.values().contains("open-annihilation.kingdoms.brain.default"));
+            break;
+        case Action::settings:
+            OA_CHECK(send({.action = action}) == layer::LayerAnswer::redraw);
+            OA_CHECK(run.shows("oa_settings"));
+            OA_CHECK(run.probe.key(keys::escape));
+            break;
+        case Action::use_now:
+            for (const auto* tag : {"de", "en"}) {
+                const auto id = library::built_in_language_id(tag);
+                OA_CHECK(library::find_entry(model, id));
+                OA_CHECK(send({.action = action, .entry = id}) == layer::LayerAnswer::redraw);
+                OA_CHECK(shell.values()[std::string(stored::language)] == tag);
+                OA_CHECK(model.inputs.language.tag == tag);
+            }
+            break;
+        case Action::open_folder:
+            OA_CHECK(send({.action = action, .entry = brain}) == layer::LayerAnswer::redraw);
+            OA_CHECK(run.opened == std::vector<fs::path>{folder});
+            break;
+        case Action::add_registry:
+            OA_CHECK(send({.action = action}) == layer::LayerAnswer::redraw);
+            OA_CHECK(run.probe.control("add-registry.url"));
+            OA_CHECK(run.probe.key(keys::escape));
+            break;
+        case Action::get:
+        case Action::update:
+        case Action::update_all:
+        case Action::cancel:
+        case Action::retry:
+        case Action::play_now:
+        case Action::switch_off:
+        case Action::homepage:
+        case Action::check_now:
+        case Action::add_mirror:
+        case Action::remove_registry:
+        case Action::set_registry:
+        case Action::refresh_registry:
+        case Action::uninstall:
+        case Action::get_with:
+        case Action::use_layout:
+        case Action::edit_keys:
+        case Action::watch_replay:
+        case Action::keep_replays:
+        case Action::open_replay_folder:
+        case Action::turn_on_recording:
+        case Action::open_replay_file:
+        case Action::delete_replays: {
+            const auto* before = run.probe.layer().top();
+            const auto answer = send({.action = action, .registry = "absent"});
+            if (answer != layer::LayerAnswer::redraw)
+                std::fprintf(stderr, "Unhandled Library action %d\n", index);
+            OA_CHECK(answer == layer::LayerAnswer::redraw);
+            if (run.probe.layer().top() != before)
+                OA_CHECK(run.probe.key(keys::escape));
+            break;
+        }
+        }
+    }
+}
+
 /// Play now and Switch off ask the shell and read the packages again, and the
 /// mod they leave in use is the one marked playing.
 void the_library_plays_a_package() {
@@ -1339,7 +1558,12 @@ void the_library_plays_a_package() {
     OA_CHECK(shelf.calls == 1 && shelf.action == library::Action::play_now);
     OA_CHECK(!run.probe.control("library.action.play-now"));
     OA_CHECK(run.probe.press("library.action.switch-off"));
+    OA_CHECK(shelf.calls == 1 && run.probe.control("prompt.switch"));
+    OA_CHECK(run.probe.press("prompt.cancel"));
+    OA_CHECK(shelf.calls == 1 && run.probe.press("library.action.switch-off"));
+    OA_CHECK(run.probe.press("prompt.switch"));
     OA_CHECK(shelf.calls == 2 && shelf.action == library::Action::switch_off);
+    (void)run.screens.update();
     OA_CHECK(run.probe.control("library.action.play-now").has_value());
     game_switch::set_switch_hooks({});
 }
@@ -1754,6 +1978,7 @@ int main() {
     notices_show_one_at_a_time();
     a_finger_reaches_a_button_beside_it();
     settings_are_kept_and_put_back();
+    the_games_page_opens_the_atlas();
     the_games_page_reaches_the_folders();
     kingdoms_offers_three_renderers();
     statistics_shown_for_the_run_are_not_stored();
@@ -1771,6 +1996,7 @@ int main() {
     games_asks_for_the_games_own_keys();
     the_library_button_counts_the_packages();
     settings_lists_the_librarys_mods();
+    the_library_actions();
     the_library_plays_a_package();
     a_battles_library();
     uninstall_asks_first();

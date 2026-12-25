@@ -146,6 +146,7 @@ struct Summary {
     std::string refusal; ///< why it cannot be played, empty when its header can be read
     std::string mod;     ///< the mod played, empty for none
     bool relayed{};      ///< it was made from Core Prime's relay logs
+    bool skirmish{};     ///< the players shared one machine
     uint32_t end_tick{}; ///< the game's last tick, 0 when it was cut short
     /// When the game began, in milliseconds since 1970. Zero when the file does not say.
     uint64_t started_ms{};

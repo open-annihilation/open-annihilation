@@ -376,7 +376,7 @@ std::string step_battle(
         if (auto problem = open_battle_desktop(state, store); !problem.empty())
             return problem;
         // Only this machine's player is told: nothing about a recording is sent.
-        if (const auto note = state.room ? state.room->take_recording_note() : std::string{};
+        if (const auto note = state.room ? state.room->take_recording_note() : state.recording_note;
             !note.empty())
             leader_board_hooks(state).announce(&state, note.c_str());
         if (auto problem = open_aims(state, store); !problem.empty())

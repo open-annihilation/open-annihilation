@@ -83,6 +83,9 @@ Annihilation, is in [src/totala/app](../../totala/app/README.md#the-oa-layer).
   [`oa::ui::replay_shelf`](../replay-shelf/README.md) makes the shelf, fills
   it and frees it. With `match_tabs` set, as Kingdoms sets it, the Library
   opened over a match keeps every tab, at Settings' place and size.
+- `oa/ui/oa_layer/registry_screen.hpp` opens the Add registry and Add
+  mirror window for either game. The game's `RegistryHost` supplies its
+  content service and refreshes the Library after the player confirms.
 - `oa/ui/oa_layer/challenge_screen.hpp`: `ChallengeWatch`, the check that the
   player is a person, for either game. A game hands it once a frame its
   download queue (`ChallengeQueue`) and the Library's games, whose demos
