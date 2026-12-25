@@ -271,7 +271,7 @@ def check_hum(client, workdir, wrong):
 
 
 def load_fight(client):
-    """Loads the staged fight from the main menu."""
+    """Loads the staged fight from the main menu and pauses it for the music warm-up."""
     wait_screen(client, "main_menu")
     click(client, "SINGLE")
     wait_screen(client, "single_player")
@@ -279,8 +279,10 @@ def load_fight(client):
     wait_screen(client, "load_game")
     click(client, "LOAD")
     wait_screen(client, "match", wait_ms=pages.MATCH_WAIT_MS)
-    # A loaded game opens paused, as in 3.1c, and the pause leaves the music on.
-    require(client.body("game.status").get("paused") is True, "the loaded game is not paused")
+    # --save-after saved a running skirmish. Pause holds the fight but leaves the music on.
+    require(client.body("game.status").get("paused") is False, "the running save loaded paused")
+    client.call("game.pause", {"paused": True})
+    require(client.body("game.status").get("paused") is True, "Pause did not hold the fight")
 
 
 def walk(client, workdir, mix, wrong):
