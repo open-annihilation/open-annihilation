@@ -268,6 +268,7 @@ struct WarConsole::State {
     screens::ChatRules rules{};
 
     bool public_chat{};
+    bool answering_battle_command{};
     std::vector<shown::DialogueRow> heard{};
 
     RoomTree tree{};
@@ -313,6 +314,13 @@ struct WarConsole::State {
 
     static constexpr std::size_t kept_lines = 500;
 
+    /// Queues a gathering line or a local reply for the battle room.
+    void hear(std::string text, LineStyle style) {
+        if (heard.size() == kept_lines)
+            heard.erase(heard.begin());
+        heard.push_back({.text = std::move(text), .colour = line_colour(style)});
+    }
+
     void say(std::string_view text, LineStyle style) {
         if (lines.size() == kept_lines)
             lines.erase(lines.begin());
@@ -347,12 +355,18 @@ struct WarConsole::State {
         screens::ChatUi ui{};
         ui.user = this;
         ui.print_line = [](void* user, const char* text, int32_t color, bool) {
-            static_cast<State*>(user)->say(text, static_cast<LineStyle>(color));
+            State& s = *static_cast<State*>(user);
+            if (s.answering_battle_command)
+                s.hear(text, static_cast<LineStyle>(color));
+            else
+                s.say(text, static_cast<LineStyle>(color));
         };
         ui.message_box = [](void* user, const char* text) {
             // What a dialogue asked for is answered over it.
             State& s = *static_cast<State*>(user);
-            if (!s.gatherings->tell(text))
+            if (s.answering_battle_command)
+                s.hear(text, LineStyle::system);
+            else if (!s.gatherings->tell(text))
                 s.tell(text);
         };
         session.system_font = static_cast<int32_t>(LineStyle::system);
@@ -1210,8 +1224,12 @@ void WarConsole::room_entered(int32_t result) {
     if (state_->public_chat) {
         // Only the talk and people come into the battle room, not the list of battles.
         state_->member_houses.clear();
-        if (result != 0)
+        if (result != 0) {
             state_->session.pending_room_id = 0;
+            state_->hear(
+                "<Couldn't re-enter gathering. Chat temporarily disabled>", LineStyle::system
+            );
+        }
         screens::chat_enter_pending_room(&state_->chat);
         state_->changed();
         return;
@@ -1232,7 +1250,7 @@ void WarConsole::room_member(
     int32_t rank,
     const char* allegiance
 ) {
-    if (!state_->open)
+    if (!state_->open || (state_->public_chat && !state_->session.room_id))
         return;
     screens::chat_update_player(
         &state_->chat,
@@ -1258,17 +1276,16 @@ void WarConsole::chat_message(uint32_t user_id, const char* text) {
     State& s = *state_;
     if (!s.open || text == nullptr || screens::chat_is_silenced(&s.chat, user_id))
         return;
+    // Battle lines arrive through the seats, even when the speaker is staff.
+    if (s.public_chat && (!s.session.room_id || user_id == s.session.self_user_id ||
+                          std::string_view(text).find(kIntelMark) != std::string_view::npos))
+        return;
     const auto* player = screens::chat_find_player(&s.chat, user_id);
-    const ChatLine line =
-        spoken_line(player ? player->name : kUnknownName, text, s.privileged(player));
-    if (!s.public_chat) {
+    ChatLine line = spoken_line(player ? player->name : kUnknownName, text, s.privileged(player));
+    if (s.public_chat)
+        s.hear(std::move(line.text), line.style);
+    else
         s.say(line.text, line.style);
-    } else if (s.session.room_id != 0 && user_id != s.session.self_user_id) {
-        // The player already read their own line in the battle room.
-        if (s.heard.size() == State::kept_lines)
-            s.heard.erase(s.heard.begin());
-        s.heard.push_back({.text = line.text, .colour = line_colour(line.style)});
-    }
 }
 
 void WarConsole::game_message(const char* text) {
@@ -1286,6 +1303,19 @@ void WarConsole::set_public_chat(bool enabled) {
     }
     s.public_chat = true;
     s.enter(Room{last_.area, last_.room, s.title}, false, last_.password.c_str());
+}
+
+bool WarConsole::battle_command(std::string_view text) {
+    State& s = *state_;
+    if (!text.starts_with('+'))
+        return false;
+    const bool joined = s.public_chat && s.session.room_id != 0;
+    s.answering_battle_command = true;
+    const bool handled = screens::chat_submit_directed(
+        &s.chat, std::string(text).c_str(), joined ? nullptr : shown::whisper_disabled
+    );
+    s.answering_battle_command = false;
+    return handled;
 }
 
 void WarConsole::say_in_gathering(std::string_view text) {

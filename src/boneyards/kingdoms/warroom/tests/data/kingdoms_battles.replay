@@ -18,6 +18,7 @@ entered 7 44 0
 member 7 44 1 1 5 2 A oa_check
 member 7 44 7 3 9 4 A Kirenna
 said 7 44 7 Welcome, traveller.
+said 7 44 7 <Eg91>hello
 echo on
 left 7 44 0
 

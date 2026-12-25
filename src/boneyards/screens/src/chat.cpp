@@ -704,6 +704,26 @@ void chat_set_whisper_lock(ChatConsole* c, std::uint32_t user_id, bool lock) {
     }
 }
 
+bool chat_submit_directed(ChatConsole* c, const char* text, const char* whisper_disabled) {
+    if (*text != '+')
+        return false;
+    char line[kChatLineCapacity];
+    copy_chars(line, sizeof line, text, kChatLineCharacters);
+    const char* line_end = line + std::strlen(line);
+    Scanner scan{line};
+    const char* word = scan_token(&scan);
+    if (is_one_of(word, "+w", "+whisper")) {
+        if (whisper_disabled)
+            show_message(c, whisper_disabled);
+        else
+            command_whisper(c, &scan, line_end);
+    } else if (is_one_of(word, "+p", "+page"))
+        command_page(c, &scan, line_end);
+    else
+        return false;
+    return true;
+}
+
 bool chat_submit_input(ChatConsole* c) {
     char line[kChatLineCapacity];
     copy_chars(line, sizeof line, c->input, kChatLineCharacters);
@@ -751,6 +771,8 @@ bool chat_submit_input(ChatConsole* c) {
         cursor = line;
     }
 
+    if (chat_submit_directed(c, cursor))
+        return true;
     char whole_line[kChatLineCapacity];
     copy_bounded(whole_line, sizeof whole_line, cursor);
     const char* line_end = cursor + std::strlen(cursor);
@@ -759,11 +781,7 @@ bool chat_submit_input(ChatConsole* c) {
     if (word == nullptr)
         word = "";
 
-    if (is_one_of(word, "+w", "+whisper"))
-        command_whisper(c, &scan, line_end);
-    else if (is_one_of(word, "+p", "+page"))
-        command_page(c, &scan, line_end);
-    else if (c->rules != nullptr) {
+    if (c->rules != nullptr) {
         if (!c->rules->command(c, word))
             c->service->send_chat(
                 c->service->user, c->session->room_id, c->session->area_id, 0, whole_line

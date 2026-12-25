@@ -135,6 +135,13 @@ class FrontDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoo
     /// The console under the dialogues owns the gathering throughout a battle.
     void set_public_chat(bool enabled) override { under_.set_public_chat(enabled); }
 
+    /// Lets the console handle directed commands from the battle room.
+    /// @param text the trimmed input line
+    /// @return true when the command consumed the line
+    [[nodiscard]] bool battle_command(std::string_view text) override {
+        return under_.battle_command(text);
+    }
+
     /// Sends a public line from the battle room.
     void say_in_gathering(std::string_view text) override { under_.say_in_gathering(text); }
 

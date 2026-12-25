@@ -152,6 +152,11 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     /// Joins or leaves the gathering from the battle room.
     void set_public_chat(bool enabled) override;
 
+    /// Handles a battle room whisper or page and keeps the reply in the room.
+    /// @param text the trimmed input line
+    /// @return true if the line was a directed command
+    [[nodiscard]] bool battle_command(std::string_view text) override;
+
     /// Sends the player's words with the battle room's mark.
     void say_in_gathering(std::string_view text) override;
 

@@ -455,14 +455,19 @@ bool take_room_line(Runtime& runtime) {
                                           : "Recording of network games is off.";
         runtime.pending.push_back(notice);
     } else if (!line.empty()) {
+        auto* console =
+            runtime.war_room_launch_active ? war_room_dialogue(runtime.online_table) : nullptr;
+        if (console && console->battle_command(line)) {
+            runtime.menu->set_chat({}, {});
+            return true;
+        }
         // A player alone in the room reads what they say too.
         const bool alone = runtime.lan->stage() == LanStage::waiting;
         notice = alone ? std::string{} : runtime.lan->send_chat(line);
         if (notice.empty()) {
             show_room_line(runtime, runtime.lan->game().local_seat, line);
-            if (runtime.public_chat)
-                if (auto* console = war_room_dialogue(runtime.online_table))
-                    console->say_in_gathering(line);
+            if (runtime.public_chat && console)
+                console->say_in_gathering(line);
         }
     }
     runtime.menu->set_chat({}, std::move(notice));
@@ -1219,7 +1224,8 @@ bool take_room_chat(Runtime& runtime) {
     uint32_t seat{};
     std::string text;
     bool arrived = fill_people_list(runtime);
-    if (runtime.public_chat) {
+    // A command can give local feedback even with Public Chat off.
+    if (runtime.war_room_launch_active) {
         if (auto* console = war_room_dialogue(runtime.online_table)) {
             auto heard = console->take_gathering_chat();
             if (!heard.empty()) {

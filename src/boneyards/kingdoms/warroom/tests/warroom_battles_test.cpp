@@ -354,6 +354,14 @@ std::set<Pixel> shape(const Run& a, const Run& b, const Box& box) {
 /// The lamp joins and leaves the gathering. Its first line stands at the foot of the list.
 void check_public_chat(const std::filesystem::path& folder) {
     auto steps = on_battles(folder);
+    steps.push_back({"", [](WarRoomSession& session) {
+                         bool marked = false;
+                         for (const auto& list : session.console().lists())
+                             if (list.control == "ChatResults")
+                                 for (const auto& row : list.rows)
+                                     marked |= row.text == "Kirenna: hello";
+                         OA_CHECK(marked);
+                     }});
     add(steps, kHost);
     add(steps, letters("dawn"));
     add(steps, kOkay, 10);
@@ -362,6 +370,7 @@ void check_public_chat(const std::filesystem::path& folder) {
     add(steps, away);
     const Run alone = battles(folder, steps);
     OA_CHECK(alone.output.find("Multiplayer screen bybattlemenumulti") != std::string::npos);
+    const auto hosted = steps;
     add(steps, lamp, 8);
     add(steps, away);
     const Run together = battles(folder, steps);
@@ -370,6 +379,7 @@ void check_public_chat(const std::filesystem::path& folder) {
     OA_CHECK(!shape(alone, together, people).empty());
     OA_CHECK(!shape(alone, together, first).empty());
     OA_CHECK(shape(alone, together, above).empty());
+    const auto joined = steps;
     add(steps, letters("hello"));
     add(steps, kEnter, 5);
     add(steps, lamp, 5);
@@ -405,6 +415,88 @@ void check_public_chat(const std::filesystem::path& folder) {
     OA_CHECK(shape(alone, left, people).empty());
     OA_CHECK(!shape(alone, left, {67, 311, 220, 17}).empty());
     OA_CHECK(shape(alone, left, {67, 190, 220, 121}).empty());
+
+    // Only the ordinary greeting reaches the room from the hall. Read the
+    // feed after each pump, before the room takes the lines for its list.
+    steps = hosted;
+    std::vector<std::string> heard;
+    const auto listen = [&](WarRoomSession& session) {
+        for (const auto& line : session.dialogue().take_gathering_chat())
+            heard.push_back(line.text);
+    };
+    steps.push_back({lamp});
+    for (int i = 0; i < 8; ++i)
+        steps.push_back({"", listen});
+    battles(folder, steps);
+    OA_CHECK(heard == std::vector<std::string>{"Kirenna: Welcome, traveller."});
+
+    // The room's Enter key must consume even an unsuccessful directed command.
+    const auto send = [&](const std::string& line) {
+        add(steps, R"({"kind":"text","text":")" + line + R"("},)" + kEnter);
+    };
+    steps = joined;
+    send("+whisper Kirenna secret");
+    send("+w Kirenna second");
+    send("+page Mor meet here");
+    send("+p Vex wait");
+    send("+w nobody missing");
+    std::vector<std::string> messages;
+    const auto collect = [&](WarRoomSession&) {
+        oa::boneyards::ReplaySent sent{};
+        for (std::size_t i = 0; oa::boneyards::rover_replay_sent(i, &sent); ++i) {
+            if (sent.request == Request::say) {
+                OA_CHECK(sent.area_id == 7 && sent.room_id == 44);
+                messages.push_back(std::to_string(sent.target_user_id) + " " + sent.text);
+            } else if (sent.request == Request::page)
+                messages.push_back(std::string("page ") + sent.name + " " + sent.text);
+        }
+    };
+    steps.push_back({"", collect});
+    const Run directed = battles(folder, steps);
+    const std::vector<std::string> wanted{
+        "7 <Eg95> secret", "7 <Eg95> second", "page Mor meet here", "page Vex wait"
+    };
+    OA_CHECK(messages == wanted);
+    OA_CHECK(directed.output.find("Kingdoms war room chat ") == std::string::npos);
+    // The greeting, two whisper echoes and the missing user's notice.
+    OA_CHECK(!shape(alone, directed, {67, 294, 220, 17}).empty());
+
+    // The replay normally accepts every visit. Refuse just the second,
+    // leaving its late member and chat reports in flight.
+    steps = hosted;
+    decltype(oa::boneyards::rover_session()->events.room_entered) entered_room{};
+    steps.push_back({lamp, [&](WarRoomSession&) {
+                         auto& events = oa::boneyards::rover_session()->events;
+                         entered_room = events.room_entered;
+                         events.room_entered = [](void* user, int32_t) {
+                             static_cast<WarRoomSession*>(user)->console().room_entered(1);
+                         };
+                     }});
+    heard.clear();
+    for (int i = 0; i < 8; ++i)
+        steps.push_back({"", listen});
+    steps.push_back({away, [&](WarRoomSession& session) {
+                         oa::boneyards::rover_session()->events.room_entered = entered_room;
+                         OA_CHECK(session.console().area() == 0);
+                     }});
+    const Run refused = battles(folder, steps);
+    OA_CHECK(
+        heard ==
+        std::vector<std::string>{"<Couldn't re-enter gathering. Chat temporarily disabled>"}
+    );
+    OA_CHECK(shape(alone, refused, people).empty());
+    messages.clear();
+    send("room only");
+    send("+whisper Kirenna unavailable");
+    add(steps, lamp);
+    add(steps, lamp, 8);
+    add(steps, away);
+    send("back");
+    steps.push_back({"", collect});
+    const Run retried = battles(folder, steps);
+    OA_CHECK(messages == std::vector<std::string>{"0 <Eg91>back"});
+    OA_CHECK(retried.output.find("unavailable") == std::string::npos);
+    OA_CHECK(shape(together, retried, people).empty());
 }
 
 /// The password dialogue draws as many asterisks as letters typed: the marks

@@ -467,6 +467,10 @@ def start_side(
     address = overlay_check.HOST_OVERLAY if relay is not None else binds[0]
     replay = folder / f"{role}.replay"
     text = replay_text(role, address, fields, password, launches, changes, crusades)
+    if pair == "live":
+        text += f"member 1 {HALL} 13 3 9 4 A Kirenna\n"
+        if role == "join":
+            text += f"said 1 {HALL} 11 <Eg91>hello\n"
     replay.write_text(text, encoding="utf-8")
     choices = [FOUR_PLAYERS] if changes == FOUR else []
     steps = entry_steps(role, PLAYERS[role][0], PASSWORD, crusades, choices) | (steps or {})
@@ -703,12 +707,15 @@ def leave_steps(frame):
 def play_live(args):
     """An overlay launch the players start, and leave by the battle menu."""
     leaving = leave_steps(2400)
-    host_steps = {900: click(*CHAT), 910: type_line("hello")}
+    lamp = click(366, 376)
+    host_steps = {850: lamp, 900: click(*CHAT), 910: type_line("hello")}
+    for frame, command in ((950, "+w Kirenna secret"), (990, "+page Kirenna wait")):
+        host_steps[frame] = [{"kind": "text", "text": command}] + type_keys("\r")
     host_steps |= {frame: click(*PLAY) for frame in range(1500, 2000, 60)}
     relay = overlay_check.Relay(args.relay)
     sides = []
     try:
-        for role, steps in (("host", host_steps), ("join", {1200: click(*READY)})):
+        for role, steps in (("host", host_steps), ("join", {850: lamp, 1200: click(*READY)})):
             sides.append(
                 start_side(
                     args, "live", role, relay, frames=3600, steps=steps | leaving, headless=False
@@ -730,6 +737,9 @@ def play_live(args):
             "room, chat, own button, return": in_order(
                 text, BATTLE_ROOM, CHAT_LINE, pressed, RETURNED, PASSED
             ),
+            "only the greeting reaches the seats": [
+                line for line in text.splitlines() if line.startswith("Kingdoms war room chat ")
+            ] == [CHAT_LINE],
             "no battle before the button": started is not None
             and 0 <= text.find(pressed) < started.start(),
             "past tick 1": bool(ticks) and max(ticks) > 1,

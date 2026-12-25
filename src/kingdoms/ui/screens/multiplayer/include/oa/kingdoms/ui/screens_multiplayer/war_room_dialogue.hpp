@@ -20,6 +20,11 @@
 
 namespace oa::kingdoms::ui::screens_multiplayer {
 
+/// Explains how to enable whispers from a battle room.
+inline constexpr const char* whisper_disabled =
+    "<Whisper disabled while not in gathering. Click the button at the end of the chat line "
+    "to re-enter the gathering>";
+
 /// The sample a dialogue's picture leaves see-through.
 inline constexpr uint16_t dialogue_clear_sample = 0x7c1f;
 
@@ -227,6 +232,13 @@ class WarRoomDialogue {
 
     /// Leaves the gathering for a private battle room or joins it again.
     virtual void set_public_chat([[maybe_unused]] bool enabled) {}
+
+    /// Handles a whisper or page before the battle room sends ordinary chat.
+    /// @param text the trimmed input line
+    /// @return true when the command consumed the line, even on failure
+    [[nodiscard]] virtual bool battle_command([[maybe_unused]] std::string_view text) {
+        return false;
+    }
 
     /// Sends a battle room line to the gathering.
     virtual void say_in_gathering([[maybe_unused]] std::string_view text) {}
