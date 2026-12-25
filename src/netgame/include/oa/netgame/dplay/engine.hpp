@@ -63,6 +63,12 @@ inline constexpr std::size_t max_sessions = 16;
 inline constexpr std::size_t receive_queue_bytes = 0x20000;
 inline constexpr std::size_t receive_queue_entries = 1024;
 inline constexpr uint32_t reservation_timeout_ms = 60000;
+/// Age from which an unused reservation gives way when the places run out, in
+/// milliseconds. A joining machine uses its id one round trip after the reply.
+inline constexpr uint32_t reservation_grace_ms = 5000;
+/// Unused reservations one machine can hold in play: its system player and ten players.
+/// Those of an address holding more give way whatever their age.
+inline constexpr uint32_t max_machine_reservations = 11;
 /// Period of the ping timer, in milliseconds.
 inline constexpr uint32_t ping_period_ms = 35000;
 /// Pings a silent machine is sent before it is dropped.
@@ -194,6 +200,7 @@ struct EnginePlayer {
     bool local{};
     bool reserved{}; // host: id issued, player not yet announced
     uint32_t reserved_at{};
+    Address reserved_for{}; ///< host: where the id's request arrived from
     /// Remote system player: messages heard from its machine since the ping
     /// timer last elapsed.
     uint32_t chatter_count{};

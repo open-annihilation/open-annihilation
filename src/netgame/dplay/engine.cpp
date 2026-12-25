@@ -108,6 +108,22 @@ Address sender_endpoint(const Address& header, const Address& source) {
     return a;
 }
 
+bool same_ip(const Address& a, const Address& b) {
+    return std::memcmp(a.ip, b.ip, sizeof a.ip) == 0;
+}
+
+/// Tells whether a reservation may be used by the machine a message came from.
+///
+/// Only the address counts: a machine may use another port for each message.
+///
+/// @param p Reservation.
+/// @param source Address the message arrived from.
+/// @return True when the id was requested from there, or either address is unknown (0.0.0.0).
+bool reserved_for_sender(const EnginePlayer& p, const Address& source) {
+    return address_ip_is_zero(p.reserved_for) || address_ip_is_zero(source) ||
+           same_ip(p.reserved_for, source);
+}
+
 Address own_stream(const Engine* e) {
     return e->config.stream;
 }
@@ -682,17 +698,70 @@ void host_enum_request(Engine* e, const Message& m, const Address& source) {
     (void)send_stream(e, sender_endpoint(m.reply_to, source), n);
 }
 
+/// Finds the unused reservation that gives way when a request finds no place left.
+///
+/// It is the oldest one of the address holding the most, which must hold
+/// more than one and more than the requester does. Several machines can share
+/// an address, so while it holds no more than one machine can use, only a
+/// reservation older than reservation_grace_ms gives way.
+///
+/// @param e Engine holding the players.
+/// @param source Address the request arrived from.
+/// @param application True when only application players' places have run out.
+/// @param now Current time in milliseconds.
+/// @return The reservation, or null when the request must be refused.
+EnginePlayer*
+yielding_reservation(Engine* e, const Address& source, bool application, uint32_t now) {
+    const auto counted = [application](const EnginePlayer& p) {
+        return p.reserved && !(application && is_system(p.info));
+    };
+    const auto held_by = [e, counted](const Address& from) {
+        uint32_t n = 0;
+        for (const auto& p : e->players)
+            if (counted(p) && same_ip(p.reserved_for, from))
+                ++n;
+        return n;
+    };
+    const uint32_t own = held_by(source);
+    uint32_t most = own > 1 ? own : 1;
+    EnginePlayer* oldest = nullptr;
+    for (auto& p : e->players) {
+        if (!counted(p) || address_ip_is_zero(p.reserved_for))
+            continue;
+        const uint32_t held = held_by(p.reserved_for);
+        if (held > most || (oldest != nullptr && held == most &&
+                            now - p.reserved_at > now - oldest->reserved_at)) {
+            most = held;
+            oldest = &p;
+        }
+    }
+    if (oldest != nullptr && most <= max_machine_reservations &&
+        now - oldest->reserved_at <= reservation_grace_ms)
+        return nullptr;
+    return oldest;
+}
+
 void host_request_player_id(Engine* e, const Message& m, const Address& source, uint32_t now) {
     const bool system = (m.flags & player_flag::system_player) != 0;
     uint32_t result = result::ok;
-    EnginePlayer* slot = free_slot(e);
-    const std::size_t id_slot = free_id_slot(e);
-    if (slot == nullptr || id_slot == max_players)
-        result = result::cant_create_player;
-    else if (
+    const bool closed =
         system &&
-        (e->desc.flags & (session_flag::new_players_disabled | session_flag::join_disabled)) != 0
-    )
+        (e->desc.flags & (session_flag::new_players_disabled | session_flag::join_disabled)) != 0;
+    const bool players_full =
+        !system && e->desc.max_players != 0 && app_player_load(e) >= e->desc.max_players;
+    EnginePlayer* slot = free_slot(e);
+    // Chosen before a reservation gives way, so that its id is issued again
+    // only when no other is left.
+    std::size_t id_slot = free_id_slot(e);
+    if (!closed && (players_full || slot == nullptr || id_slot == max_players))
+        if (EnginePlayer* yielding = yielding_reservation(e, source, players_full, now);
+            yielding != nullptr) {
+            *yielding = EnginePlayer{};
+            slot = yielding;
+            if (id_slot == max_players)
+                id_slot = free_id_slot(e);
+        }
+    if (closed || slot == nullptr || id_slot == max_players)
         result = result::cant_create_player;
     else if (!system && e->desc.max_players != 0 && app_player_load(e) >= e->desc.max_players)
         result = result::cant_create_player;
@@ -702,6 +771,7 @@ void host_request_player_id(Engine* e, const Message& m, const Address& source, 
         *slot = EnginePlayer{};
         slot->reserved = true;
         slot->reserved_at = now;
+        slot->reserved_for = source;
         slot->info.id = id;
         slot->info.flags = m.flags & (player_flag::system_player);
     }
@@ -713,7 +783,8 @@ void host_request_player_id(Engine* e, const Message& m, const Address& source, 
 void host_add_forward_request(Engine* e, const Message& m, const Address& source) {
     EnginePlayer* slot = nullptr;
     for (auto& p : e->players)
-        if (p.reserved && p.info.id == m.player.id && is_system(p.info))
+        if (p.reserved && p.info.id == m.player.id && is_system(p.info) &&
+            reserved_for_sender(p, source))
             slot = &p;
     const Address reply = sender_endpoint(m.reply_to, source);
     if (slot == nullptr || !is_system(m.player)) {

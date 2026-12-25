@@ -1475,6 +1475,223 @@ void a_player_created_during_another_join_reaches_every_machine() {
     g_wire = nullptr;
 }
 
+// ---- id reservations ----
+
+/// Asks the host for a player id and reads its answer.
+///
+/// @param host Machine hosting.
+/// @param from Machine asking; its address and stream port are the request's.
+/// @param flags Player flags of the request.
+/// @param now Current time in milliseconds.
+/// @param[out] id The id given, or 0.
+/// @return The answer's result code.
+uint32_t request_id(Node* host, const Node* from, uint32_t flags, uint32_t now, uint32_t* id) {
+    uint8_t bytes[256];
+    const std::size_t n =
+        encode_request_player_id(from->engine.config.stream, flags, bytes, sizeof bytes);
+    engine_on_stream(&host->engine, from->source, bytes, n, now);
+    Message m{};
+    CHECK(last_sent(command::request_player_reply, &m));
+    g_wire->in_flight.clear();
+    *id = m.player_id;
+    return m.result;
+}
+
+/// Asks the host to admit a system player, without delivering the answer.
+///
+/// @param host Machine hosting.
+/// @param from Machine asking.
+/// @param id The system player's id.
+/// @param now Current time in milliseconds.
+void request_admission(Node* host, const Node* from, uint32_t id, uint32_t now) {
+    PlayerInfo player{};
+    player.id = id;
+    player.system_id = id;
+    player.flags = player_flag::system_player;
+    player.version = protocol_version;
+    player.has_addresses = true;
+    player.stream = from->engine.config.stream;
+    player.datagram = from->engine.config.datagram;
+    uint8_t bytes[512];
+    const std::size_t n = encode_player_message(
+        from->engine.config.stream,
+        command::add_forward_request,
+        0,
+        player,
+        "",
+        host->engine.desc.reserved[0],
+        bytes,
+        sizeof bytes
+    );
+    CHECK(n != 0);
+    engine_on_stream(&host->engine, from->source, bytes, n, now);
+    g_wire->in_flight.clear();
+}
+
+constexpr uint32_t system_request = player_flag::system_player | player_flag::local;
+constexpr uint32_t player_request = player_flag::local;
+
+// An address that reserves every id and never uses one keeps nobody out.
+void a_flood_of_id_requests_leaves_room_for_a_joiner() {
+    current_test = "a_flood_of_id_requests_leaves_room_for_a_joiner";
+    Wire wire;
+    g_wire = &wire;
+    auto host = make_node(1, 2300, 61);
+    auto flooder = make_node(2, 2301, 63);
+    auto joiner = make_node(3, 2302, 65);
+    wire.nodes[0] = host.get();
+    wire.nodes[1] = flooder.get();
+    wire.nodes[2] = joiner.get();
+    uint32_t host_player = 0, player = 0, id = 0;
+    CHECK(host_with_player(host.get(), session_flag::migrate_host, &host_player));
+    for (std::size_t i = 0; i < max_players; ++i)
+        (void)request_id(host.get(), flooder.get(), system_request, 0, &id);
+    CHECK(
+        request_id(host.get(), flooder.get(), system_request, 0, &id) == result::cant_create_player
+    );
+    CHECK(join_with_player(joiner.get(), &player));
+    CHECK(engine_find_player(&host->engine, joiner->engine.system_id) != nullptr);
+    CHECK(has_application_player(host->engine, player));
+    g_wire = nullptr;
+}
+
+// The places of a game's players come free of the one address that holds
+// them unused, once they are old enough to have been abandoned.
+void unused_player_places_give_way_to_another_machine() {
+    current_test = "unused_player_places_give_way_to_another_machine";
+    Wire wire;
+    g_wire = &wire;
+    auto host = make_node(1, 2300, 71);
+    auto flooder = make_node(2, 2301, 73);
+    auto joiner = make_node(3, 2302, 75);
+    wire.nodes[0] = host.get();
+    wire.nodes[1] = flooder.get();
+    wire.nodes[2] = joiner.get();
+    uint32_t host_player = 0, id = 0, first = 0;
+    CHECK(host_with_player(host.get(), session_flag::migrate_host, &host_player));
+    CHECK(request_id(host.get(), flooder.get(), player_request, 0, &first) == result::ok);
+    for (int i = 0; i < 6; ++i)
+        CHECK(request_id(host.get(), flooder.get(), player_request, 0, &id) == result::ok);
+    const uint32_t later = reservation_grace_ms + 1;
+    CHECK(
+        request_id(host.get(), joiner.get(), player_request, reservation_grace_ms, &id) ==
+        result::cant_create_player
+    );
+    CHECK(
+        request_id(host.get(), flooder.get(), player_request, later, &id) ==
+        result::cant_create_player
+    );
+    CHECK(request_id(host.get(), joiner.get(), player_request, later, &id) == result::ok);
+    CHECK(id != 0 && id != first);
+    g_wire = nullptr;
+}
+
+// One machine may ask for its system player and ten players back to back,
+// and use them all afterwards.
+void one_machine_reserves_a_full_set_of_players() {
+    current_test = "one_machine_reserves_a_full_set_of_players";
+    Wire wire;
+    g_wire = &wire;
+    auto host = make_node(1, 2300, 81);
+    auto machine = make_node(2, 2301, 83);
+    wire.nodes[0] = host.get();
+    wire.nodes[1] = machine.get();
+    SessionDesc desc{};
+    std::memcpy(desc.application_guid, application_guid, 16);
+    desc.max_players = 10;
+    CHECK(engine_host(&host->engine, desc, "Game", "", 0) == result::ok);
+    uint32_t system_id = 0;
+    CHECK(request_id(host.get(), machine.get(), system_request, 0, &system_id) == result::ok);
+    std::vector<uint32_t> ids;
+    for (int i = 0; i < 10; ++i) {
+        uint32_t id = 0;
+        CHECK(request_id(host.get(), machine.get(), player_request, 0, &id) == result::ok);
+        ids.push_back(id);
+    }
+    request_admission(host.get(), machine.get(), system_id, 0);
+    CHECK(engine_find_player(&host->engine, system_id) != nullptr);
+    for (const uint32_t id : ids) {
+        PlayerInfo player{};
+        player.id = id;
+        player.system_id = system_id;
+        player.version = protocol_version;
+        uint8_t bytes[512];
+        const std::size_t n = encode_player_message(
+            machine->engine.config.stream,
+            command::create_player,
+            0,
+            player,
+            nullptr,
+            0,
+            bytes,
+            sizeof bytes
+        );
+        engine_on_stream(&host->engine, machine->source, bytes, n, 0);
+    }
+    CHECK(engine_player_count(&host->engine) == 10);
+    CHECK(distinct_slots(ids, host->engine.id_key));
+    g_wire = nullptr;
+}
+
+// Two machines behind one address join at the same time.
+void two_machines_behind_one_address_join_together() {
+    current_test = "two_machines_behind_one_address_join_together";
+    Wire wire;
+    g_wire = &wire;
+    auto host = make_node(1, 2300, 91);
+    auto a = make_node(2, 2301, 93);
+    auto b = make_node(2, 2302, 95);
+    wire.nodes[0] = host.get();
+    wire.nodes[1] = a.get();
+    wire.nodes[2] = b.get();
+    uint32_t host_player = 0;
+    CHECK(host_with_player(host.get(), session_flag::migrate_host, &host_player));
+    for (Node* n : {a.get(), b.get()})
+        CHECK(engine_enum_sessions(&n->engine, game_application(), everywhere, 0) == result::ok);
+    deliver_all(0);
+    for (Node* n : {a.get(), b.get()}) {
+        CHECK(n->engine.session_count == 1);
+        CHECK(engine_join(&n->engine, n->engine.sessions[0].instance, nullptr, 0) == result::ok);
+    }
+    deliver_all(0);
+    CHECK(engine_join_status(&a->engine) == result::ok);
+    CHECK(engine_join_status(&b->engine) == result::ok);
+    CHECK(a->engine.system_id != b->engine.system_id);
+    CHECK(engine_find_player(&host->engine, a->engine.system_id) != nullptr);
+    CHECK(engine_find_player(&host->engine, b->engine.system_id) != nullptr);
+    g_wire = nullptr;
+}
+
+// Only the address that asked for an id is admitted under it, from any
+// port, and only until the reservation expires.
+void a_reservation_is_used_only_from_the_address_that_asked() {
+    current_test = "a_reservation_is_used_only_from_the_address_that_asked";
+    Wire wire;
+    g_wire = &wire;
+    auto host = make_node(1, 2300, 101);
+    auto owner = make_node(2, 2301, 103);
+    auto stranger = make_node(3, 2302, 105);
+    wire.nodes[0] = host.get();
+    wire.nodes[1] = owner.get();
+    wire.nodes[2] = stranger.get();
+    uint32_t host_player = 0, id = 0;
+    CHECK(host_with_player(host.get(), session_flag::migrate_host, &host_player));
+    CHECK(request_id(host.get(), owner.get(), system_request, 0, &id) == result::ok);
+    request_admission(host.get(), stranger.get(), id, 0);
+    Message m{};
+    CHECK(last_sent(command::add_forward_reply, &m) && m.result == result::invalid_player);
+    CHECK(engine_find_player(&host->engine, id) == nullptr);
+    owner->source.port = 40000;
+    request_admission(host.get(), owner.get(), id, 0);
+    CHECK(engine_find_player(&host->engine, id) != nullptr);
+
+    CHECK(request_id(host.get(), stranger.get(), system_request, 0, &id) == result::ok);
+    engine_poll(&host->engine, reservation_timeout_ms + 1);
+    request_admission(host.get(), stranger.get(), id, reservation_timeout_ms + 1);
+    CHECK(engine_find_player(&host->engine, id) == nullptr);
+    g_wire = nullptr;
+}
+
 } // namespace
 
 int main() {
@@ -1495,6 +1712,11 @@ int main() {
     a_search_finds_only_a_game_under_its_application_guid();
     a_two_player_game_announces_the_joining_player_once();
     a_player_created_during_another_join_reaches_every_machine();
+    a_flood_of_id_requests_leaves_room_for_a_joiner();
+    unused_player_places_give_way_to_another_machine();
+    one_machine_reserves_a_full_set_of_players();
+    two_machines_behind_one_address_join_together();
+    a_reservation_is_used_only_from_the_address_that_asked();
     if (failures != 0) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;
