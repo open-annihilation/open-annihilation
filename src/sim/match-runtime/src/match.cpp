@@ -1805,8 +1805,20 @@ void Match::update_sight(sim::unit_spawn::Slot& slot) {
         fault_.note("sight stamp requires the unit's type and owner");
         return;
     }
+    if (!unit_gives_sight(slot.record)) {
+        sim::visibility_state::leave_unit_unseeing(slot.record);
+        return;
+    }
     auto context = sight_context();
     sim::visibility_state::stamp_unit_sight(slot.record, *def, *owner, context);
+}
+
+bool Match::unit_gives_sight(const oa::Unit& unit) const noexcept {
+    constexpr uint32_t sign_bit = 0x80000000U;
+    if (!rules().intel.nanoframes_give_no_sight.enabled ||
+        (std::bit_cast<uint32_t>(unit.build_remaining) & ~sign_bit) == 0)
+        return true;
+    return rules_view().unit_type(unit.type_index).nanoframe_sight;
 }
 
 void Match::update_moving_sight(sim::unit_spawn::Slot& slot) {
@@ -1818,6 +1830,26 @@ void Match::update_moving_sight(sim::unit_spawn::Slot& slot) {
         return;
     }
     auto context = sight_context();
+    if (rules().intel.nanoframes_give_no_sight.enabled) {
+        const bool unseeing = sim::visibility_state::unit_unseeing(slot.record);
+        if (!unit_gives_sight(slot.record)) {
+            // A unit that starts to be built again takes its sight back out.
+            if (!unseeing) {
+                if ((context.visibility_flags & sim::visibility_state::update_sight_grid) != 0)
+                    sim::visibility_state::clear_unit_sight(slot.record, *def, *owner, context);
+                sim::visibility_state::leave_unit_unseeing(slot.record);
+            }
+            return;
+        }
+        // A finished unit is stamped afresh, as creation stamps one. Without
+        // line of sight there is no count to add, and the move below maps
+        // what it sees.
+        if (unseeing &&
+            (context.visibility_flags & sim::visibility_state::update_sight_grid) != 0) {
+            sim::visibility_state::stamp_unit_sight(slot.record, *def, *owner, context);
+            return;
+        }
+    }
     sim::visibility_state::move_unit_sight(slot.record, *def, *owner, context);
 }
 
@@ -1917,6 +1949,9 @@ void Match::update_watch_sight(uint8_t player) {
         const oa::UnitDef* def = unit.type_index != 0 && (unit.flags & OA_UNIT_FLAG_LIVE) != 0
                                      ? oa::world_unit_def_of(&world, &unit)
                                      : nullptr;
+        // A nanoframe that gives no sight is as if it were not there yet.
+        if (def != nullptr && !unit_gives_sight(unit))
+            def = nullptr;
         const bool own = def != nullptr && unit.owner_index == player;
         const bool ally = def != nullptr && !own && allied_vision && owner_allies(unit, player);
         const uint32_t generation =

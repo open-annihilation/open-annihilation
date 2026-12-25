@@ -708,6 +708,7 @@ and the hacks within each follow their titles alphabetically. Scope is
 | --- | --- | --- | --- | --- |
 | [Allied Line of Sight](standard-hacks/intel.allied-los-sharing.md) | `intel.allied-los-sharing` | Allies share line of sight, radar and sonar coverage and unit visibility. | sim | implemented |
 | [Ignore Allied Jammers](standard-hacks/intel.allied-jammers-ignored.md) | `intel.allied-jammers-ignored` | Jammers of the viewer and the viewer's allies no longer jam the viewer's radar. | sim | implemented |
+| [Nanoframes Give No Sight](standard-hacks/intel.nanoframes-give-no-sight.md) | `intel.nanoframes-give-no-sight` | A unit under construction shows its owner nothing around it until it is finished. | sim | implemented |
 
 ### Weapons
 

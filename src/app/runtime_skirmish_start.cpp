@@ -248,7 +248,8 @@ oa::data::defs::UnitDataKeys bound_unit_keys(const oa::data::mod_profile::DataKe
     return {
         bound_key(keys.veterancy_thresholds),
         bound_key(keys.veterancy_accuracy_rate),
-        bound_key(keys.units_build_facings)
+        bound_key(keys.units_build_facings),
+        bound_key(keys.intel_nanoframe_sight)
     };
 }
 

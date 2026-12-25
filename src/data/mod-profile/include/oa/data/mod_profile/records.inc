@@ -717,6 +717,9 @@ struct DataKeyBindings {
     /// projectile whose [DAMAGE] default is 0 skips the area explosion and draws no minimap weapon
     /// alert.
     std::string weapons_no_map_alert{};
+    /// intel.nanoframe-sight (unit files): FBI key NanoframeSight=1: units of this type keep their
+    /// sight while under construction.
+    std::string intel_nanoframe_sight{};
     /// veterancy.thresholds (unit files): FBI key VeterancyThresholds: ascending kill counts for
     /// each veterancy level of this unit type.
     std::string veterancy_thresholds{};

@@ -8306,6 +8306,14 @@
 	it=N/D;
 	}
 
+[Nanoframes Give No Sight]
+	{
+	de=Baugerüste geben keine Sicht;
+	fr=Les ossatures ne donnent pas de vision;
+	es=Los armazones no dan visión;
+	it=Le ossature non danno visuale;
+	}
+
 [NEXT PAGE]
 	{
 	de=NÄCHSTE SEITE;

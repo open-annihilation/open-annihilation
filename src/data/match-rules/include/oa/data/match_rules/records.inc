@@ -689,10 +689,19 @@ struct IntelAlliedJammersIgnored {
     bool operator==(const IntelAlliedJammersIgnored&) const = default;
 };
 
+/// intel.nanoframes-give-no-sight: A unit under construction shows its owner nothing around it
+/// until it is finished; in 3.1c it sees from the moment it is placed.
+struct IntelNanoframesGiveNoSight {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const IntelNanoframesGiveNoSight&) const = default;
+};
+
 /// The rules of every hack in area intel.
 struct IntelRules {
     IntelAlliedLosSharing allied_los_sharing{};
     IntelAlliedJammersIgnored allied_jammers_ignored{};
+    IntelNanoframesGiveNoSight nanoframes_give_no_sight{};
     /// Compares every field.
     bool operator==(const IntelRules&) const = default;
 };

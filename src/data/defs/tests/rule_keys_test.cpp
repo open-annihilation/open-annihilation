@@ -144,6 +144,18 @@ void facings_are_letters() {
     OA_CHECK(issues.build_facings == RuleKeyProblem::unknown_facing);
 }
 
+void nanoframe_sight_key() {
+    const UnitDataKeys keys{nullptr, nullptr, nullptr, "NanoframeSight"};
+    OA_CHECK(keys.any());
+    Parsed parsed{"[UNITINFO]\n{\nnanoframesight=1;\n}\n"};
+    mr::UnitTypeRules data{};
+    OA_CHECK(!read_unit_rule_keys(parsed.block, keys, data).any());
+    OA_CHECK(data.nanoframe_sight);
+    Parsed bare{"[UNITINFO]\n{\nNanoframeSight=2;\n}\n"};
+    (void)read_unit_rule_keys(bare.block, keys, data);
+    OA_CHECK(data == mr::UnitTypeRules{});
+}
+
 void bound_names_are_the_profiles() {
     const UnitDataKeys renamed{"Kills", "Aim", "Faces"};
     Parsed parsed{
@@ -242,6 +254,7 @@ int main() {
     thresholds_are_ascending_kill_counts();
     accuracy_rate_is_a_whole_number();
     facings_are_letters();
+    nanoframe_sight_key();
     bound_names_are_the_profiles();
     preview_keys_are_kept_as_text();
     unit_files_are_read_through_the_boundary();

@@ -183,6 +183,8 @@ SENTENCES = {
         "Allies share line of sight, radar and sonar coverage and unit visibility.",
     "intel.allied-jammers-ignored":
         "Jammers of the viewer and the viewer's allies no longer jam the viewer's radar.",
+    "intel.nanoframes-give-no-sight":
+        "A unit under construction shows its owner nothing around it until it is finished.",
     "setup.team-start-positions":
         "Start positions are given out by team, with team-mates next to each other.",
     "setup.enhanced-mode":

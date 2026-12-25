@@ -3776,6 +3776,13 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// @param strike The callable.
     template <class Strike>
     void strike_stacked_aircraft(int32_t cell_x, int32_t cell_z, Strike&& strike);
+    /// Tells whether a unit gives its owner sight: always in 3.1c; under
+    /// intel.nanoframes-give-no-sight only once it is finished, unless its
+    /// type has the intel.nanoframe-sight key.
+    ///
+    /// @param unit The unit.
+    /// @return True when its sight is stamped.
+    [[nodiscard]] bool unit_gives_sight(const oa::Unit& unit) const noexcept;
     /// Allocates orders.patrol-reclaim-thresholds' shares, each player's at
     /// the rule's own, and adds them to the rule state as
     /// "patrol-reclaim-shares", saved but not shared.

@@ -425,6 +425,16 @@ entries:
     file: weapon
     standard-key: nomapweaponalert
     value: {type: int, min: 0, max: 2147483647, absent: 0}
+  intel.nanoframe-sight:
+    kind: data-key
+    area: intel
+    summary: "FBI key NanoframeSight=1: units of this type keep their sight while under construction."
+    ownership: all-machines
+    scope: sim
+    file: unit
+    standard-key: NanoframeSight
+    value: {type: int, min: 0, max: 2147483647, absent: 0}
+    requires: intel.nanoframes-give-no-sight
   veterancy.thresholds:
     kind: data-key
     area: veterancy
@@ -966,6 +976,15 @@ entries:
     scope: sim
     params:
       view-switch-branch: {type: bool, baseline: false, default: false, adjustable: fixed, scope: sim}
+  intel.nanoframes-give-no-sight:
+    kind: hack
+    title: Nanoframes Give No Sight
+    implemented: true
+    area: intel
+    summary: "A unit under construction shows its owner nothing around it until it is finished; in 3.1c it sees from the moment it is placed."
+    ownership: all-machines
+    scope: sim
+    params: {}
   setup.team-start-positions:
     kind: hack
     title: Team Start Positions

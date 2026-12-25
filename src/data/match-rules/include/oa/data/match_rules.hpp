@@ -232,6 +232,9 @@ struct UnitTypeRules {
     /// The facings the type may be built in, as build_facing bits
     /// (units.build-facings); south only without the key.
     uint8_t build_facings{build_facing::south};
+    /// The type sees while under construction though
+    /// intel.nanoframes-give-no-sight is on (intel.nanoframe-sight).
+    bool nanoframe_sight{};
 
     /// Compares every field.
     bool operator==(const UnitTypeRules&) const = default;

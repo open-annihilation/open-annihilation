@@ -120,6 +120,7 @@ template <class Visitor, class Profile> void visit_bindings(Visitor& visitor, Pr
     visitor.hack("intel.allied-los-sharing", profile.rules.intel.allied_los_sharing.enabled);
     visitor.hack("intel.allied-jammers-ignored", profile.rules.intel.allied_jammers_ignored.enabled);
     visitor.parameter("intel.allied-jammers-ignored", "view-switch-branch", profile.rules.intel.allied_jammers_ignored.view_switch_branch);
+    visitor.hack("intel.nanoframes-give-no-sight", profile.rules.intel.nanoframes_give_no_sight.enabled);
     visitor.hack("setup.team-start-positions", profile.rules.setup.team_start_positions.enabled);
     visitor.parameter("setup.team-start-positions", "mode", profile.rules.setup.team_start_positions.mode);
     visitor.hack("setup.enhanced-mode", profile.rules.setup.enhanced_mode.enabled);
@@ -288,6 +289,7 @@ template <class Visitor, class Profile> void visit_bindings(Visitor& visitor, Pr
     visitor.data_key("weapons.surface-fire", profile.data_keys.weapons_surface_fire);
     visitor.data_key("weapons.not-to-underwater", profile.data_keys.weapons_not_to_underwater);
     visitor.data_key("weapons.no-map-alert", profile.data_keys.weapons_no_map_alert);
+    visitor.data_key("intel.nanoframe-sight", profile.data_keys.intel_nanoframe_sight);
     visitor.data_key("veterancy.thresholds", profile.data_keys.veterancy_thresholds);
     visitor.data_key("veterancy.accuracy-rate", profile.data_keys.veterancy_accuracy_rate);
     visitor.data_key("units.build-facings", profile.data_keys.units_build_facings);

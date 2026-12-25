@@ -73,6 +73,63 @@ void regeneration_in_hit_points_a_second() {
     std::cout << "regeneration in hit points a second passed\n";
 }
 
+/// Counts the sight cells a player sees now.
+///
+/// @param f the fixture
+/// @param player the player
+/// @return cells with a count above the unseen base
+size_t cells_in_sight(Fixture& f, uint8_t player) {
+    size_t seen = 0;
+    for (const uint16_t count : f.match->player_coverage(player))
+        if (sim::visibility_state::count_in_sight(
+                count, sim::visibility_state::SightReading::simulation
+            ))
+            ++seen;
+    return seen;
+}
+
+/// A nanoframe gives sight in 3.1c. Under the rule it gives none until it is
+/// finished, unless its type has the key; and its death leaves the counts as
+/// they were.
+void nanoframes_give_no_sight() {
+    struct Case {
+        bool rule;
+        bool key;
+        bool sees;
+    };
+
+    for (const auto& [rule, key, sees] :
+         {Case{false, false, true}, Case{true, false, false}, Case{true, true, true}}) {
+        Options options;
+        options.rules.intel.nanoframes_give_no_sight.enabled = rule;
+        options.unit_type_rules.resize(2);
+        options.unit_type_rules[1].nanoframe_sight = key;
+        Fixture f(options);
+        f.match->state().game.visibility_flags = sim::visibility_state::update_sight_grid;
+        f.match->reset_sight_buffers(true);
+        const auto before = cells_in_sight(f, 0);
+        auto& unit = f.spawn(0, 64, 64);
+        unit.record.build_remaining = 0.5F;
+        f.match->reset_sight_buffers(true);
+        CHECK((cells_in_sight(f, 0) > before) == sees);
+        f.run(2);
+        CHECK((cells_in_sight(f, 0) > before) == sees);
+        unit.record.build_remaining = 0.0F;
+        f.run(2);
+        CHECK(cells_in_sight(f, 0) > before);
+        // An unfinished one that dies takes out only what it put in.
+        auto& other = f.spawn(0, 200, 200);
+        other.record.build_remaining = 0.5F;
+        f.match->reset_sight_buffers(true);
+        const auto with_other = cells_in_sight(f, 0);
+        kill(f, other, unit);
+        f.match->reset_sight_buffers(true);
+        CHECK(cells_in_sight(f, 0) <= with_other);
+        CHECK(cells_in_sight(f, 0) > before);
+    }
+    std::cout << "nanoframes give no sight passed\n";
+}
+
 /// Returns a shot of player 0 at a point, standing still.
 ///
 /// @param f the fixture
@@ -251,6 +308,7 @@ void patrol_shares_are_each_players() {
 int main() {
     try {
         regeneration_in_hit_points_a_second();
+        nanoframes_give_no_sight();
         aircraft_past_the_edge_are_hit();
         aircraft_past_the_edge_are_seen();
         a_blast_reaches_stacked_aircraft();

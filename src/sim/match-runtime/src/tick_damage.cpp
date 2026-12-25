@@ -750,7 +750,8 @@ void Match::teardown_dead_unit(
     // The kill handler first leaves the viewer seeing where its own unit died.
     const auto* sight_def = oa::world_unit_def_of(&state(), &slot.record);
     const auto* sight_owner = oa::world_unit_owner(&state(), &slot.record);
-    if (sight_def != nullptr && sight_owner != nullptr &&
+    const bool gives_sight = unit_gives_sight(slot.record);
+    if (sight_def != nullptr && sight_owner != nullptr && gives_sight &&
         sight_owner->index == sight_.viewpoint_player) {
         auto context = sight_context();
         sim::visibility_state::remember_sight(
@@ -813,7 +814,8 @@ void Match::teardown_dead_unit(
         ground->project_slot();
     // Then, under line of sight, its own stamp leaves its owner's coverage.
     if ((state().game.visibility_flags & sim::visibility_state::update_sight_grid) != 0 &&
-        sight_def != nullptr && sight_owner != nullptr) {
+        sight_def != nullptr && sight_owner != nullptr &&
+        !sim::visibility_state::unit_unseeing(slot.record)) {
         auto context = sight_context();
         sim::visibility_state::clear_unit_sight(slot.record, *sight_def, *sight_owner, context);
     }

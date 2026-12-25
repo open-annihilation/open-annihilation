@@ -638,6 +638,16 @@ void clear_unit_sight(
     remove_area_coverage(unit_sight_stamp(unit, def, owner, context.minimum_height_cell), context);
 }
 
+void leave_unit_unseeing(oa::Unit& unit) noexcept {
+    unit.sight_center_x = unseeing_sight_cell;
+    unit.sight_center_z = unseeing_sight_cell;
+    unit.sight_band = 0;
+}
+
+bool unit_unseeing(const oa::Unit& unit) noexcept {
+    return unit.sight_center_x == unseeing_sight_cell && unit.sight_center_z == unseeing_sight_cell;
+}
+
 std::optional<std::array<int32_t, 2>>
 point_sight_cell(const std::array<uint32_t, 3>& position, int32_t width, int32_t height) noexcept {
     const auto whole = [](uint32_t word) {

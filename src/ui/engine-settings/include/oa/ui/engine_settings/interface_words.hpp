@@ -428,6 +428,7 @@ inline constexpr std::string_view interface_words[] = {
     "More languages are in the Library.",
     "Mouse wheel zoom",
     "Mutator packages (.oamut)",
+    "Nanoframes Give No Sight",
     "Nanolathe glow",
     "Native pixel density",
     "Naval reflections",

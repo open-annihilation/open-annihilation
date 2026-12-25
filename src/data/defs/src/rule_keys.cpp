@@ -134,7 +134,8 @@ void copy_text(
 } // namespace
 
 bool UnitDataKeys::any() const noexcept {
-    return bound(veterancy_thresholds) || bound(veterancy_accuracy_rate) || bound(build_facings);
+    return bound(veterancy_thresholds) || bound(veterancy_accuracy_rate) || bound(build_facings) ||
+           bound(nanoframe_sight);
 }
 
 bool WeaponDataKeys::any() const noexcept {
@@ -185,6 +186,8 @@ RuleKeyIssues read_unit_rule_keys(
     }
     if (const char* text = value_of(unit_info, keys.build_facings))
         issues.build_facings = read_facings(text, data);
+    if (const char* text = value_of(unit_info, keys.nanoframe_sight))
+        data.nanoframe_sight = (static_cast<uint32_t>(formats::tdf::parse_int(text)) & 1U) != 0;
     return issues;
 }
 

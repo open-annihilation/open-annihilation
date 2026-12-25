@@ -1031,6 +1031,7 @@ data-keys:
 | unit | `VeterancyThresholds` | `veterancy.thresholds`: kill counts for each veterancy level | Ascending list of up to 32 integers, 0 to 65,535 | `veterancy.model`'s `default-thresholds` | `veterancy.model` |
 | unit | `VeterancyAccuracyBuffRate` | `veterancy.accuracy-rate`: kills per step of reduced weapon spread; 0 turns the reduction off | Integer, 0 to 65,535 | `veterancy.model`'s `accuracy-rate-default` | `veterancy.model` |
 | unit | `Rotations` | `units.build-facings`: the facings a building may be placed in | 1 to 4 letters of `S`, `E`, `N`, `W` | `S` | `units.build-rotation` |
+| unit | `NanoframeSight` | `intel.nanoframe-sight`: the type sees while under construction | Integer; the low bit counts | 0 | `intel.nanoframes-give-no-sight` |
 | weapon | `nottoair` | `weapons.not-to-air`: the weapon refuses airborne targets | Integer; the low bit counts | 0 | — |
 | weapon | `surfacefire` | `weapons.surface-fire`: a water weapon fires at the surface | Integer; the low bit counts | 0 | — |
 | weapon | `nottounderwater` | `weapons.not-to-underwater`: a water weapon refuses submerged targets | Integer; the low bit counts | 0 | — |
