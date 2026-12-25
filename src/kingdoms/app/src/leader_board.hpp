@@ -8,6 +8,7 @@
 #include "oa/formats/gui.hpp"
 #include "oa/kingdoms/ui/ingame_menus/battle_menus.hpp"
 
+#include <cstdint>
 #include <optional>
 #include <string>
 
@@ -27,6 +28,13 @@ struct LeaderBoardScreen {
     std::string news{};
     /// Rows from the picture's top that the board reaches; 0 while hidden.
     int32_t bottom{};
+    /// The board's other edges in the picture, the right one outside it.
+    int32_t left{}, top{}, right{};
+
+    /// @return whether a point of the picture is on the shown board
+    [[nodiscard]] bool covers(int32_t x, int32_t y) const noexcept {
+        return x >= left && x < right && y >= top && y < bottom;
+    }
 };
 
 /// Fills the installed leader board from the match and draws it while it is shown.

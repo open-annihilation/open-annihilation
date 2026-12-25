@@ -555,6 +555,41 @@ void ui_hud_merge_selected_orders(
     ++summary.count;
 }
 
+void press_lamp(PressedLamps& lamps, std::string_view name, uint32_t tick) {
+    struct Lamp {
+        std::string_view button{};
+        std::optional<uint32_t> PressedLamps::* order{};
+        uint32_t value{};
+    };
+
+    constexpr Lamp buttons[] = {
+        {"Offensive", &PressedLamps::stance, 2},
+        {"Defensive", &PressedLamps::stance, 1},
+        {"Passive", &PressedLamps::stance, 0},
+        {"Active", &PressedLamps::active, 1},
+        {"Inactive", &PressedLamps::active, 0},
+        {"Cloaked", &PressedLamps::cloak, 1},
+        {"Uncloaked", &PressedLamps::cloak, 0},
+    };
+    for (const auto& lamp : buttons) {
+        if (!iequals(name, lamp.button))
+            continue;
+        lamps.*lamp.order = lamp.value;
+        lamps.tick = tick;
+    }
+}
+
+void show_pressed_lamps(PressedLamps& lamps, CommandSummary& summary, uint32_t tick) {
+    const auto shown = [&](std::optional<uint32_t>& pressed, uint32_t units, uint32_t unset) {
+        if (pressed && *pressed == units && tick != lamps.tick)
+            pressed.reset();
+        return pressed && units != unset ? *pressed : units;
+    };
+    summary.stance = shown(lamps.stance, summary.stance, unset_order);
+    summary.active = shown(lamps.active, summary.active, unset_switch);
+    summary.cloak = shown(lamps.cloak, summary.cloak, unset_switch);
+}
+
 namespace {
 constexpr int32_t disabled_state = 0;
 constexpr int32_t selected_state = 1;

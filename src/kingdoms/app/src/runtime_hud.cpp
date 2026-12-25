@@ -334,8 +334,10 @@ bool refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
     if (selection.count) {
         visit_selected(setup, [&](const KingdomsUnit& unit) { selected.push_back(&unit); });
         if (selected.size() != selection.count ||
-            selected.back()->slot_index != selection.last_slot)
+            selected.back()->slot_index != selection.last_slot) {
+            setup.pressed_lamps = {};
             refresh_unit_panel(&setup);
+        }
     }
     // The card holds no unit under a dialog: the typed line is drawn over it.
     const bool covered = dialog_open(setup);
@@ -356,12 +358,16 @@ bool refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
          setup.types.weapons,
          setup.battle.hooks,
          setup.artwork,
-         setup.panel_pictures},
+         setup.panel_pictures,
+         setup.pressed_lamps},
         setup.sound_device
     );
     // The typed line leaves the hint as it is; a menu or a dialog blanks it.
     // The small map keeps the field's hint without picking a feature.
     if ((covered && front_battle_box(setup) != BattleBox::typed_line) || !setup.pointer_received)
+        return false;
+    // The leader board stands over the field and has no hint of its own.
+    if (setup.leader_board.covers(game.mouse_x, game.mouse_y))
         return false;
     if (playfield || !setup.battle_map)
         return playfield;

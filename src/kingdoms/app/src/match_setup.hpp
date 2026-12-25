@@ -1091,6 +1091,7 @@ struct Setup {
     GroundPicture* picture{};
     bool focused{};
     ui::hud::HudSelection panel_selection{};
+    ui::hud::PressedLamps pressed_lamps{};
     /// QUEUE of the touch or pad screen gave the armed order its Shift.
     bool overlay_queued{};
     bool trace_failed{};
@@ -3157,6 +3158,7 @@ struct BattleGesture {
         };
         actions.show_desktop = actions.refresh_selection = [](void* context) {
             auto& active = from(context).state;
+            active.pressed_lamps = {};
             refresh_unit_panel(&active);
             *active.report << "Selected local units: " << active.panel_selection.count << ".\n";
             visit_selected(active, [&](const KingdomsUnit& unit) {
@@ -3194,6 +3196,7 @@ struct BattleGesture {
             active.build_buttons.reset();
             active.build_owner = 0;
             active.panel_selection = {};
+            active.pressed_lamps = {};
         };
         desktop.order_object = state.selection.machine;
         desktop.hooks.release_order = [](void* context, oa_ref32 model) {

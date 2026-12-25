@@ -148,6 +148,9 @@ std::string draw_leader_board(
         screen.bottom = 0;
         return {};
     }
+    screen.left = root.x;
+    screen.top = root.y;
+    screen.right = root.x + root.width;
     screen.bottom = root.y + root.height;
     auto line = describe(root);
     if (line != screen.described) {

@@ -476,6 +476,11 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
     BattleGesture input(state);
     constexpr uint8_t placement = 14;
     if (game.command_flags & radar_drag) {
+        {
+            // The drag moves the view alone. The cursor stays that of an order given there.
+            const MapPointer mapped(state);
+            pick_field_cursor(state, input);
+        }
         pan_battle_radar(state);
         if (event.kind != Kind::move || !held) {
             game.command_flags &= ~radar_drag;

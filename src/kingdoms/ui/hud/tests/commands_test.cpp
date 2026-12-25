@@ -6543,6 +6543,41 @@ void test_dispatch() {
             dispatch_checks::check_button(row, true);
     }
 }
+
+/// A pressed lamp stands until the battle has moved on and the units agree.
+void test_pressed_lamps() {
+    PressedLamps lamps;
+    const auto shown = [&](uint32_t stance, uint32_t active, uint32_t cloak, uint32_t tick) {
+        CommandSummary units{};
+        units.stance = stance;
+        units.active = active;
+        units.cloak = cloak;
+        show_pressed_lamps(lamps, units, tick);
+        return std::array{units.stance, units.active, units.cloak};
+    };
+    using Shown = std::array<uint32_t, 3>;
+    OA_CHECK((shown(1, 0, 0, 40) == Shown{1, 0, 0}));
+    press_lamp(lamps, "MOVE", 40);
+    OA_CHECK((shown(1, 0, 0, 40) == Shown{1, 0, 0}));
+    press_lamp(lamps, "Offensive", 40);
+    press_lamp(lamps, "ACTIVE", 40);
+    press_lamp(lamps, "Cloaked", 40);
+    OA_CHECK((shown(1, 0, 0, 40) == Shown{2, 1, 1}));
+    // An order the selection does not have gets no lamp.
+    constexpr uint32_t no_stance = 4, no_switch = 3;
+    OA_CHECK((shown(no_stance, no_switch, no_switch, 40) == Shown{4, 3, 3}));
+    // Back to what the units hold, in the same paused tick, is still a press.
+    press_lamp(lamps, "Defensive", 40);
+    OA_CHECK((shown(1, 0, 0, 40) == Shown{1, 1, 1}));
+    // The offensive order comes first, then the defensive one.
+    OA_CHECK((shown(2, 1, 0, 41) == Shown{1, 1, 1}));
+    OA_CHECK((shown(1, 1, 0, 42) == Shown{1, 1, 1}));
+    // Taken orders follow the units again. The cloak has not come about yet.
+    OA_CHECK((shown(0, 0, 0, 43) == Shown{0, 0, 1}));
+    press_lamp(lamps, "Uncloaked", 43);
+    OA_CHECK((shown(0, 0, 1, 43) == Shown{0, 0, 0}));
+}
+
 #ifndef _WIN32
 /// An incomplete owner table must stop the walk before the last unit is accessed.
 void test_short_unit_pool() {
@@ -6608,6 +6643,7 @@ int main() {
     test_desktop();
     test_summary();
     test_dispatch();
+    test_pressed_lamps();
 #ifndef _WIN32
     test_short_unit_pool();
 #endif

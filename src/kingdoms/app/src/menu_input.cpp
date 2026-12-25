@@ -234,6 +234,7 @@ struct MenuInput::Records {
     oa_ref32 panel{};
     oa_ref32 build_panel{};
     oa_ref32 unit_panel{};
+    ui::hud::PressedLamps* lamps{}; ///< the match's, while a unit is selected
     std::function<void(oa_ref32, const gui::WindowNotify&)> unit_click{};
     formats::gui::Kind panel_kind{};
     KingdomsGame* battle_game{};
@@ -475,7 +476,8 @@ struct MenuInput::Records {
         const ui::hud::CardHooks& card,
         oa::formats::gui::Widget& menu,
         std::span<const oa_ref32> children,
-        Records* previous
+        Records* previous,
+        uint32_t tick
     );
 
     struct Controls {
@@ -2747,7 +2749,7 @@ bool MenuInput::unit_input(
                 gui::toolkit_rules::controls,
                 gui::ToolkitAccess(records.store, records.hooks, records.desktop)
             );
-        if (window == panel && event.code == gui::activated_code())
+        if (window == panel && event.code == gui::activated_code()) {
             hud::ui_hud_sync_command_buttons(
                 controls,
                 screen.commands,
@@ -2758,6 +2760,9 @@ bool MenuInput::unit_input(
                 random_state,
                 hooks
             );
+            if (records.lamps)
+                hud::press_lamp(*records.lamps, records.name_of(event.source), state.game.sim_tick);
+        }
     };
     if (pointer) {
         const auto& event = **pointer;
@@ -2788,7 +2793,8 @@ void MenuInput::Records::update_orders(
     const ui::hud::CardHooks& card,
     oa::formats::gui::Widget& menu,
     std::span<const oa_ref32> children,
-    Records* previous
+    Records* previous,
+    uint32_t tick
 ) {
     namespace hud = ui::hud;
 
@@ -2902,6 +2908,8 @@ void MenuInput::Records::update_orders(
         }
         hud::ui_hud_merge_selected_orders(summary, &screen, unit, ui, artwork);
     }
+    lamps = &orders.lamps;
+    hud::show_pressed_lamps(orders.lamps, summary, tick);
     hud::CommandMenuHooks commands{};
     commands.context = &state;
     commands.set_weapon_buttons = [](void* owner, hud::CommandSummary&, KingdomsWindow& root) {
@@ -3088,7 +3096,12 @@ void MenuInput::update_unit_menu(
             if (!orders.selected.empty()) {
                 host_records.unit_panel = ref;
                 host_records.update_orders(
-                    orders, info.card, menu, children, active ? active->records_.get() : nullptr
+                    orders,
+                    info.card,
+                    menu,
+                    children,
+                    active ? active->records_.get() : nullptr,
+                    game.sim_tick
                 );
             } else {
                 ui::hud::CommandUi commands{};

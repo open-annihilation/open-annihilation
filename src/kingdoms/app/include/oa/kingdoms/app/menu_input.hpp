@@ -86,6 +86,7 @@ struct Desktop;
 struct InfoHooks;
 struct BuildControls;
 struct DispatchHooks;
+struct PressedLamps;
 struct HudSelection;
 struct BattleFrameHooks;
 } // namespace oa::kingdoms::ui::hud
@@ -316,6 +317,7 @@ class MenuInput {
         const ui::hud::BattleFrameHooks& battle;
         AssetStore& files;
         PictureCache& cache;
+        ui::hud::PressedLamps& lamps;
     };
 
     /// Updates active unit labels and the battle pointer.

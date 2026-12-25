@@ -15,6 +15,7 @@
 #include "oa/kingdoms/ui/ingame_menus/battle_menus.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -291,6 +292,33 @@ void ui_hud_merge_selected_orders(
     CommandUi& ui,
     const SummaryHooks& hooks
 );
+
+/// The lamps the player pressed since the selection was last shown.
+///
+/// A pressed lamp lights at once. The units take the order when the battle
+/// next moves on, which it does not do while it is paused.
+struct PressedLamps {
+    std::optional<uint32_t> stance{}; ///< 0 passive, 1 defensive, 2 offensive
+    std::optional<uint32_t> active{}; ///< 1 activated, 0 not
+    std::optional<uint32_t> cloak{};  ///< 1 cloaked, 0 not
+    uint32_t tick{};                  ///< the battle's tick at the last press
+};
+
+/// Notes the lamp a unit-menu button lights. A button without a lamp is ignored.
+///
+/// @param[in,out] lamps the lamps pressed for this selection
+/// @param name the button's name, ignoring letter case
+/// @param tick the battle's tick at the press
+void press_lamp(PressedLamps& lamps, std::string_view name, uint32_t tick);
+
+/// Puts the pressed lamps in place of the units' own orders in the summary.
+///
+/// A lamp is forgotten once the battle has moved on and the units agree with it.
+/// An order the selection does not have stays without one.
+/// @param[in,out] lamps the lamps pressed for this selection
+/// @param[in,out] summary the selected units' orders, merged
+/// @param tick the battle's tick now
+void show_pressed_lamps(PressedLamps& lamps, CommandSummary& summary, uint32_t tick);
 
 /// The selection display's last update after refreshing the commands.
 struct CommandMenuHooks {
