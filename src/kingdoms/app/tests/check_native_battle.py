@@ -108,8 +108,10 @@ def circle_frame(scene, setup, facts):
         display = dict(moves=[*orders, retreat])
         if scene.endswith("-close"):
             display.update(view_unit=54 if won else 277)
-            frame = ("d5799471ae974f6619930690b3cf12a8dfad082187afcdf6b00708a412c1f60f" if won else
-                     "3a21aebc80458be3a7497b86632e5acf42432b3bebaf20edf9f003ff59e29a82")
+            # Over lit ground the fallen player's sign covers the terrain with
+            # 28 black pixels for Taros on Victory and 22 for Aramon on Defeat.
+            frame = ("503a3cde8c8ff811a98286f77ac594c273cb86da51f3c99c76272f3e177adc50" if won else
+                     "64f1c8080d52dfc8269ab928db8a95bb56cd253e5a93410bd8458a5e62520fd7")
         # The result is after the old yard. Keep the retreat inside the requested
         # match so the stop is the end of the wait under the word, not the clock.
         return ticks, 8000, display, frame, trace
