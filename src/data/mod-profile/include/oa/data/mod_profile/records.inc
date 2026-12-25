@@ -379,6 +379,14 @@ struct UiUnitCounters {
     bool operator==(const UiUnitCounters&) const = default;
 };
 
+/// ui.aircraft-repair-spray: An aircraft repairing a unit sprays nanolathe only while the repair
+/// goes on (3.1c: also while its player cannot pay for it).
+struct UiAircraftRepairSpray {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const UiAircraftRepairSpray&) const = default;
+};
+
 /// ui.shading-floor: A corner of a lit model whose light works out at shade level 0 takes this
 /// level of the shade table instead (3.1c: level 0, the darkest, which speckles some models).
 struct UiShadingFloor {
@@ -597,6 +605,7 @@ struct UiRules {
     UiVeterancyLabel veterancy_label{};
     UiHealthBarColours health_bar_colours{};
     UiUnitCounters unit_counters{};
+    UiAircraftRepairSpray aircraft_repair_spray{};
     UiShadingFloor shading_floor{};
     UiTeamColouredNanolathe team_coloured_nanolathe{};
     UiMapFeaturesIgnoreLos map_features_ignore_los{};

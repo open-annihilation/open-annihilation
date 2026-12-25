@@ -241,6 +241,7 @@ template <class Visitor, class Profile> void visit_bindings(Visitor& visitor, Pr
     visitor.parameter("ui.unit-counters", "stockpile-colour", profile.ui.unit_counters.stockpile_colour);
     visitor.parameter("ui.unit-counters", "transport-colour", profile.ui.unit_counters.transport_colour);
     visitor.parameter("ui.unit-counters", "group-colour", profile.ui.unit_counters.group_colour);
+    visitor.hack("ui.aircraft-repair-spray", profile.ui.aircraft_repair_spray.enabled);
     visitor.hack("ui.shading-floor", profile.ui.shading_floor.enabled);
     visitor.parameter("ui.shading-floor", "level", profile.ui.shading_floor.level);
     visitor.hack("ui.team-coloured-nanolathe", profile.ui.team_coloured_nanolathe.enabled);

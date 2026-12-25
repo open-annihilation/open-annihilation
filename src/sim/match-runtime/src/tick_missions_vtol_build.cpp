@@ -814,8 +814,10 @@ class TickHost::VtolBuildMissions {
                 static_cast<uint32_t>(static_cast<int32_t>(patient_record.health)) >=
                     patient_def->max_damage)
                 return 1;
-            // The nano spray is drawn whether or not the repair was afforded.
-            if (!host.nano_repair(s, *patient))
+            // The nano spray is drawn whether or not the repair was afforded
+            // (nano_repair draws it for one that was).
+            if (!host.nano_repair(s, *patient) &&
+                !match.display_rules().repair_spray_when_repairing)
                 match.spray_nano(s, *patient, Match::NanoSpray::repair);
             wait(1);
             order.wait_events |= build_wake_events;

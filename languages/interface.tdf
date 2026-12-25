@@ -170,6 +170,14 @@
 	it=I relitti in volo cadono;
 	}
 
+[Aircraft Repair Spray]
+	{
+	de=Reparaturstrahl der Flugzeuge;
+	fr=Jet de réparation des avions;
+	es=Chorro de reparación de las aeronaves;
+	it=Getto di riparazione degli aerei;
+	}
+
 [Alliance]
 	{
 	de=Bündnis;

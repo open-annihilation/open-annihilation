@@ -176,6 +176,9 @@ struct DisplayRules {
     /// Every explosion above sea level raises a short smoke column, as in
     /// 3.1c; off, it raises none.
     bool explosion_smoke_column{true};
+    /// An aircraft repairing a unit sprays nanolathe only while its player can
+    /// pay for the repair; 3.1c sprays regardless.
+    bool repair_spray_when_repairing{};
     /// The colours of each team's nanolathe streams; none, as in 3.1c, whose
     /// streams are all green.
     sim::effect_particles::NanoStreamColours nano_colours{};

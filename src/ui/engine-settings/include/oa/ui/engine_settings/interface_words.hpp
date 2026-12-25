@@ -64,6 +64,7 @@ inline constexpr std::string_view interface_words[] = {
     "After zoom",
     "Airborne Wrecks Fall",
     "Aircraft",
+    "Aircraft Repair Spray",
     "Alliance Menu Everywhere",
     "Allied Line of Sight",
     "Allied Unit Display",

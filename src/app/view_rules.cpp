@@ -48,6 +48,7 @@ match_display_rules(const data::mod_profile::UiRules& ui) noexcept {
     const auto& effects = ui.effects_tweaks;
     rules.end_smoke_explosion = effects.endsmoke_explosion;
     rules.explosion_smoke_column = effects.explosion_smoke_puff;
+    rules.repair_spray_when_repairing = ui.aircraft_repair_spray.enabled;
     if (const auto& lathe = ui.team_coloured_nanolathe; lathe.enabled) {
         const std::array streams{
             &lathe.stream_1,

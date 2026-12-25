@@ -601,6 +601,7 @@ and the hacks within each follow their titles alphabetically. Scope is
 
 | Hack | Id | What it does | Scope | Status |
 | --- | --- | --- | --- | --- |
+| [Aircraft Repair Spray](standard-hacks/ui.aircraft-repair-spray.md) | `ui.aircraft-repair-spray` | A repairing aircraft sprays nanolathe only while the repair goes on. | view | implemented |
 | [Allied Unit Display](standard-hacks/ui.allied-unit-display.md) | `ui.allied-unit-display` | The minimap and info panel show allied units and their details. | view | implemented |
 | [Audio](standard-hacks/ui.audio.md) | `ui.audio` | Audio changes: 3D sound, music from numbered or found files, and limits on announcements. | view | implemented |
 | [Build Preview](standard-hacks/ui.build-preview.md) | `ui.build-preview` | Shows the building under the build cursor before it is placed. | view | implemented |
