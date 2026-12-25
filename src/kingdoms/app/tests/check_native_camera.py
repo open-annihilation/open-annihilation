@@ -203,11 +203,19 @@ def scrolls(run, name):
     require(len(before) >= 40 and len(after) >= 40, f"{name}: a held key or an edge scrolled nothing", report)
     require(not typing, f"{name}: the view scrolled under the typed line: {typing}", report)
 
-    # Opposite directions cancel, two keys or a key and an edge.
-    for what, steps in {"left and right": held(LEFT, RIGHT), "up and down": held(UP, DOWN),
-                        "left against the right edge": held(LEFT, first=right_edge)}.items():
+    # Left and Up win on their axes, whether the key or the edge asks for them.
+    for what, steps, axis in (
+            ("left and right", held(LEFT, RIGHT), 0),
+            ("up and down", held(UP, DOWN), 1),
+            ("left against the right edge", held(LEFT, first=right_edge), 0),
+            ("right against the left edge", held(RIGHT, first=[move(0, 230)]), 0),
+            ("up against the bottom edge", held(UP, first=[move(300, 479)]), 1),
+            ("down against the top edge", held(DOWN, first=[move(300, 0)]), 1)):
         report = played(what, steps)
-        require(not steps_of(report), f"{name}: {what} moved the view", report)
+        places = steps_of(report)
+        require(len(places) >= 2 and places[-1][axis] < places[0][axis] and
+                places[-1][1 - axis] == places[0][1 - axis],
+                f"{name}: {what} scrolled to {places}", report)
 
     # Edge scroll off leaves the keys.
     report = played("edge scroll off", [right_edge, *wait, rest, None], preferences={EDGE: 0})

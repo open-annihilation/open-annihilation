@@ -683,6 +683,10 @@ bool BattleCamera::scroll_turned(double dx, double dy) {
     return true;
 }
 
+int32_t CameraFrame::scroll_direction(bool negative, bool positive) noexcept {
+    return negative ? -1 : static_cast<int32_t>(positive);
+}
+
 bool BattleCamera::scroll(const CameraFrame& frame) {
     // Neither keys nor the pointer move a script's camera.
     if (!viewport().loaded() || scripted())
@@ -721,8 +725,8 @@ bool BattleCamera::scroll(const CameraFrame& frame) {
             frame.frame_height,
             frame.edge_depth
         );
-        way_x += way.x;
-        way_z += way.y;
+        way_x = CameraFrame::scroll_direction(way_x < 0 || way.x < 0, way_x > 0 || way.x > 0);
+        way_z = CameraFrame::scroll_direction(way_z < 0 || way.y < 0, way_z > 0 || way.y > 0);
     }
     if (way_x == 0 && way_z == 0)
         return false;

@@ -777,8 +777,8 @@ void MatchCamera::step() {
     const bool up = keyboard.held(0x194);
     const bool right = keyboard.held(0x195);
     const bool down = keyboard.held(0x196);
-    frame.pan_x = (right ? 1 : 0) - (left ? 1 : 0);
-    frame.pan_z = (down ? 1 : 0) - (up ? 1 : 0);
+    frame.pan_x = oa::app::CameraFrame::scroll_direction(left, right);
+    frame.pan_z = oa::app::CameraFrame::scroll_direction(up, down);
     frame.pointer_x = pointer_x_;
     frame.pointer_y = pointer_y_;
     frame.frame_width = state_.window_width;

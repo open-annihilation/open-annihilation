@@ -614,10 +614,8 @@ void Runtime::pan_match_camera() {
     if (middle_pan_.phase != middle_pan::Phase::idle &&
         (match_ == nullptr || match_paused_ || match_finished_))
         camera_->end_middle_pan();
-    int dx = 0, dz = 0;
     // A --frame-rate run's held scroll is an arrow key.
-    if (frame_run_clock_ns_)
-        dx += frame_run_scroll_;
+    const int scroll = frame_run_clock_ns_ ? frame_run_scroll_ : 0;
     // Only the pan actions scroll, as in 3.1c: the letter keys stay the
     // game's own commands (A attack, S stop and so on). A modifier never
     // stops an arrow that is held. While the order buttons hold the keyboard
@@ -631,18 +629,14 @@ void Runtime::pan_match_camera() {
     // An open chat line keeps the keys for its text. The screen's edges still
     // scroll, as in 3.1c.
     const bool keys_taken = arrows_grow_the_mark || input_contexts().text_entry;
-    if (!keys_taken && action_key_held("camera.pan-left", arrows_move_the_ring))
-        --dx;
-    if (!keys_taken && action_key_held("camera.pan-right", arrows_move_the_ring))
-        ++dx;
-    if (!keys_taken && action_key_held("camera.pan-up", arrows_move_the_ring))
-        --dz;
-    if (!keys_taken && action_key_held("camera.pan-down", arrows_move_the_ring))
-        ++dz;
+    const bool left = !keys_taken && action_key_held("camera.pan-left", arrows_move_the_ring);
+    const bool right = !keys_taken && action_key_held("camera.pan-right", arrows_move_the_ring);
+    const bool up = !keys_taken && action_key_held("camera.pan-up", arrows_move_the_ring);
+    const bool down = !keys_taken && action_key_held("camera.pan-down", arrows_move_the_ring);
     CameraFrame frame;
     frame.time_ns = frame_time_ns_;
-    frame.pan_x = dx;
-    frame.pan_z = dz;
+    frame.pan_x = CameraFrame::scroll_direction(left || scroll < 0, right || scroll > 0);
+    frame.pan_z = CameraFrame::scroll_direction(up, down);
     frame.pointer_x = match_pointer_x_;
     frame.pointer_y = match_pointer_y_;
     frame.frame_width = match_layout_.width;

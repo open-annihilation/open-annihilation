@@ -74,8 +74,8 @@ struct CameraRenderer {
 /// What one frame holds that no event carries.
 struct CameraFrame {
     uint64_t time_ns{}; ///< the frame's time; the scroll and the zoom ease by it
-    int32_t pan_x{};    ///< the pan actions held: -1 left, 1 right, 0 neither or both
-    int32_t pan_z{};    ///< the pan actions held: -1 up, 1 down, 0 neither or both
+    int32_t pan_x{};    ///< the pan actions held: -1 left, 1 right, 0 neither
+    int32_t pan_z{};    ///< the pan actions held: -1 up, 1 down, 0 neither
     float pointer_x{};  ///< the pointer's frame column, for a middle pan
     float pointer_y{};  ///< the pointer's frame row, for a middle pan
     /// The pointer's place for the edge scroll, or nothing while it is
@@ -84,6 +84,13 @@ struct CameraFrame {
     int32_t edge_depth{1};  ///< how many frame pixels deep the edge is
     int32_t frame_width{};  ///< the whole frame's width, panels included
     int32_t frame_height{}; ///< the whole frame's height, panels included
+
+    /// Combines the requests to scroll along one axis.
+    /// @param negative left or up is requested
+    /// @param positive right or down is requested
+    /// @return -1 toward the start, 1 toward the end or 0 at rest
+    /// @quirk In both games left wins over right and up wins over down.
+    static int32_t scroll_direction(bool negative, bool positive) noexcept;
 };
 
 /// What a press on the minimap does.

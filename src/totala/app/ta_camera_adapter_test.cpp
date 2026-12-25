@@ -5,6 +5,7 @@
 // installed data: a skirmish whose events, keys and frames move the view,
 // against the places the game showed before the battle camera every game shares
 // moved it.
+#include "device_state.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/app/shell/battle_camera.hpp"
 #include "oa/app/shell/battle_camera_state.hpp"
@@ -183,6 +184,21 @@ struct TaCameraTestAccess {
         note("a scroll past the start");
         game.centre_view_on(700 * 65536 + 32768, 640 * 65536);
         note("centred on a point");
+
+        // On each axis the arrow toward the map's start wins.
+        classic(600, 500);
+        const auto before = game.match_view_place();
+        constexpr std::array arrows{
+            SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_UP, SDL_SCANCODE_DOWN
+        };
+        for (auto arrow : arrows)
+            device_state::hold_key(arrow, true);
+        frames(4);
+        for (auto arrow : arrows)
+            device_state::hold_key(arrow, false);
+        const auto after = game.match_view_place();
+        OA_CHECK(after[0] < before[0]);
+        OA_CHECK(after[1] < before[1]);
     }
 
     void run_zooms() {
