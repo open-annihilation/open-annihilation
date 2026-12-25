@@ -10,6 +10,7 @@
 #pragma once
 
 #include "oa/app/shell/full_screen.hpp"
+#include "oa/app/shell/kept_window.hpp"
 #include "oa/app/shell/render_host.hpp"
 #include "oa/app/shell/scaled_world.hpp"
 #include "oa/app/shell/screen_size.hpp"
@@ -93,6 +94,11 @@ class GameWindow {
     /// a null host uses SDL_CreateRenderer. apply_asked_pixel_density runs
     /// once the renderer exists.
     ///
+    /// A window the part before this one left open (keep_window) is taken over
+    /// as it stands: its size, its place and full screen stay, and the picture
+    /// of the wait is drawn as soon as the renderer exists. One that cannot be
+    /// used closes once the new window is there.
+    ///
     /// Throws std::runtime_error when the window or the renderer cannot be
     /// made.
     ///
@@ -103,8 +109,21 @@ class GameWindow {
 
     /// Destroys the window, closes pads this window still holds, and destroys
     /// a renderer open made with SDL_CreateRenderer. A host's renderer is
-    /// already gone after host.close. Leaves SDL_Quit to the caller.
+    /// already gone after host.close. After keep_window the window itself
+    /// stays on the screen for the next open. Leaves SDL to the caller
+    /// (quit_sdl).
     void close() noexcept;
+
+    /// Draws the picture keep_window named, for a window about to close. It is
+    /// called while the renderer is still there; without a picture the last
+    /// frame stays.
+    void show_next_wait() noexcept;
+
+    /// Tells whether open took over a window the part before this one left.
+    [[nodiscard]] bool took_over() const noexcept { return took_over_; }
+
+    /// Draws the picture of the wait again, on a window taken over with one.
+    void redraw_wait();
 
     /// Tells whether open has a live window.
     [[nodiscard]] bool is_open() const noexcept { return window_ != nullptr; }
@@ -131,6 +150,12 @@ class GameWindow {
     /// @param timeout_ms how long to wait
     /// @return true when an event arrived
     [[nodiscard]] bool poll(SDL_Event& event, InputEvent& input, int timeout_ms);
+
+    /// Tells a game that starts where the pointer already is: a move to it is
+    /// queued as the first the game reads, so its own pointer starts under the
+    /// player's hand. Nothing is queued while the pointer is not over the
+    /// window, or for a window that is not open.
+    void tell_pointer() noexcept;
 
     /// Writes the window-pixel point, then converts `event` onto the frame
     /// and writes the frame point, cut to whole pixels. An event without a
@@ -213,6 +238,8 @@ class GameWindow {
     SDL_Window* window_{};
     SDL_Renderer* owned_renderer_{};
     RendererHost* host_{};
+    WaitingPicture waiting_{}; ///< the wait's picture, on a window taken over with one
+    bool took_over_{};         ///< the part before this one left the window open
     std::map<SDL_JoystickID, std::unique_ptr<SDL_Gamepad, decltype(&SDL_CloseGamepad)>> pads_{};
 };
 

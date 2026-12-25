@@ -5573,12 +5573,12 @@
 	it=Ottieni pacchetti di lingua, mod e pacchetti di mappe da Core Prime.;
 	}
 
-[Switch games here. Get, update and switch mods, map packs and languages. The number counts every package you have added: mods, map packs, language packs and expansions.]
+[Switch games here. Get, update and switch mods, map packs and languages. A number shows how many packages you have added, besides the expansions copied with your game.]
 	{
-	de=Hier wechselst du das Spiel. Hol, aktualisiere und wechsle Mods, Kartenpakete und Sprachen. Die Zahl zählt jedes Paket, das du hinzugefügt hast: Mods, Kartenpakete, Sprachpakete und Erweiterungen.;
-	fr=Change de jeu ici. Obtiens, mets à jour et change les mods, les packs de cartes et les langues. Le nombre compte chaque paquet que tu as ajouté : mods, packs de cartes, packs de langue et extensions.;
-	es=Cambia de juego aquí. Obtén, actualiza y cambia mods, paquetes de mapas e idiomas. El número cuenta cada paquete que has añadido: mods, paquetes de mapas, paquetes de idioma y expansiones.;
-	it=Cambia gioco qui. Ottieni, aggiorna e cambia mod, pacchetti di mappe e lingue. Il numero conta ogni pacchetto che hai aggiunto: mod, pacchetti di mappe, pacchetti di lingua ed espansioni.;
+	de=Hier wechselst du das Spiel. Hol, aktualisiere und wechsle Mods, Kartenpakete und Sprachen. Eine Zahl zeigt, wie viele Pakete du hinzugefügt hast, ohne die mit deinem Spiel kopierten Erweiterungen.;
+	fr=Change de jeu ici. Obtiens, mets à jour et change les mods, les packs de cartes et les langues. Un nombre indique combien de paquets tu as ajoutés, sans les extensions copiées avec ton jeu.;
+	es=Cambia de juego aquí. Obtén, actualiza y cambia mods, paquetes de mapas e idiomas. Un número indica cuántos paquetes has añadido, sin las expansiones copiadas con tu juego.;
+	it=Cambia gioco qui. Ottieni, aggiorna e cambia mod, pacchetti di mappe e lingue. Un numero indica quanti pacchetti hai aggiunto, senza le espansioni copiate con il tuo gioco.;
 	}
 
 [Get mutators]
@@ -34584,6 +34584,14 @@
 	fr=Installateur;
 	es=Instalador;
 	it=Installer;
+	}
+
+[Starting {game}…]
+	{
+	de={game} wird gestartet…;
+	fr=Lancement de {game}…;
+	es=Iniciando {game}…;
+	it=Avvio di {game}…;
 	}
 
 [Opening {place}…]

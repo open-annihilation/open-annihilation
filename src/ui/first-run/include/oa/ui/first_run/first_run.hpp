@@ -19,6 +19,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -30,12 +31,23 @@ namespace oa::ui::first_run {
 /// has not been finished.
 inline constexpr std::string_view preference_key = "open-annihilation.first-run";
 
-/// The preference that records Kingdoms' finished welcome. Each game has its own,
-/// so a player who has seen one game's welcome still sees the other's.
+/// The preference that records a welcome finished in Kingdoms. The welcome asks for
+/// Open Annihilation as a whole, so either game's answer counts in both (welcome_done).
 inline constexpr std::string_view kingdoms_preference_key = "open-annihilation.kingdoms.first-run";
 
 /// The value a finished setup writes. Show again erases the key.
 inline constexpr std::string_view preference_done = "done";
+
+/// Tells whether the player has finished the welcome, in whichever game showed it.
+///
+/// @param values the stored preferences
+/// @return true when either game recorded it as finished
+[[nodiscard]] bool welcome_done(const std::map<std::string, std::string>& values);
+
+/// Forgets a finished welcome, whichever game recorded it, for SHOW AGAIN.
+///
+/// @param[in,out] values the stored preferences
+void forget_welcome(std::map<std::string, std::string>& values);
 
 /// Why the setup stays hidden, or that it shows.
 enum class Hold : uint8_t {

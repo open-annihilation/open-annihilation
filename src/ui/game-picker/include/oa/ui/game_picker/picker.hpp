@@ -1,15 +1,15 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Choose a game, drawn before either game is playing. Two cards in the
-// neutral tones laid out at the window's own size in points and drawn
-// through the OA UI kit at the display's real pixels, on a gradient, under
-// the Open Annihilation logo. Each card shows its game's main menu, names the
-// game, explains its state, and offers its main action with Play the Demo
-// beneath it. No window is opened.
+// Choose a game, drawn before either game is playing: two cards in the
+// setup's frame and colours, laid out in points and drawn through the OA UI
+// kit at the display's real pixels. Each card shows its game's main menu,
+// names the game, says its state, and offers its main action. A card with no
+// full game offers Play the Demo beneath it. No window is opened.
 #pragma once
 
 #include "oa/ui/kit/canvas.hpp"
+#include "oa/ui/kit/first_run.hpp"
 #include "oa/ui/kit/input.hpp"
 
 #include <array>
@@ -53,8 +53,8 @@ struct Installs {
     bool totala_demo{false};       ///< the Total Annihilation demo
     bool kingdoms_demo{false};     ///< the Kingdoms demo
     bool phone{false};             ///< a phone, whose missing game says Set up
-    std::string totala_folder{};   ///< UTF-8 folder path of Total Annihilation when found
-    std::string kingdoms_folder{}; ///< UTF-8 folder path of Kingdoms when found
+    std::string totala_folder{};   ///< where Total Annihilation is, as the player reads it
+    std::string kingdoms_folder{}; ///< where Kingdoms is, as the player reads it
 };
 
 /// What choosing a control does.
@@ -74,10 +74,11 @@ enum class Action : uint8_t {
 /// The words on a button. ButtonCaption keeps this apart from the GUI page's
 /// caption record, which is also named Caption.
 enum class ButtonCaption : uint8_t {
-    play,     ///< Play
-    locate,   ///< Locate…
-    set_up,   ///< Set up…
-    play_demo ///< Play the Demo
+    play,      ///< Play
+    locate,    ///< Locate…
+    set_up,    ///< Set up…
+    play_demo, ///< Play the Demo
+    quit       ///< Quit, in the footer
 };
 
 /// Where a choice goes.
@@ -105,6 +106,7 @@ struct Control {
     int y{};          ///< hit top, in points
     int width{};      ///< hit width, in points
     int height{};     ///< hit height, in points
+    kit::Rect face{}; ///< the button as it is drawn, in points; Quit's is smaller than its hit
     ButtonCaption caption{ButtonCaption::play};
     Action action{Action::none};
 };
@@ -130,28 +132,31 @@ struct Card {
     Game game{Game::total_annihilation};
     Presence presence{Presence::not_found};
     const char* name{};       ///< the game's name, in English
-    std::string folder{};     ///< UTF-8 folder path when found; empty otherwise
     CardArt art{};            ///< the game's main menu; empty shows the neutral well
     kit::Rect bounds{};       ///< card rectangle, in points
     kit::Rect art_bounds{};   ///< art banner at the top of the card, in points
     kit::Rect name_bounds{};  ///< game title box inside the card, in points
+    std::string folder{};     ///< where the game is, as the player reads it; empty otherwise
     kit::Rect state_bounds{}; ///< state text box inside the card, in points
 };
 
 /// The picker.
 struct Screen {
-    const char* id{"oa_choose_game"}; ///< the screen's name on the flow map
-    kit::ToneSet tone{kit::ToneSet::neutral};
+    const char* id{"oa_choose_game"};                    ///< the screen's name on the flow map
+    kit::ToneSet tone{kit::ToneSet::total_annihilation}; ///< the setup's own colours
     const char* title{"Choose a game"};
     int width{default_width};                         ///< layout width, in points
     int height{default_height};                       ///< layout height, in points
     kit::SizeClass size_class{kit::SizeClass::large}; ///< kit size class for this window
-    CardArt logo{};            ///< the Open Annihilation logo; empty draws the kit's small mark
-    kit::Rect logo_bounds{};   ///< the logo's square, in points
+    /// The step of the setup this screen stands in, already looked up. A count
+    /// of 0, as on a start without the setup, shows none.
+    kit::StepLook step{.name = {}, .index = 0, .count = 0, .pattern = {}};
+    bool windowed{false};      ///< the window's own title bar names the program
+    CardArt logo{};            ///< the header's mark; empty draws the kit's small mark
     kit::Rect title_bounds{};  ///< screen title box, in points
-    kit::Rect footer_bounds{}; ///< footer box, in points
+    kit::Rect footer_bounds{}; ///< the footer's note, in points
     std::array<Card, 2> cards{};
-    std::array<Control, 4> controls{};
+    std::array<Control, 5> controls{}; ///< the cards' buttons, then Quit
     int control_count{0};
     int focus{0};  ///< the control keys and the pad act on
     int hover{-1}; ///< the control under the pointer, or -1 for none
@@ -171,9 +176,16 @@ struct Screen {
 /// locate the game folder or play the demo.
 ///
 /// @param presence what the machine has
-/// @param folder UTF-8 install folder when found; empty otherwise
+/// @param folder where the game is, as the player reads it; empty when it is not found
 /// @return the text shown on the card
 [[nodiscard]] std::string state_description(Presence presence, std::string_view folder);
+
+/// The setup's frame round this screen: the header with the step, and the
+/// footer with Quit at its left.
+///
+/// @param screen the screen
+/// @return the kit's look
+[[nodiscard]] kit::SetupChromeLook chrome_look(const Screen& screen);
 
 /// The words for a button, in English.
 ///
@@ -189,8 +201,8 @@ struct Screen {
 /// @return the card's state
 [[nodiscard]] Presence presence_of(bool full, bool demo) noexcept;
 
-/// Opens Choose a game in the neutral tones, laid out for a window of the
-/// given size in points.
+/// Opens Choose a game, laid out for a window of the given size in points.
+/// A game with a full install has no demo button.
 ///
 /// @param installs what is on the machine
 /// @param width window width, in points
@@ -199,13 +211,11 @@ struct Screen {
 [[nodiscard]] Screen
 open(const Installs& installs, int width = default_width, int height = default_height);
 
-/// Recomputes the logo's, the cards' and the controls' rectangles for a window
-/// size in points.
+/// Recomputes the cards' and the controls' rectangles for a window size in
+/// points, between the setup's header and its footer.
 ///
-/// The logo stands above the title and each picture is its menu's own shape,
-/// four across by three down. A shorter window crops the pictures first, then
-/// makes the logo smaller, and one with no room above the title puts the logo
-/// at the left end of the title's row.
+/// Each picture is its menu's own shape, four across by three down. A shorter
+/// window has narrower cards, and then crops the pictures.
 ///
 /// @param[in,out] screen the screen
 /// @param width window width, in points
@@ -268,7 +278,7 @@ bool hover_pointer(Screen& screen, int x, int y) noexcept;
 /// @return true when every hit is large enough
 [[nodiscard]] bool targets_fit(const Screen& screen) noexcept;
 
-/// Draws the picker in the neutral tones through the OA UI kit.
+/// Draws the picker through the OA UI kit, in the screen's tones.
 ///
 /// @param screen the screen
 /// @param canvas where it is drawn

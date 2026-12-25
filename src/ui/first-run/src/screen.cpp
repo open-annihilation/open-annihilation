@@ -2797,6 +2797,21 @@ void lay_copying(
         );
 }
 
+/// The points from an OA button to the outside of the ring that shows it lit.
+constexpr int32_t spot_gap = 4;
+/// That ring's thickness, in points.
+constexpr int32_t spot_thickness = 2;
+
+/// The outside of the ring round an OA button.
+///
+/// @param button the button; empty on a screen without it
+/// @return the ring's rectangle; empty for an empty button
+kit::Rect spot_ring(const kit::Rect& button) noexcept {
+    if (button.width <= 0 || button.height <= 0)
+        return {};
+    return kit::grown(button, spot_gap);
+}
+
 /// How tall a coach card is for a body.
 ///
 /// @param fonts the fonts; null estimates
@@ -2820,14 +2835,28 @@ void lay_buttons(
 ) {
     const int32_t width = frame.area.width;
     const int32_t height = frame.area.height;
-    // The cards keep the panel's distance from the window's edges. The points
-    // cover a last part of a point, which the window cuts off.
+    // The footer of the steps before, so the way on stays in one place. It
+    // stops short of an OA button that stands in the menu's bottom corner.
+    kit::SetupChromeLook footer;
+    footer.width = width;
+    footer.height = height;
+    footer.skip = show(leave_word(session.model.leave));
+    footer.back = show("Back");
+    footer.next = show("Start playing");
+    const int32_t rule_row =
+        height - kit::compact_metrics.edge - kit::compact_metrics.footer_height - 1;
+    for (const kit::Rect& button : {session.model.library_button, session.model.settings_button}) {
+        if (button.width > 0 && button.y + button.height + spot_gap > rule_row)
+            footer.width = std::min(footer.width, button.x - kit::compact_metrics.padding);
+    }
+    // The cards keep the panel's distance from the window's edges and from the
+    // footer. The points cover a last part of a point, which the window cuts off.
     constexpr int32_t kMargin = kit::compact_metrics.padding;
     const kit::Rect room{
         kMargin,
         kMargin,
         std::max(width - 2 * kMargin, int32_t{0}),
-        std::max(height - 2 * kMargin, int32_t{0})
+        std::max(rule_row - 2 * kMargin, int32_t{0})
     };
     const StepPlace place = step_place(session.model.step, session.model.walk);
     kit::StepLook step;
@@ -2835,22 +2864,20 @@ void lay_buttons(
     step.pattern = std::string(interface_text(kit::step_line_pattern));
     step.index = place.index;
     step.count = place.count;
-    const std::string kicker = kit::step_line(step);
     const std::string heading = show("Two buttons for everything Open Annihilation adds");
     const std::string paragraph = show(
         "The Library is where you get mods, map packs and languages. Settings is where you change "
         "how Open Annihilation looks and plays. Everything else on this menu is the game's own."
     );
-    const int32_t button_height = kit::compact_metrics.button_height;
     const auto content_of = [&](int32_t panel_w) {
         const int32_t inner = std::max(panel_w - 20, int32_t{1});
         int32_t tall = 10;
-        tall += kit::compact_metrics.small_line;
+        tall += kit::step_indicator_height();
         tall += 6;
         tall += paragraph_height(fonts, inner, heading, kit::FontRole::regular);
         tall += 6;
         tall += paragraph_height(fonts, inner, paragraph, kit::FontRole::small);
-        tall += 10 + button_height + 10;
+        tall += 10;
         return tall;
     };
     int32_t panel_width = std::min(int32_t{360}, std::max(width / 3, int32_t{220}));
@@ -2872,13 +2899,13 @@ void lay_buttons(
     if (panel_width < 180) {
         panel_width = std::min(std::max(width - 2 * panel_left, int32_t{0}), int32_t{420});
         panel_height = content_of(std::max(panel_width, int32_t{1}));
-        panel_top = std::max(height - panel_height - kit::compact_metrics.padding, int32_t{0});
+        panel_top = std::max(room.y + room.height - panel_height, int32_t{0});
     }
     const kit::Rect panel{panel_left, panel_top, panel_width, panel_height};
 
     const std::string library_body = show(
-        "Switch games here. Get, update and switch mods, map packs and languages. The number "
-        "counts every package you have added: mods, map packs, language packs and expansions."
+        "Switch games here. Get, update and switch mods, map packs and languages. A number shows "
+        "how many packages you have added, besides the expansions copied with your game."
     );
     const std::string settings_body = show(
         "Open Annihilation's own settings: controls, graphics, the interface's size, downloads and "
@@ -2914,14 +2941,10 @@ void lay_buttons(
 
     int32_t row = panel.y + 10;
     const int32_t text_width = std::max(panel.width - 20, int32_t{1});
-    add_text(
-        scene.list,
-        {panel.x + 10, row, text_width, kit::compact_metrics.small_line},
-        kicker,
-        kit::FontRole::small,
-        kit::colour::quiet
+    kit::add_step_indicator(
+        scene.list, {panel.x + 10, row, text_width, kit::step_indicator_height()}, step
     );
-    row += kit::compact_metrics.small_line;
+    row += kit::step_indicator_height();
     row += 6;
     row = add_paragraph(
         scene.list,
@@ -2934,7 +2957,7 @@ void lay_buttons(
         kit::colour::text
     );
     row += 6;
-    row = add_paragraph(
+    std::ignore = add_paragraph(
         scene.list,
         fonts,
         panel.x + 10,
@@ -2944,35 +2967,50 @@ void lay_buttons(
         kit::FontRole::small,
         kit::colour::hint
     );
-    row += 10;
 
-    const int32_t back_width = std::max(kit::compact_metrics.button_width, int32_t{72});
-    const int32_t start_width = std::max(int32_t{140}, panel.width / 2);
-    const kit::Rect back_rect{panel.x + 10, row, back_width, button_height};
-    int32_t start_left = panel.x + panel.width - 10 - start_width;
-    if (start_left < back_rect.x + back_rect.width + 8)
-        start_left = back_rect.x + back_rect.width + 8;
-    const int32_t start_w = std::max(panel.x + panel.width - 10 - start_left, int32_t{72});
-    const kit::Rect start_rect{start_left, row, start_w, button_height};
+    const auto add_ground = [&](const kit::Rect& rect, kit::Colour colour) {
+        kit::Item item;
+        item.role = kit::Role::fill;
+        item.rect = rect;
+        item.colour = colour;
+        scene.list.items.push_back(std::move(item));
+    };
+    add_ground({0, rule_row, footer.width, height - rule_row}, kit::colour::band);
+    add_ground({0, rule_row, footer.width, 1}, kit::colour::rule);
+    if (footer.width < width)
+        add_ground({footer.width - 1, rule_row, 1, height - rule_row}, kit::colour::rule);
+    kit::SetupButtons buttons = kit::setup_buttons(fonts, footer);
+    // Room for the ring that spreads from Start playing.
+    buttons.back.x -= kit::compact_metrics.button_gap;
 
     std::vector<kit::ControlId> order;
     add_button(
         scene.list,
         order,
-        back_rect,
+        buttons.skip,
+        skip_id,
+        control_name(Step::buttons, "skip"),
+        footer.skip,
+        true,
+        kit::ButtonStyle::quiet
+    );
+    add_button(
+        scene.list,
+        order,
+        buttons.back,
         back_id,
         control_name(Step::buttons, "back"),
-        show("Back"),
+        footer.back,
         true,
         kit::ButtonStyle::plain
     );
     kit::CallToActionLook call;
-    call.caption = show("Start playing");
+    call.caption = footer.next;
     call.enabled = true;
     call.time_ms = session.pulse_ms;
     call.reduced_motion = frame.reduced_motion;
     kit::add_call_to_action(
-        scene.list, start_rect, call, start_id, control_name(Step::buttons, "start")
+        scene.list, buttons.next, call, start_id, control_name(Step::buttons, "start")
     );
     order.push_back(start_id);
 
@@ -2980,13 +3018,13 @@ void lay_buttons(
     library_mark.number = 1;
     library_mark.title = show("Library");
     library_mark.body = library_body;
-    library_mark.target = session.model.library_button;
+    library_mark.target = spot_ring(session.model.library_button);
     kit::add_coach_mark(scene.list, coaches.library, library_mark);
     kit::CoachMarkLook settings_mark;
     settings_mark.number = 2;
     settings_mark.title = show("Settings");
     settings_mark.body = settings_body;
-    settings_mark.target = session.model.settings_button;
+    settings_mark.target = spot_ring(session.model.settings_button);
     kit::add_coach_mark(scene.list, coaches.settings, settings_mark);
     scene.list.tab_order = std::move(order);
 }
@@ -3277,12 +3315,14 @@ Outcome activate(Session& session, const Scene& scene, kit::ControlId id) {
     return outcome;
 }
 
-/// Dims the layer except two holes, and rings each hole.
+/// Dims the layer except the two OA buttons, and rings each one. The dark
+/// follows the buttons' rounded corners, so nothing of the menu behind them
+/// is lit with them.
 ///
 /// @param canvas where it is drawn
 /// @param layer the rectangle that dims
-/// @param library the Library button's hole
-/// @param settings the Settings button's hole
+/// @param library the Library button; empty lights none
+/// @param settings the Settings button; empty lights none
 void dim_around(
     const kit::Canvas& canvas, const kit::Rect& layer, kit::Rect library, kit::Rect settings
 ) {
@@ -3356,8 +3396,16 @@ void dim_around(
         }
     }
     for (const kit::Rect& hole : holes) {
-        if (hole.width > 0 && hole.height > 0)
-            kit::outline_rect(canvas, hole, kit::colour::accent);
+        if (hole.width <= 0 || hole.height <= 0)
+            continue;
+        const int32_t radius =
+            (std::min(hole.width, hole.height) * kit::menu_icon_corner_256 + 128) / 256;
+        kit::blend_outside_corners(
+            canvas, hole, radius, kit::colour::backdrop, kit::spotlight_opacity
+        );
+        kit::ring_corner_rect(
+            canvas, spot_ring(hole), radius + spot_gap, spot_thickness, kit::colour::spot_ring
+        );
     }
 }
 
@@ -3384,10 +3432,12 @@ Outcome take_key(Session& session, const Scene& scene, kit::Key pressed) {
     Outcome outcome;
     if (stop_copy_continue(session))
         outcome.redraw = true;
-    // On the last step both keys finish the walk. Return on Back goes back.
+    // On the last step both keys finish the walk. Return on another button
+    // presses that button.
+    const bool on_other =
+        session.interaction.focused == back_id || session.interaction.focused == skip_id;
     if (session.model.step == Step::buttons &&
-        (pressed == kit::Key::escape ||
-         (pressed == kit::Key::enter && session.interaction.focused != back_id))) {
+        (pressed == kit::Key::escape || (pressed == kit::Key::enter && !on_other))) {
         outcome.ask = Ask::advance;
         return outcome;
     }
@@ -3798,9 +3848,12 @@ void draw(const kit::Canvas& canvas, const Scene& scene, const Session& session)
         }
     }
     if (session.model.step == Step::buttons) {
-        const kit::Rect library = kit::grown(session.model.library_button, 4);
-        const kit::Rect settings = kit::grown(session.model.settings_button, 4);
-        dim_around(canvas, {0, 0, scene.width, scene.height}, library, settings);
+        dim_around(
+            canvas,
+            {0, 0, scene.width, scene.height},
+            session.model.library_button,
+            session.model.settings_button
+        );
     }
     // A question over the step is drawn last, over the step's title too.
     kit::DisplayList over;

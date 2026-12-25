@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -589,7 +590,7 @@ void check_wrap_click_and_buttons() {
             std::holds_alternative<oa::ui::kit::CallToActionLook>(item.look))
             saw_pulse = true;
     }
-    OA_CHECK(!saw_skip);
+    OA_CHECK(saw_skip);
     OA_CHECK(saw_back);
     OA_CHECK(saw_start);
     OA_CHECK(saw_pulse);
@@ -2380,6 +2381,76 @@ void check_welcome_walk() {
     OA_CHECK(footer_of(first_run::lay_out(session, frame, nullptr)).back_enabled);
 }
 
+/// A welcome finished in one game is finished in the other, and SHOW AGAIN
+/// asks in both.
+void one_answer_counts_in_both_games() {
+    namespace first_run = oa::ui::first_run;
+    for (const std::string_view key :
+         {first_run::preference_key, first_run::kingdoms_preference_key}) {
+        std::map<std::string, std::string> values;
+        OA_CHECK(!first_run::welcome_done(values));
+        values[std::string(key)] = "later";
+        OA_CHECK(!first_run::welcome_done(values));
+        values[std::string(key)] = " done\n";
+        OA_CHECK(first_run::welcome_done(values));
+        values["another"] = "kept";
+        first_run::forget_welcome(values);
+        OA_CHECK(!first_run::welcome_done(values));
+        OA_CHECK(values.size() == 1);
+    }
+}
+
+/// The last step's footer is the one of the steps before: the same row, the way
+/// out at its left and the way on at its right. It ends before a button that
+/// stands in the menu's bottom corner, and the cards keep clear of both.
+void check_last_footer() {
+    namespace first_run = oa::ui::first_run;
+    namespace kit = oa::ui::kit;
+    kit::Frame frame;
+    frame.area = {0, 0, 960, 540};
+    frame.scale_percent = 100;
+    kit::SetupChromeLook look;
+    look.width = 960;
+    look.height = 540;
+    const kit::SetupButtons before = kit::setup_buttons(nullptr, look);
+    const auto rect_of = [](const first_run::Scene& scene, kit::ControlId id) {
+        const kit::Control* control = kit::control_of(scene.list, id);
+        OA_CHECK(control != nullptr);
+        return control != nullptr ? control->rect : kit::Rect{};
+    };
+    const auto top =
+        first_run::lay_out(buttons_session({840, 16, 48, 48}, {900, 16, 48, 48}), frame, nullptr);
+    const kit::Rect skip = rect_of(top, first_run::skip_id);
+    const kit::Rect back = rect_of(top, first_run::back_id);
+    const kit::Rect start = rect_of(top, first_run::start_id);
+    OA_CHECK(skip.x == before.skip.x && skip.y == before.skip.y);
+    OA_CHECK(back.y == before.back.y && start.y == before.next.y);
+    OA_CHECK(start.x + start.width == before.next.x + before.next.width);
+    OA_CHECK(back.x + back.width < start.x);
+
+    // Kingdoms' menu has the two buttons at its bottom right.
+    const kit::Rect library{840, 480, 48, 48};
+    const kit::Rect settings{900, 480, 48, 48};
+    const auto low = first_run::lay_out(buttons_session(library, settings), frame, nullptr);
+    for (const kit::ControlId id : {first_run::skip_id, first_run::back_id, first_run::start_id}) {
+        const kit::Rect rect = rect_of(low, id);
+        OA_CHECK(rect.y == before.next.y);
+        OA_CHECK(rect.x + rect.width < library.x);
+    }
+    for (const kit::Rect& card : {low.coach_library, low.coach_settings}) {
+        OA_CHECK(kit::wholly_in(card, frame.area));
+        OA_CHECK(card.y + card.height <= before.next.y);
+    }
+    OA_CHECK(!meets(low.coach_library, low.coach_settings));
+
+    // Return on the way out presses it, and does not finish the step.
+    Session leaving = buttons_session(library, settings);
+    leaving.model.leave = first_run::Leave::quit;
+    leaving.interaction.focused = first_run::skip_id;
+    leaving.interaction.focus_shown = true;
+    OA_CHECK(first_run::key(leaving, low, kit::Key::enter).ask == Ask::quit);
+}
+
 /// The walks' steps, in order.
 void check_walk_order() {
     using oa::ui::first_run::step_after;
@@ -3048,6 +3119,8 @@ int main() {
     check_phone_language();
     check_install_walk();
     check_welcome_walk();
+    one_answer_counts_in_both_games();
+    check_last_footer();
     check_walk_order();
     check_canvas_frame();
     check_source_list_scrolls();

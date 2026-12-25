@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Choose a game, drawn entirely through the OA UI kit in the neutral tones.
+// Choose a game, drawn entirely through the OA UI kit in the setup's frame.
 #include "oa/ui/game_picker/picker.hpp"
 
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/controls.hpp"
+#include "oa/ui/kit/first_run.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/kit/text.hpp"
 #include "oa/ui/kit/theme.hpp"
@@ -32,6 +33,8 @@ using oa::data::languages::interface_text;
         return interface_text("Set up…");
     case ButtonCaption::play_demo:
         return interface_text("Play the Demo");
+    case ButtonCaption::quit:
+        return interface_text("Quit");
     }
     return interface_text("Play");
 }
@@ -62,13 +65,14 @@ void draw(const Screen& screen, const kit::Canvas& canvas) {
     if (!kit::can_draw(canvas))
         return;
 
-    kit::fill_gradient(
-        canvas, {0, 0, screen.width, screen.height}, kit::colour::panel, kit::colour::backdrop
-    );
-    kit::Canvas logo_canvas = canvas;
+    kit::Canvas chrome_canvas = canvas;
     if (screen.logo.valid())
-        logo_canvas.icon = {screen.logo.width, screen.logo.height, screen.logo.rgba};
-    kit::draw_header_mark(logo_canvas, screen.logo_bounds);
+        chrome_canvas.icon = {screen.logo.width, screen.logo.height, screen.logo.rgba};
+    kit::SetupChromeLook chrome = chrome_look(screen);
+    if (screen.hover >= 0 && screen.hover < screen.control_count)
+        chrome.skip_hovered =
+            screen.controls[static_cast<std::size_t>(screen.hover)].caption == ButtonCaption::quit;
+    kit::draw_setup_chrome(chrome_canvas, chrome);
     kit::box_text(
         canvas,
         kit::TextLevel::title,
@@ -109,7 +113,12 @@ void draw(const Screen& screen, const kit::Canvas& canvas) {
     kit::DisplayList list;
     for (int index = 0; index < screen.control_count; ++index) {
         const Control& control = screen.controls[static_cast<std::size_t>(index)];
-        const kit::Rect rect{control.x, control.y, control.width, control.height};
+        if (control.caption == ButtonCaption::quit) {
+            // The frame has drawn it.
+            if (index == screen.focus)
+                kit::add_focus_ring(list, control.face, true);
+            continue;
+        }
         kit::ButtonLook look;
         look.caption = std::string(shown_caption(control.caption));
         look.style = control.caption == ButtonCaption::play_demo ? kit::ButtonStyle::plain
@@ -117,9 +126,9 @@ void draw(const Screen& screen, const kit::Canvas& canvas) {
         look.font = kit::FontRole::regular;
         look.enabled = true;
         look.hovered = index == screen.hover;
-        kit::add_button(list, rect, look, index, control.id ? control.id : "");
+        kit::add_button(list, control.face, look, index, control.id ? control.id : "");
         if (index == screen.focus)
-            kit::add_focus_ring(list, rect, true);
+            kit::add_focus_ring(list, control.face, true);
     }
     kit::paint(canvas, list);
 
@@ -134,8 +143,8 @@ void draw(const Screen& screen, const kit::Canvas& canvas) {
         kit::TextLevel::small,
         fitted_footer,
         screen.footer_bounds,
-        kit::Align::centre,
-        kit::colour::switch_idle
+        kit::Align::right,
+        kit::colour::hint
     );
 }
 

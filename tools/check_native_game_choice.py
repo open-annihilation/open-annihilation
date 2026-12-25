@@ -7,6 +7,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -40,10 +41,10 @@ def check(game, device, choice, presses):
             return run.stdout
 
         first = play(choice, "--input-events", str(events))
-        if "oa_choose_game neutral totala-play 410x44 kingdoms-play 410x44" not in first:
-            sys.exit(f"Missing neutral game chooser for {device}: {first}")
-        if first.count("Play the Demo") < 2:
-            sys.exit(f"Play the Demo was not offered for {device}: {first}")
+        if not re.search(r"oa_choose_game totala-play \d+x44 kingdoms-play \d+x44 quit \d+x44", first):
+            sys.exit(f"Missing game chooser for {device}: {first}")
+        if "Play the Demo" in first:
+            sys.exit(f"A demo was offered beside a full game for {device}: {first}")
         saved = f'"open-annihilation.last-game" "{choice}"'
         if saved not in profile.read_text(encoding="utf-8"):
             sys.exit(f"Choice was not remembered for {device}")
@@ -75,8 +76,8 @@ def locate(game):
                    "folder", "--input-events", str(events), "--frames", "3"]
         run = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True, timeout=240)
         copy = root / "Open Annihilation" / "Kingdoms" / "data.hpi"
-        if (run.returncode or "kingdoms-play 410x44 Locate…" not in run.stdout or
-                run.stdout.count("Play the Demo") < 2 or
+        if (run.returncode or not re.search(r"kingdoms-play \d+x44 Locate…", run.stdout) or
+                run.stdout.count("Play the Demo") != 1 or
                 "game-files check: kingdoms: passed" not in run.stdout or not copy.is_file()):
             sys.exit(f"Locate did not import Kingdoms ({run.returncode})\n{run.stdout}\n{run.stderr}")
         print("Locate opened Game files and installed Kingdoms")
@@ -169,14 +170,15 @@ def demo_only(game):
 
 
 def play_the_demo(game):
-    """Play the Demo, with the demo installed, opens the demo's first screen."""
+    """Play the Demo on the demo's own card, beside a full Total Annihilation."""
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         install_kingdoms_demo(root)
         env = fresh_env(root)
-        run = run_choice(game, root, [RIGHT, RIGHT, RIGHT, ENTER],
+        env.pop("OA_KINGDOMS_GAME_DIR")
+        run = run_choice(game, root, [RIGHT, RIGHT, ENTER],
                          ["--frames", "8", "--game-dir", env["OA_GAME_DIR"]], env, 120)
-        if (run.returncode or run.stdout.count("Found") < 2 or
+        if (run.returncode or "Found Demo only" not in run.stdout or
                 not demo_reached(run.stdout, root / "preferences.conf")):
             fail_run("Play the Demo", run)
         print("Play the Demo opened the Kingdoms demo")
@@ -191,9 +193,8 @@ def play_the_demo_without_one(game):
         picked.parent.mkdir()
         shutil.copyfile(installer, picked)
         env = fresh_env(root)
-        # No --game-dir: that switch cannot be combined with the game-files
-        # check. OA_GAME_DIR still shows the full install on the picker, and
-        # choosing the missing demo then clears it for the installer.
+        # Total Annihilation is missing, so its card offers the demo.
+        env.pop("OA_GAME_DIR")
         run = run_choice(
             game, root, [RIGHT, RIGHT, ENTER],
             ["--frames", "3", "--check-game-files", "--game-files-source", str(picked)],
@@ -241,7 +242,7 @@ def run_installed(game):
     check(game, "key", "kingdoms", [{"kind": "key_down", "scancode": code} for code in (79, 40)])
     check(game, "pad", "totala", [{"kind": "pad_down", "button": name}
                                   for name in ("right", "left", "a")])
-    check(game, "touch", "kingdoms", [{"kind": kind, "x": 1203, "y": 761}
+    check(game, "touch", "kingdoms", [{"kind": kind, "x": 1358, "y": 918}
                                       for kind in ("finger_down", "finger_up")])
 
 

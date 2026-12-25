@@ -48,8 +48,8 @@ inline constexpr std::string_view interface_words[] = {
     "Settings",
     "Skip",
     "Start playing",
-    "Switch games here. Get, update and switch mods, map packs and languages. The number counts "
-    "every package you have added: mods, map packs, language packs and expansions.",
+    "Switch games here. Get, update and switch mods, map packs and languages. A number shows "
+    "how many packages you have added, besides the expansions copied with your game.",
     "THE MAIN MENU",
     "The Library is where you get mods, map packs and languages. Settings is where you change how "
     "Open Annihilation looks and plays. Everything else on this menu is the game's own.",

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The smooth form of the kit's canvas at one and a half times: fills whose
-// edges fall on whole pixels, each rounded on its own; a gradient; outlines, raised
+// edges fall on whole pixels, each rounded on its own; outlines, raised
 // edges and rules of whole pixels; text in the bundled modern fonts at its
 // own size, measured wider than at 1x and narrower than at 2x, and kept in
 // its box; a clip that keeps everything inside it; a picture drawn
@@ -583,66 +583,17 @@ void a_pill_is_smooth_at_one_and_a_half() {
     OA_CHECK(partial > 0);
 }
 
-/// Checks that a gradient starts at one colour and ends at the other, steps
-/// once a pixel row at one and a half times, fills exactly its rectangle,
-/// and is hidden, not moved, by a clip; and that the crisp form steps once a
-/// point.
-void a_gradient_runs_from_one_colour_to_the_other() {
-    constexpr kit::Colour top{200, 100, 0};
-    constexpr kit::Colour bottom{0, 100, 128};
-    Smooth smooth(20, 20, kOneAndAHalf);
-    // 6 points at 1.5x are 9 rows from pixel 3, so each row is an eighth.
-    kit::fill_gradient(smooth.canvas, {2, 2, 8, 6}, top, bottom);
-    OA_CHECK(inked(smooth.pixels) == (paint::Box{3, 3, 12, 9}));
-    OA_CHECK(is(smooth.pixels, 3, 3, top));
-    OA_CHECK(is(smooth.pixels, 14, 4, {175, 100, 16}));
-    OA_CHECK(is(smooth.pixels, 8, 7, {100, 100, 64}));
-    OA_CHECK(is(smooth.pixels, 3, 11, bottom));
-
-    Smooth cut(20, 20, kOneAndAHalf);
-    kit::fill_gradient(kit::clipped(cut.canvas, {0, 4, 20, 2}), {2, 2, 8, 6}, top, bottom);
-    OA_CHECK(inked(cut.pixels) == (paint::Box{3, 6, 12, 3}));
-    OA_CHECK(is(cut.pixels, 3, 7, {100, 100, 64}));
-
-    renderer::Surface surface;
-    surface.width = 8;
-    surface.height = 14;
-    surface.rgb.assign(std::size_t{8} * 14 * 3, 9);
-    const kit::Canvas crisp{&surface, {0, 0, 2, {}}, nullptr, {}};
-    const auto at = [&surface](std::size_t x, std::size_t y) {
-        const std::size_t first = (y * 8 + x) * 3;
-        return kit::Colour{surface.rgb[first], surface.rgb[first + 1], surface.rgb[first + 2]};
-    };
-    // 5 rows of points from the second, each a quarter, each two pixels high.
-    kit::fill_gradient(crisp, {1, 1, 2, 5}, top, bottom);
-    OA_CHECK(at(2, 1) == (kit::Colour{9, 9, 9}) && at(1, 2) == (kit::Colour{9, 9, 9}));
-    OA_CHECK(at(2, 2) == top && at(5, 3) == top);
-    OA_CHECK(at(2, 6) == (kit::Colour{100, 100, 64}));
-    OA_CHECK(at(2, 11) == bottom && at(6, 11) == (kit::Colour{9, 9, 9}));
-    OA_CHECK(at(2, 12) == (kit::Colour{9, 9, 9}));
-
-    // One row is the top colour, and an empty rectangle or canvas draws nothing.
-    Smooth one(4, 4, 100);
-    kit::fill_gradient(one.canvas, {0, 0, 4, 1}, top, bottom);
-    OA_CHECK(is(one.pixels, 0, 0, top) && inked(one.pixels) == (paint::Box{0, 0, 4, 1}));
-    Smooth none(4, 4, 100);
-    kit::fill_gradient(none.canvas, {0, 0, 0, 4}, top, bottom);
-    kit::fill_gradient(none.canvas, {0, 0, 4, 0}, top, bottom);
-    kit::fill_gradient(kit::Canvas{}, {0, 0, 4, 4}, top, bottom);
-    OA_CHECK(inked(none.pixels) == paint::Box{});
-}
-
-/// Text drawn on a gradient does not count as crossing the text it hides.
-void a_gradient_covers_the_text_under_it() {
+/// Text drawn on a fill does not count as crossing the text it hides.
+void a_fill_covers_the_text_under_it() {
 #if !defined(NDEBUG)
     Smooth smooth(20, 20, kOneAndAHalf);
-    kit::set_text_fit_screen("gradient");
+    kit::set_text_fit_screen("fill");
     for (const bool hidden : {false, true}) {
         kit::begin_text_fit_frame();
         kit::text_fit_begin_paint();
         kit::note_text_fit("under", 6, 4, 5, 8, 4, 4);
         if (hidden)
-            kit::fill_gradient(smooth.canvas, {2, 2, 8, 6}, {200, 100, 0}, {0, 100, 128});
+            kit::fill_rect(smooth.canvas, {2, 2, 8, 6}, {200, 100, 0});
         kit::note_text_fit("over", 6, 4, 5, 8, 4, 4);
         OA_CHECK(kit::text_fit_records().size() == (hidden ? 0U : 1U));
     }
@@ -653,8 +604,7 @@ void a_gradient_covers_the_text_under_it() {
 } // namespace
 
 int main() {
-    a_gradient_runs_from_one_colour_to_the_other();
-    a_gradient_covers_the_text_under_it();
+    a_fill_covers_the_text_under_it();
     fills_cover_whole_pixels();
     lines_are_whole_pixels();
     text_is_drawn_in_the_modern_fonts();

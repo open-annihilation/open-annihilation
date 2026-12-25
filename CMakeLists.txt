@@ -1533,7 +1533,7 @@ set(oa_game_sources src/totala/app/main.cpp src/totala/app/ta_shell.cpp
   src/totala/app/runtime_view_rules.cpp src/totala/app/runtime_game_text.cpp src/totala/app/runtime_language.cpp
   src/totala/app/runtime_language_notice.cpp
   src/totala/app/runtime_first_run.cpp
-  src/totala/app/long_work.cpp
+  src/totala/app/long_work.cpp src/totala/app/window_handover.cpp
   src/totala/app/runtime_picture_captions.cpp
   src/totala/app/runtime_renderer.cpp
   src/totala/app/runtime_touch.cpp src/totala/app/runtime_touch_actions.cpp src/totala/app/runtime_touch_camera.cpp

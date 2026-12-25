@@ -820,7 +820,7 @@ def first_start(game):
                      SETUP_GAMES + "totala not-now", SETUP_GAMES + "kingdoms not-now"]
             if what == "both":
                 facts += [SETUP_GAMES + "totala locate ready", SETUP_GAMES + "kingdoms locate ready",
-                          "oa_choose_game neutral", " Found Found\n"]
+                          "oa_choose_game totala-play", " Found Found\n"]
                 kept = list(folders.values())
             else:
                 facts += [SETUP_GAMES + "totala not-now",

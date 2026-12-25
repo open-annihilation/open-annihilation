@@ -257,9 +257,7 @@ bool may_check_for_release(
     // An unattended or headless run stays quiet unless this run named a feed.
     if (!options.update_feed.has_value() && (options.unattended || options.headless_check))
         return false;
-    const auto found = values.find(std::string(oa::ui::first_run::preference_key));
-    return found != values.end() && oa::ui::engine_settings::language_notice_trim(found->second) ==
-                                        oa::ui::first_run::preference_done;
+    return oa::ui::first_run::welcome_done(values);
 }
 
 update::ThisBuild program_build() {
@@ -484,10 +482,7 @@ Runtime::AskedUpdate Runtime::asked_update() {
     std::ignore = update_flow();
     if (!update_->folder(options_))
         return AskedUpdate::pass;
-    const auto found = preference_values_.find(std::string(oa::ui::first_run::preference_key));
-    const bool preference_done = found != preference_values_.end() &&
-                                 oa::ui::engine_settings::language_notice_trim(found->second) ==
-                                     oa::ui::first_run::preference_done;
+    const bool preference_done = oa::ui::first_run::welcome_done(preference_values_);
     const bool welcome_blocks = first_run_blocks_language_notice();
     // A named preferences file, a headless check or a remote run hides the
     // welcome without recording it done, so an asked check never starts.

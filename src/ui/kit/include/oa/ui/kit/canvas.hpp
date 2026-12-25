@@ -115,18 +115,6 @@ struct Canvas {
 /// @param ink the colour
 void fill_rect(const Canvas& canvas, const Rect& rect, Colour ink);
 
-/// Fills a rectangle with a gradient that runs straight down from one colour
-/// to another, such as the ground behind a whole screen. Its first row is
-/// the top colour and its last the bottom one; a row is one of the canvas's
-/// own pixels on the smooth form and a point on the crisp form. A clip hides
-/// rows without moving the gradient. Both colours are drawn opaque.
-///
-/// @param canvas where it is drawn
-/// @param rect the rectangle, in points
-/// @param top the first row's colour
-/// @param bottom the last row's colour
-void fill_gradient(const Canvas& canvas, const Rect& rect, Colour top, Colour bottom);
-
 /// Blends a colour over a rectangle.
 ///
 /// @param canvas where it is drawn
@@ -190,6 +178,19 @@ void fill_corner_rect(const Canvas& canvas, const Rect& rect, int32_t radius, Co
 /// @param ink the colour
 /// @param opacity its share of each covered pixel, in 256ths
 void blend_corner_rect(
+    const Canvas& canvas, const Rect& rect, int32_t radius, Colour ink, uint32_t opacity
+);
+
+/// Blends a colour over what blend_corner_rect leaves of a rectangle: the
+/// four corners outside the rounded shape. A rectangle too large to sample
+/// has no corners, and nothing is drawn.
+///
+/// @param canvas where it is drawn
+/// @param rect the rectangle, in points
+/// @param radius the corners' radius, in points; 0 draws nothing
+/// @param ink the colour
+/// @param opacity its share of each pixel outside the shape, in 256ths
+void blend_outside_corners(
     const Canvas& canvas, const Rect& rect, int32_t radius, Colour ink, uint32_t opacity
 );
 

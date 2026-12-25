@@ -186,6 +186,10 @@ class Window {
         const WindowSettings& settings = {}
     );
 
+    /// Has the menu's pointer start where the player's already is, when that
+    /// is over the window (GameWindow::tell_pointer).
+    void tell_pointer() noexcept;
+
     /// Applies the display choices that can change with the window open.
     void configure(const oa::ui::settings::MenuDisplay& display);
 

@@ -740,6 +740,13 @@ oa::ui::engine_settings::ScreenSize setting_size(options::Size size);
 /// @return the gate's facts
 [[nodiscard]] oa::ui::first_run::GateFacts tour_facts(const Launch& launch);
 
+/// Tells whether the welcome tour covers the main menu in the next frames, so
+/// that the menu under it is not shown before.
+///
+/// @param runtime the runtime
+/// @return true until the tour has opened
+[[nodiscard]] bool tour_opens_soon(const Runtime& runtime);
+
 /// Opens the welcome tour once the main menu has settled, when it is to show.
 ///
 /// @param runtime the runtime

@@ -17,4 +17,8 @@ namespace oa::app {
 /// replaced, never added twice.
 void watch_opened_files() noexcept;
 
+/// Ends the watch, for a game that takes such files itself and is started with
+/// SDL's video still up.
+void stop_watching_opened_files() noexcept;
+
 } // namespace oa::app

@@ -5,8 +5,9 @@
 """Walk the welcome tour over Kingdoms' main menu, in small and large windows.
 
 Each run starts with a profile that has finished Total Annihilation's welcome
-and none of Kingdoms'. --first-run asks for the tour, which a run nobody
-watches does not show by itself. The language and online features steps
+and none of Kingdoms'. The welcome is one for both games, so a start without
+--first-run says that it is done and asks nothing again. --first-run asks for
+the tour. The language and online features steps
 cover the menu, and every step says which of three it is. The buttons step
 leaves the two OA buttons as the menu draws them, darkens the menu around
 them, and names both on a card. Start playing and Skip leave
@@ -236,7 +237,8 @@ def check_window(command, keep, window):
         return play(command, keep, window, name, steps, **start)
 
     plain = run("no tour", options=())
-    plain.require(screens=[], tour=[])
+    # Total Annihilation's welcome was answered, and it counts here too.
+    plain.require(screens=[], tour=["not showing: done"])
     language = run("language")
     language.require(screens=["oa_first_run"], tour=[LANGUAGE])
     walk = [language.press(CHOSEN)]
@@ -446,7 +448,7 @@ def check_again(command, keep):
     accepted = run("again: show", GEAR, to_the_end, system, show, page.press("settings.ok"), [], **done)
     accepted.require(screens=["oa_settings", "mainmenu1", "oa_first_run"],
                      tour=["not showing: done", LANGUAGE])
-    require_marks(accepted, TOTALA, absent=[KINGDOMS])
+    require_marks(accepted, absent=[TOTALA, KINGDOMS])
 
 
 def main():

@@ -942,6 +942,10 @@ void produce_frame(void* context) {
         const bool last = runtime.frames_drawn == runtime.frame_limit;
         const std::filesystem::path* snapshot =
             runtime.snapshot.empty() ? nullptr : &runtime.snapshot;
+        // The welcome covers the menu in a moment: until then the window keeps
+        // what it shows, so that the menu does not flash.
+        if (!last && tour_opens_soon(runtime))
+            return;
         runtime.window->configure(window_display(runtime));
         std::optional<CursorOver> over;
         if (runtime.oa_screens->over_frame()) {

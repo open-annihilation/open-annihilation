@@ -632,10 +632,10 @@ struct SetupChromeLook {
     /// `{step} · {index} OF {count}`.
     std::string step_pattern{};
     int32_t step_index{1};          ///< the current step, from 1
-    int32_t step_count{1};          ///< how many steps
+    int32_t step_count{1};          ///< how many steps; 0 leaves the indicator out
     std::string skip{"Skip setup"}; ///< the quiet button on the left
-    std::string back{"Back"};       ///< the plain button
-    std::string next{"Next"};       ///< the right-hand button
+    std::string back{"Back"};       ///< the plain button; empty leaves it out
+    std::string next{"Next"};       ///< the right-hand button; empty leaves it out
     /// Pause is plain. Continue, Next and Copy the game are the accent.
     ButtonStyle next_style{ButtonStyle::accent};
     bool skip_hovered{};

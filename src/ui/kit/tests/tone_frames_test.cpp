@@ -92,7 +92,7 @@ constexpr std::array<StoredFrame, 3> kFrames{{
      "3b1e619a37cbb09d726197811ceace6ec6685ed9a9aa1b2b49e44009debcf5e7"},
     {kit::ToneSet::kingdoms,
      "kingdoms",
-     "a4627f29a10b9c686be9c022c08e631609e4178f631371a24cb016e59fdd2420"},
+     "379df9b0d8b731216a4c8c14063cb6badf23ed575302859a76e00127f25edbad"},
     {kit::ToneSet::neutral,
      "neutral",
      "69cb9130723c2d54d92eed6c7567242ebfd3d251e1b855d57f7ce50a0ddae9d9"},

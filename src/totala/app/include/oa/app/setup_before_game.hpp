@@ -12,6 +12,8 @@
 #include "oa/app/app.hpp"
 #include "oa/app/game_switch.hpp"
 #include "oa/ui/first_run/first_run.hpp"
+#include "oa/ui/game_files.hpp"
+#include "oa/ui/kit/layout.hpp"
 
 #include <SDL3/SDL.h>
 #include <filesystem>
@@ -123,6 +125,23 @@ void setup_welcome_again() noexcept;
     bool mount_copy,
     const std::filesystem::path& found_install
 );
+
+/// Keeps the renderer's safe area as well as the window's. Interactive
+/// content stays inside both. A failed read leaves the window's area.
+///
+/// @param renderer the window's renderer
+/// @param[in,out] viewport the window's pixels and the area kept clear
+void absorb_render_safe(SDL_Renderer* renderer, oa::ui::game_files::Viewport& viewport);
+
+/// The frame the setup's window is laid out in, and Choose a game after it:
+/// the safe pixels, at the scale the steps over a game's menu have
+/// (setup_window_scale), shrunk so the drawing cannot pass the canvas.
+///
+/// @param viewport the window's pixels, density and safe area
+/// @param interface_percent the Interface size (setup_interface_percent)
+/// @return the frame
+[[nodiscard]] oa::ui::kit::Frame
+setup_window_frame(const oa::ui::game_files::Viewport& viewport, int32_t interface_percent);
 
 /// The step the menu welcome opens on after this function's copy.
 ///

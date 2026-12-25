@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -1314,11 +1315,72 @@ void the_step_counter_needs_no_game_font(text_font::FontStack* modern) {
     expect(header_ink(3) != header_ink(2), "the step counter does not show how many steps");
 }
 
+/// Checks that a chosen card stands out from the others in every tone set by
+/// its ground, and that the marks of the steps to come are not those of the
+/// steps done.
+void chosen_cards_and_coming_steps_stand_out() {
+    const auto apart = [](const renderer::Surface& a, const renderer::Surface& b, std::size_t at) {
+        int most = 0;
+        for (std::size_t part = 0; part < 3; ++part)
+            most = std::max(most, std::abs(int{a.rgb[at * 3 + part]} - int{b.rgb[at * 3 + part]}));
+        return most;
+    };
+    for (const auto tones : {kit::ToneSet::kingdoms, kit::ToneSet::neutral}) {
+        const kit::ToneSetGuard guard(tones);
+        const auto card = [](bool chosen) {
+            auto surface = black(200, 80);
+            kit::Canvas canvas{&surface, {0, 0, 1, {}}, nullptr, {}};
+            kit::ChoiceCardLook look;
+            look.chosen = chosen;
+            kit::draw_choice_card(canvas, {0, 0, 200, 80}, look);
+            return surface;
+        };
+        if (tones == kit::ToneSet::kingdoms)
+            expect(
+                apart(card(true), card(false), 70 * 200 + 190) >= 32,
+                "a chosen card has the ground of the others"
+            );
+        const auto marks = [](int32_t at) {
+            auto surface = black(200, 40);
+            kit::Canvas canvas{&surface, {0, 0, 1, {}}, nullptr, {}};
+            kit::StepLook look;
+            look.index = at;
+            look.count = 3;
+            kit::draw_step_indicator(canvas, {0, 0, 200, 40}, look);
+            return surface;
+        };
+        const renderer::Surface first = marks(1);
+        const renderer::Surface last = marks(3);
+        int most = 0;
+        for (std::size_t at = 0; at < first.rgb.size() / 3; ++at)
+            most = std::max(most, apart(first, last, at));
+        expect(most >= 32, "a step to come looks like a step done");
+    }
+}
+
+/// Checks that the corners outside a rounded button darken and nothing else.
+void only_the_corners_outside_a_button_darken() {
+    auto surface = black(48, 48);
+    std::ranges::fill(surface.rgb, uint8_t{200});
+    kit::Canvas canvas{&surface, {0, 0, 1, {}}, nullptr, {}};
+    kit::blend_outside_corners(canvas, {4, 4, 40, 40}, 10, {0, 0, 0}, 256);
+    const auto shade = [&](std::size_t x, std::size_t y) { return surface.rgb[(y * 48 + x) * 3]; };
+    for (const auto& [x, y] :
+         std::array<std::pair<std::size_t, std::size_t>, 4>{{{4, 4}, {43, 4}, {4, 43}, {43, 43}}})
+        expect(shade(x, y) == 0, "a corner outside the button is still lit");
+    for (const auto& [x, y] : std::array<std::pair<std::size_t, std::size_t>, 5>{
+             {{24, 4}, {4, 24}, {24, 24}, {43, 24}, {3, 3}}
+         })
+        expect(shade(x, y) == 200, "a part that is not a corner is dark");
+}
+
 int main() {
     perspective_keeps_edges_opacity_and_clip();
     carousel_place_is_a_function_of_time();
     carousel_wraps_one_step_and_a_double_click_picks();
     choice_and_coach_place_as_they_are_told();
+    chosen_cards_and_coming_steps_stand_out();
+    only_the_corners_outside_a_button_darken();
     own_name_shrinks_to_fit_and_the_active_card_has_a_ring();
     auto modern = text_font::FontStack::open(text_font::bundled_font_directory());
     expect(modern != nullptr, "the bundled fonts are not beside the test");

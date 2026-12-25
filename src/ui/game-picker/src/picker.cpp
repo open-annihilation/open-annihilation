@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The two cards, kit-aligned layout in points, what each button does, and
-// keys, a pad, a pointer and a finger.
+// The two cards in the setup's frame, laid out in points, what each button
+// does, and keys, a pad, a pointer and a finger.
 #include "oa/ui/game_picker/picker.hpp"
 
 #include "oa/data/languages/interface_text.hpp"
@@ -22,13 +22,10 @@ using oa::data::languages::interface_text;
 constexpr int minimum_layout_width = 320;
 constexpr int minimum_layout_height = 320;
 constexpr int max_card_width = 450;
-/// The logo's side above the title, in points, and the least it is drawn there.
-constexpr int logo_side_most = 72;
-constexpr int logo_side_least = 40;
-/// The room between the logo and the title under it.
-constexpr int logo_gap = 8;
-/// The least a picture's height is cropped to for the logo, in percent of its width.
-constexpr int cropped_art_percent = 56;
+/// The width a card keeps, where the window has it, before its picture is cropped.
+constexpr int least_card_width = 300;
+/// The least height of a picture, in points.
+constexpr int least_art_height = 48;
 
 std::string_view state_english_of(Presence presence) noexcept {
     switch (presence) {
@@ -52,6 +49,8 @@ std::string_view caption_english_of(ButtonCaption caption) noexcept {
         return "Set up…";
     case ButtonCaption::play_demo:
         return "Play the Demo";
+    case ButtonCaption::quit:
+        return "Quit";
     }
     return "Play";
 }
@@ -95,6 +94,25 @@ Card make_card(Game game, Presence presence, std::string folder) {
     if (presence == Presence::found)
         card.folder = std::move(folder);
     return card;
+}
+
+/// The game a card's button acts on.
+Game game_of(Action action) noexcept {
+    switch (action) {
+    case Action::play_kingdoms:
+    case Action::locate_kingdoms:
+    case Action::play_kingdoms_demo:
+    case Action::installer_kingdoms:
+        return Game::kingdoms;
+    case Action::play_totala:
+    case Action::locate_totala:
+    case Action::play_totala_demo:
+    case Action::installer_totala:
+    case Action::cancel:
+    case Action::none:
+        break;
+    }
+    return Game::total_annihilation;
 }
 
 int outside(int point, int origin, int size) noexcept {
@@ -161,6 +179,23 @@ std::string_view caption_english(ButtonCaption caption) noexcept {
     return caption_english_of(caption);
 }
 
+kit::SetupChromeLook chrome_look(const Screen& screen) {
+    kit::SetupChromeLook look;
+    look.width = screen.width;
+    look.height = screen.height;
+    if (screen.step.count > 0)
+        look.page = std::string(interface_text("Setup"));
+    look.step_name = screen.step.name;
+    look.step_pattern = screen.step.pattern;
+    look.step_index = screen.step.index;
+    look.step_count = screen.step.count;
+    look.brand = !screen.windowed;
+    look.skip = std::string(interface_text("Quit"));
+    look.back.clear();
+    look.next.clear();
+    return look;
+}
+
 Presence presence_of(bool full, bool demo) noexcept {
     if (full)
         return Presence::found;
@@ -177,54 +212,56 @@ void layout(Screen& screen, int width, int height) {
     screen.size_class = kit::size_class_of(w, h);
     const kit::Metrics& metrics = kit::metrics_of(screen.size_class);
 
+    // The room between the header and the footer's rule.
+    const kit::Metrics& frame = kit::compact_metrics;
+    const int top = frame.edge + frame.header_height + 1;
+    const int bottom = h - frame.edge - frame.footer_height - 1;
+
     const int card_pad = metrics.padding;
     const int card_gap = metrics.space * 4;
     const int side_pad = std::max(metrics.window_padding, 20);
     const int available_w =
         std::max(w - 2 * side_pad, 2 * minimum_target + 4 * card_pad + card_gap);
-    const int content_cap = std::min(available_w, max_card_width * 2 + card_gap);
-    const int card_w = std::max((content_cap - card_gap) / 2, minimum_target + 2 * card_pad);
-    const int content_w = card_w * 2 + card_gap;
-    const int content_x = (w - content_w) / 2;
+    const int widest_card = std::max(
+        std::min((available_w - card_gap) / 2, max_card_width), minimum_target + 2 * card_pad
+    );
 
     const int title_h = metrics.title_size + 12;
-    const int title_gap = metrics.section_gap;
-    const int footer_gap = metrics.section_gap;
-    const int footer_h = metrics.small_size + 10;
-    const int outer_pad = std::max(metrics.window_padding, 16);
+    const int title_gap = metrics.row_gap;
+    const int outer_pad = metrics.row_gap;
 
     kit::ArtCardLook probe;
     probe.padding = card_pad;
     probe.size_class = screen.size_class;
     const int button_h = minimum_target;
     const int button_gap = std::max(metrics.row_gap, 8);
-    const int buttons_h = button_h + button_gap + button_h;
+    // Both cards are as tall as the one with the most buttons.
+    const bool demo_row = std::ranges::any_of(screen.cards, [](const Card& card) {
+        return card.presence != Presence::found;
+    });
+    const int buttons_h = demo_row ? button_h + button_gap + button_h : button_h;
     const int body_h = kit::art_card_body_height(probe, buttons_h);
 
-    const int fixed_h = title_h + title_gap + body_h + footer_gap + footer_h;
-    // Room for the pictures, and for the logo above the title.
-    const int spare = h - 2 * outer_pad - fixed_h;
-    const int logo_room = spare - logo_gap - card_w * cropped_art_percent / 100;
-    const bool logo_above = logo_room >= logo_side_least;
-    const int logo_side = logo_above ? std::min(logo_room, logo_side_most) : title_h;
-    const int logo_h = logo_above ? logo_side + logo_gap : 0;
+    const int spare = bottom - top - 2 * outer_pad - title_h - title_gap - body_h;
     // A whole menu inside the card's border, four across by three down.
-    const int whole_art = (card_w - 2) * 3 / 4;
-    const int art_h = std::max(std::min(whole_art, spare - logo_h), 48);
+    const int card_w = std::min(widest_card, std::max(spare * 4 / 3 + 2, least_card_width));
+    const int art_h = std::max(std::min((card_w - 2) * 3 / 4, spare), least_art_height);
+    const int content_w = card_w * 2 + card_gap;
+    const int content_x = (w - content_w) / 2;
     const int card_h = art_h + body_h;
-    const int total_h = logo_h + title_h + title_gap + card_h + footer_gap + footer_h;
-    const int top_y = std::max(outer_pad / 2, (h - total_h) / 2);
-
-    const int title_y = top_y + logo_h;
-    screen.logo_bounds = {
-        logo_above ? (w - logo_side) / 2 : content_x, top_y, logo_side, logo_side
-    };
+    const int total_h = title_h + title_gap + card_h;
+    const int title_y = std::max(top + (bottom - top - total_h) / 2, top);
     screen.title_bounds = {content_x, title_y, content_w, title_h};
     const int cards_y = title_y + title_h + title_gap;
-    screen.footer_bounds = {content_x, cards_y + card_h + footer_gap, content_w, footer_h};
 
     probe.art_height = art_h;
-
+    const auto place = [](Control& control, const kit::Rect& rect) {
+        control.x = rect.x;
+        control.y = rect.y;
+        control.width = rect.width;
+        control.height = rect.height;
+        control.face = rect;
+    };
     for (int i = 0; i < 2; ++i) {
         const int card_x = content_x + i * (card_w + card_gap);
         Card& card = screen.cards[static_cast<std::size_t>(i)];
@@ -234,28 +271,41 @@ void layout(Screen& screen, int width, int height) {
         card.name_bounds = laid.title;
         card.state_bounds = laid.detail;
 
-        const int button_x = laid.controls.x;
         const int button_w = std::max(laid.controls.width, minimum_target);
-        const int play_y = laid.controls.y;
-        const int demo_y = play_y + button_h + button_gap;
-        // Each card's main button, then its demo button: controls i and i + 2.
-        Control& main_ctrl = screen.controls[static_cast<std::size_t>(i)];
-        main_ctrl.x = button_x;
-        main_ctrl.y = play_y;
-        main_ctrl.width = button_w;
-        main_ctrl.height = button_h;
-        Control& demo_ctrl = screen.controls[static_cast<std::size_t>(i + 2)];
-        demo_ctrl.x = button_x;
-        demo_ctrl.y = demo_y;
-        demo_ctrl.width = button_w;
-        demo_ctrl.height = button_h;
+        const kit::Rect main_button{laid.controls.x, laid.controls.y, button_w, button_h};
+        kit::Rect demo_button = main_button;
+        demo_button.y += button_h + button_gap;
+        for (int index = 0; index < screen.control_count; ++index) {
+            Control& control = screen.controls[static_cast<std::size_t>(index)];
+            if (control.caption != ButtonCaption::quit && game_of(control.action) == card.game)
+                place(
+                    control, control.caption == ButtonCaption::play_demo ? demo_button : main_button
+                );
+        }
+    }
+
+    // Quit is drawn as the setup draws it, and takes a press as far up as a
+    // finger needs. The footer's note takes the room right of it.
+    const kit::Rect quit = kit::setup_buttons(nullptr, chrome_look(screen)).skip;
+    const int note_x = quit.x + quit.width + frame.padding;
+    screen.footer_bounds = {
+        note_x, quit.y, std::max(w - frame.edge - frame.padding - note_x, 0), quit.height
+    };
+    for (int index = 0; index < screen.control_count; ++index) {
+        Control& control = screen.controls[static_cast<std::size_t>(index)];
+        if (control.caption != ButtonCaption::quit)
+            continue;
+        place(
+            control,
+            {quit.x, h - minimum_target, std::max(quit.width, minimum_target), minimum_target}
+        );
+        control.face = quit;
     }
 }
 
 Screen open(const Installs& installs, int width, int height) {
     Screen screen;
     screen.id = "oa_choose_game";
-    screen.tone = kit::ToneSet::neutral;
     screen.title = "Choose a game";
     const Presence totala = presence_of(installs.totala_full, installs.totala_demo);
     const Presence kingdoms = presence_of(installs.kingdoms_full, installs.kingdoms_demo);
@@ -274,18 +324,22 @@ Screen open(const Installs& installs, int width, int height) {
         main_caption(kingdoms, installs.phone),
         main_action(Game::kingdoms, kingdoms)
     );
-    add_control(
-        screen,
-        "totala-demo",
-        ButtonCaption::play_demo,
-        demo_action(Game::total_annihilation, installs.totala_demo)
-    );
-    add_control(
-        screen,
-        "kingdoms-demo",
-        ButtonCaption::play_demo,
-        demo_action(Game::kingdoms, installs.kingdoms_demo)
-    );
+    // A full game has no demo button beside it. The Library starts its demo.
+    if (totala != Presence::found)
+        add_control(
+            screen,
+            "totala-demo",
+            ButtonCaption::play_demo,
+            demo_action(Game::total_annihilation, installs.totala_demo)
+        );
+    if (kingdoms != Presence::found)
+        add_control(
+            screen,
+            "kingdoms-demo",
+            ButtonCaption::play_demo,
+            demo_action(Game::kingdoms, installs.kingdoms_demo)
+        );
+    add_control(screen, "quit", ButtonCaption::quit, Action::cancel);
     layout(screen, width, height);
     return screen;
 }

@@ -60,6 +60,14 @@ none: it has no files to find.
 renderer. A game calls no SDL function that makes either. `GameWindow::poll`
 reads events, and `place_points` puts their points in the game's frame.
 
+The setup, Choose a game and each game share one window on the screen
+([`kept_window.hpp`](../../src/app/shell/include/oa/app/shell/kept_window.hpp)).
+The part that ends calls `keep_window`, if it likes with a picture for the
+wait. `GameWindow::close` then leaves the window open and the next
+`GameWindow::open` takes it over. So a game ends SDL with `quit_sdl`, never
+with `SDL_Quit`, calls `redraw_wait` while it loads, and presents its first own
+frame when its first screen is ready.
+
 A game that shows a frame it drew itself uploads it to a `TiledTexture` and
 hands it to `draw_presented_frame` (`Session::present`).
 

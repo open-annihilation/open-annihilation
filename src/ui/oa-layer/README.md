@@ -36,7 +36,8 @@ Annihilation, is in [src/totala/app](../../totala/app/README.md#the-oa-layer).
   (`OaLayer::front_buttons`). The game gives their places
   (`GameSurface::front_button_places`), hands them its main menu's input
   (`take_input`, which answers with the screen they ask for) and picture
-  (`draw`). In a window larger than the picture `replace_scaled` and
+  (`draw`), which leaves them out while the Library or Settings is open over
+  it. In a window larger than the picture `replace_scaled` and
   `draw_sharp` draw them in the window's own pixels.
 - `oa/ui/oa_layer/key_editor_screen.hpp`: the key editor (`open_key_editor`)
   and the `KeyEditorHost` a game fills for it: its two records, its

@@ -71,11 +71,11 @@ In Total Annihilation you can open the Library from
   language packs and downloaded expansions. An installed brain is left out
   of that count, and so is a key layout. The base game and a language the game
   holds itself are left out, and a map pack counts once: `7`, `123`, or
-  `999+` above 999. While the catalogues are still being read and that
+  `999+` above 999. With none added there is no number. While the catalogues are still being read and that
   number is not final, a small spinner turns there instead, and stops once
   the list is in. The button's text says the same count, "Library · 1
   package" or "Library · N packages", and "Library · N packages · M updates"
-  while updates wait. While the count is not final the package count is
+  while updates wait. While the count is 0 or not final the package count is
   left out. The welcome's Library mark says what the number counts. While
   updates you can install wait, the button also wears an amber dot in its
   top right corner, from the moment OA finds them: you
@@ -144,8 +144,9 @@ same screens are lettered in Barlow ([Look](settings.md#user-interface)).
 ## Games
 
 If both full games are installed and you have no remembered choice,
-**Choose a game** opens in neutral colours before the main menu. A
-missing game can be located from that screen too. On a phone, this
+**Choose a game** opens before the main menu, in the setup's look. A
+missing game can be located there, or its demo played. A full game has no
+demo button there: the Library starts its demo. On a phone, this
 button reads **Set up…**.
 
 The Library marks the current game **Playing**. The other rows show

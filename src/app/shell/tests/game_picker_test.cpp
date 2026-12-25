@@ -25,13 +25,13 @@ namespace {
 namespace picker = oa::ui::game_picker;
 namespace kit = oa::ui::kit;
 
-void opening_selects_the_neutral_set() {
-    kit::set_active_tone_set(kit::ToneSet::total_annihilation);
+void opening_selects_the_setups_set() {
+    kit::set_active_tone_set(kit::ToneSet::neutral);
     const picker::Screen screen = oa::app::open_game_picker({});
-    OA_CHECK(kit::active_tone_set() == kit::ToneSet::neutral);
-    OA_CHECK(screen.tone == kit::ToneSet::neutral);
+    OA_CHECK(kit::active_tone_set() == kit::ToneSet::total_annihilation);
+    OA_CHECK(screen.tone == kit::ToneSet::total_annihilation);
     OA_CHECK(std::string_view(screen.id) == "oa_choose_game");
-    OA_CHECK(screen.control_count == 4);
+    OA_CHECK(screen.control_count == 5);
 }
 
 void each_kind_of_choice() {
@@ -153,43 +153,38 @@ std::array<oa::app::PickerInstall, oa::app::picker_games> found(
 
 void the_installs_record_each_flag() {
     const picker::Installs installs =
-        oa::app::installs_present(found("/games/Total Annihilation", {}, true, false), true);
+        oa::app::installs_present(found("/games/Total Annihilation", {}, true, false), {}, true);
     OA_CHECK(installs.totala_full);
     OA_CHECK(!installs.kingdoms_full);
     OA_CHECK(installs.totala_demo);
     OA_CHECK(!installs.kingdoms_demo);
     OA_CHECK(installs.phone);
-    OA_CHECK(installs.totala_folder == "/games/Total Annihilation");
-    OA_CHECK(installs.kingdoms_folder.empty());
     const picker::Installs other =
-        oa::app::installs_present(found({}, "/games/Kingdoms", false, true), false);
+        oa::app::installs_present(found({}, "/games/Kingdoms", false, true), {}, false);
     OA_CHECK(!other.totala_full);
     OA_CHECK(other.kingdoms_full);
     OA_CHECK(!other.totala_demo);
     OA_CHECK(other.kingdoms_demo);
     OA_CHECK(!other.phone);
-    OA_CHECK(other.totala_folder.empty());
-    OA_CHECK(other.kingdoms_folder == "/games/Kingdoms");
 }
 
 void the_line_names_every_control() {
     const picker::Screen all =
-        picker::open(oa::app::installs_present(found("/ta", "/kingdoms", true, true), false));
+        picker::open(oa::app::installs_present(found("/ta", "/kingdoms", true, true), {}, false));
     std::ostringstream out;
     oa::app::note_the_picker(out, all, false);
     OA_CHECK(
         out.str() ==
-        "oa_choose_game neutral totala-play 410x44 kingdoms-play 410x44 totala-demo 410x44 "
-        "Play the Demo kingdoms-demo 410x44 Play the Demo Found Found\n"
+        "oa_choose_game totala-play 410x44 kingdoms-play 410x44 quit 52x44 Quit Found Found\n"
     );
     const picker::Screen missing =
-        picker::open(oa::app::installs_present(found({}, {}, false, false), false));
+        picker::open(oa::app::installs_present(found({}, {}, false, false), {}, false));
     std::ostringstream locate;
     oa::app::note_the_picker(locate, missing, false);
     OA_CHECK(
-        locate.str() ==
-        "oa_choose_game neutral totala-play 410x44 Locate… kingdoms-play 410x44 Locate… "
-        "totala-demo 410x44 Play the Demo kingdoms-demo 410x44 Play the Demo Not found Not found\n"
+        locate.str() == "oa_choose_game totala-play 410x44 Locate… kingdoms-play 410x44 Locate… "
+                        "totala-demo 410x44 Play the Demo kingdoms-demo 410x44 Play the Demo "
+                        "quit 52x44 Quit Not found Not found\n"
     );
     std::ostringstream quiet;
     oa::app::note_the_picker(quiet, all, true);
@@ -227,6 +222,7 @@ void every_state_shows_both_menus_and_the_logo() {
                     state.totala_demo,
                     state.kingdoms_demo
                 ),
+                {},
                 false
             )
         );
@@ -253,42 +249,55 @@ void the_default_window_is_1280_by_800() {
     OA_CHECK(screen.height == 800);
 }
 
-/// The picker draws at the window's own pixels: a 2x window lays out the
-/// same 1280 by 800 points as a 1x one, at twice the pixels.
-void the_viewport_is_the_windows_own_pixels() {
-    const kit::Viewport one = oa::app::picker_viewport(1280, 800, 1.0F);
-    const kit::Frame one_frame = kit::frame_of(one);
-    OA_CHECK(one.width == 1280 && one.height == 800);
-    OA_CHECK(one.scale_percent == 100);
-    OA_CHECK(one_frame.area.width == 1280 && one_frame.area.height == 800);
-
-    const kit::Viewport two = oa::app::picker_viewport(2560, 1600, 2.0F);
-    const kit::Frame two_frame = kit::frame_of(two);
-    OA_CHECK(two.width == 2560 && two.height == 1600);
-    OA_CHECK(two.scale_percent == 200);
-    OA_CHECK(two_frame.area.width == 1280 && two_frame.area.height == 800);
-}
-
 void layout_point_scales_from_sdl_span() {
-    OA_CHECK(oa::app::picker_layout_point(640.0F, 1280, 1280) == 640);
-    OA_CHECK(oa::app::picker_layout_point(1280.0F, 1280, 2560) == 640);
-    OA_CHECK(oa::app::picker_layout_point(320.4F, 1280, 0) == 320);
-    OA_CHECK(oa::app::picker_layout_point(320.6F, 0, 1280) == 321);
+    // One to one, a window of twice the pixels, and a layout of 2 pixels a point.
+    OA_CHECK(oa::app::picker_layout_point(640.0F, 1280, 1280, 100, 0) == 640);
+    OA_CHECK(oa::app::picker_layout_point(640.0F, 1280, 2560, 100, 0) == 1280);
+    OA_CHECK(oa::app::picker_layout_point(640.0F, 1280, 2560, 200, 0) == 640);
+    // A finger's place is a share of the window.
+    OA_CHECK(oa::app::picker_layout_point(0.5F, 1, 1920, 200, 0) == 480);
+    // The layout starts right of a part the system keeps clear.
+    OA_CHECK(oa::app::picker_layout_point(640.0F, 1280, 1280, 100, 40) == 600);
+    OA_CHECK(oa::app::picker_layout_point(320.4F, 0, 1280, 100, 0) == 320);
 }
 
 void showing_the_picker_paints_the_ground() {
-    kit::set_active_tone_set(kit::ToneSet::total_annihilation);
+    kit::set_active_tone_set(kit::ToneSet::neutral);
     oa::ui::frontend_renderer::Surface surface;
-    surface.width = 4;
-    surface.height = 4;
-    surface.rgb.assign(48, 1);
+    surface.width = 120;
+    surface.height = 120;
+    surface.rgb.assign(std::size_t{120} * 120 * 3, 1);
     kit::Canvas canvas{&surface, {0, 0, 1, {}}, nullptr, {}};
     const picker::Screen screen = oa::app::open_game_picker({});
     oa::app::show_the_picker(screen, canvas);
-    const kit::Colour top = kit::colour::panel.get();
-    OA_CHECK(surface.rgb[0] == top.r);
-    OA_CHECK(surface.rgb[1] == top.g);
-    OA_CHECK(surface.rgb[2] == top.b);
+    // Left of the cards and under the header.
+    const std::size_t at = (std::size_t{110} * 120 + 6) * 3;
+    const kit::Colour ground = kit::colour::panel.get();
+    OA_CHECK(surface.rgb[at] == ground.r);
+    OA_CHECK(surface.rgb[at + 1] == ground.g);
+    OA_CHECK(surface.rgb[at + 2] == ground.b);
+}
+
+/// A card names a place as the setup does: the player's own folder by its
+/// name, another place under the home folder from ~, and only one outside it
+/// by its whole path.
+void a_place_is_worded_as_in_the_setup() {
+    const oa::app::PickerPlaces places{"/home/play", "/home/play/Documents"};
+    OA_CHECK(
+        oa::app::picker_place("/home/play/Documents/Open Annihilation/Games/totala", places) ==
+        "Documents › Open Annihilation"
+    );
+    OA_CHECK(oa::app::picker_place("/home/play/Games/TA", places) == "~/Games/TA");
+    OA_CHECK(oa::app::picker_place("/media/disc", places) == "/media/disc");
+    OA_CHECK(oa::app::picker_place({}, places).empty());
+    OA_CHECK(oa::app::picker_place("/media/disc", {}) == "/media/disc");
+    const picker::Installs installs = oa::app::installs_present(
+        found("/home/play/Documents/Open Annihilation/Games/totala", "/home/play/k", false, false),
+        places,
+        false
+    );
+    OA_CHECK(installs.totala_folder == "Documents › Open Annihilation");
+    OA_CHECK(installs.kingdoms_folder == "~/k");
 }
 
 void the_playing_folder_replaces_a_named_demo() {
@@ -307,8 +316,7 @@ void the_playing_folder_replaces_a_named_demo() {
 
 int main() {
     the_default_window_is_1280_by_800();
-    the_viewport_is_the_windows_own_pixels();
-    opening_selects_the_neutral_set();
+    opening_selects_the_setups_set();
     each_kind_of_choice();
     the_choice_names_the_start();
     the_choice_is_copied();
@@ -317,6 +325,7 @@ int main() {
     every_state_shows_both_menus_and_the_logo();
     layout_point_scales_from_sdl_span();
     showing_the_picker_paints_the_ground();
+    a_place_is_worded_as_in_the_setup();
     the_playing_folder_replaces_a_named_demo();
     return oa::test::check_exit_status();
 }

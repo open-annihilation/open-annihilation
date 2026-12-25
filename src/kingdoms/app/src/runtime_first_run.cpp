@@ -53,13 +53,23 @@ void store_values(const Runtime& runtime, Change change) {
 /// replace it.
 ///
 /// @param runtime the runtime
-/// @return true when the tour can open
-bool menu_settled(const Runtime& runtime) {
-    return runtime.frames_drawn >= kMenuFrames && main_buttons_visible(runtime) &&
-           runtime.oa_screens->marks.menu().kingdoms_main_menu && !runtime.oa_screens->modal() &&
-           runtime.destination == menu::Destination::none && !runtime.showing_battle &&
-           !runtime.in_setup && !runtime.in_multiplayer && !runtime.opponents && !runtime.story &&
-           !runtime.match && !runtime.chooser && !runtime.options_dialog;
+/// @return true when the tour can open over it
+bool menu_free(const Runtime& runtime) {
+    return main_buttons_visible(runtime) && runtime.oa_screens->marks.menu().kingdoms_main_menu &&
+           !runtime.oa_screens->modal() && runtime.destination == menu::Destination::none &&
+           !runtime.showing_battle && !runtime.in_setup && !runtime.in_multiplayer &&
+           !runtime.opponents && !runtime.story && !runtime.match && !runtime.chooser &&
+           !runtime.options_dialog;
+}
+
+/// Reads whether the tour shows, from the launch and the stored preferences.
+///
+/// @param runtime the runtime, whose tour has its facts
+/// @return the gate's answer
+first_run::Hold read_hold(const Runtime& runtime) {
+    auto facts = *runtime.tour.facts;
+    facts.done = first_run::welcome_done(stored_values(runtime));
+    return first_run::decide(facts);
 }
 
 /// Decides once whether the tour shows, and logs a tour that is done.
@@ -71,11 +81,7 @@ bool tour_wanted(Runtime& runtime) {
     if (!tour.facts)
         return false;
     if (!tour.hold) {
-        auto facts = *tour.facts;
-        const auto values = stored_values(runtime);
-        const auto mark = values.find(std::string(first_run::kingdoms_preference_key));
-        facts.done = mark != values.end() && mark->second == first_run::preference_done;
-        tour.hold = first_run::decide(facts);
+        tour.hold = read_hold(runtime);
         if (*tour.hold == first_run::Hold::done)
             runtime.pending.push_back(
                 "first-run: not showing: " + std::string(first_run::hold_reason(*tour.hold))
@@ -158,9 +164,15 @@ first_run::GateFacts tour_facts(const Launch& launch) {
     return facts;
 }
 
+bool tour_opens_soon(const Runtime& runtime) {
+    return runtime.frames_drawn <= kMenuFrames && runtime.tour.facts && !runtime.tour.hold &&
+           menu_free(runtime) && read_hold(runtime) == first_run::Hold::show;
+}
+
 bool step_tour(Runtime& runtime) {
     auto& screens = *runtime.oa_screens;
-    if (screens.tour_step() || !menu_settled(runtime) || !tour_wanted(runtime))
+    if (screens.tour_step() || runtime.frames_drawn < kMenuFrames || !menu_free(runtime) ||
+        !tour_wanted(runtime))
         return false;
     // Closed without an answer, as when the game ends, it shows at the next start.
     runtime.tour.hold = first_run::Hold::done;
@@ -186,9 +198,7 @@ void take_tour_answer(Runtime& runtime) {
             values[std::string(first_run::kingdoms_preference_key)] = first_run::preference_done;
         });
     if (answer.again) {
-        store_values(runtime, [](prefs::Values& values) {
-            values.erase(std::string(first_run::kingdoms_preference_key));
-        });
+        store_values(runtime, first_run::forget_welcome);
         runtime.tour.hold = first_run::Hold::show;
     }
     note_step(runtime);

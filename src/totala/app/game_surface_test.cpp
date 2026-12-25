@@ -1791,7 +1791,8 @@ void check_mark_follows_facts() {
     };
     const auto rebuilt_after_mark = [&] {
         const auto before = world.count("library rebuilt");
-        OA_CHECK(library_mark(&host).corner == kit::OaButtonCorner::count);
+        // Nothing is added, and the corner does not show a 0.
+        OA_CHECK(library_mark(&host).corner == kit::OaButtonCorner::none);
         return world.count("library rebuilt") - before;
     };
     OA_CHECK(rebuilt_after_mark() == 1);
@@ -1863,11 +1864,18 @@ void check_shared_library() {
         open_library(&host, oa::ui::library::Tab::games);
         OA_CHECK(layer.find(library_screen_name) != nullptr);
         const kit::OaButtonMark mark = library_mark(&host);
-        OA_CHECK(mark.corner == kit::OaButtonCorner::count);
+        OA_CHECK(
+            mark.corner == (count_added ? kit::OaButtonCorner::count : kit::OaButtonCorner::none)
+        );
         OA_CHECK(mark.dot);
         if (count_added)
             OA_CHECK(mark.count == 1);
         OA_CHECK(library_update_count(&host) == 4);
+        // Under the Library the two buttons are not in the picture.
+        const artless::Surface menu = grey_picture(640, 480);
+        artless::Surface under = menu;
+        buttons.draw(&under);
+        OA_CHECK(differing(under, menu, {0, 0, 640, 480}) == 0);
         layer.destroy_textures();
     };
 

@@ -740,14 +740,14 @@ void draw_connector(const Canvas& canvas, const Rect& card, const Rect& target) 
         const int32_t from = dx >= 0 ? card.x + card.width : target.x + target.width;
         const int32_t to = dx >= 0 ? target.x : card.x;
         if (to > from)
-            rule_rect(canvas, {from, y, to - from, 1}, colour::accent);
+            rule_rect(canvas, {from, y, to - from, 1}, colour::spot_ring);
         return;
     }
     const int32_t x = std::clamp(target_x, card.x, std::max(card.x + card.width - 1, card.x));
     const int32_t from = dy >= 0 ? card.y + card.height : target.y + target.height;
     const int32_t to = dy >= 0 ? target.y : card.y;
     if (to > from)
-        rule_rect(canvas, {x, from, 1, to - from}, colour::accent);
+        rule_rect(canvas, {x, from, 1, to - from}, colour::spot_ring);
 }
 
 /// A smooth line's width, in points, with the same tracking the header draws.
@@ -1329,9 +1329,7 @@ void draw_carousel(const Canvas& canvas, const Rect& rect, const CarouselLook& l
             break;
         const int32_t bar_w = std::min(kBar, rect.x + rect.width - x);
         fill_rect(
-            canvas,
-            {x, y, bar_w, kBarHeight},
-            index == lit ? colour::accent : colour::control_border
+            canvas, {x, y, bar_w, kBarHeight}, index == lit ? colour::accent : colour::step_coming
         );
         x += kBar + kGap;
     }
@@ -1394,7 +1392,7 @@ void draw_step_indicator(const Canvas& canvas, const Rect& rect, const StepLook&
         fill_rect(
             canvas,
             {x, y, width, kHeight},
-            index < look.index ? colour::accent : colour::control_border
+            index < look.index ? colour::accent : colour::step_coming
         );
         x += kSegment + kGap;
     }
@@ -1415,9 +1413,12 @@ SetupButtons setup_buttons(const Fonts* fonts, const SetupChromeLook& look) {
     const int32_t y =
         rule_row + 1 + (compact_metrics.footer_height - compact_metrics.button_height) / 2;
     const int32_t height = compact_metrics.button_height;
-    const int32_t skip_w = setup_button_width(fonts, look.skip);
-    const int32_t back_w = setup_button_width(fonts, look.back);
-    const int32_t next_w = setup_button_width(fonts, look.next);
+    const auto width_of = [fonts](std::string_view caption) {
+        return caption.empty() ? 0 : setup_button_width(fonts, caption);
+    };
+    const int32_t skip_w = width_of(look.skip);
+    const int32_t back_w = width_of(look.back);
+    const int32_t next_w = width_of(look.next);
     const int32_t left = compact_metrics.edge + compact_metrics.padding;
     const int32_t right = look.width - compact_metrics.edge - compact_metrics.padding;
     buttons.skip = {left, y, skip_w, height};
@@ -1442,7 +1443,9 @@ void draw_setup_chrome(const Canvas& canvas, const SetupChromeLook& look) {
     const int32_t segments =
         step.count <= 0 ? 0 : step.count * 14 + (std::max(step.count, int32_t{0}) - 1) * 3;
     int32_t step_w = 0;
-    if (modern_only && smooth)
+    if (step.count <= 0)
+        step_w = 0;
+    else if (modern_only && smooth)
         step_w = std::max(
             smooth_tracked(
                 canvas, FontRole::small, step_line(step), compact_metrics.heading_tracking
@@ -1578,13 +1581,14 @@ int32_t choice_step(int32_t index, int32_t count, Key pressed) noexcept {
 void draw_choice_card(const Canvas& canvas, const Rect& rect, const ChoiceCardLook& look) {
     if (!can_draw(canvas) || rect.width <= 0 || rect.height <= 0)
         return;
-    Colour ground = colour::panel;
+    const bool chosen = look.chosen && !look.disabled;
+    Colour ground = chosen ? colour::chosen_card : colour::panel;
     Colour border = colour::control_border;
     if (!look.disabled && look.held)
         ground = colour::list;
     else if (!look.disabled && look.hovered)
-        ground = colour::hover;
-    if (!look.disabled && look.chosen)
+        ground = chosen ? colour::chosen_card_hover : colour::hover;
+    if (chosen)
         border = colour::accent;
     else if (!look.disabled && look.hovered)
         border = colour::control_hover;

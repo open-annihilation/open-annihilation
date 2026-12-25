@@ -642,28 +642,6 @@ void fill_rect(const Canvas& canvas, const Rect& rect, Colour ink) {
     cover_text_under(canvas, rect);
 }
 
-void fill_gradient(const Canvas& canvas, const Rect& rect, Colour top, Colour bottom) {
-    const auto row_ink = [top, bottom](int32_t row, int32_t rows) {
-        const int32_t last = std::max(rows - 1, int32_t{1});
-        const auto share = static_cast<uint32_t>((int64_t{row} * 256 + last / 2) / last);
-        return mixed(bottom, top, share);
-    };
-    if (is_smooth(canvas)) {
-        paint::Painter* painter = painter_of(canvas);
-        if (painter == nullptr)
-            return;
-        const paint::Box pixels = pixels_of(canvas, rect);
-        for (int32_t row = 0; row < pixels.height; ++row)
-            painter->fill_rect(
-                {pixels.x, pixels.y + row, pixels.width, 1}, rgba_of(row_ink(row, pixels.height))
-            );
-        cover_text_under(canvas, rect);
-        return;
-    }
-    for (int32_t row = 0; row < rect.height; ++row)
-        fill_rect(canvas, {rect.x, rect.y + row, rect.width, 1}, row_ink(row, rect.height));
-}
-
 void blend_rect(const Canvas& canvas, const Rect& rect, Colour ink, uint32_t opacity) {
     if (is_smooth(canvas)) {
         // The share in 256ths as the painter's opacity in 255ths, to the nearest.
@@ -1004,6 +982,23 @@ void blend_corner_rect(
     if (opacity == 0)
         return;
     blend_round(canvas, rect, radius, 0, ink, true, std::min(opacity, 256U));
+}
+
+void blend_outside_corners(
+    const Canvas& canvas, const Rect& rect, int32_t radius, Colour ink, uint32_t opacity
+) {
+    const Point size = covered_pixels(canvas, rect);
+    if (opacity == 0 || size.x > kMostRoundedPixels || size.y > kMostRoundedPixels)
+        return;
+    const int32_t radius_px = round_radius_px(canvas, rect, radius);
+    if (radius_px <= 0)
+        return;
+    const uint32_t share = std::min(opacity, 256U);
+    std::vector<uint8_t> outside =
+        kept_capsule_coverage(size.x, size.y, radius_px, 0, round_stepped(canvas), true);
+    for (uint8_t& pixel : outside)
+        pixel = static_cast<uint8_t>(((255U - pixel) * share + 128U) / 256U);
+    blend_coverage(canvas, rect, outside, ink);
 }
 
 void outline_corner_rect(const Canvas& canvas, const Rect& rect, int32_t radius, Colour ink) {

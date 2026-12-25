@@ -389,6 +389,7 @@ void Runtime::initialize_sdl() {
     install_engine_settings_menu_item();
     // A renderer made here starts without Vertical sync, as every renderer does.
     apply_vertical_sync();
+    sdl_.game->tell_pointer();
 }
 
 bool Runtime::take_full_screen_event(const SDL_Event& event) {
@@ -1773,6 +1774,10 @@ void Runtime::render() {
 }
 
 void Runtime::present_front_end() {
+    // The welcome covers the menu with the next frame: until then the window
+    // keeps what it shows, so that the menu does not flash.
+    if (first_run_opens_next())
+        return;
     // A match's surface_ is composed at the display gamma already.
     const auto present_start = std::chrono::steady_clock::now();
     const bool gamma = !gamma_identity_ && screen_ != Screen::match;

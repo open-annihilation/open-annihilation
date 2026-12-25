@@ -170,8 +170,10 @@ kit::OaButtonMark library_mark(void* raw) {
         mark.turn = host.tick / 6u;
         return mark;
     }
-    mark.corner = kit::OaButtonCorner::count;
+    // Nothing added leaves the corner clear: a 0 would only ask what it counts.
     mark.count = library::added_package_count(host.model.inputs);
+    if (mark.count != 0)
+        mark.corner = kit::OaButtonCorner::count;
     return mark;
 }
 

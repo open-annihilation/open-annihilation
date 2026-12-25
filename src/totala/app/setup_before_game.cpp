@@ -1853,11 +1853,8 @@ int32_t origin_at_most(int32_t pixel, int32_t scale) noexcept {
     return points;
 }
 
-/// Keeps the renderer's safe area as well as the window's. Interactive
-/// content stays inside both. A failed read leaves the window's area.
-///
-/// @param renderer the window's renderer
-/// @param[in,out] viewport the window's pixels and the area kept clear
+} // namespace
+
 void absorb_render_safe(SDL_Renderer* renderer, oa::ui::game_files::Viewport& viewport) {
     if (renderer == nullptr || viewport.width <= 0 || viewport.height <= 0)
         return;
@@ -1874,15 +1871,8 @@ void absorb_render_safe(SDL_Renderer* renderer, oa::ui::game_files::Viewport& vi
     viewport.safe.bottom = std::max(viewport.safe.bottom, bottom);
 }
 
-/// The frame the window is laid out in: the safe pixels, at the scale the
-/// steps over a game's menu have (setup_window_scale), shrunk so the drawing
-/// cannot pass the canvas.
-///
-/// @param viewport the window's pixels, density and safe area
-/// @param interface_percent the Interface size (setup_interface_percent)
-/// @return the frame
 kit::Frame
-frame_of_window(const oa::ui::game_files::Viewport& viewport, int32_t interface_percent) {
+setup_window_frame(const oa::ui::game_files::Viewport& viewport, int32_t interface_percent) {
     int32_t safe_left = std::max(viewport.safe.left, 0);
     int32_t safe_top = std::max(viewport.safe.top, 0);
     int32_t safe_right = std::max(viewport.safe.right, 0);
@@ -1918,6 +1908,8 @@ frame_of_window(const oa::ui::game_files::Viewport& viewport, int32_t interface_
     frame.size_class = kit::size_class_of(frame.area.width, frame.area.height);
     return frame;
 }
+
+namespace {
 
 /// A canvas pixel as a point of the frame.
 kit::Point point_of(float x, float y, const kit::Frame& frame) {
@@ -1986,9 +1978,7 @@ bool welcome_is_done(const Options& options) {
         std::error_code failure;
         if (!fs::exists(file, failure) || failure)
             return false;
-        const preferences::Values values = preferences::load(file);
-        const auto found = values.find(std::string(first_run::preference_key));
-        return found != values.end() && found->second == first_run::preference_done;
+        return first_run::welcome_done(preferences::load(file));
     } catch (const std::exception&) {
         return false;
     }
@@ -2669,7 +2659,7 @@ SetupBefore run_setup_before_game(
     if (read_window_viewport(display.window, display.renderer, viewport))
         absorb_render_safe(display.renderer, viewport);
     const int32_t interface_percent = setup_interface_percent(options.preferences_file);
-    kit::Frame room = frame_of_window(viewport, interface_percent);
+    kit::Frame room = setup_window_frame(viewport, interface_percent);
     // The window's own title bar names the game; full screen has none.
     const auto follow_window_mode = [&] {
         const bool windowed = (SDL_GetWindowFlags(display.window) & SDL_WINDOW_FULLSCREEN) == 0;
@@ -2913,7 +2903,7 @@ SetupBefore run_setup_before_game(
         if (read_window_viewport(display.window, display.renderer, viewport))
             dirty = true;
         absorb_render_safe(display.renderer, viewport);
-        const kit::Frame fitted = frame_of_window(viewport, interface_percent);
+        const kit::Frame fitted = setup_window_frame(viewport, interface_percent);
         if (fitted.area.x != room.area.x || fitted.area.y != room.area.y ||
             fitted.area.width != room.area.width || fitted.area.height != room.area.height ||
             fitted.scale_percent != room.scale_percent) {

@@ -220,7 +220,8 @@ add_library(oa::app::shell_picker ALIAS oa-app-shell-picker)
 target_include_directories(oa-app-shell-picker PUBLIC include)
 target_compile_features(oa-app-shell-picker PUBLIC cxx_std_20)
 target_link_libraries(oa-app-shell-picker PUBLIC oa-ui-game-picker oa-app-game-switch
-  PRIVATE oa-app-shell-tone oa-app-shell-window-icon oa-formats-jpeg oa-platform-shims oa-options)
+  PRIVATE oa-app-shell-window-icon oa-formats-jpeg oa-platform-game-installs
+    oa-platform-preferences oa-platform-shims oa-options)
 
 # The installed graphics packs Settings lists a switch for, and the packs the
 # player has turned off, which the picture's binding leaves out. Both games
@@ -368,7 +369,8 @@ if(OA_BUILD_PLATFORM)
     "OA_TOUCH_FIRST=$<BOOL:${OA_TOUCH_FIRST}>")
 
   # The one SDL window both games open, poll, present and close.
-  add_library(oa-app-shell-game-window src/game_window.cpp src/window_errors.cpp)
+  add_library(oa-app-shell-game-window src/game_window.cpp src/kept_window.cpp
+    src/window_errors.cpp)
   add_library(oa::app::shell_game_window ALIAS oa-app-shell-game-window)
   target_include_directories(oa-app-shell-game-window PUBLIC include)
   target_compile_features(oa-app-shell-game-window PUBLIC cxx_std_20)
@@ -705,6 +707,22 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME app-game-window COMMAND oa-app-game-window-test)
     set_tests_properties(app-game-window PROPERTIES TIMEOUT 60
+      ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+
+    # The window kept from the setup to a game: the same one opens again, with
+    # the picture of the wait on it. Dummy video, as app-game-window.
+    add_executable(oa-app-kept-window-test tests/kept_window_test.cpp)
+    target_link_libraries(oa-app-kept-window-test PRIVATE oa-app-shell-game-window
+      oa-test-support SDL3::SDL3 oa-options)
+    if(CMAKE_CXX_LINK_GROUP_USING_RESCAN_SUPPORTED OR CMAKE_LINK_GROUP_USING_RESCAN_SUPPORTED)
+      target_link_libraries(oa-app-kept-window-test PRIVATE
+        "$<LINK_GROUP:RESCAN,oa-app-shell-render-host,oa-app-render-pattern>")
+    else()
+      target_link_libraries(oa-app-kept-window-test PRIVATE
+        "$<LINK_LIBRARY:WHOLE_ARCHIVE,oa-app-shell-render-host,oa-app-render-pattern>")
+    endif()
+    add_test(NAME app-kept-window COMMAND oa-app-kept-window-test)
+    set_tests_properties(app-kept-window PROPERTIES TIMEOUT 60
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
 
     # An X11 error about a window that is gone, given to the handler and, where

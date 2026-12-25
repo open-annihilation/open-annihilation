@@ -1,16 +1,18 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Choose a game, in the neutral tones, with the pictures the game carries for
-// it, and where that choice starts.
+// Choose a game, with the pictures the game carries for it, and where that
+// choice starts.
 #include "oa/app/shell/game_picker.hpp"
 
-#include "oa/app/shell/tone_for_game.hpp"
 #include "oa/app/shell/window_icon.hpp"
 #include "oa/formats/jpeg.hpp"
-#include "oa/platform/files.hpp"
+#include "oa/platform/game_installs.hpp"
+#include "oa/platform/preferences/identity.hpp"
 #include "oa/ui/kit/canvas.hpp"
+#include "oa/ui/kit/theme.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -72,8 +74,8 @@ rgba_from_rgb(std::span<const uint8_t> rgb, uint32_t width, uint32_t height, uin
 
 oa::ui::game_picker::Screen
 open_game_picker(const oa::ui::game_picker::Installs& installs, int width, int height) {
-    select_tone_set(nullptr);
     oa::ui::game_picker::Screen screen = oa::ui::game_picker::open(installs, width, height);
+    oa::ui::kit::set_active_tone_set(screen.tone);
     screen.cards[0].art = decode_menu(totala_menu_jpeg());
     screen.cards[1].art = decode_menu(kingdoms_menu_jpeg());
     screen.logo = decode_logo();
@@ -128,8 +130,20 @@ PickerLaunch launch_for(oa::ui::game_picker::Action action) {
     return launch;
 }
 
-oa::ui::game_picker::Installs
-installs_present(std::span<const PickerInstall, picker_games> games, bool phone) {
+std::string picker_place(const std::filesystem::path& folder, const PickerPlaces& places) {
+    namespace installs = oa::platform::game_installs;
+    if (!places.documents.empty()) {
+        const std::string_view own = oa::platform::application().user_folder;
+        // path_under_home writes ~ for the folder it is given.
+        if (installs::path_under_home(places.documents / own, folder).starts_with('~'))
+            return "Documents › " + std::string(own);
+    }
+    return installs::path_under_home(places.home, folder);
+}
+
+oa::ui::game_picker::Installs installs_present(
+    std::span<const PickerInstall, picker_games> games, const PickerPlaces& places, bool phone
+) {
     const PickerInstall& totala = games[static_cast<std::size_t>(PickerGame::totala)];
     const PickerInstall& kingdoms = games[static_cast<std::size_t>(PickerGame::kingdoms)];
     oa::ui::game_picker::Installs installs;
@@ -138,8 +152,8 @@ installs_present(std::span<const PickerInstall, picker_games> games, bool phone)
     installs.totala_demo = totala.demo;
     installs.kingdoms_demo = kingdoms.demo;
     installs.phone = phone;
-    installs.totala_folder = oa::platform::path_to_utf8(totala.full);
-    installs.kingdoms_folder = oa::platform::path_to_utf8(kingdoms.full);
+    installs.totala_folder = picker_place(totala.full, places);
+    installs.kingdoms_folder = picker_place(kingdoms.full, places);
     return installs;
 }
 
@@ -147,7 +161,7 @@ void note_the_picker(std::ostream& out, const oa::ui::game_picker::Screen& scree
     if (quiet)
         return;
     namespace picker = oa::ui::game_picker;
-    out << screen.id << " neutral";
+    out << screen.id;
     for (int index = 0; index < screen.control_count; ++index) {
         const picker::Control& control = screen.controls[static_cast<std::size_t>(index)];
         out << ' ' << control.id << ' ' << control.width << 'x' << control.height;
@@ -164,21 +178,14 @@ void show_the_picker(const oa::ui::game_picker::Screen& screen, const oa::ui::ki
     oa::ui::game_picker::draw(screen, canvas);
 }
 
-int picker_layout_point(float value, int points_span, int sdl_span) noexcept {
-    if (sdl_span <= 0 || points_span <= 0)
-        return static_cast<int>(std::lround(value));
-    return static_cast<int>(
-        std::lround(value * static_cast<float>(points_span) / static_cast<float>(sdl_span))
-    );
-}
-
-oa::ui::kit::Viewport
-picker_viewport(int32_t pixel_width, int32_t pixel_height, float density) noexcept {
-    oa::ui::kit::Viewport viewport;
-    viewport.width = pixel_width;
-    viewport.height = pixel_height;
-    viewport.density = density;
-    return oa::ui::kit::layer_viewport(viewport, 0);
+int picker_layout_point(
+    float value, int sdl_span, int pixel_span, int32_t scale_percent, int origin
+) noexcept {
+    const float pixels = sdl_span > 0
+                             ? value * static_cast<float>(pixel_span) / static_cast<float>(sdl_span)
+                             : value;
+    const float scale = static_cast<float>(std::max(scale_percent, int32_t{1})) / 100.0F;
+    return static_cast<int>(std::lround(pixels / scale)) - origin;
 }
 
 PickerChoice choice_from(const PickerLaunch& launch) {

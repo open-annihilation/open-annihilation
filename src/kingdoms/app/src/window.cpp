@@ -291,6 +291,10 @@ void Window::open(
     }
 }
 
+void Window::tell_pointer() noexcept {
+    parts_->game.tell_pointer();
+}
+
 void Window::configure(const oa::ui::settings::MenuDisplay& display) {
     Parts& parts = *parts_;
     if (parts.display.framed != display.framed)
@@ -1037,6 +1041,7 @@ void Window::close() noexcept {
         oa::app::release_pointer(window);
     }
     // A run that ends here leaves no trial behind for the next start.
+    parts.game.show_next_wait();
     if (parts.host.renderer() != nullptr)
         parts.host.finish_records();
     parts.host.close();

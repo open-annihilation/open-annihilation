@@ -8009,6 +8009,10 @@ class Runtime final : public menu::Host,
     /// @return true when the notice stays closed
     [[nodiscard]] bool first_run_blocks_language_notice();
 
+    /// Tells whether the welcome opens with the next frame. The menu under it
+    /// is not shown for the frame before, so it does not flash.
+    [[nodiscard]] bool first_run_opens_next() const noexcept;
+
     /// Erases the finished-setup preference so the next main menu shows the
     /// setup. The caller writes the preferences.
     void forget_first_run();

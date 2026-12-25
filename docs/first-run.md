@@ -264,7 +264,8 @@ ticked to start with, and **Next** waits for one. **Next** then sets up
 each ticked game: a located folder is kept, and copies run one after the
 other. The language chosen on the first step is kept for both games.
 
-With both games set up, the game picker asks which to play.
+With both games set up, **Choose a game** asks which to play. It has the
+setup's look, and its header still says 2 of 4.
 With one, that game starts. A game left out can be added from the Library.
 Total Annihilation's online features and buttons steps follow over its
 main menu, and Kingdoms' over its own, the first time each game reaches it.
@@ -437,24 +438,28 @@ until **Skip**. **Quit** leaves it unfinished.
 
 ![The main menu dimmed except a spotlight around the Library and Settings buttons, with coach marks 1 Library and 2 Settings, and a panel on the left: THE MAIN MENU · 3 OF 3, Back and Start playing.](images/first-run/buttons.png)
 
-This step has no setup frame. It lies over the real main menu, dimmed
-except a spotlight around both buttons. Two coach marks name them:
+This step lies over the real main menu, dimmed except the two buttons, each
+with a ring around it. Two coach marks name them:
 
 1. **Library.** "Switch games here. Get, update and switch mods, map packs
-   and languages. The number counts every package you have added: mods, map
-   packs, language packs and expansions."
+   and languages. A number shows how many packages you have added, besides
+   the expansions copied with your game."
 2. **Settings.** "Open Annihilation's own settings: controls, graphics, the
    interface's size, downloads and your files."
 
-On the welcome walk the panel says "THE MAIN MENU · 3 OF 3". On the
+The panel at the top left shows the step's name and marks, as the bar of the
+steps before did. On the welcome walk it says "THE MAIN MENU · 3 OF 3". On the
 five-step walk, after a setup on this start, it says "THE MAIN MENU · 4 OF
 4". Either way it says "Two buttons for everything Open Annihilation
 adds", then: "The Library is where you get mods, map packs and languages.
 Settings is where you change how Open Annihilation looks and plays.
 Everything else on this menu is the game's own."
+The footer stays where the steps before had it: **Quit** or **Skip** at the
+left, **Back** and **Start playing** at the bottom right. It ends short of the
+two buttons where they stand in the menu's bottom corner.
 **Back** returns to online features. **Start playing** finishes the walk.
-This step has no **Skip** or **Quit**. Escape and Enter do what **Start playing**
-does, except Enter while the focus is on **Back**.
+Escape and Enter do what **Start playing** does, except Enter while the focus
+is on **Back** or on **Quit** or **Skip**.
 
 The logo and the intro play after that finish, or after **Skip setup** when
 the walk will not return, and before the menu can be used. They do not play
@@ -554,7 +559,7 @@ in lower case, with anything else a hyphen (`de`, `en-xa`). The rest are
 the language step; `skip`, `back`, `next` (Copy the game), `locate`
 and `source.<index>` on the game step; `skip` and `next` (Pause,
 or Continue once the check has finished) on the copying step; `skip`,
-`back`, `next`, `on` and `not-now` on the online step; and `back` and
+`back`, `next`, `on` and `not-now` on the online step; and `skip`, `back` and
 `start` on the buttons. On every step that has it, `skip` is **Quit** on a
 first start and **Skip** on a re-run. [automation.md](automation.md#the-welcome-setup)
 lists them with the other screens.

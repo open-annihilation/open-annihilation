@@ -63,6 +63,10 @@ struct ToneTable {
     Colour chip_face{};
     Colour lock{};
     Colour backdrop{};
+    Colour chosen_card{};
+    Colour chosen_card_hover{};
+    Colour step_coming{};
+    Colour spot_ring{};
     Colour danger{};
     Colour information{};
     Colour brand_light{};
@@ -126,6 +130,10 @@ constexpr ToneTable kTotalAnnihilation{
     .chip_face = hex_colour(0x2a, 0x2f, 0x25),
     .lock = hex_colour(0xe0, 0xb0, 0x4f),
     .backdrop = hex_colour(0x05, 0x06, 0x04),
+    .chosen_card = hex_colour(0x1d, 0x21, 0x19),
+    .chosen_card_hover = hex_colour(0x25, 0x2a, 0x21),
+    .step_coming = hex_colour(0x3a, 0x40, 0x34),
+    .spot_ring = hex_colour(0x9c, 0xcc, 0x3c),
     .danger = hex_colour(0xe8, 0x80, 0x6f),
     .information = hex_colour(0x7d, 0xb3, 0xde),
     .brand_light = hex_colour(0xf3, 0xcf, 0x76),
@@ -188,6 +196,10 @@ constexpr ToneTable kKingdoms{
     .chip_face = hex_colour(0xd3, 0xa5, 0x54),
     .lock = hex_colour(0x63, 0x0f, 0x00),
     .backdrop = hex_colour(0x12, 0x12, 0x0e),
+    .chosen_card = hex_colour(0xf7, 0xee, 0xaa),
+    .chosen_card_hover = hex_colour(0xff, 0xfb, 0xf0),
+    .step_coming = hex_colour(0xf9, 0xf7, 0xdf),
+    .spot_ring = hex_colour(0xe6, 0xba, 0x6f),
     .danger = hex_colour(0x7b, 0x13, 0x00),
     .information = hex_colour(0x07, 0x27, 0x6f),
     .brand_light = hex_colour(0x59, 0x34, 0x11),
@@ -250,6 +262,10 @@ constexpr ToneTable kNeutral{
     .chip_face = hex_colour(0x52, 0x52, 0x52),
     .lock = hex_colour(0xff, 0xfa, 0xd7),
     .backdrop = hex_colour(0x0c, 0x0c, 0x0c),
+    .chosen_card = hex_colour(0x59, 0x59, 0x59),
+    .chosen_card_hover = hex_colour(0x5d, 0x5d, 0x5d),
+    .step_coming = hex_colour(0xab, 0xab, 0xab),
+    .spot_ring = hex_colour(0xe7, 0xe4, 0xc3),
     .danger = hex_colour(0xff, 0xf9, 0xe9),
     .information = hex_colour(0xef, 0xfb, 0xff),
     .brand_light = hex_colour(0xf6, 0xe3, 0xcc),
@@ -416,6 +432,14 @@ Colour tone_colour(ToneSlot slot) noexcept {
         return table.lock;
     case ToneSlot::backdrop:
         return table.backdrop;
+    case ToneSlot::chosen_card:
+        return table.chosen_card;
+    case ToneSlot::chosen_card_hover:
+        return table.chosen_card_hover;
+    case ToneSlot::step_coming:
+        return table.step_coming;
+    case ToneSlot::spot_ring:
+        return table.spot_ring;
     case ToneSlot::danger:
         return table.danger;
     case ToneSlot::information:

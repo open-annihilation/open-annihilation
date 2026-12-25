@@ -244,6 +244,9 @@ bool create_game(void* context) {
         if (runtime.intro_played)
             runtime.pending.push_back(cinema.film + " finished. MainMenu1.gui");
     }
+    // After the logo's film, which takes the events that arrive while it plays.
+    if (runtime.window)
+        runtime.window->tell_pointer();
     if (!cinema.quit)
         runtime.sound->menu();
     if (!runtime.script.dialog.empty()) {

@@ -25,6 +25,7 @@
 #include "oa/app/kingdoms_start.hpp"
 #include "oa/app/kingdoms_check.hpp"
 #include "mod_install_watch.hpp"
+#include "window_handover.hpp"
 #include "pad_state.hpp"
 #include "oa/app/shell/render_host.hpp"
 #include "window_pixels.hpp"
@@ -38,6 +39,7 @@
 #include "oa/formats/graphics_pack/names.hpp"
 #include "oa/app/extension_list.hpp"
 #include "oa/app/shell/full_screen.hpp"
+#include "oa/app/shell/kept_window.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/shell/game_files_hooks.hpp"
 #include "oa/app/shell/game_starts.hpp"
@@ -88,12 +90,15 @@
 #include "oa/platform/file_types.hpp"
 #include "oa/platform/locale.hpp"
 #include "oa/platform/log_files.hpp"
+#include "oa/platform/game_installs.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/platform/preferences/identity.hpp"
 #include "oa/platform/screen_reader.hpp"
 #include "oa/platform/job_pool.hpp"
 #include "oa/platform/system.hpp"
 #include "oa/ui/engine_settings.hpp"
+#include "oa/ui/first_run/first_run.hpp"
+#include "oa/ui/kit/first_run.hpp"
 #include "oa/ui/library/games.hpp"
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -350,20 +355,22 @@ LaunchFrame& launch_frame() {
 
 /// Clears the window to the quiet launch colour. The window's first frame is
 /// recorded when the present succeeds. A long moment after this shows the
-/// progress dialog instead of a bar on this frame.
+/// progress dialog instead of a bar on this frame. A window the part before
+/// left open keeps its picture, the wait's or that part's last.
 void draw_launch_frame() {
     LaunchFrame& shown = launch_frame();
     if (shown.renderer == nullptr || shown.released)
         return;
+    if (shown.game != nullptr && shown.game->took_over()) {
+        note_launch_frame();
+        return;
+    }
     if (!SDL_SetRenderDrawColor(shown.renderer, 0x1b, 0x1e, 0x19, 255) ||
         !SDL_RenderClear(shown.renderer))
         return;
     if (!SDL_RenderPresent(shown.renderer))
         return;
-    if (!shown.shown) {
-        shown.shown = true;
-        oa::platform::log_files::note_timing("window first frame");
-    }
+    note_launch_frame();
 }
 
 } // namespace
@@ -593,6 +600,7 @@ struct HostDisplay {
         remember_open_window(game.window());
         set_window_place_watcher(nullptr);
         release_pointer(game.window());
+        game.show_next_wait();
         renderer_host.finish_records();
         renderer_host.close();
         // Drop the screen-reader adapter before the window goes, so a
@@ -603,8 +611,10 @@ struct HostDisplay {
         // A sound stopped as the game ends fades out and closes its device
         // before SDL shuts down, including in a headless run with dummy audio.
         oa::audio::settle_sound_output();
-        if (active)
-            SDL_Quit();
+        if (active) {
+            stop_watching_opened_files();
+            quit_sdl();
+        }
     }
 };
 
@@ -1882,6 +1892,13 @@ struct GameLibrary {
     bool attended{};                  ///< someone is there to use the setup's window
     const SetupScript* setup_input{}; ///< a script's presses for the setup; null without them
 
+    /// Has the outer loop start `slot` once the game that runs has closed, in
+    /// the same window.
+    void ask_for(Slot slot) {
+        requested = slot;
+        keep_window_for_game(game_of(slot));
+    }
+
     /// Returns the game's own window: the focused one, else the one that draws.
     static SDL_Window* running_window() {
         if (SDL_Window* focused = SDL_GetKeyboardFocus())
@@ -1924,7 +1941,7 @@ struct GameLibrary {
         current = found.folder;
         self.folders.found(game).managed = false;
         if (const GameRow& row = game_row(game); row.restarts_on_folder)
-            self.requested = row.full;
+            self.ask_for(row.full);
         return path_to_utf8(current);
     }
 
@@ -2097,7 +2114,7 @@ struct GameLibrary {
         }
         if (self.folder(slot).empty() && (self.attended || self.setup_input != nullptr))
             return self.install(slot, running_window());
-        self.requested = slot;
+        self.ask_for(slot);
         return true;
     }
 
@@ -3060,7 +3077,7 @@ bool GameLibrary::install(Slot slot, SDL_Window* window) {
     const Slot ready = folder(row.full).empty() ? row.demo : row.full;
     if (folder(ready).empty())
         return false;
-    requested = ready;
+    ask_for(ready);
     return true;
 }
 
@@ -3075,6 +3092,16 @@ picker::Action picker_input(
     const WindowSurface& surface,
     const oa::ui::kit::Frame& frame
 ) {
+    const auto across = [&](float x, int sdl_span) {
+        return picker_layout_point(
+            x, sdl_span, surface.pixel_width, frame.scale_percent, frame.area.x
+        );
+    };
+    const auto down = [&](float y, int sdl_span) {
+        return picker_layout_point(
+            y, sdl_span, surface.pixel_height, frame.scale_percent, frame.area.y
+        );
+    };
     switch (event.type) {
     case SDL_EVENT_QUIT:
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
@@ -3121,36 +3148,39 @@ picker::Action picker_input(
         if (event.motion.which != SDL_TOUCH_MOUSEID)
             static_cast<void>(picker::hover_pointer(
                 screen,
-                picker_layout_point(event.motion.x, frame.area.width, surface.sdl_width),
-                picker_layout_point(event.motion.y, frame.area.height, surface.sdl_height)
+                across(event.motion.x, surface.sdl_width),
+                down(event.motion.y, surface.sdl_height)
             ));
         break;
     case SDL_EVENT_MOUSE_BUTTON_UP:
         if (event.button.which != SDL_TOUCH_MOUSEID && event.button.button == SDL_BUTTON_LEFT)
             return picker::press_pointer(
                 screen,
-                picker_layout_point(event.button.x, frame.area.width, surface.sdl_width),
-                picker_layout_point(event.button.y, frame.area.height, surface.sdl_height)
+                across(event.button.x, surface.sdl_width),
+                down(event.button.y, surface.sdl_height)
             );
         break;
     case SDL_EVENT_FINGER_UP:
-        return picker::press_touch(
-            screen,
-            static_cast<int>(std::lround(event.tfinger.x * static_cast<float>(frame.area.width))),
-            static_cast<int>(std::lround(event.tfinger.y * static_cast<float>(frame.area.height)))
-        );
+        return picker::press_touch(screen, across(event.tfinger.x, 1), down(event.tfinger.y, 1));
     default:
         break;
     }
     return picker::Action::none;
 }
 
-/// Opens the neutral picker before either game has a runtime, drawn at the
-/// window's real pixel size including high-density displays through the OA UI kit.
+/// Opens Choose a game before either game has a runtime, in the setup's frame
+/// and at its scale, drawn at the window's real pixels through the OA UI kit.
+///
+/// @param options the parsed command line
+/// @param folders the installed games
+/// @param events a script's presses; empty waits for the player's
+/// @param after_setup the setup came just before, so the header shows its step
+/// @return the choice; none when the player quits
 std::optional<ChosenStart> pick_game(
     const Options& options,
     const GameFolders& folders,
-    const std::vector<automation::InputEvent>& events
+    const std::vector<automation::InputEvent>& events,
+    bool after_setup
 ) {
     apply_stored_interface_language(options);
     Options picker_options = options;
@@ -3172,17 +3202,37 @@ std::optional<ChosenStart> pick_game(
         surface.sdl_height = picker::default_height;
         surface.density = 1.0F;
     }
-    oa::ui::kit::Viewport viewport =
-        picker_viewport(surface.pixel_width, surface.pixel_height, surface.density);
-    oa::ui::kit::Frame frame = oa::ui::kit::frame_of(viewport);
+    const int32_t interface_percent = setup_interface_percent(options.preferences_file);
+    // The safe room at the setup's scale, so the two look alike.
+    const auto room_of = [&] {
+        oa::ui::game_files::Viewport viewport;
+        viewport.width = surface.pixel_width;
+        viewport.height = surface.pixel_height;
+        viewport.px_per_point = surface.density;
+        std::ignore = read_window_viewport(display.window, renderer, viewport);
+        absorb_render_safe(renderer, viewport);
+        return setup_window_frame(viewport, interface_percent);
+    };
+    oa::ui::kit::Frame frame = room_of();
 
     std::array<PickerInstall, game_count> found;
     for (const GameId game : all_games) {
         const GameRow& row = game_row(game);
         found[static_cast<std::size_t>(game)] = {folders[row.full], !folders[row.demo].empty()};
     }
-    const picker::Installs installs = installs_present(found, kTouchFirst);
+    const PickerPlaces places{
+        oa::platform::game_installs::home_folder(), oa::platform::preferences::documents_directory()
+    };
+    const picker::Installs installs = installs_present(found, places, kTouchFirst);
     auto screen = open_game_picker(installs, frame.area.width, frame.area.height);
+    if (after_setup) {
+        namespace first_run = oa::ui::first_run;
+        const auto place = first_run::step_place(first_run::Step::game, first_run::Walk::setup);
+        screen.step.name = oa::data::languages::interface_text("THE GAMES");
+        screen.step.pattern = oa::data::languages::interface_text(oa::ui::kit::step_line_pattern);
+        screen.step.index = place.index;
+        screen.step.count = place.count;
+    }
 
     namespace text = oa::platform::text_font;
     auto fonts = text::FontStack::open(text::bundled_font_directory());
@@ -3208,12 +3258,17 @@ std::optional<ChosenStart> pick_game(
         if (pixels.width != surface.pixel_width || pixels.height != surface.pixel_height)
             pixels = oa::ui::paint::make_canvas(surface.pixel_width, surface.pixel_height);
         type.size_class = screen.size_class;
+        // The window's own title bar names the program; full screen has none.
+        screen.windowed = (SDL_GetWindowFlags(display.window) & SDL_WINDOW_FULLSCREEN) == 0;
         oa::ui::paint::Painter painter(pixels);
+        const oa::ui::kit::Colour ground = oa::ui::kit::colour::panel;
+        painter.fill_rect({0, 0, pixels.width, pixels.height}, {ground.r, ground.g, ground.b, 255});
         oa::ui::kit::Canvas canvas;
         canvas.fonts = &type;
         canvas.smooth.painter = &painter;
         canvas.smooth.fonts = fonts.get();
-        canvas.smooth.scale_percent = viewport.scale_percent;
+        canvas.smooth.scale_percent = frame.scale_percent;
+        canvas.smooth.origin = {frame.area.x, frame.area.y};
         show_the_picker( // each frame, before it is presented
             screen,
             canvas);
@@ -3242,9 +3297,7 @@ std::optional<ChosenStart> pick_game(
             if (updated.pixel_width > 0 && updated.pixel_height > 0 && updated.points_width > 0 &&
                 updated.points_height > 0) {
                 surface = updated;
-                viewport =
-                    picker_viewport(surface.pixel_width, surface.pixel_height, surface.density);
-                frame = oa::ui::kit::frame_of(viewport);
+                frame = room_of();
                 picker::layout(screen, frame.area.width, frame.area.height);
             }
             continue;
@@ -3260,6 +3313,10 @@ std::optional<ChosenStart> pick_game(
             }
             return std::nullopt;
         }
+        if (choice.start.files || choice.start.installer)
+            keep_window_for_next_screen();
+        else
+            keep_window_for_game(choice.start.game);
         return choice.start;
     }
 }
@@ -3329,19 +3386,24 @@ SetupScript setup_script(const fs::path& path) {
 /// Runs the program's first start in a window of its own: language, the games
 /// and copying, before either game has a runtime.
 ///
+/// @param host opens the window, which the caller closes once it knows what
+///     comes next
 /// @param options the parsed command line
 /// @param download brings a demo in
 /// @param script a script's presses; null without them
 /// @return how it ended
-SetupBefore
-first_start(const Options& options, LibraryDemoDownload& download, const SetupScript* script) {
+SetupBefore first_start(
+    HostDisplay& host,
+    const Options& options,
+    LibraryDemoDownload& download,
+    const SetupScript* script
+) {
     const fs::path player = resolved_user_folder(options);
     // A folder the system will not show may already hold the games.
     if (!player.empty() && user_folder_access(player) == UserFolderAccess::refused)
         throw std::runtime_error(refused_user_folder_message(player));
     Options window_options = options;
     window_options.native_density_windows = kNativeDensityWindows;
-    HostDisplay host;
     host.initialize(window_options);
     SetupDisplay display{host.window, host.renderer_host.renderer(), &host.renderer_host};
     display.entry = SetupEntry::first_start;
@@ -3826,7 +3888,10 @@ struct StartedBattle {
         );
         selection.folder = found[found[row.full].empty() ? row.demo : row.full];
         selection.game_id = row.token;
-        return !selection.folder.empty();
+        if (selection.folder.empty())
+            return false;
+        keep_window_for_game(GameId::kingdoms);
+        return true;
     }
     GameFilesScreenCheckHooks check;
     if constexpr (self_checks_built) {
@@ -4059,6 +4124,8 @@ void pump_launch_window() {
             std::ignore = SDL_PushEvent(&event);
             break;
         }
+        if (event.type == SDL_EVENT_WINDOW_EXPOSED || event.type == SDL_EVENT_WINDOW_RESIZED)
+            shown.game->redraw_wait();
     }
     draw_launch_frame();
 }
@@ -4093,6 +4160,11 @@ int main(int argc, char** argv) {
     oa::base::float_precision::program_float_control().hooks.changed = report_float_control_change;
     namespace automation = oa::app::automation;
     try {
+        // A window kept for a part that never came closes with the program.
+        struct DropKeptWindow {
+            ~DropKeptWindow() { drop_parked_window(); }
+        } drop_kept_window;
+
         // Shell extensions, and Total Annihilation's, fill their tables before
         // the command line is parsed. The runtime gets the table that
         // combines them. The reference stays valid when the list activates
@@ -4165,7 +4237,8 @@ int main(int argc, char** argv) {
         bool set_up_two = false;
         if (!forced && profile && (attended || setup_presses != nullptr) && folders.none() &&
             first_start_allowed(parsed) && every_game) {
-            if (first_start(parsed, download, setup_presses) == SetupBefore::quit)
+            HostDisplay host;
+            if (first_start(host, parsed, download, setup_presses) == SetupBefore::quit)
                 return 0;
             // Two games lead to the picker below; one starts at once.
             const auto file = preference_file(parsed.preferences_file);
@@ -4183,7 +4256,9 @@ int main(int argc, char** argv) {
                 prefs::save(file, values);
                 last = prefs::last_game(values);
                 remembered = only;
-            }
+                keep_window_for_game(only);
+            } else
+                keep_window_for_next_screen();
         }
         const bool both = every_game_installed(folders);
         const auto choice = choose_start(
@@ -4214,7 +4289,7 @@ int main(int argc, char** argv) {
         bool open_files = false;
         bool open_installer = false;
         if (ask) {
-            const auto picked = pick_game(parsed, folders, events);
+            const auto picked = pick_game(parsed, folders, events, set_up_two);
             if (!picked)
                 return 0;
             else

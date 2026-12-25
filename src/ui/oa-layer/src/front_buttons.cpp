@@ -7,6 +7,7 @@
 #include "oa/ui/oa_layer/front_buttons.hpp"
 
 #include "oa/ui/oa_layer.hpp"
+#include "oa/ui/oa_layer/library_screen.hpp"
 
 #include "oa/present/renderer/render_state.hpp"
 #include "oa/app/shell/window_icon.hpp"
@@ -64,6 +65,9 @@ settings::ButtonLook button_look(bool hovered, bool pressed, bool covered) noexc
         return settings::ButtonLook::idle;
     return pressed ? settings::ButtonLook::pressed : settings::ButtonLook::hovered;
 }
+
+/// The windows the two buttons open.
+constexpr std::array<std::string_view, 2> opened_windows{library_screen_name, "settings"};
 
 /// Tells whether a point lies in a rectangle.
 ///
@@ -280,6 +284,12 @@ FrontButtons::~FrontButtons() {
     release_textures();
 }
 
+bool FrontButtons::under_window() const {
+    return std::ranges::any_of(opened_windows, [this](std::string_view name) {
+        return layer_.find(name) != nullptr;
+    });
+}
+
 bool FrontButtons::shown() const {
     return layer_.game_says(layer_.game_.front_buttons_shown);
 }
@@ -358,7 +368,7 @@ FrontButtonAnswer FrontButtons::take_input(const ScreenInput& input) {
 }
 
 void FrontButtons::draw(artless::Surface* surface) {
-    if (surface == nullptr || !shown()) {
+    if (surface == nullptr || !shown() || under_window()) {
         forget_button_pixels();
         return;
     }

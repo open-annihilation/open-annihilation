@@ -29,6 +29,9 @@ void Window::open(
     throw std::runtime_error("This build opens no window. Pass --headless-check.");
 }
 
+void Window::tell_pointer() noexcept {
+}
+
 void Window::configure(const oa::ui::settings::MenuDisplay&) {
 }
 

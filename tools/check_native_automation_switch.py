@@ -8,6 +8,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -231,7 +232,7 @@ def check(args, scratch, device, reference=None):
             raise Failure("The TA process changed during the switch")
         client.send_raw(automation.encode({"id": client.next_id + 1, "op": "quit"}))
         game.wait_end()
-        if device == "key" and not any("oa_choose_game neutral" in line for line in game.lines):
+        if device == "key" and not any("oa_choose_game totala-play" in line for line in game.lines):
             raise Failure("Missing first-start chooser")
         if not any("Archives mounted: 16" in line for line in game.lines):
             raise Failure("Kingdoms did not mount its archives after Play")
@@ -319,7 +320,7 @@ def ta_launches(args, root):
     script.write_text(json.dumps({"choose": tap("key", "accept"), "steps": []}),
                       encoding="utf-8")
     run = start(args.game_dir, "--input-events", str(script), "--frames", "1")
-    if run.returncode or "kingdoms-play 410x44 Locate…" not in run.stdout:
+    if run.returncode or not re.search(r"kingdoms-play \d+x44 Locate…", run.stdout):
         raise Failure(f"TA could not start from the one-install picker: {run.stdout[-1000:]}")
 
 

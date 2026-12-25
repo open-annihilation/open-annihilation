@@ -111,4 +111,8 @@ void watch_opened_files() noexcept {
         take_drop(queued[static_cast<std::size_t>(index)]);
 }
 
+void stop_watching_opened_files() noexcept {
+    SDL_RemoveEventWatch(take_dropped_file, nullptr);
+}
+
 } // namespace oa::app

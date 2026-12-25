@@ -8,10 +8,33 @@
 #include <algorithm>
 #include <array>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 
 namespace oa::ui::first_run {
+
+bool welcome_done(const std::map<std::string, std::string>& values) {
+    constexpr std::string_view blank = " \t\r\n";
+    return std::ranges::any_of(
+        std::array{preference_key, kingdoms_preference_key}, [&](std::string_view key) {
+            const auto found = values.find(std::string(key));
+            if (found == values.end())
+                return false;
+            std::string_view word = found->second;
+            word.remove_prefix(std::min(word.find_first_not_of(blank), word.size()));
+            word = word.substr(0, word.find_last_not_of(blank) + 1);
+            return word == preference_done;
+        }
+    );
+}
+
+void forget_welcome(std::map<std::string, std::string>& values) {
+    values.erase(std::string(preference_key));
+    values.erase(std::string(kingdoms_preference_key));
+}
 
 Hold decide(const GateFacts& facts) noexcept {
     if (facts.force)

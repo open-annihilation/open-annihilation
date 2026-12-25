@@ -184,7 +184,7 @@ def both(game):
             expect("Copied with Kingdoms", played(client, lines), WHOLE)
         in_order("".join(lines), ["OA setup part music: All files match",
                                   "OA setup copied Total Annihilation Kingdoms: All files match",
-                                  "oa_choose_game neutral"], "Copied with Kingdoms")
+                                  "oa_choose_game totala-play"], "Copied with Kingdoms")
         rewrite(prefs, "kingdoms")
         with started(game, home, dict(steps=PLAY_TOTALA), "Kingdoms' copy first") as (client, lines):
             expect("Played from Kingdoms' copy", played(client, lines), WHOLE)

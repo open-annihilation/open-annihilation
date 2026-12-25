@@ -3666,16 +3666,16 @@ Ticks run: 1470 of 1470.
     endfunction()
     set(oa_kingdoms_capture_pointer
       "{\"frame\": 2, \"events\": [{\"kind\": \"pointer_move\", \"x\": 1, \"y\": 0}]}")
-    oa_kingdoms_input_check(menu-pointer 2 c5bbc47fb5e5ebd6368a98848958c2c5e0cec302e4e6ba83673052fb6762bf44 STEPS "${oa_kingdoms_capture_pointer}")
-    oa_kingdoms_input_check(menu-pointer-headless 2 c5bbc47fb5e5ebd6368a98848958c2c5e0cec302e4e6ba83673052fb6762bf44
+    oa_kingdoms_input_check(menu-pointer 2 04d93f8adc15284b99ac54d33997b578c85fecf1658f5ff6de2e2c9c4f0485ab STEPS "${oa_kingdoms_capture_pointer}")
+    oa_kingdoms_input_check(menu-pointer-headless 2 04d93f8adc15284b99ac54d33997b578c85fecf1658f5ff6de2e2c9c4f0485ab
       STEPS "${oa_kingdoms_capture_pointer}" HEADLESS)
     foreach(hover IN ITEMS
-        "options:553:434:1cb47207ca02c1e79080c24f9e5c300515ff6c0a8df24cb033d023c22d28c0b7"
-        "exit:87:432:51cba8c3c4e8ba2186a0188a0c406454d98814ce52001030194e0dfcfe315c7f"
-        "play-computer:121:298:bcc2139e4c45faec5cee1029c81709036a870d500b0abdc9a21599bbff914edb"
-        "play-story:320:300:eca3a11c2b71ca1294fef27bdf1ab84ef30f9559b98d20c66f2c5bed7ae2c87a"
-        "play-player:518:300:28c0ff8b7257ab96222496f7f4bec6b5774c98f25d6d6b9311d94091d3758ff3"
-        "credits:159:107:11cfb54120f17b58e1e4e9db55018c1db585f0ce44446a3507cf9fe9e1aa8be2")
+        "options:553:434:5f9f3f373c6cc5fa3d842c820791bc30fb07831360b98193dcb1df13c1a1795c"
+        "exit:87:432:e94eec71626d8b65c78b6a27f9ed72eebb0a574efd4766081803353284ce0cf1"
+        "play-computer:121:298:874fb5a24d7012a7011e470ac30a3a150dd12d216ce023aa4a48e0dc044840eb"
+        "play-story:320:300:db1f7fa7ab96cb1f7aa311c6482edcfe88c55f7d22d9666d58421c935885d02f"
+        "play-player:518:300:f2cbb81d15c75c786343093513b2f2e5f81df02f2c6d9c663868b433c3ddef1a"
+        "credits:159:107:3c741cadd455383678be05131fc8aeb4d7d61c33debc23142a136a792c9175f0")
       string(REPLACE ":" ";" hover "${hover}")
       list(GET hover 0 control)
       list(GET hover 1 x)
@@ -3688,9 +3688,9 @@ Ticks run: 1470 of 1470.
       "{\"frame\": 1, \"events\": [{\"kind\": \"pointer_move\", \"x\": 87, \"y\": 432}]}")
     # The press comes before frame 2, so frame 2 already shows it, and the
     # snapshot is of frame 3.
-    oa_kingdoms_input_check(menu-exit-pressed 3 75bf4bbcd526c6213b956bb436fd2c03614479fe24d879929c9c22ec7feab038 STEPS
+    oa_kingdoms_input_check(menu-exit-pressed 3 8f501f440aba1882ca6332f66fa9b1854fb476a60c853adff4f0733589601f5c STEPS
       "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"button_down\"}]}")
-    oa_kingdoms_input_check(menu-exit-dragged-off 5 fa790cd43d51998bad57cfd9a480f6d09e628b4defd25da96e69d83f4cbb9ea0 STEPS
+    oa_kingdoms_input_check(menu-exit-dragged-off 5 10e637a25b668d7a4baacce628925f3442b5f9edabe25c64e44f1f6b1bad0c65 STEPS
       "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"button_down\"}]}, "
       "{\"frame\": 3, \"events\": [{\"kind\": \"pointer_move\", \"x\": 300, \"y\": 300}]}, "
       "{\"frame\": 4, \"events\": [{\"kind\": \"button_up\"}]}")
@@ -3699,12 +3699,12 @@ Ticks run: 1470 of 1470.
     file(WRITE "${oa_kingdoms_checks}/menu-escape.conf" "open-annihilation-preferences 1\n"
       "\"open-annihilation.update-check\" \"never\"\n"
       "\"open-annihilation.content-updates\" \"never\"\n")
-    oa_kingdoms_input_check(menu-escape 3 51cba8c3c4e8ba2186a0188a0c406454d98814ce52001030194e0dfcfe315c7f
+    oa_kingdoms_input_check(menu-escape 3 e94eec71626d8b65c78b6a27f9ed72eebb0a574efd4766081803353284ce0cf1
       ARGS --preferences-file "${oa_kingdoms_checks}/menu-escape.conf" STEPS
       "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"key_down\", "
       "\"scancode\": 41, \"keycode\": 27}, {\"kind\": \"key_up\", \"scancode\": 41, "
       "\"keycode\": 27}]}")
-    oa_kingdoms_input_check(menu-options-cancel 6 4b59fc9f2d6cc8bf4f66166e9c1354627778e99bef4c4302f448d74dc44c497d
+    oa_kingdoms_input_check(menu-options-cancel 6 2bb3b0cb6a4823db751e2979e521426e0e2d19947f4bc9e13ac6a9f0c0cfc3f2
       OUTPUT "Options page interfaceoptions\nOptions cancelled\n"
       STEPS "{\"frame\": 2, \"events\": [{\"kind\": \"button_down\", \"x\": 553, \"y\": 434}]}, "
       "{\"frame\": 3, \"events\": [{\"kind\": \"button_up\"}]}, "
@@ -3740,7 +3740,7 @@ Ticks run: 1470 of 1470.
       oa_kingdoms_input_check(menu-open-${scene} ${frames} ${digest}
         HEADLESS OUTPUT "${oa_options_output}" STEPS "${oa_options_steps}")
     endforeach()
-    oa_kingdoms_input_check(menu-options 10 4b59fc9f2d6cc8bf4f66166e9c1354627778e99bef4c4302f448d74dc44c497d
+    oa_kingdoms_input_check(menu-options 10 2bb3b0cb6a4823db751e2979e521426e0e2d19947f4bc9e13ac6a9f0c0cfc3f2
       HEADLESS OUTPUT "Options page interfaceoptions\nOptions page musicoptions\n"
       "Options page soundoptions\nOptions page visualoptions\nOptions page interfaceoptions\n"
       "Options saved\n"
@@ -3753,7 +3753,7 @@ Ticks run: 1470 of 1470.
       "{\"frame\":7,\"events\":[{\"kind\":\"button_down\",\"x\":210,\"y\":125},{\"kind\":\"button_up\"}]}, "
       "{\"frame\":8,\"events\":[{\"kind\":\"button_down\",\"x\":500,\"y\":368},{\"kind\":\"button_up\"}]}, "
       "{\"frame\":9,\"events\":[{\"kind\":\"pointer_move\",\"x\":320,\"y\":300}]}")
-    oa_kingdoms_input_check(menu-pause-options 10 4b59fc9f2d6cc8bf4f66166e9c1354627778e99bef4c4302f448d74dc44c497d
+    oa_kingdoms_input_check(menu-pause-options 10 2bb3b0cb6a4823db751e2979e521426e0e2d19947f4bc9e13ac6a9f0c0cfc3f2
       HEADLESS PREVIEW OUTPUT "OA screen f2menusingleplayer\nGame information preview page gamesettings\n"
       "Game information closed\nOptions page interfaceoptions\nOptions cancelled\n"
       "OA screen mainmenu1\n"
@@ -3767,7 +3767,7 @@ Ticks run: 1470 of 1470.
       "{\"frame\":8,\"events\":[{\"kind\":\"button_down\",\"x\":450,\"y\":210},{\"kind\":\"button_up\"}]}, "
       "{\"frame\":9,\"events\":[{\"kind\":\"pointer_move\",\"x\":320,\"y\":300}]}")
     # The installed Options button opens the game dialog. Ctrl+, opens OA Settings.
-    oa_kingdoms_input_check(menu-options-return 6 4b59fc9f2d6cc8bf4f66166e9c1354627778e99bef4c4302f448d74dc44c497d
+    oa_kingdoms_input_check(menu-options-return 6 2bb3b0cb6a4823db751e2979e521426e0e2d19947f4bc9e13ac6a9f0c0cfc3f2
       OUTPUT "OA screen oa_settings\nOA screen mainmenu1\n"
       STEPS "{\"frame\": 2, \"events\": [{\"kind\": \"key_down\", \"scancode\": 224, \"keycode\": 1073742048}]}, "
       "{\"frame\": 3, \"events\": [{\"kind\": \"key_down\", \"scancode\": 54, \"keycode\": 44}, "
@@ -3778,7 +3778,7 @@ Ticks run: 1470 of 1470.
       "{\"frame\": 5, \"events\": [{\"kind\": \"pointer_move\", \"x\": 320, \"y\": 300}]}")
     # Choose a player, unlock the book, turn both ways and start the chapter. A key closes
     # its aims, the next opens Game Information, and the battle menu leaves for the main menu.
-    oa_kingdoms_input_check(menu-adventure 13 c5bbc47fb5e5ebd6368a98848958c2c5e0cec302e4e6ba83673052fb6762bf44 HEADLESS
+    oa_kingdoms_input_check(menu-adventure 13 04d93f8adc15284b99ac54d33997b578c85fecf1658f5ff6de2e2c9c4f0485ab HEADLESS
       OUTPUT
         "Opened campaign choice.\n"
         "Chapter takmission01_mt\n"
@@ -3824,7 +3824,7 @@ Ticks run: 1470 of 1470.
       "The run ended after 2 of 10 frames: no snapshot is written.\n"
       STEPS "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"button_down\"}]}, "
       "{\"frame\": 3, \"events\": [{\"kind\": \"button_up\"}]}")
-    oa_kingdoms_input_check(menu-exit-click-headless 10 51cba8c3c4e8ba2186a0188a0c406454d98814ce52001030194e0dfcfe315c7f
+    oa_kingdoms_input_check(menu-exit-click-headless 10 e94eec71626d8b65c78b6a27f9ed72eebb0a574efd4766081803353284ce0cf1
       OUTPUT "Exit was clicked: the game ends.\n"
       STEPS "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"button_down\"}]}, "
       "{\"frame\": 3, \"events\": [{\"kind\": \"button_up\"}]}" HEADLESS)

@@ -227,6 +227,12 @@ struct FrontButtons {
         uint32_t passes
     );
 
+    /// Tells whether a window the buttons open is on the layer. The buttons
+    /// are not drawn then: the window would cut through them.
+    ///
+    /// @return true while the Library or Settings is open
+    [[nodiscard]] bool under_window() const;
+
     /// Tells whether the game shows the buttons.
     ///
     /// @return true while it does

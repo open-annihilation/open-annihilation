@@ -79,6 +79,12 @@ void every_token_keeps_its_value() {
     equals(kit::colour::brand, 0xd6, 0xa7, 0x47);
     equals(kit::colour::brand_shade, 0x9c, 0x6f, 0x22);
     equals(kit::colour::backdrop, 5, 6, 4);
+    // The setup's cards and marks are the panel, the hover, the control's
+    // border and the accent here; Kingdoms needs its own.
+    equals(kit::colour::chosen_card, 0x1d, 0x21, 0x19);
+    equals(kit::colour::chosen_card_hover, 0x25, 0x2a, 0x21);
+    equals(kit::colour::step_coming, 0x3a, 0x40, 0x34);
+    equals(kit::colour::spot_ring, 0x9c, 0xcc, 0x3c);
     // The tinted fills: 41/256 of the colour over the raised surface, and
     // the field's soft ring a quarter of the accent.
     OA_CHECK(kit::badge_tint == 41);
@@ -516,6 +522,10 @@ void kingdoms_keeps_its_values() {
     equals(kit::colour::chip_face, 0xd3, 0xa5, 0x54);
     equals(kit::colour::lock, 0x63, 0x0f, 0x00);
     equals(kit::colour::backdrop, 0x12, 0x12, 0x0e);
+    equals(kit::colour::chosen_card, 0xf7, 0xee, 0xaa);
+    equals(kit::colour::chosen_card_hover, 0xff, 0xfb, 0xf0);
+    equals(kit::colour::step_coming, 0xf9, 0xf7, 0xdf);
+    equals(kit::colour::spot_ring, 0xe6, 0xba, 0x6f);
     equals(kit::colour::danger, 0x7b, 0x13, 0x00);
     equals(kit::colour::information, 0x07, 0x27, 0x6f);
     equals(kit::colour::brand_light, 0x59, 0x34, 0x11);
@@ -583,6 +593,10 @@ void neutral_keeps_its_values() {
     equals(kit::colour::chip_face, 0x52, 0x52, 0x52);
     equals(kit::colour::lock, 0xff, 0xfa, 0xd7);
     equals(kit::colour::backdrop, 0x0c, 0x0c, 0x0c);
+    equals(kit::colour::chosen_card, 0x59, 0x59, 0x59);
+    equals(kit::colour::chosen_card_hover, 0x5d, 0x5d, 0x5d);
+    equals(kit::colour::step_coming, 0xab, 0xab, 0xab);
+    equals(kit::colour::spot_ring, 0xe7, 0xe4, 0xc3);
     equals(kit::colour::danger, 0xff, 0xf9, 0xe9);
     equals(kit::colour::information, 0xef, 0xfb, 0xff);
     equals(kit::colour::brand_light, 0xf6, 0xe3, 0xcc);

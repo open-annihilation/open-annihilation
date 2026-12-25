@@ -164,9 +164,7 @@ class FirstRunHost {
 first_run::GateFacts FirstRunHost::facts_for(const Runtime& runtime, bool sdl_ready) {
     first_run::GateFacts facts;
     facts.force = runtime.options_.first_run;
-    const auto found = runtime.preference_values_.find(std::string(first_run::preference_key));
-    if (found != runtime.preference_values_.end())
-        facts.done = settings::language_notice_trim(found->second) == first_run::preference_done;
+    facts.done = first_run::welcome_done(runtime.preference_values_);
     facts.headless_check = runtime.options_.headless_check;
     facts.preferences_file = runtime.options_.preferences_file.has_value();
     facts.benchmark = runtime.options_.benchmark_frames.has_value();
@@ -847,6 +845,10 @@ void Runtime::log_first_run_gate(bool sdl_ready) {
     std::cout.flush();
 }
 
+bool Runtime::first_run_opens_next() const noexcept {
+    return first_run_run_.main_menu_frames > 0 && first_run_run_.main_menu_frames < kMenuFrames;
+}
+
 bool Runtime::first_run_blocks_language_notice() {
     if (oa_layer_ != nullptr && (oa_layer().find(first_run_screen_name) != nullptr ||
                                  oa_layer().waiting(first_run_screen_name) != nullptr))
@@ -857,7 +859,7 @@ bool Runtime::first_run_blocks_language_notice() {
 }
 
 void Runtime::forget_first_run() {
-    preference_values_.erase(std::string(first_run::preference_key));
+    first_run::forget_welcome(preference_values_);
     preferences_dirty_ = true;
     // SHOW AGAIN is the short welcome: language, online features, the buttons.
     setup_welcome_again();

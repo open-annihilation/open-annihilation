@@ -168,6 +168,8 @@ inline constexpr std::string_view interface_words[] = {
     "Start doors",
     "Starting energy",
     "Starting metal",
+    "Starting {game}…",
+    "THE GAMES",
     "Tan",
     "Team",
     "Text delay",

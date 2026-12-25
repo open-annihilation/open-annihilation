@@ -178,15 +178,8 @@ bool setup_shows_over_menu(const Options& options) {
         if (!options.unattended || options.preferences_file) {
             const fs::path file = preference_file(options.preferences_file);
             std::error_code error;
-            if (fs::exists(file, error) && !error) {
-                const oa::platform::preferences::Values values =
-                    oa::platform::preferences::load(file);
-                const auto found = values.find(std::string(first_run::preference_key));
-                if (found != values.end()) {
-                    facts.done = oa::ui::engine_settings::language_notice_trim(found->second) ==
-                                 first_run::preference_done;
-                }
-            }
+            if (fs::exists(file, error) && !error)
+                facts.done = first_run::welcome_done(oa::platform::preferences::load(file));
         }
     } catch (const std::exception&) {
         facts.done = false;

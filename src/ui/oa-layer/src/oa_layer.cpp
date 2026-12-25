@@ -965,11 +965,11 @@ std::string_view library_word(void* /*context*/, std::string_view english) {
 /// "Library · N packages", and "Library · N packages · 1 update" or
 /// "Library · N packages · M updates" while updates wait. A package is a
 /// mod, a map pack, a language pack, a mutator or a downloaded expansion. While the
-/// count is not final the package count is left out: "Library", or
+/// count is 0 or not final the package count is left out: "Library", or
 /// "Library · 1 update" and "Library · N updates".
 ///
 /// @param updates the updates that wait (EngineServices::library_update_count)
-/// @param packages_ready the package count is final
+/// @param packages_ready the package count is final and is not 0
 /// @param packages how many packages the player has added
 /// @return the text
 std::string library_button_text(std::size_t updates, bool packages_ready, std::size_t packages) {

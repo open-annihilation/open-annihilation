@@ -51,7 +51,11 @@ contract from version 15 (`src/totala/app/include/oa/app/extension.hpp`).
     tinted fills of badges and chips (`ok_tint`, `caution_tint`,
     `danger_tint`, `information_tint`, `brand_tint`: each colour laid over
     the raised surface at `badge_tint`, 16 percent, by `mixed`) and a
-    focused field's soft ring (`field_ring`); and the keys' category tints.
+    focused field's soft ring (`field_ring`); the setup's own marks, a chosen
+    card and it under the pointer (`chosen_card`, `chosen_card_hover`), a step
+    still to come (`step_coming`) and the ring and line at a button it points
+    out (`spot_ring`), which Kingdoms' parchment needs lighter than the other
+    sets' borders; and the keys' category tints.
     The Game files screen's and the folder chooser's tokens
     (`screen_colour`) are the dialog's: the raised surface behind, the
     hover surface for cards, and the dialog's text, tertiary text, line,
@@ -243,8 +247,6 @@ contract from version 15 (`src/totala/app/include/oa/app/extension.hpp`).
   draws that icon on the badge, and `by_colour` colours the byline.
 - `canvas.hpp`: the canvas the components draw on, `Canvas`, in its two
   forms, and the primitives every draw function draws through: `fill_rect`,
-  `fill_gradient` (one colour into another down a rectangle, a step a row of
-  the canvas's own pixels, for the ground behind a whole screen),
   `blend_rect`, `outline_rect`, `bevel_rect`, `rule_rect`, `box_text`,
   `measure_text`, `draw_picture`, `draw_mark`, `clipped` and `placed_at`;
   and, for a shape worked out at the canvas's own pixels, `covered_pixels`
@@ -253,6 +255,8 @@ contract from version 15 (`src/totala/app/include/oa/app/extension.hpp`).
   rectangles, `fill_corner_rect`, `blend_corner_rect` and
   `ring_corner_rect`, work out each corner from 16 samples a pixel; the
   straight runs between the corners take the share of their first pixel.
+  `blend_outside_corners` blends a colour over the four corners such a shape
+  leaves free.
   A drawing thread keeps each rounded shape's coverage at its size, up to
   512 shapes in 16 MiB, and each state, tag, tool and close icon's, up to
   64 in 1 MiB, the one drawn longest ago making room for a new one, so a

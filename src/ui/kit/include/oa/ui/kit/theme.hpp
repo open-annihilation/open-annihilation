@@ -93,6 +93,10 @@ enum class ToneSlot : uint16_t {
     chip_face,
     lock,
     backdrop,
+    chosen_card,
+    chosen_card_hover,
+    step_coming,
+    spot_ring,
     danger,
     information,
     brand_light,
@@ -326,6 +330,15 @@ inline constexpr ToneToken chip_border{ToneSlot::control_hover};
 inline constexpr ToneToken lock{ToneSlot::lock};
 /// The colour the screen under the dialog is darkened with.
 inline constexpr ToneToken backdrop{ToneSlot::backdrop};
+/// The face of a choice card that is the chosen one. In Kingdoms the accent
+/// is as dark as every border, so the card's face tells it from the others.
+inline constexpr ToneToken chosen_card{ToneSlot::chosen_card};
+/// That face under the pointer.
+inline constexpr ToneToken chosen_card_hover{ToneSlot::chosen_card_hover};
+/// The mark of a step that is still to come, beside the accent of those done.
+inline constexpr ToneToken step_coming{ToneSlot::step_coming};
+/// The ring round a button lit on a darkened screen, and the line that leads to it.
+inline constexpr ToneToken spot_ring{ToneSlot::spot_ring};
 /// Danger: a problem, a removal, a button that cannot be undone.
 inline constexpr ToneToken danger{ToneSlot::danger};
 /// Information: a release offered, a note.

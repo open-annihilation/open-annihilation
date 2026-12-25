@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The shell opens Choose a game in the neutral tones and turns a choice
+// The shell opens Choose a game in the setup's colours and turns a choice
 // into the start that follows: a game, its demo, the game files screen, or
 // the installer chooser.
 #pragma once
@@ -44,7 +44,7 @@ struct PickerLaunch {
     bool demo{false};                    ///< play starts the demo
 };
 
-/// Opens Choose a game in the neutral tones, laid out for a window of the
+/// Opens Choose a game in the setup's colours, laid out for a window of the
 /// given size in points, with its pictures: each game's main menu on its card,
 /// whether or not that game is on the machine, and the Open Annihilation logo.
 ///
@@ -78,13 +78,30 @@ struct PickerInstall {
     bool demo{false};             ///< the demo is present
 };
 
+/// The player's folders, which a card names instead of a path.
+struct PickerPlaces {
+    std::filesystem::path home{};      ///< the home folder; empty when it is unknown
+    std::filesystem::path documents{}; ///< the Documents folder; empty when it is unknown
+};
+
+/// Where a game is, as the setup words it: "Documents › Open Annihilation" for
+/// a copy in the player's own folder, else its path with ~ for the home folder.
+///
+/// @param folder the game's folder; empty when it is missing
+/// @param places the player's folders
+/// @return the words; empty for an empty folder
+[[nodiscard]] std::string
+picker_place(const std::filesystem::path& folder, const PickerPlaces& places);
+
 /// What the picker found on this machine.
 ///
 /// @param games what was found of each game, in PickerGame's order
+/// @param places the player's folders, for the words that say where a game is
 /// @param phone the machine leads with touch
 /// @return the install record the picker opens from
-[[nodiscard]] oa::ui::game_picker::Installs
-installs_present(std::span<const PickerInstall, picker_games> games, bool phone);
+[[nodiscard]] oa::ui::game_picker::Installs installs_present(
+    std::span<const PickerInstall, picker_games> games, const PickerPlaces& places, bool phone
+);
 
 /// Returns the picture of Total Annihilation's main menu the game embeds.
 ///
@@ -98,8 +115,7 @@ installs_present(std::span<const PickerInstall, picker_games> games, bool phone)
 
 /// Writes the line the running choice check reads.
 ///
-/// Quiet skips the line. Otherwise the line is the screen, the neutral tone,
-/// each control's id and size, a caption that is not Play, and each card's
+/// Quiet skips the line. Otherwise the line is the screen, each control's id and size, a caption that is not Play, and each card's
 /// state.
 ///
 /// @param out where the line is written
@@ -116,20 +132,14 @@ void show_the_picker(const oa::ui::game_picker::Screen& screen, const oa::ui::ki
 /// Converts one SDL window coordinate into picker layout points.
 ///
 /// @param value coordinate reported by SDL
-/// @param points_span layout width or height, in points
 /// @param sdl_span SDL window width or height along the same axis
+/// @param pixel_span that width or height in the pixels drawn into
+/// @param scale_percent the layout's pixels a point, in percent
+/// @param origin the layout's left or top, in points
 /// @return coordinate in layout points
-[[nodiscard]] int picker_layout_point(float value, int points_span, int sdl_span) noexcept;
-
-/// The kit viewport the picker draws in: the window's own pixels, at the
-/// window's density, at the kit's own scale for that room.
-///
-/// @param pixel_width the window's width, in pixels
-/// @param pixel_height the window's height, in pixels
-/// @param density pixels per window point
-/// @return the viewport; frame_of gives the layout area in points
-[[nodiscard]] oa::ui::kit::Viewport
-picker_viewport(int32_t pixel_width, int32_t pixel_height, float density) noexcept;
+[[nodiscard]] int picker_layout_point(
+    float value, int sdl_span, int pixel_span, int32_t scale_percent, int origin
+) noexcept;
 
 /// The start the picker chose, in the game the process launches.
 struct ChosenStart {

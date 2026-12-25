@@ -8,6 +8,7 @@
 #include "input_events.hpp"
 
 #include "oa/app/shell/frame_coordinates.hpp"
+#include "oa/app/shell/kept_window.hpp"
 #include "oa/app/shell/window_errors.hpp"
 #include "oa/app/shell/window_icon.hpp"
 #include "oa/app/shell/window_surface.hpp"
@@ -17,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <exception>
 #include <iostream>
 #include <optional>
 #include <stdexcept>
@@ -411,14 +413,28 @@ void set_window_icon(SDL_Window* window) {
 void GameWindow::open(const char* title, const WindowStart& start, const OpenRequest& request) {
     if (const char* const driver = SDL_GetCurrentVideoDriver(); driver != nullptr)
         (void)survive_gone_windows(driver);
-    window_ = create_game_window(title, start.width, start.height, request.flags, start.x, start.y);
-    if (window_ == nullptr)
-        throw std::runtime_error(std::string("SDL_CreateWindow: ") + SDL_GetError());
+    // The window the part before this one left open, with the picture of the
+    // wait on it; else a new one.
+    window_ = take_parked_window(title, request.flags);
+    took_over_ = window_ != nullptr;
+    WindowStart opened = start;
+    if (took_over_) {
+        opened.keeps_window = true;
+    } else {
+        window_ =
+            create_game_window(title, start.width, start.height, request.flags, start.x, start.y);
+        if (window_ == nullptr)
+            throw std::runtime_error(std::string("SDL_CreateWindow: ") + SDL_GetError());
+    }
+    // One that could not be used stays under the new one until that is there.
+    const WaitingPicture waiting = waiting_picture();
+    drop_parked_window();
+    waiting_ = waiting;
     attach_screen_reader_and_show(window_, request.reader);
     if (request.place) {
         const PlaceBinding& place = *request.place;
         if (place.full_screen != nullptr)
-            take_start_screen(window_, *place.full_screen, place.request, start);
+            take_start_screen(window_, *place.full_screen, place.request, opened);
         bind_window_place(place.preferences, place.remember, place.first);
         set_window_place_watcher(&remember_open_window);
         hold_usable_size(window_, place.request);
@@ -435,6 +451,23 @@ void GameWindow::open(const char* title, const WindowStart& start, const OpenReq
             throw std::runtime_error(std::string("SDL_CreateRenderer: ") + SDL_GetError());
     }
     apply_asked_pixel_density(window_);
+    redraw_wait();
+}
+
+void GameWindow::redraw_wait() {
+    if (window_ != nullptr && renderer() != nullptr && waiting_)
+        waiting_(window_, renderer(), host_);
+}
+
+void GameWindow::show_next_wait() noexcept {
+    try {
+        if (window_ != nullptr && renderer() != nullptr && waiting_picture())
+            waiting_picture()(window_, renderer(), host_);
+    } catch (const std::exception& error) {
+        // The last picture stays on the window instead.
+        std::cerr << "open-annihilation: the next part's picture was not drawn: " << error.what()
+                  << '\n';
+    }
 }
 
 void GameWindow::close() noexcept {
@@ -444,8 +477,11 @@ void GameWindow::close() noexcept {
         owned_renderer_ = nullptr;
     }
     host_ = nullptr;
+    waiting_ = nullptr;
+    took_over_ = false;
     if (window_ != nullptr) {
-        SDL_DestroyWindow(window_);
+        if (!park_window(window_))
+            SDL_DestroyWindow(window_);
         window_ = nullptr;
     }
 }
@@ -471,6 +507,18 @@ bool GameWindow::poll(SDL_Event& event, InputEvent& input, int timeout_ms) {
         return false;
     fill_input(event, input);
     return true;
+}
+
+void GameWindow::tell_pointer() noexcept {
+    // The window system may only now say that the pointer is over the window.
+    SDL_PumpEvents();
+    if (window_ == nullptr || SDL_GetMouseFocus() != window_)
+        return;
+    SDL_Event move{};
+    move.type = SDL_EVENT_MOUSE_MOTION;
+    move.motion.windowID = SDL_GetWindowID(window_);
+    move.motion.state = SDL_GetMouseState(&move.motion.x, &move.motion.y);
+    std::ignore = SDL_PushEvent(&move);
 }
 
 bool GameWindow::place_points(InputEvent& input, SDL_Event& event) {
