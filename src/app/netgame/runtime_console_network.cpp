@@ -342,9 +342,12 @@ void NetworkPlay::check_console_network_session(
     runtime_.enter_console_check_line("+drop 1");
     require(!no_drop(), "+drop 1 did not clear the no-drop bit");
     require(silent_peer() == peer_id, "the stall check did not name the silent peer");
-    // The silent player's window stands from then until they are heard again.
+    // The silent player's window stands from then until they are heard again;
+    // under the vote rule the vote asks instead and no window opens.
     net_frame();
-    require(awaits_player(runtime_), "no window for the silent peer");
+    const bool votes = net_->net->rules.vote_reject;
+    require(votes || awaits_player(runtime_), "no window for the silent peer");
+    require(!votes || !awaits_player(runtime_), "a window opened beside the vote");
     game.player_timeout_seconds = seconds;
     wait([&] { return match->timeout_player == nm::no_player_id; }, "the stall did not clear");
     net_frame();
@@ -389,8 +392,10 @@ void NetworkPlay::check_console_network_session(
     );
     runtime_.enter_console_check_line("+Now");
     std::cout << "console network session check: share toggles reached the peer, +compression "
-                 "sent stored frames, +drop 0 held the stall check, the silent peer had its "
-                 "window, +senderror 100 dropped every frame\n";
+                 "sent stored frames, +drop 0 held the stall check, "
+              << (votes ? "the vote kept the silent peer's window shut"
+                        : "the silent peer had its window")
+              << ", +senderror 100 dropped every frame\n";
 }
 
 } // namespace oa::app
