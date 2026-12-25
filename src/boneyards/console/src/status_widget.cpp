@@ -910,7 +910,7 @@ void drop_main_frame(StatusWidget* widget) {
 
 // F6 order: the frame, the console that is open, then the war map. A hidden
 // console is not a region. Opening a console leaves the keyboard on the
-// button that opened it.
+// button that opened it, unless the console takes it (README, "Typing").
 constexpr uint8_t k_region_frame = 1;
 constexpr uint8_t k_region_console = 2;
 constexpr uint8_t k_region_map = 3;
@@ -1232,6 +1232,13 @@ void console_reset_to_main_menu(StatusWidget* widget) {
         service.close(service.user);
     }
     drop_main_frame(widget);
+    // The map belongs to the session that ended. The next sign-in opens over
+    // the static, as the first one does.
+    if (widget->navigation != nullptr) {
+        screens::GalaxyView& galaxy = widget->navigation->galaxy;
+        screens::galaxy_clear(&galaxy);
+        galaxy.territory.planet = screens::kNoPlanet;
+    }
     console_show_main_menu(widget, system.connection_level != 0);
     system.matchmaking_enabled = 0;
     const bool launched = system.chat_console_pending != 0;
@@ -1501,6 +1508,9 @@ bool is_text_field(const Window* window) {
 
 Window* focused_field(StatusWidget* widget) {
     if (widget == nullptr)
+        return nullptr;
+    // What is typed is never for a field behind a message box.
+    if (message_box_find_open(&widget->desktop) != nullptr)
         return nullptr;
     Window* focus = widget->desktop.focus;
     return is_text_field(focus) ? focus : nullptr;

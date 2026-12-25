@@ -1220,7 +1220,22 @@ def drive_contents(client):
     step("pressing SEARCH and answering the message box")
     click_named(client, "SEARCH")
     _tree, box = poll_leaf(client, "Text", "BYMessageBox")
-    require(str(box.get("text") or ""), "the message box text is empty")
+    told = str(box.get("text") or "")
+    require(
+        told == 'User "zzznomatch-mcp" is not listed in this ladder.', f"the message box says {told!r}"
+    )
+    step("pressing EXIT and News behind the message box")
+    for behind in ("MF_News_Button", "ExitBYBtn"):
+        client.call("ui.click", {"name": behind}, CALL_TIMEOUT)
+        time.sleep(0.5)
+        current = tree_of(client)
+        require(
+            page_open(find_leaf(current, "Text", "BYMessageBox")),
+            f"{behind} worked behind the message box",
+        )
+        require(
+            page_open(find_leaf(current, "Ladder search")), f"{behind} left the ladders console"
+        )
     click_named(client, "Ok", "BYMessageBox")
     deadline = time.monotonic() + 10
     while page_open(find_leaf(tree_of(client), "Text", "BYMessageBox")):

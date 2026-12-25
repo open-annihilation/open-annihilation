@@ -1012,10 +1012,44 @@ void test_ladders_console(Data* data) {
     Window* text =
         box != nullptr ? window_find_named(&box->base, message_box_name::text, nullptr) : nullptr;
     check(
-        text != nullptr && caption(text) == "User \x93Nobody\x94 is not listed in this ladder.",
+        text != nullptr && caption(text) == "User \"Nobody\" is not listed in this ladder.",
         "an unlisted name's message"
     );
     check(g_downloads.urls.size() == 4, "nothing more is fetched");
+
+    // Nothing behind the box works until it is answered: EXIT, RELEASE, the
+    // other consoles' buttons, SEARCH, the field and what is typed for it.
+    if (box != nullptr) {
+        for (Window* behind :
+             {frame->exit_button,
+              frame->quickplay_button,
+              frame->console_buttons[static_cast<int32_t>(ConsoleButton::release)],
+              frame->console_buttons[static_cast<int32_t>(ConsoleButton::news)],
+              search,
+              &entry->base}) {
+            click_window(widget, behind);
+            check(
+                widget->system.main_frame == frame && frame->active_screen == console &&
+                    message_box_find_open(&widget->desktop) == box &&
+                    widget->desktop.focus == &box->base,
+                "a press behind the box does nothing"
+            );
+        }
+        check(g_downloads.urls.size() == 4, "SEARCH behind the box fetches nothing");
+        {
+            ScopedServices scope(widget);
+            desktop_set_focus(&widget->desktop, &entry->base);
+        }
+        check(
+            !boneyards_status_widget_take_text(widget, "x") && entry->length == 6,
+            "typed text is not for a field behind the box"
+        );
+        press(widget, key::enter);
+        boneyards_status_widget_tick(widget);
+        check(message_box_find_open(&widget->desktop) == nullptr, "Return answers the box");
+        click_window(widget, &entry->base);
+        check(widget->desktop.focus == &entry->base, "the field works again");
+    }
     single_edit_set_text(entry, "");
     boneyards_status_widget_tick(widget);
     check(search->states.current == button_state::disabled, "an empty entry disables SEARCH");

@@ -51,6 +51,7 @@ struct QuickPlayView {
     Handle medium_bright;
     bool own_fonts;
     bool was_shown;
+    bool keyboard_due{}; ///< FIND BATTLE takes the keyboard once nothing holds it
     bool have_tick;
     uint32_t last_tick;
     int32_t ms_remainder;
@@ -236,10 +237,32 @@ void refresh_favorite(QuickPlayView* view) {
     set_text(view->favorite, view->favorite_text, text_style::left | text_style::top);
 }
 
+// FIND BATTLE and CANCEL SEARCH stand in one place. The one that shows takes
+// the keyboard from the one it replaces.
+void show_search_button(QuickPlayView* view, bool searching) {
+    Window* hidden = searching ? view->find : view->cancel;
+    Window* shown = searching ? view->cancel : view->find;
+    set_shown(shown, true);
+    const Desktop* desktop = services().desktop;
+    if (hidden != nullptr && shown != nullptr && desktop != nullptr && desktop->focus == hidden)
+        services_desktop_focus(shown);
+    set_shown(hidden, false);
+}
+
+// The keyboard comes into the console as it opens, onto the button that
+// starts the search. A message box keeps it until it is answered.
+void take_keyboard(QuickPlayView* view) {
+    if (!view->keyboard_due || message_box_find_open(services().desktop) != nullptr)
+        return;
+    view->keyboard_due = false;
+    Window* button = view->model.searching ? view->cancel : view->find;
+    if (button != nullptr)
+        services_desktop_focus(button);
+}
+
 void refresh_chrome(QuickPlayView* view) {
     const bool searching = view->model.searching;
-    set_shown(view->find, !searching);
-    set_shown(view->cancel, searching);
+    show_search_button(view, searching);
     set_shown(view->meter, searching);
     set_shown(view->log_well, searching);
     set_shown(view->searching, searching);
@@ -716,10 +739,12 @@ void on_pulse(Window* self) {
     }
     if (!view->was_shown) {
         view->was_shown = true;
+        view->keyboard_due = true;
         read_navigation(view);
         refresh_types(view);
         refresh_favorite(view);
     }
+    take_keyboard(view);
     int32_t ms = 0;
     if (view->model.searching && view->owner != nullptr) {
         const auto tick = view->owner->config.host.current_tick;

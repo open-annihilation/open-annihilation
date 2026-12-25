@@ -1073,9 +1073,25 @@ void expect_stretched(Window* button, const char* what) {
     }
 }
 
+// Draws the frame with the keyboard on QUICK PLAY. The button that has it wears
+// the focus frame over the outline the picture is compared by.
+std::vector<uint8_t> frame_without_focus(Window* button) {
+    ScopedServices scope(g_widget);
+    CHECK(button != nullptr && g_widget->desktop.focus == button);
+    const std::vector<uint8_t> focused = frame_pixels();
+    services_desktop_focus(g_widget->system.main_frame->quickplay_button);
+    std::vector<uint8_t> drawn = frame_pixels();
+    services_desktop_focus(button);
+    if (button != nullptr) {
+        const auto corner = static_cast<std::size_t>(button->y * 640 + button->x + 20);
+        CHECK(focused[corner] != drawn[corner]);
+    }
+    return drawn;
+}
+
 void expect_idle_pixels(Window* console) {
     Window* find = named(console, "FIND BATTLE");
-    const std::vector<uint8_t> drawn = frame_pixels();
+    const std::vector<uint8_t> drawn = frame_without_focus(find);
     write_picture(drawn, "quickplay-idle.png");
     expect_glass(drawn);
     CHECK(drawn[400 * 640 + 146] == 93);
@@ -1130,7 +1146,7 @@ void expect_idle_pixels(Window* console) {
 }
 
 void expect_search_pixels(Window* console) {
-    const std::vector<uint8_t> drawn = frame_pixels();
+    const std::vector<uint8_t> drawn = frame_without_focus(named(console, "CANCEL SEARCH"));
     // The log well's outline, palette 90.
     CHECK(drawn[276 * 640 + 158] == 90 && drawn[276 * 640 + 507] == 90);
     CHECK(drawn[379 * 640 + 158] == 90 && drawn[379 * 640 + 507] == 90);
@@ -1507,9 +1523,61 @@ void check_leaving(MainFrame* frame, Window* console, screens::QuickPlay* model)
     click_window(named(console, "FIND BATTLE"));
     CHECK(model->searching && !model->launch_pending);
     g_log.calls.clear();
+    const screens::GalaxyView& galaxy = g_widget->navigation->galaxy;
+    CHECK(galaxy.planet_count == 2 && screens::galaxy_shows_war_map(&galaxy));
     click_window(frame->exit_button);
     CHECK(call_count("cancel") == 1 && call_at("cancel") == 0);
     CHECK(!model->searching && !model->offer_open);
+    // The next sign-in opens over the static: the map went with the session.
+    CHECK(galaxy.loading && !screens::galaxy_shows_war_map(&galaxy));
+    CHECK(galaxy.planet_count == 0 && galaxy.selected == screens::kNoPlanet);
+    CHECK(galaxy.territory.planet == screens::kNoPlanet);
+}
+
+// The keyboard comes into the console with it, onto FIND BATTLE. Tab goes
+// round the console's own stops, and Return starts and stops the search.
+void check_keyboard(MainFrame* frame, Window* console) {
+    const Desktop& desktop = g_widget->desktop;
+    const screens::QuickPlay* model = quickplay_console_model(console);
+    Window* find = named(console, "FIND BATTLE");
+    Window* cancel = named(console, "CANCEL SEARCH");
+    tick(1);
+    CHECK(desktop.focus == find);
+    std::string round;
+    for (int32_t i = 0; i < 6; ++i) {
+        press_key(key::tab);
+        CHECK(desktop.focus != nullptr && desktop.focus->parent == console);
+        round += desktop.focus != nullptr && desktop.focus->name != nullptr ? desktop.focus->name
+                                                                            : "none";
+        round += '|';
+    }
+    EXPECT_TEXT(round.c_str(), "Pick0|Any planet|Seasoned|Either|Favorite|FIND BATTLE|");
+    press_key(key::enter);
+    CHECK(model != nullptr && model->searching && desktop.focus == cancel);
+    press_key(key::enter);
+    CHECK(model != nullptr && !model->searching && desktop.focus == find);
+
+    // Closed, it gives the keyboard back to QUICK PLAY. A box that is up as
+    // the console opens keeps it until it is answered.
+    press_key(key::escape);
+    CHECK(frame->active_screen == nullptr && desktop.focus == frame->quickplay_button);
+    finish_slide(frame);
+    click_window(frame->quickplay_button);
+    {
+        ScopedServices scope(g_widget);
+        message_box_create("Wait", message_box_buttons::ok, nullptr, nullptr, nullptr);
+    }
+    finish_slide(frame);
+    tick(2);
+    CHECK(window_is_shown(console) && message_box_find_open(&g_widget->desktop) != nullptr);
+    CHECK(desktop.focus != find);
+    press_key(key::enter);
+    tick(2);
+    CHECK(message_box_find_open(&g_widget->desktop) == nullptr && desktop.focus == find);
+    // The pointer hides the ring for the pictures below.
+    boneyards_status_widget_event(g_widget, pointer(MessageCode::mouse_move, 2, 2, 0));
+    boneyards_status_widget_event(g_widget, pointer(MessageCode::mouse_move, 3, 2, 0));
+    g_log.calls.clear();
 }
 
 void test_console(Data* data) {
@@ -1567,6 +1635,7 @@ void test_console(Data* data) {
     CHECK(window_is_shown(console));
     CHECK(!boneyards_status_widget_message_open(g_widget));
     CHECK(message_box_find_open(&g_widget->desktop) == nullptr);
+    check_keyboard(frame, console);
     expect_box(
         console,
         main_frame_layout::console_x,

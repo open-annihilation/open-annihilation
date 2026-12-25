@@ -1751,10 +1751,20 @@ void desktop_set_capture(Desktop* desktop, Window* window);
 /// place is only recorded, and a move that stays put does not clear it. Other
 /// messages, the wheel included, reach only the capture.
 ///
+/// A shown top-level window marked modal, until it is marked for destruction,
+/// holds the desktop: a pointer message off it goes nowhere and is handled, a
+/// control behind it that was held down is let go without acting, and a key
+/// press gives it the keyboard back first.
+///
 /// @param[in,out] desktop desktop routing the message
 /// @param msg input message; null is not handled
 /// @return true when a window handled the message
 bool desktop_route(Desktop* desktop, const Message* msg);
+/// Tells the window the pointer rested on that the pointer left it.
+///
+/// @param[in,out] desktop desktop whose hover is cleared
+/// @param box a window whose own controls keep the hover; null keeps none
+void desktop_leave_hover(Desktop* desktop, const Window* box);
 
 /// Copies the family's ring onto the desktop, before a key is routed.
 ///

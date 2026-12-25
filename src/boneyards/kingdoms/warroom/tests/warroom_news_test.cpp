@@ -196,7 +196,17 @@ void check_ladders(Yard& yard) {
     yard.look_for("kirenna");
     const Samples second = yard.page();
     OA_CHECK(yard.on(kNews) && second != first);
+    // Nothing behind the notice works until it is answered.
+    std::vector<Point> behind;
+    for (const char* control : {"News&Info", "Profile", "ActionButton", "WarRoom", "Back"})
+        behind.push_back(yard.centre(control));
     yard.look_for("kelda");
+    OA_CHECK(!yard.on(kNews));
+    for (const Point place : behind) {
+        yard.click(place);
+        yard.step(8);
+        OA_CHECK(!yard.on(kNews) && yard.session.status().open);
+    }
     OA_CHECK(yard.told() == "User \u201ckelda\u201d is not listed in this ladder.");
     OA_CHECK(yard.on(kNews) && yard.page() == second);
 }

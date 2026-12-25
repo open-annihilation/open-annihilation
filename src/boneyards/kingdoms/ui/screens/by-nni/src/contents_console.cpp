@@ -188,10 +188,12 @@ std::string not_listed(const std::string& name) {
     char text[kAddressBytes];
     screens::ladder_not_listed_message(name.c_str(), text, sizeof text);
     std::string sentence = text;
-    if (const auto end = sentence.rfind('\x94'); end != std::string::npos)
-        sentence.replace(end, 1, "\u201d");
-    if (const auto start = sentence.find('\x93'); start != std::string::npos)
-        sentence.replace(start, 1, "\u201c");
+    const auto start = sentence.find('"');
+    const auto end = sentence.rfind('"');
+    if (start == std::string::npos || end == start)
+        return sentence;
+    sentence.replace(end, 1, "\u201d");
+    sentence.replace(start, 1, "\u201c");
     return sentence;
 }
 

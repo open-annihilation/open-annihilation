@@ -173,7 +173,7 @@ void test_contents() {
     ladder_page_locator("#Remote#/ladder/top1.htm", 100, page, sizeof page);
     CHECK_STR(page, "#Remote#/ladder/top1.htm");
     ladder_not_listed_message("Kane", page, sizeof page);
-    CHECK_STR(page, "User \x93Kane\x94 is not listed in this ladder.");
+    CHECK_STR(page, "User \"Kane\" is not listed in this ladder.");
 }
 
 void test_planet_text() {

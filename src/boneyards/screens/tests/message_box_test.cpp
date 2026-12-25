@@ -197,6 +197,78 @@ void test_focus_return_closed(Desktop* desktop) {
     window_destroy(owner);
 }
 
+int g_pressed = 0;
+
+void on_owner_notify(Window*, const Notify* notify) {
+    if (notify->code == NotifyCode::activated)
+        ++g_pressed;
+}
+
+Message at_point(MessageCode code, const Window* w, uint32_t buttons) {
+    Message msg = click(code, w);
+    msg.buttons = buttons;
+    return msg;
+}
+
+// Until the box is answered nothing behind it hears the pointer or a key.
+void test_holds_desktop(Desktop* desktop) {
+    WindowOps ops = k_panel_ops;
+    ops.on_notify = on_owner_notify;
+    Window* owner = panel_create();
+    owner->ops = &ops;
+    window_create(owner, "owner", 0, 0, 640, 480, nullptr, true);
+    Window* behind = button_create();
+    window_create(behind, "behind", 10, 10, 40, 20, owner, true);
+    window_set_state_count(behind, 3);
+    window_set_state(behind, button_state::unpressed);
+    press_button(desktop, behind);
+    CHECK(g_pressed == 1 && desktop->focus == behind);
+
+    // One held as the box opens is let go without acting.
+    const Message down = at_point(MessageCode::left_down, behind, button_left);
+    const Message up = at_point(MessageCode::left_up, behind, 0);
+    const Message move = at_point(MessageCode::mouse_move, behind, 0);
+    CHECK(desktop_route(desktop, &move) && desktop->hover == behind);
+    CHECK(desktop_route(desktop, &down) && desktop->capture == behind);
+    bool accepted = false;
+    MessageBox* box =
+        message_box_create("Wait", message_box_buttons::ok, &accepted, nullptr, nullptr);
+    CHECK(desktop->hover == nullptr);
+    CHECK(desktop_route(desktop, &up));
+    CHECK(g_pressed == 1 && desktop->capture == nullptr);
+    CHECK(behind->states.current == button_state::unpressed);
+
+    // A press, a double click and a move behind it go nowhere.
+    press_button(desktop, behind);
+    const Message twice = at_point(MessageCode::left_double, behind, 0);
+    CHECK(desktop_route(desktop, &twice) && desktop_route(desktop, &up));
+    CHECK(desktop_route(desktop, &move) && desktop->hover == nullptr);
+    CHECK(g_pressed == 1 && desktop->focus == &box->base && box->base.owned == 0);
+
+    // A window that takes the keyboard meanwhile gives it back at the next key.
+    desktop_set_focus(desktop, behind);
+    const Message space = key_message(' ');
+    CHECK(desktop_route(desktop, &space));
+    CHECK(g_pressed == 1 && accepted && box->base.owned == 1);
+    desktop_destroy_owned(desktop);
+
+    // Of two boxes the front one is answered first.
+    MessageBox* first = message_box_create("1", message_box_buttons::ok, nullptr, nullptr, nullptr);
+    MessageBox* second =
+        message_box_create("2", message_box_buttons::yes_no, nullptr, nullptr, nullptr);
+    press_button(desktop, window_find_named(&second->base, message_box_name::no, nullptr));
+    CHECK(second->base.owned == 1 && first->base.owned == 0);
+    desktop_destroy_owned(desktop);
+    press_button(desktop, behind);
+    CHECK(g_pressed == 1);
+    press_button(desktop, window_find_named(&first->base, message_box_name::ok, nullptr));
+    CHECK(first->base.owned == 1);
+    desktop_destroy_owned(desktop);
+    press_button(desktop, behind);
+    CHECK(g_pressed == 2);
+    window_destroy(owner);
+}
+
 /// Checks that the destructor clears the draw object's flag when the box's
 /// draw_flag_on_close is zero and sets it otherwise.
 void test_destroy_draw_flag() {
@@ -290,6 +362,7 @@ int main(int argc, char** argv) {
     const Services previous = services_install(s);
     test_behaviour(&desktop);
     test_focus_return_closed(&desktop);
+    test_holds_desktop(&desktop);
     test_destroy_draw_flag();
     desktop_release(&desktop);
     services_install(previous);

@@ -194,7 +194,8 @@ void ladder_index_locator(const char* page, char first, char* out, std::size_t c
 /// @return the position, or -1 when the index does not list the name
 int32_t ladder_index_position(const char* index, std::size_t size, const char* name);
 
-/// Formats the notice shown when a ladder search finds nothing (Windows-1252 quotes).
+/// Formats the notice shown when a ladder search finds nothing (plain quotes, which
+/// every font has).
 ///
 /// @param user user name searched for
 /// @param[out] out notice text

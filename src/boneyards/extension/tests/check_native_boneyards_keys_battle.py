@@ -174,8 +174,10 @@ def run_find_battle(client):
     lobby.step("opening quick play")
     lobby.click_named(client, "MF_Quickplay_Button", "BYMainFrame")
     lobby.poll_leaf(client, "FIND BATTLE", "QuickPlay")
-    tap(client, "F6")
-    lobby.step("tabbing to FIND BATTLE")
+    wait_focus(client, "FIND BATTLE")
+    lobby.step("Tab goes round QuickPlay's own controls and back to FIND BATTLE")
+    tap(client, "Tab")
+    wait_focus(client, "Pick0")
     for _ in range(16):
         if "FIND BATTLE" in focused_names(client):
             break

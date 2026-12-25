@@ -821,7 +821,8 @@ void check_quick_play(Visit& visit, const oa::AssetStore& files) {
     visit.click_row("GameType", 1);
     OA_CHECK(visit.at("GameType").selection == 1);
 
-    visit.click("Okay");
+    // Enter starts the search, as Okay does.
+    visit.key(kEnter);
     OA_CHECK(visit.on("oa_by_quickplay_searching"));
     OA_CHECK(visit.state("Okay") == 0 && visit.at("GameType").selection == 1);
     for (const char* chosen : {"Seasoned", "ThreePlus", "Ends"})

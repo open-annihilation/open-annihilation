@@ -264,7 +264,7 @@ std::int32_t ladder_index_position(const char* index, std::size_t size, const ch
 }
 
 void ladder_not_listed_message(const char* user, char* out, std::size_t capacity) {
-    std::snprintf(out, capacity, "User \x93%s\x94 is not listed in this ladder.", user);
+    std::snprintf(out, capacity, "User \"%s\" is not listed in this ladder.", user);
 }
 
 const char* planet_affiliation_label(char code) {

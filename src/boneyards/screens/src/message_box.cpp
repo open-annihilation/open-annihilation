@@ -91,7 +91,7 @@ WindowOps make_blank_button_ops() {
 /// Ok and Yes set `accepted`; Cancel and No set `declined` (only when an
 /// `accepted` flag was also supplied). Any button hands the focus back and
 /// closes the box. The focus stays put when the window it would go back to
-/// has closed under the box, as the Main Frame does when EXIT is pressed
+/// has closed under the box, as the Main Frame does when the session ends
 /// with a box up.
 ///
 /// @param self the box
@@ -473,6 +473,8 @@ MessageBox* message_box_create(
         std::abort();
     }
     window_init(&box->base, &k_message_box_ops);
+    // Nothing behind the box works until it is answered.
+    box->base.modal = 1;
     // The box keeps the keyboard, as it does today, so opening it draws no
     // white frame. Enter still answers OK, or Yes when there is no OK, until
     // an answer itself has the focus. The window that had the keyboard gets
@@ -481,8 +483,10 @@ MessageBox* message_box_create(
     Window* had_focus = desktop != nullptr ? desktop->focus : nullptr;
     box->focus_return = focus_return != nullptr ? focus_return : had_focus;
     message_box_build(box, text, buttons, accepted, declined);
-    if (desktop != nullptr)
+    if (desktop != nullptr) {
         services_desktop_focus(&box->base);
+        desktop_leave_hover(desktop, &box->base);
+    }
     if (g_box_opened != nullptr)
         g_box_opened(text != nullptr ? text : "");
     return box;

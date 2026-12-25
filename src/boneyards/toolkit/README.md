@@ -30,7 +30,8 @@ the focus only), says whether a click may move the focus
 (`note_pointer`, `focus_leaving`, `focus_arrived`, `focus_changed`). The
 toolkit routes keys through its keyboard navigation, keeps a click's focus
 from a disabled face or a window with no name, caption or area, and keeps its
-keyboard ring and the window that opened a dialog there.
+keyboard ring and the window that opened a dialog there. A shown top-level
+window marked `modal` holds the desktop until it is answered.
 
 ### Standard controls
 

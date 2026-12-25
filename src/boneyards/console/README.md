@@ -38,6 +38,10 @@ list when one was sent, and the local sample frames otherwise.
 
 ## Invariants
 
+Nothing behind a message box works until it is answered: a press, a key or
+typed text goes to the box. The map belongs to its session, so a sign-in after
+a visit opens over the static, as the first one does.
+
 `-y` enters without a key. The exit box asks "Exit to the system?". QuickPlay
 and the Locator are open to every account, with no dust cover. Matchmaking
 and the registration form stay behind an Admin or Beta Tester account while
@@ -63,7 +67,8 @@ field. Return runs the button the layout names as its default (`crdefault`).
 | Login | the name, or the password when a name is saved |
 | Profile, Account | no field. CHANGE focuses the password |
 | Contents, Ladders search | no field; the console opens on a page |
-| QuickPlay, Recon, Help, News, Scoreboard, the player pane, the other Profile tabs | no field that typing is for |
+| QuickPlay | no field. FIND BATTLE has the keyboard when the console opens, so Return starts the search |
+| Recon, Help, News, Scoreboard, the player pane, the other Profile tabs | no field that typing is for |
 
 Matchmaking's layout names Activate, and the dialog does not keep that
 screen's keys, so Return is not wired there.

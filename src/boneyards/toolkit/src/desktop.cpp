@@ -284,6 +284,21 @@ Window* top_modal(Desktop* desktop) {
     return found;
 }
 
+/// The front box that holds the desktop, or null.
+///
+/// A shown top-level window marked modal holds it until it is answered, when
+/// it is marked for destruction. Dialogs inside another window hold the keys
+/// only.
+Window* holding_box(Desktop* desktop) {
+    for (int32_t i = desktop->windows.count - 1; i >= 0; --i) {
+        Window* window = desktop->windows.items[i];
+        if (window != nullptr && window->modal != 0 && window->owned == 0 &&
+            window_is_shown(window))
+            return window;
+    }
+    return nullptr;
+}
+
 bool already_listed(Window* const* out, int32_t count, const Window* window) {
     for (int32_t i = 0; i < count; ++i) {
         if (out[i] == window)
@@ -1053,6 +1068,10 @@ bool route_key(Desktop* desktop, const Message* msg) {
     if (msg->code == MessageCode::key_down) {
         desktop->pointer_last = 0;
         repair_hidden_focus(desktop);
+        // A window that took the keyboard while a box was up gives it back.
+        Window* box = holding_box(desktop);
+        if (box != nullptr && !tree_holds(box, desktop->focus))
+            desktop_set_focus(desktop, box);
     }
     // Tab and F6 move the keyboard before a control can swallow them,
     // and only while a dialog is up or the focus is inside a region.
@@ -1137,7 +1156,52 @@ bool DesktopAccess::click_focus_allowed(const Window* window) const {
     return can_take_click_focus(window);
 }
 
+/// Keeps a pointer message from the windows behind a box.
+///
+/// A control behind the box that was pressed before the box opened is let go
+/// without acting: its release is told to it off the desktop. The control the
+/// pointer rested on hears it leave.
+///
+/// @param desktop desktop the message arrived on
+/// @param msg the message
+/// @return true when the message ends here; false when it is the box's, or no
+///     box holds the desktop
+bool kept_behind_box(Desktop* desktop, const Message* msg) {
+    if (!is_mouse_move(msg) && !is_pointer_button(msg))
+        return false;
+    Window* box = holding_box(desktop);
+    if (box == nullptr)
+        return false;
+    Window* capture = desktop->capture;
+    const bool held_behind = capture != nullptr && !tree_holds(box, capture);
+    if (!held_behind) {
+        Window* target = capture != nullptr ? capture : deepest_window_at(desktop, msg->x, msg->y);
+        if (target != nullptr && tree_holds(box, target))
+            return false;
+    }
+    const DesktopAccess access;
+    access.note_pointer(desktop, msg);
+    desktop_leave_hover(desktop, box);
+    if (held_behind && (msg->code == MessageCode::left_up || msg->code == MessageCode::right_up)) {
+        Message away = *msg;
+        away.x = desktop->x - 1;
+        away.y = desktop->y - 1;
+        window_dispatch(capture, &away);
+        if (desktop->capture == capture)
+            desktop->capture = nullptr;
+    }
+    return true;
+}
+
 } // namespace
+
+void desktop_leave_hover(Desktop* desktop, const Window* box) {
+    Window* hover = desktop->hover;
+    if (hover == nullptr || (box != nullptr && tree_holds(box, hover)))
+        return;
+    hover->ops->mouse_leave(hover);
+    desktop->hover = nullptr;
+}
 
 void desktop_init(Desktop* desktop, int32_t x, int32_t y, int32_t width, int32_t height) {
     *desktop = Desktop{};
@@ -1201,6 +1265,8 @@ void desktop_note_service_ring(Desktop* desktop, int shown) {
 }
 
 bool desktop_route(Desktop* desktop, const Message* msg) {
+    if (msg != nullptr && kept_behind_box(desktop, msg))
+        return true;
     return ops::desktop_route(desktop, msg, routing_codes(), DesktopAccess{});
 }
 
