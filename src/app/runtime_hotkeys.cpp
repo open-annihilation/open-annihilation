@@ -585,6 +585,9 @@ bool Runtime::handle_match_action(const keys::ActionEvent& action) {
         // menu opens on the interface the player left.
         if (photo_mode())
             leave_photo_mode();
+        // A silent player's window stands until they are back or rejected.
+        if (silent_player_shown())
+            return true;
         if (match_paused_)
             resume_match_pause();
         else
@@ -625,12 +628,17 @@ bool Runtime::handle_match_action(const keys::ActionEvent& action) {
         capture_screenshot();
         return true;
     }
+    // The chat line stays open under a silent player's window, which takes
+    // line after line.
     if (id == "chat.cancel") {
-        close_chat_line();
+        if (!silent_player_shown())
+            close_chat_line();
         return true;
     }
     if (id == "chat.send") {
         submit_chat_line();
+        if (silent_player_shown())
+            open_chat_line();
         return true;
     }
     // Escape takes back an armed command and keeps the selection; with none
@@ -1050,7 +1058,8 @@ bool Runtime::handle_match_hotkey(const SDL_KeyboardEvent& key) {
         // chat.cancel is fixed to Escape, so Ctrl+Escape emits nothing while
         // the line is open. The key still closes it.
         if (key.key == SDLK_ESCAPE) {
-            close_chat_line();
+            if (!silent_player_shown())
+                close_chat_line();
             return true;
         }
         if (key.key == SDLK_BACKSPACE && !chat_buffer_.empty()) {
@@ -1932,6 +1941,16 @@ constexpr uint8_t kChatTextColor = 255;
 } // namespace
 
 std::optional<Runtime::HudRect> Runtime::chat_text_box() {
+    // Under a silent player's window the line is typed in the window's field.
+    if (silent_player_shown() && match_hud_ && !match_hud_->layout.gadgets.empty()) {
+        const auto& gadgets = match_hud_->layout.gadgets;
+        for (std::size_t index = 1; index < gadgets.size(); ++index) {
+            const auto& common = gadgets[index].common;
+            if (common.active != 0 && common.type == oa::ui::gui_layout::GadgetType::text_box)
+                return HudRect{common.x, common.y, common.width, common.height};
+        }
+        return std::nullopt;
+    }
     ensure_talk_panel();
     if (!talk_layout_ || talk_layout_->gadgets.empty())
         return std::nullopt;
@@ -2008,6 +2027,55 @@ void Runtime::draw_chat_entry() {
     // HUD shows no bottom bar, and on a tablet alike.
     if (touch_controls_active())
         return;
+    // The line in its box. In the modern fonts it is drawn at the text size,
+    // centred on the box while the box and the rows above and below it hold
+    // it; a taller line rises over the battlefield (draw_risen_chat_line).
+    // The input method's composition is underlined.
+    const auto draw_line = [this](int x, int y, int width, int height) {
+        std::optional<oa::present::TextUnderline> composition;
+        if (const auto layers = chat_line_layers(1, width - 2 * kChatTextInset, &composition)) {
+            if (layers->height <= height + 2 * kChatTextInset) {
+                const int baseline = y + (height - layers->height) / 2 + layers->baseline;
+                std::ignore = paint_modern_text(
+                    *layers, x + kChatTextInset, baseline, palette_rgb(kChatTextColor)
+                );
+                if (composition)
+                    fill_hud_rect(
+                        x + kChatTextInset + composition->left,
+                        baseline + composition->row,
+                        composition->width,
+                        composition->thickness,
+                        kChatTextColor
+                    );
+            }
+            return;
+        }
+        const oa::formats::fnt::Font* font = match_label_font();
+        const int text_h =
+            font != nullptr ? static_cast<int>(oa::formats::fnt::line_height(*font)) : 0;
+        draw_hud_label(
+            x + kChatTextInset,
+            y + (height - text_h) / 2,
+            typed_game_text(chat_buffer_ + chat_composition_) + "_",
+            kChatTextColor
+        );
+        if (font != nullptr)
+            underline_typed_composition(
+                *font,
+                x + kChatTextInset,
+                y + (height - text_h) / 2,
+                chat_buffer_,
+                chat_composition_,
+                1
+            );
+    };
+    // Under a silent player's window the line is typed in the window's
+    // field, and the bottom bar keeps its own face.
+    if (silent_player_shown()) {
+        if (const auto box = chat_text_box())
+            draw_line(box->x, box->y, box->width, box->height);
+        return;
+    }
     ensure_talk_panel();
     if (talk_layout_->gadgets.empty())
         return;
@@ -2021,49 +2089,7 @@ void Runtime::draw_chat_entry() {
         const int x = origin_x + common.x;
         const int y = origin_y + common.y;
         if (common.type == oa::ui::gui_layout::GadgetType::text_box) {
-            // In the modern fonts the line is drawn at the text size,
-            // centred on the box while the box and the rows above and
-            // below it hold it; a taller line rises over the battlefield
-            // (draw_risen_chat_line).
-            // The input method's composition is underlined.
-            std::optional<oa::present::TextUnderline> composition;
-            if (const auto layers =
-                    chat_line_layers(1, common.width - 2 * kChatTextInset, &composition)) {
-                if (layers->height <= common.height + 2 * kChatTextInset) {
-                    const int baseline =
-                        y + (common.height - layers->height) / 2 + layers->baseline;
-                    std::ignore = paint_modern_text(
-                        *layers, x + kChatTextInset, baseline, palette_rgb(kChatTextColor)
-                    );
-                    if (composition)
-                        fill_hud_rect(
-                            x + kChatTextInset + composition->left,
-                            baseline + composition->row,
-                            composition->width,
-                            composition->thickness,
-                            kChatTextColor
-                        );
-                }
-                continue;
-            }
-            const oa::formats::fnt::Font* font = match_label_font();
-            const int text_h =
-                font != nullptr ? static_cast<int>(oa::formats::fnt::line_height(*font)) : 0;
-            draw_hud_label(
-                x + kChatTextInset,
-                y + (common.height - text_h) / 2,
-                typed_game_text(chat_buffer_ + chat_composition_) + "_",
-                kChatTextColor
-            );
-            if (font != nullptr)
-                underline_typed_composition(
-                    *font,
-                    x + kChatTextInset,
-                    y + (common.height - text_h) / 2,
-                    chat_buffer_,
-                    chat_composition_,
-                    1
-                );
+            draw_line(x, y, common.width, common.height);
             continue;
         }
         // CONSOLE is the TALK.GAF picture of the same name.

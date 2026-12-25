@@ -96,8 +96,10 @@ silence runs past the countdown is dropped. Removing a player from the team pane
 
 Every machine runs the board and removes players itself. All machines
 must agree on the hack and both windows, which are part of the profile
-hash. The two parameters have the same values as 3.1c's timeouts, so the
-hack has no `baseline` preset.
+hash. 3.1c has no vote, and no value of the two parameters plays as its
+dialog, so the hack has no `baseline` preset. Their defaults are the
+windows of the original game as patched by a mod: 60 seconds for a vote a
+player asks for and 90 seconds for a vote on a silent player.
 
 ### Interactions
 

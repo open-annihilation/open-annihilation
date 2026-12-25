@@ -4,6 +4,7 @@
 // The headless checks of the Pause key, the menus' hold on the match clock
 // and the team panels, over the navigation check's skirmish, and of a
 // skirmish saved paused and loaded again.
+#include "oa/app/battle_talk.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/data/defs/layout.hpp"
 #include "oa/data/persist/save_sections.hpp"
@@ -18,6 +19,7 @@
 #include <cstdint>
 #include <cstring>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -940,6 +942,60 @@ void Runtime::check_team_panels() {
             told.log == std::vector<std::string>{"setup", removed, "game"},
             "CONTROL.GUI told the others the wrong things"
         );
+
+        // A player whose machine falls silent has TIMEOUT.GUI over the
+        // running game: their name, the seconds left and the chat line open
+        // under it. Escape and Tab leave it standing; Reject Now removes the
+        // player as silent and closes it, as hearing from them again does.
+        told.log.clear();
+        show_silent_player(computer, 120);
+        require(
+            silent_player_shown() && match_hud_panel_ == oa::data::defs::gui_path("TIMEOUT.GUI"),
+            "no window for the silent player"
+        );
+        require(
+            text_of("NAME") == player_name(other) &&
+                text_of("TIMETEXT") == "will be rejected in 120 seconds",
+            "the window says \"" + text_of("NAME") + " " + text_of("TIMETEXT") + "\""
+        );
+        require(chat_composing_, "the chat line did not open under the window");
+        // A line typed goes in the window's field; Return says it and the
+        // field takes the next.
+        SDL_Event typed{};
+        typed.type = SDL_EVENT_TEXT_INPUT;
+        typed.text.text = "still there?";
+        handle_sdl_event(typed, running);
+        render_match_surface();
+        snapshot("native-team-timeout.ppm");
+        key(SDLK_RETURN, SDL_SCANCODE_RETURN);
+        require(
+            !match_message_lines().empty() &&
+                match_message_lines().back().ends_with("still there?") && chat_composing_ &&
+                chat_buffer_.empty() && silent_player_shown(),
+            "the window's field did not say the line"
+        );
+        key(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
+        key(SDLK_TAB, SDL_SCANCODE_TAB);
+        require(silent_player_shown() && chat_composing_, "Escape or Tab closed the window");
+        show_silent_player(computer, 88);
+        require(
+            text_of("TIMETEXT") == "will be rejected in 88 seconds", "the window did not count on"
+        );
+        click("REJECT");
+        require(
+            !team_panel_open() && !match_paused_ && !chat_composing_,
+            "Reject Now did not close the window"
+        );
+        require(
+            told.log == std::vector<std::string>{"remove " + std::to_string(computer) + " 6"},
+            "Reject Now did not remove the silent player"
+        );
+        show_silent_player(computer, 60);
+        note_awaited_player(*this, std::nullopt);
+        require(
+            !team_panel_open() && !match_paused_ && !chat_composing_,
+            "the window outlived the player's silence"
+        );
     } catch (...) {
         restore();
         throw;
@@ -948,7 +1004,7 @@ void Runtime::check_team_panels() {
     std::cout << "team panel check: a shared match runs under its menus and preferences and "
                  "holds on a pause set elsewhere; TABMENU, SHARE (map shared here), ALLIES "
                  "(followed by the simulation), CONTROL and the removal question tell the other "
-                 "machines\n";
+                 "machines; TIMEOUT.GUI counts a silent player down and rejects them\n";
 }
 
 } // namespace oa::app

@@ -17,6 +17,8 @@
 
 namespace oa::ui::hud {
 
+/// Player.reject_reason TIMEOUT.GUI removes a silent player with.
+inline constexpr uint8_t kRemovedSilent = 6;
 /// Player.reject_reason CONTROL.GUI removes a player with.
 inline constexpr uint8_t kRemovedByHost = 1;
 /// Player.reject_reason CONTROL.GUI removes a watcher with once watching

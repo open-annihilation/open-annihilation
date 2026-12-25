@@ -102,6 +102,7 @@
 #include "oa/app/content/settings.hpp"
 #include "oa/app/renderer_records.hpp"
 #include "oa/app/brain_seats.hpp"
+#include "oa/app/battle_talk.hpp"
 #include "oa/app/replay_watch.hpp"
 #include "oa/app/seat_chat.hpp"
 #include "oa/ui/frontend_multiplayer/host_mutators.hpp"
@@ -4626,6 +4627,16 @@ class Runtime final : public menu::Host,
     /// @param runtime the running app
     /// @param path the recording, as a full path; empty when this game is not recorded
     friend void note_battle_recording(Runtime& runtime, std::filesystem::path path);
+    /// Shows or closes TIMEOUT.GUI (note_awaited_player in battle_talk.hpp).
+    ///
+    /// @param runtime the running app
+    /// @param awaited the silent player; nothing while every player is heard
+    friend void note_awaited_player(Runtime& runtime, const std::optional<AwaitedPlayer>& awaited);
+    /// Tells whether TIMEOUT.GUI is open (awaits_player in battle_talk.hpp).
+    ///
+    /// @param runtime the running app
+    /// @return whether it is
+    friend bool awaits_player(const Runtime& runtime);
     /// Makes the slot a replay is watched from the match's local player
     /// (seat_replay_watcher in replay_watch.hpp).
     ///
@@ -7193,6 +7204,27 @@ class Runtime final : public menu::Host,
     ///
     /// @param player player index 0..9
     void open_removal_question(uint8_t player);
+
+    /// Shows TIMEOUT.GUI for a player whose machine fell silent, over the
+    /// running game or over the menu or panel that is open, as 3.1c does on
+    /// the host: the player's name, the seconds before they are rejected, the
+    /// last chat lines and Reject Now. The chat line opens with it and stays
+    /// open while it stands. Called each frame while the player is silent; it
+    /// waits while the surrender question is open.
+    ///
+    /// @param player the silent player's slot
+    /// @param seconds_left seconds before the player is rejected
+    void show_silent_player(uint8_t player, uint32_t seconds_left);
+
+    /// Closes TIMEOUT.GUI once the player is heard again or rejected. The
+    /// match resumes with its order panel, as resume_match_pause leaves it,
+    /// whatever menu or panel the window opened over.
+    void close_silent_player();
+
+    /// Tells whether TIMEOUT.GUI is open.
+    ///
+    /// @return whether it is
+    [[nodiscard]] bool silent_player_shown() const;
 
     /// Tells whether a team menu or panel is open over the match.
     ///

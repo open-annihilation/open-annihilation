@@ -264,6 +264,30 @@ ExitConfirmAnswer exit_confirm_handle_event(Lobby& lobby, Panel& panel) noexcept
 // ---------------------------------------------------------------------------
 // TIMEOUT
 
+uint32_t timeout_seconds_left(const Game& game, const Player& player, uint32_t now) noexcept {
+    const auto silent =
+        base::game_loop::scaled_clock_elapsed(now, player.last_update_time) / kTicksPerSecond;
+    const auto limit = static_cast<uint32_t>(timeout_seconds(game)) + kTimeoutGraceSeconds;
+    return limit > silent ? limit - silent : 0;
+}
+
+std::string timeout_count_line(const char* pattern, uint32_t seconds) {
+    return with_number(pattern, static_cast<int>(seconds));
+}
+
+std::vector<std::string> timeout_chat_lines(Game& game, int32_t list_height) {
+    const int32_t rows = list_height / 14;
+    uint32_t at = lobby_chat_head(game);
+    for (int32_t shown = 1; shown < rows - 1 && at != lobby_chat_tail(game); ++shown)
+        at = at == 0 ? kChatLines - 1 : at - 1;
+    std::vector<std::string> lines;
+    for (; at != lobby_chat_head(game); at = (at + 1) % kChatLines)
+        lines.emplace_back(
+            lobby_chat_line(game, at), ::strnlen(lobby_chat_line(game, at), kChatLineBytes)
+        );
+    return lines;
+}
+
 bool timeout_open(Lobby& lobby, Panel& panel, uint32_t player_id) noexcept {
     const auto slot = slot_for_player_id(lobby, player_id);
     if (slot < 0)
@@ -283,37 +307,24 @@ bool timeout_tick(Lobby& lobby, Panel& panel) noexcept {
         lobby.timeout_refresh_tick = tick + kTimeoutRefreshTicks;
         panel.dirty = true;
     }
-    auto* output = panel_control(panel, "OUTPUT");
-    const int32_t rows = output != nullptr ? output->height / 14 : 0;
-    uint32_t at = lobby_chat_head(game);
-    for (int32_t shown = 1; shown < rows - 1 && at != lobby_chat_tail(game); ++shown)
-        at = at == 0 ? kChatLines - 1 : at - 1;
-    std::vector<std::string> lines;
-    for (; at != lobby_chat_head(game); at = (at + 1) % kChatLines)
-        lines.emplace_back(
-            lobby_chat_line(game, at), ::strnlen(lobby_chat_line(game, at), kChatLineBytes)
-        );
-    panel_set_items(panel, "OUTPUT", std::move(lines));
+    const auto* output = panel_control(panel, "OUTPUT");
+    panel_set_items(
+        panel, "OUTPUT", timeout_chat_lines(game, output != nullptr ? output->height : 0)
+    );
     const auto slot = slot_for_player_id(lobby, lobby.timeout_player);
     if (slot < 0)
         return true;
     auto& player = slot_player(lobby, slot);
     if (player.in_use == 0 || player.status != kSlotRemote)
         return true;
-    const auto silent = base::game_loop::scaled_clock_elapsed(now(lobby), player.last_update_time) /
-                        kTicksPerSecond;
-    const auto limit = static_cast<uint32_t>(timeout_seconds(game)) + kTimeoutGraceSeconds;
+    const auto left = timeout_seconds_left(game, player, now(lobby));
     // The countdown is the game's own text in the language shown, as in 3.1c.
     panel_set_text(
         panel,
         "TIMETEXT",
-        with_number(
-            lobby_translated(lobby, "will be rejected in %d seconds"),
-            static_cast<int>(limit > silent ? limit - silent : 0)
-        )
-            .c_str()
+        timeout_count_line(lobby_translated(lobby, kTimeoutCountText), left).c_str()
     );
-    if (limit <= silent) {
+    if (left == 0) {
         lobby_reject(lobby, lobby.timeout_player, kRejectTimedOut);
         return true;
     }
