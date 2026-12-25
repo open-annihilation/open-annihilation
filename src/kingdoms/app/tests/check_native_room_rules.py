@@ -4,11 +4,12 @@
 
 """The host of a Kingdoms LAN room changes its rules, and the battle starts with them.
 
-Two matches run side by side. Each is a host and a guest that click through the
-installed menus. In one the host turns the six setting boxes and the unit limit
-with the mouse, in the other with the keys alone: Tab, Space, Enter and the
-right arrow. In both the guest presses every box and the slider too, with the
-mouse and with Space, before it says that it is ready.
+Three matches run side by side. Each is a host and a guest that click through
+the installed menus. In one the host turns the six setting boxes and the unit
+limit with the left mouse button, in another with the right one, and in the last
+with the keys alone: Tab, Space, Enter and the right arrow. In each the guest
+presses every box and the slider too, with a mouse button and with Space, before
+it says that it is ready.
 
 The check requires, of each match:
 
@@ -46,9 +47,14 @@ FIRST_BOX = 15  # Tabs from an untouched room to the first box
 BOX_COUNT = len(BOXES)
 
 
-def with_mouse():
+def press(place, button):
+    """A press and release of one mouse button at a point."""
+    return [{**event, "button": button} for event in click(*place)]
+
+
+def with_mouse(button):
     """Every box once and the slider's arrow five times."""
-    return [click(*box) for box in BOXES] + [click(*MORE_UNITS)] * STEP
+    return [press(box, button) for box in BOXES] + [press(MORE_UNITS, button)] * STEP
 
 
 def with_keys():
@@ -58,16 +64,16 @@ def with_keys():
     return steps + [key(TAB)] + [key(RIGHT)] * STEP
 
 
-def by_guest():
+def by_guest(button):
     """The same presses from the guest, which may change none."""
-    return [click(*box) + key(SPACE) for box in BOXES] + [click(*MORE_UNITS) + key(RIGHT)]
+    return [press(box, button) + key(SPACE) for box in BOXES] + [press(MORE_UNITS, button) + key(RIGHT)]
 
 
-def check(command, scratch, name, pair, steps):
+def check(command, scratch, name, pair, steps, button):
     """Plays one match; returns what it showed."""
     texts, logs = play(
         command, scratch / name, lambda _folder, _name: ["--seed", "7", "--match-ticks", TICKS],
-        room=(steps, by_guest()), pair=pair,
+        room=(steps, by_guest(button)), pair=pair,
     )  # fmt: skip
     rules = [RULES.findall(text) for text in texts]
     if rules != [[TURNED], [TURNED]]:
@@ -88,10 +94,15 @@ def main():
     if not command:
         sys.exit("give the game after --")
     shutil.rmtree(args.scratch, ignore_errors=True)
-    matches = (("mouse", with_mouse()), ("keys", with_keys()))
+    matches = (
+        ("mouse", with_mouse("left"), "left"),
+        ("right-button", with_mouse("right"), "right"),
+        ("keys", with_keys(), "left"),
+    )
     with ThreadPoolExecutor() as pool:
         running = [
-            pool.submit(check, command, args.scratch, name, pair, steps) for pair, (name, steps) in enumerate(matches)
+            pool.submit(check, command, args.scratch, name, pair, steps, button)
+            for pair, (name, steps, button) in enumerate(matches)
         ]
         for match in running:
             print(match.result())

@@ -1270,8 +1270,9 @@ if(BUILD_TESTING)
     if(TEST native-kingdoms-lan-computers)
       set_tests_properties(native-kingdoms-lan-computers PROPERTIES TIMEOUT 600)
     endif()
-    # The host turns every setting of the room, in one match with the mouse and in another
-    # with the keys, while the guest tries to. Both games start with the host's settings.
+    # The host turns every setting of the room, in one match with the left mouse button, in
+    # one with the right and in one with the keys, while the guest tries to. Both games start
+    # with the host's settings.
     oa_add_kingdoms_native_check(native-kingdoms-room-rules ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_room_rules.py"
       --scratch "${oa_kingdoms_checks}/room-rules"

@@ -6,9 +6,8 @@
 
 #include "runtime_calls.hpp"
 
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/ui/pad_controls.hpp"
-
-#include <ranges>
 
 namespace oa::kingdoms::app {
 
@@ -57,23 +56,6 @@ bool takes_press(formats::gui::Kind kind) {
     using formats::gui::Kind;
     return kind == Kind::button || kind == Kind::check_box || kind == Kind::plain_button ||
            kind == Kind::scroll_button || kind == Kind::radio_button || kind == Kind::stage_button;
-}
-
-/// Finds the control under a point as the toolkit does: the last one that is shown and holds
-/// it, looked for among a control's own children first. Labels and groups have no presses.
-const formats::gui::Widget* control_under(const formats::gui::Widget& root, int32_t x, int32_t y) {
-    using formats::gui::Kind;
-    for (const auto& child : root.children | std::views::reverse) {
-        if (!child.enabled || x < child.x || x > child.x + child.width || y < child.y ||
-            y > child.y + child.height)
-            continue;
-        if (const auto* inner = control_under(child, x, y))
-            return inner;
-        if (child.kind != Kind::static_widget && child.kind != Kind::group_box &&
-            child.kind != Kind::panel && child.kind != Kind::window)
-            return &child;
-    }
-    return nullptr;
 }
 
 /// Gives the focus to the control under a pointer press, or takes it away over none.
@@ -130,7 +112,7 @@ ShownPanels shown_panels(const Runtime& runtime) {
 }
 
 bool button_at(Runtime& runtime, int32_t x, int32_t y) {
-    const auto shown = shown_panels(runtime);
+    auto shown = shown_panels(runtime);
     std::vector<pad_menus::Stop> marks;
     if (!shown.over)
         add_marks(runtime, marks);
@@ -141,7 +123,20 @@ bool button_at(Runtime& runtime, int32_t x, int32_t y) {
         return true;
     if (shown.panels.empty())
         return false;
-    const auto* control = control_under(shown.panels.back(), x, y);
+    // Labels and groups take no press and hide no control under them. The panel's own
+    // place and state do not count: Options stands away from its own and has none.
+    auto& panel = shown.panels.back();
+    ui::gui::panel::flatten(panel);
+    std::erase_if(panel.children, [](const auto& child) {
+        using formats::gui::Kind;
+        return child.kind == Kind::static_widget || child.kind == Kind::group_box ||
+               child.kind == Kind::panel || child.kind == Kind::window;
+    });
+    panel.enabled = 1;
+    panel.x = panel.y = 0;
+    panel.width = x + 1;
+    panel.height = y + 1;
+    const auto* control = ui::gui::panel::control_at(panel, x, y);
     return control != nullptr && takes_press(control->kind);
 }
 
