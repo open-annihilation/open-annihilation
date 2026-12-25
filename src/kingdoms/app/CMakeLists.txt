@@ -754,6 +754,21 @@ if(BUILD_TESTING)
     add_test(NAME kingdoms-app-classic-fonts-data COMMAND oa-kingdoms-app-classic-fonts-test
       "${CMAKE_SOURCE_DIR}/languages/interface.tdf")
     oa_kingdoms_game_data_tests(kingdoms-app-classic-fonts-data)
+
+    add_executable(oa-kingdoms-app-message-boxes-test tests/message_boxes_test.cpp)
+    target_include_directories(oa-kingdoms-app-message-boxes-test PRIVATE src
+      $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
+    target_link_libraries(oa-kingdoms-app-message-boxes-test PRIVATE
+      ${oa_kingdoms_menu_play_libraries} oa-kingdoms-app-multiplayer-fixture
+      oa-kingdoms-data-languages oa-kingdoms-ui-language oa-data-languages oa-ui-oa-layer
+      oa-ui-kit oa-ui-engine-settings oa-ui-game-switch oa-ui-library oa-platform-game-installs
+      ${oa_kingdoms_app_test_pattern})
+    oa_copy_text_fonts(oa-kingdoms-app-message-boxes-test
+      "$<TARGET_FILE_DIR:oa-kingdoms-app-message-boxes-test>")
+    add_test(NAME kingdoms-app-message-boxes-data COMMAND oa-kingdoms-app-message-boxes-test
+      "${CMAKE_SOURCE_DIR}/languages/interface.tdf")
+    oa_kingdoms_game_data_tests(kingdoms-app-message-boxes-data)
+    set_tests_properties(kingdoms-app-message-boxes-data PROPERTIES TIMEOUT 300)
   endif()
 
   # The extension table's test. It is added here, with the app, because the
