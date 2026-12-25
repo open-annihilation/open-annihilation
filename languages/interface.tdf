@@ -5498,6 +5498,14 @@
 	it=Scarico {name}: {percent}%;
 	}
 
+[Give Resource Commands]
+	{
+	de=Befehle zum Abgeben von Ressourcen;
+	fr=Commandes de don de ressources;
+	es=Comandos para dar recursos;
+	it=Comandi per dare risorse;
+	}
+
 [Gives this order at the held point.]
 	{
 	de=Gibt diesen Befehl am gehaltenen Punkt.;

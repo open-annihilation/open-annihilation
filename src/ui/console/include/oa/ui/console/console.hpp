@@ -162,6 +162,9 @@ struct Console {
     /// Energy and metal "ATM" adds to the viewed player: 1000, or a mod's
     /// console.atm-amount (console_apply_rules).
     float atm_amount{};
+    /// sharing.give-commands: +SetShareMetal and +SetShareEnergy take a
+    /// percentage of storage too.
+    bool give_commands{};
     /// console.key-remaps: Insert re-runs the last console line and F10 also
     /// toggles the debug keys, while '\' does nothing (hotkey_dispatch).
     bool key_remaps{};
@@ -202,8 +205,10 @@ bool console_init(Console* console, World* world, const ConsoleHost* host) noexc
 /// are allowed; console.ai-control-cheat-group no longer changes the class),
 /// "LOSType" to the cheat class under console.lostype-cheat-group and the
 /// option class otherwise, Console::atm_amount from console.atm-amount,
-/// Console::key_remaps from console.key-remaps and
-/// Console::team_menu_every_game from teams.alliance-menu-all-game-types. Under
+/// Console::key_remaps from console.key-remaps,
+/// Console::team_menu_every_game from teams.alliance-menu-all-game-types and
+/// Console::give_commands from sharing.give-commands, under which "Give" takes
+/// a player's name and "GiveMetal" and "GiveEnergy" are added. Under
 /// orders.patrol-reclaim-thresholds "SetReclaimMetal" and "SetReclaimEnergy"
 /// are added.
 ///

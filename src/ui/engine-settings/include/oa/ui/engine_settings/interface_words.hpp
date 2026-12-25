@@ -195,6 +195,7 @@ inline constexpr std::string_view interface_words[] = {
     "Full 3D",
     "Full 3D in use: the card draws the view.",
     "Full 3D takes effect from the next game.",
+    "Give Resource Commands",
     "GRAPHICS MODE",
     "Graphics card",
     "Graphics cards here: {cards}",

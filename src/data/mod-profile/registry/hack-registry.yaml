@@ -1216,6 +1216,15 @@ entries:
     ownership: owner-only
     scope: sim
     params: {}
+  sharing.give-commands:
+    kind: hack
+    title: Give Resource Commands
+    implemented: true
+    area: sharing
+    summary: "Chat commands +give <player> <amount> metal|energy, +givemetal and +giveenergy send resources to an ally named by slot or by the start of their name, and +setsharemetal and +setshareenergy also take a percentage of storage."
+    ownership: owner-only
+    scope: sim
+    params: {}
   units.id-reuse-delay:
     kind: hack
     title: Unit Slot Reuse Delay

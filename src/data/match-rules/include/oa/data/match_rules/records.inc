@@ -962,12 +962,22 @@ struct SharingEvenAutoShare {
     bool operator==(const SharingEvenAutoShare&) const = default;
 };
 
+/// sharing.give-commands: Chat commands +give <player> <amount> metal|energy, +givemetal and
+/// +giveenergy send resources to an ally named by slot or by the start of their name, and
+/// +setsharemetal and +setshareenergy also take a percentage of storage.
+struct SharingGiveCommands {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const SharingGiveCommands&) const = default;
+};
+
 /// The rules of every hack in area sharing.
 struct SharingRules {
     SharingStructureGiftRateLimit structure_gift_rate_limit{};
     SharingTakeRequiresLiveCommander take_requires_live_commander{};
     SharingRecorderTakeGive recorder_take_give{};
     SharingEvenAutoShare even_auto_share{};
+    SharingGiveCommands give_commands{};
     /// Compares every field.
     bool operator==(const SharingRules&) const = default;
 };

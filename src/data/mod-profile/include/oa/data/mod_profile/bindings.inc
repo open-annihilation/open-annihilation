@@ -152,6 +152,7 @@ template <class Visitor, class Profile> void visit_bindings(Visitor& visitor, Pr
     visitor.hack("sharing.recorder-take-give", profile.rules.sharing.recorder_take_give.enabled);
     visitor.parameter("sharing.recorder-take-give", "available", profile.rules.sharing.recorder_take_give.available);
     visitor.hack("sharing.even-auto-share", profile.rules.sharing.even_auto_share.enabled);
+    visitor.hack("sharing.give-commands", profile.rules.sharing.give_commands.enabled);
     visitor.hack("units.id-reuse-delay", profile.rules.units.id_reuse_delay.enabled);
     visitor.parameter("units.id-reuse-delay", "ticks", profile.rules.units.id_reuse_delay.ticks);
     visitor.hack("units.ignore-null-death-record", profile.rules.units.ignore_null_death_record.enabled);

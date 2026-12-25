@@ -220,6 +220,8 @@ SENTENCES = {
         "Adds opt-in chat commands with which a player lets named players take their units when they go silent.",
     "sharing.even-auto-share":
         "Automatic sharing divides the surplus among all allies who need it instead of giving it to one.",
+    "sharing.give-commands":
+        "Adds chat commands that give an ally metal or energy by name, and share thresholds in percent.",
     "units.id-reuse-delay":
         "A dead unit's slot is not reused until a delay has passed since its death.",
     "units.ignore-null-death-record":
