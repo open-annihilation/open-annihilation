@@ -36,17 +36,17 @@ system's pace.
 | Login | the name, or the password when a name is already saved |
 | Profile Account | none. CHANGE focuses the password |
 | Contents Ladders | none. The console opens on a page, not on its search |
-| QuickPlay | none. The button that opened the console keeps the keyboard |
+| QuickPlay | none. FIND BATTLE takes the keyboard when the console opens, so Return starts the search |
 | Recon, Help, News, Scoreboard, a player's pane, the other Profile tabs | none |
 
 A dialog keeps the keyboard where it was when it opened. The message box
-keeps it, and the side prompt's root keeps it. Matchmaking, QuickPlay and
-the registration page leave it on the button that opened them, so the white
-frame stays where it was. The dialog confines Tab, the arrows and F6 from
-the moment it opens. The first Tab, Shift+Tab or arrow, while the focus is
-still outside the dialog or on its root, lands on the default answer:
-Choose, Ok, No, Activate, Open, or else Back. Return before that key does
-what it does today.
+keeps it, and nothing behind the box works until it is answered. The side
+prompt's root keeps it. Matchmaking and the registration page leave it on
+the button that opened them, so the white frame stays where it was. The
+dialog confines Tab, the arrows and F6 from the moment it opens. The first
+Tab, Shift+Tab or arrow, while the focus is still outside the dialog or on
+its root, lands on the default answer: Choose, Ok, No, Activate, Open, or
+else Back. Return before that key does what it does today.
 
 Matchmaking therefore leaves the keyboard on Minimize. The first Tab or
 arrow lands on Activate, and Return then runs Activate. Escape runs Close
@@ -101,5 +101,5 @@ Once Tab, Shift+Tab or F6 has moved into a console, the stops are these.
 | Host | the game name, the password, the game types (Up and Down choose one once Tab or F6 has shown the ring; with no ring, the clicked type stays), one stop for each of Player Skill, Number of Players and On Commander Death, then START. Right on the skill row chooses the next skill. Down from the skill row reaches the players row, and Down again the death row |
 | Profile | the categories (Up and Down choose one once Tab or F6 has shown the ring; with no ring, the clicked category stays), that category's fields, APPLY, then RESET. Escape closes the console |
 | Matchmaking | one stop for the game, the skill, the side and the planets, then Activate, then Close. The first Tab from outside the dialog is still Activate. The game row steps with Left and Right |
-| QuickPlay | the chosen game type, where, skill, and side (Arm, Core or Either), Favorite, then FIND BATTLE. The side row steps with Left and Right. The console still does not take the keyboard when it opens. Escape closes it |
+| QuickPlay | the chosen game type, where, skill, and side (Arm, Core or Either), Favorite, then FIND BATTLE. The side row steps with Left and Right. FIND BATTLE has the keyboard when the console opens, and CANCEL SEARCH takes its place while a search runs. Escape closes it |
 | Locator | the five find rows, the name, Search, each result, then Relocate and Page. Return in the name still runs the search. Return on a result keeps the keyboard on that result |

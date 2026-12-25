@@ -27,7 +27,8 @@ to the previous. The ring is drawn on the stop it lands on. Tab and
 Shift+Tab stay inside the region that has the keyboard.
 
 Opening a console with a click leaves the keyboard on the frame's button.
-F6 then enters the console. Just after login nothing has the keyboard, so
+F6 then enters the console. QuickPlay is the exception: the keyboard goes
+to FIND BATTLE as it opens. Just after login nothing has the keyboard, so
 the first F6 lands on the frame and the next on a planet.
 
 A dialog, the side prompt, matchmaking and the registration page confine
@@ -82,7 +83,7 @@ window's own name, where a reader says a shorter one.
 | News and Help | the contents list (Contents). On an open Help page, that page's links, then the list. Return on a link follows it and brings the keyboard back to the list |
 | Ladders | the contents list, the name (Ladder search) and SEARCH. SEARCH is greyed while the name is empty, and it is not a stop until a letter is typed |
 | Locator | Search, Locate Player, Locate Planet, Find Battle, Find Frequency, Server Transfer and the name. Return in the name runs the search. Each result, then Relocate and Page, join after that search |
-| QuickPlay | the chosen game type, where, skill, side (Arm, Core or Either), Favorite (Prefer my favorite, and the map's name) and FIND BATTLE. The console does not take the keyboard when it opens. Escape closes it |
+| QuickPlay | the chosen game type, where, skill, side (Arm, Core or Either), Favorite (Prefer my favorite, and the map's name) and FIND BATTLE. FIND BATTLE has the keyboard when the console opens, so Return starts the search. Escape closes it |
 | Matchmaking | ACTIVATE, Close, then one stop each for the game, the skill band, the side and the planet. The first Tab from outside is ACTIVATE. Escape is Close |
 
 ## Colours and cues
