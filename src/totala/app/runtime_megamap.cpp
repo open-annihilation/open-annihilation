@@ -1499,8 +1499,8 @@ bool Runtime::megamap_pointer(const SDL_Event& event, float x, float y) {
         const auto at = hud::megamap_lifted_point(
             layout, record.position.x >> 16, record.position.y >> 16, record.position.z >> 16
         );
-        const int32_t x = at[0] - layout.left, y = at[1] - layout.top;
-        if (x >= left && x <= right && y >= top && y <= bottom)
+        const int32_t across = at[0] - layout.left, down = at[1] - layout.top;
+        if (across >= left && across <= right && down >= top && down <= bottom)
             slot.unit->flags |= OA_UNIT_FLAG_SELECTED;
     }
     // W, B and Y held as the box is let go keep only weapon units, builders
