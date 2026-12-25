@@ -148,7 +148,9 @@ struct Parameter {
     uint16_t default_value{}; ///< the value while the entry is on, a literal
     Adjustable adjustable{};
     SettingSource setting_source{};
-    std::string_view setting_name{}; ///< the INI Section/Key or registry value
+    /// The INI Section/Key or registry value; for a list read one setting
+    /// per item, the names in item order, separated by commas.
+    std::string_view setting_name{};
     SettingTransform transform{};
     int16_t default_from{-1}; ///< the parameter, within the entry, the default follows; -1 for none
     formats::oamod::Number default_factor{}; ///< what that parameter is multiplied by

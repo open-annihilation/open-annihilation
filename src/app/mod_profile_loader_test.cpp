@@ -6,7 +6,7 @@
 // and exit status, a --mod profile's limits block filling the Limits record,
 // a --mod profile the engine cannot use stopping the run with every error, and
 // the player's settings in the mod's INI file reaching the parameters the
-// profile binds; the file each of the game's movies plays from; and a folder
+// profile binds, a list among them one key per item; the file each of the game's movies plays from; and a folder
 // the player picks checked as a mod folder.
 
 #include "oa/app/mod_profile_loader.hpp"
@@ -250,6 +250,40 @@ void test_settings(const fs::path& scratch) {
 
     // The base game's registry root keeps the base game's own keys.
     OA_CHECK(registry_key_prefix(oa::data::mod_profile::ModProfile{}).empty());
+
+    // A list bound one key per item: the megamap's dot colours from the
+    // player's ten keys, a missing key keeping the profile's colour and a
+    // comment after a value dropped.
+    const fs::path dots = scratch / "dots";
+    fs::create_directories(dots);
+    std::string keys{};
+    for (int player = 1; player <= 10; ++player)
+        keys += "      - Preferences/Player" + std::to_string(player) + "DotColors\n";
+    write(
+        dots / "oamod.yaml",
+        std::string{base_profile} +
+            "identity: {settings-file: Dots.ini}\n"
+            "hacks:\n"
+            "  ui.megamap: true\n"
+            "settings:\n"
+            "  ui.megamap.dot-colours:\n"
+            "    ini:\n" +
+            keys
+    );
+    write(
+        dots / "Dots.ini",
+        "[Preferences]\nPlayer1DotColors=252\nPlayer2DotColors=249 ; mine\n"
+        "Player3DotColors=17\nPlayer4DotColors=250\nPlayer5DotColors=36\n"
+        "Player6DotColors=218\nPlayer7DotColors=208\nPlayer8DotColors=67\n"
+        "Player9DotColors=100\n"
+    );
+    const auto coloured = resolve_folder_profile({dots}, {});
+    OA_CHECK(coloured.errors.empty() && coloured.profile);
+    if (coloured.profile)
+        OA_CHECK(
+            coloured.profile->ui.megamap.dot_colours ==
+            (std::array<int32_t, 10>{252, 249, 17, 250, 36, 218, 208, 67, 100, 67})
+        );
 }
 
 void test_layout(const fs::path& scratch) {
