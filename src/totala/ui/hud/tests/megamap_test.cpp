@@ -7,7 +7,12 @@
 // them with the rows on threads or not; the features it draws, their pictures
 // shrunk, placed and laid over the terrain, and the marks of those without
 // one; the icon file, the icon chosen for a unit and its recoloured pixels,
-// and the rings with their minimums.
+// and the rings with their minimums; the points lifted by half their height
+// and the ground point a pixel shows; the interceptor rings, one for each
+// weapon, dotted while it holds a missile; the weapon rings and their
+// ballistic reach; rings cut to the picture; the blink of a unit hit
+// lately; the box the pointer finds an icon in; the shots' marks; the path
+// dots and the queued buildings' footprints.
 #include "oa/ui/hud/megamap.hpp"
 
 #include "check.hpp"
@@ -367,21 +372,194 @@ void rings() {
     def.sonar_distance = 100;
     def.radar_distance_jam = 64;
     def.sonar_distance_jam = 0;
+    def.flags = OA_UNIT_DEF_FLAG_ANTI_WEAPONS;
     Unit unit{};
     unit.weapons[1].def = oa_ref_from_index(2);
     game.weapon_defs[2].flags = OA_WEAPON_FLAG_INTERCEPTOR;
     game.weapon_defs[2].coverage = 2000;
-    std::array<MegamapRing, 5> out{};
-    // 128, 128, 64, 64, 512: the sonar falls short of its minimum.
+    std::array<MegamapRing, kMegamapRingLimit> out{};
+    // 128, 128, 64, 64, 512: the sonar falls short of its minimum; the
+    // interceptor's ring is at its coverage.
     auto count = megamap_rings(*w.world, unit, def, {128, 128, 64, 64, 512}, out);
     CHECK(count == 3 && out[0].radius == 1200 && out[0].color == 0xba);
     CHECK(
-        out[1].radius == 64 && out[1].color == 0xbc && out[2].radius == 2000 && out[2].color == 0xbf
+        out[1].radius == 64 && out[1].color == 0xbc && out[2].radius == 2000 &&
+        out[2].color == 0xbf && !out[2].dotted
     );
+    // One ring for each interceptor: one that stockpiles its missiles 512
+    // inside its coverage, dotted while it holds a missile.
+    unit.weapons[2].def = oa_ref_from_index(3);
+    unit.weapons[2].stockpile = 1;
+    game.weapon_defs[3].flags = OA_WEAPON_FLAG_INTERCEPTOR | OA_WEAPON_FLAG_STOCKPILE;
+    game.weapon_defs[3].coverage = 1600;
+    count = megamap_rings(*w.world, unit, def, {128, 128, 64, 64, 512}, out);
+    CHECK(count == 4 && out[2].radius == 2000 && !out[2].dotted);
+    CHECK(out[3].radius == 1600 - 512 && out[3].dotted);
+    // Only above the minimum: 1088 is not above 1088.
+    count = megamap_rings(*w.world, unit, def, {128, 128, 64, 64, 1088}, out);
+    CHECK(count == 3 && out[2].radius == 2000);
+    // A type without anti-weapons draws no interceptor ring.
+    def.flags = 0;
+    CHECK(megamap_rings(*w.world, unit, def, {128, 128, 64, 64, 512}, out) == 2);
+    def.flags = OA_UNIT_DEF_FLAG_ANTI_WEAPONS;
+    unit.weapons[2] = {};
     // 3.1c's minimums draw every ring above 0 but the anti-nuke's below 512.
     game.weapon_defs[2].coverage = 400;
     count = megamap_rings(*w.world, unit, def, {0, 0, 0, 0, 512}, out);
     CHECK(count == 3 && out[1].radius == 100);
+}
+
+void lifted_points() {
+    // A 4096x2048 map at 512x256: a unit 64 high is drawn 32 map pixels up.
+    const auto layout = megamap_layout(0, 0, 512, 256, 4096, 2048);
+    const auto flat = megamap_point(layout, 2048, 1024);
+    const auto lifted = megamap_lifted_point(layout, 2048, 64, 1024);
+    CHECK(lifted[0] == flat[0] && lifted[1] == flat[1] - 4);
+    // Flat ground: the pixel's own point, taken from the pixel's middle.
+    GroundHeights flat_ground{};
+    auto ground = megamap_ground_point(layout, 256, 128, flat_ground);
+    CHECK(ground.has_value() && ground->x == 2052 && ground->z == 1028 && ground->height == 0);
+    CHECK(!megamap_ground_point(layout, 600, 10, flat_ground).has_value());
+    // A plateau 80 high from row 1000 on: a pixel drawn on its face is the
+    // plateau's, not ground behind it, and the point is drawn back on the pixel.
+    GroundHeights plateau{};
+    plateau.height = [](void*, int32_t, int32_t z) { return z >= 1000 ? 80 : 0; };
+    ground = megamap_ground_point(layout, 256, 128, plateau);
+    CHECK(ground.has_value() && ground->height == 80 && ground->z == 1068);
+    CHECK(megamap_lifted_point(layout, ground->x, ground->height, ground->z)[1] == 128);
+    // Just above the plateau's lifted edge, the ground below it.
+    ground = megamap_ground_point(layout, 256, 119, plateau);
+    CHECK(ground.has_value() && ground->height == 0 && ground->z < 1000);
+    CHECK(megamap_lifted_point(layout, ground->x, ground->height, ground->z)[1] == 119);
+}
+
+void weapon_rings() {
+    hud_test::TestWorld w;
+    auto& game = w.game();
+    game.ui_colors[6] = 0x77;
+    game.gravity = 0x1fdb; // 112 map pixels a second each second
+    Unit unit{};
+    for (std::size_t slot = 0; slot < 3; ++slot) {
+        unit.weapons[slot].def = oa_ref_from_index(static_cast<uint32_t>(4 + slot));
+        unit.weapons[slot].flags = OA_UNIT_WEAPON_ENABLED;
+    }
+    game.weapon_defs[4].range = 300;
+    // A ballistic weapon of velocity 250 a second reaches 250^2 / 112 = 558.
+    game.weapon_defs[5].range = 900;
+    game.weapon_defs[5].flags = OA_WEAPON_FLAG_BALLISTIC;
+    game.weapon_defs[5].weapon_velocity = 250 * 65536 / 30;
+    CHECK(megamap_weapon_reach(game.weapon_defs[5], game.gravity) == 558);
+    game.weapon_defs[6].range = 0;
+    std::array<MegamapWeaponRing, 3> out{};
+    // The third has no range; the second, then the first.
+    auto count = megamap_weapon_rings(*w.world, unit, out);
+    CHECK(count == 2 && out[0].radius == 558 && out[0].color == 1);
+    CHECK(out[1].radius == 300 && out[1].color == 0x77);
+    // A ballistic weapon whose range is shorter keeps its range.
+    game.weapon_defs[5].range = 400;
+    CHECK(megamap_weapon_reach(game.weapon_defs[5], game.gravity) == 400);
+    unit.weapons[0].flags = 0;
+    CHECK(megamap_weapon_rings(*w.world, unit, out) == 1);
+}
+
+void ring_drawing() {
+    // A 20x20 picture inside a 40x40 buffer: a ring round its corner stays in it.
+    std::vector<uint8_t> buffer(40 * 40, 0);
+    oa::Surface picture{};
+    picture.width = 20;
+    picture.height = 20;
+    picture.pitch = 40;
+    picture.pixels = buffer.data() + 10 * 40 + 10;
+    picture.clip = {0, 0, 19, 19};
+    draw_megamap_ring(picture, 2, 2, 15, 7, false, 0);
+    int inside = 0, outside = 0;
+    for (int y = 0; y < 40; ++y)
+        for (int x = 0; x < 40; ++x)
+            if (buffer[static_cast<std::size_t>(y * 40 + x)] == 7)
+                (x >= 10 && x < 30 && y >= 10 && y < 30 ? inside : outside) += 1;
+    CHECK(inside > 0 && outside == 0);
+    // A dotted ring draws every other chord, the others on the next blink.
+    const auto drawn = [&](bool dotted, int32_t phase) {
+        std::fill(buffer.begin(), buffer.end(), uint8_t{0});
+        draw_megamap_ring(picture, 10, 10, 8, 9, dotted, phase);
+        std::vector<uint8_t> pixels(buffer);
+        return pixels;
+    };
+    const auto whole = drawn(false, 0);
+    const auto first = drawn(true, 0);
+    const auto second = drawn(true, 1);
+    const auto count = [](const std::vector<uint8_t>& pixels) {
+        return std::count(pixels.begin(), pixels.end(), uint8_t{9});
+    };
+    CHECK(count(first) > 0 && count(second) > 0 && first != second);
+    CHECK(count(first) < count(whole) && count(second) < count(whole));
+    CHECK(drawn(true, 2) == first);
+    CHECK(count(drawn(false, 0)) == count(whole));
+    std::fill(buffer.begin(), buffer.end(), uint8_t{0});
+    draw_megamap_ring(picture, 10, 10, 0, 9, false, 0);
+    CHECK(count(buffer) == 0);
+}
+
+void blink() {
+    Unit unit{};
+    // Not hit lately: always drawn.
+    CHECK(megamap_icon_shown(unit, true, 0) && megamap_icon_shown(unit, true, 1));
+    unit.damage_countdown = 0xf0;
+    // Hit lately: drawn on the blink's odd phases only, and always with the flash off.
+    CHECK(!megamap_icon_shown(unit, true, 0) && megamap_icon_shown(unit, true, 1));
+    CHECK(!megamap_icon_shown(unit, true, 2) && megamap_icon_shown(unit, true, 3));
+    CHECK(megamap_icon_shown(unit, false, 0));
+}
+
+void icon_bounds() {
+    // A 5x4 icon of transparent 9 with drawn pixels from (1, 1) to (3, 2).
+    std::vector<uint8_t> pixels(5 * 4, 9);
+    pixels[1 * 5 + 1] = 245;
+    pixels[2 * 5 + 3] = 255;
+    const auto bounds = opaque_bounds(pixels, 5, 4, 9);
+    CHECK(bounds.any && bounds.left == 1 && bounds.top == 1 && bounds.right == 3);
+    CHECK(bounds.bottom == 2);
+    std::fill(pixels.begin(), pixels.end(), uint8_t{9});
+    CHECK(!opaque_bounds(pixels, 5, 4, 9).any);
+}
+
+void shot_marks() {
+    WeaponDef weapon{};
+    CHECK(megamap_shot_mark(weapon, false) == ShotMark::dot);
+    CHECK(megamap_shot_mark(weapon, true) == ShotMark::none);
+    weapon.flags = OA_WEAPON_FLAG_CRUISE;
+    CHECK(megamap_shot_mark(weapon, false) == ShotMark::dot);
+    weapon.flags = OA_WEAPON_FLAG_CRUISE | OA_WEAPON_FLAG_TARGETABLE;
+    CHECK(megamap_shot_mark(weapon, false) == ShotMark::icon);
+    weapon.flags = OA_WEAPON_FLAG_INTERCEPTOR;
+    CHECK(megamap_shot_mark(weapon, false) == ShotMark::icon);
+}
+
+void path_and_sites() {
+    // A 4096x2048 map at 512x256: 20 pixels is 160 map pixels each way, so
+    // dots lie 226 map pixels apart along a line.
+    const auto layout = megamap_layout(0, 0, 512, 256, 4096, 2048);
+    std::vector<PathDot> dots;
+    megamap_path_dots(layout, 0, 1000, 1000, 1000, 0, 4, 2, dots);
+    CHECK(dots.size() == 5 && dots[0].x == 0 && dots[0].y == 125 && dots[1].x == 28);
+    CHECK(dots[0].frame == 0 && dots[1].frame == 1 && dots[4].frame == 0);
+    // Ten ticks on, the dots have moved half a spacing and the frames five on.
+    dots.clear();
+    megamap_path_dots(layout, 0, 1000, 1000, 1000, 10, 4, 2, dots);
+    CHECK(dots.size() == 4 && dots[0].x == 14 && dots[0].frame == 1);
+    // No dots on a line no longer than the spacing.
+    dots.clear();
+    megamap_path_dots(layout, 0, 1000, 200, 1000, 0, 4, 2, dots);
+    CHECK(dots.empty());
+    // A 4x2 building at (1024, 512), 32 high: 4x2 cells is 8x4 pixels.
+    auto box = megamap_footprint(layout, 1024, 32, 512, 4, 2, 0);
+    CHECK(box.left == 124 && box.right == 132 && box.top == 60 && box.bottom == 64);
+    // Turned a quarter it stands 4 pixels across and 8 down.
+    box = megamap_footprint(layout, 1024, 32, 512, 4, 2, 1);
+    CHECK(box.right - box.left == 4 && box.bottom - box.top == 8);
+    // At the map's corner it is moved in from the edge.
+    box = megamap_footprint(layout, 0, 0, 0, 4, 2, 0);
+    CHECK(box.left == 0 && box.top == 0 && box.right == 8);
 }
 
 } // namespace
@@ -397,6 +575,13 @@ int main() {
     icon_masks();
     choosing();
     rings();
+    lifted_points();
+    weapon_rings();
+    ring_drawing();
+    blink();
+    icon_bounds();
+    shot_marks();
+    path_and_sites();
     std::puts("ui-hud-megamap-test: ok");
     return 0;
 }

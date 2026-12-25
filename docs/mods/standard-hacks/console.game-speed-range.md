@@ -15,6 +15,12 @@
 
 Sets the slowest and fastest game speed players can choose, and lets the host lock the speed to a narrower range for one game. The default allows speed 0, at which the game stands still without being paused; 3.1c allows 1 to 20 and has no lock. A mutator may set `min` and `max` for one game.
 
+![The message log after twelve presses of the minus key: off, the speed stops at -9; on, it reaches -10, speed 0](images/console.game-speed-range.png)
+
+The original game, 3.1c, stops at -9 as Open Annihilation does with the hack off:
+
+![The 3.1c message log after twelve presses of the minus key: Game Speed -1 down to -9, and no further](images/console.game-speed-range-original.png)
+
 ## Configuration example
 
 ```yaml

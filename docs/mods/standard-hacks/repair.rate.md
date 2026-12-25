@@ -18,6 +18,12 @@ Builders repair damaged units at a speed that grows with the builder's
 single hit point per repair step. In the default mode the fraction of a hit
 point left over by each step is kept, so slow repairs lose nothing to rounding.
 
+![Chart, measured in a match: a Bulldog repaired from 20% health takes about 60 seconds when off, with either builder; on, a Commander finishes in 40 seconds and a Construction Kbot has it at 1,002 of 2,102 hit points after 60](images/repair.rate.png)
+
+Off, every builder repairs at the same speed. On, the speed follows the
+builder: the Commander (`WorkerTime` 300) repairs faster than in 3.1c and the
+Construction Kbot (`WorkerTime` 80) slower.
+
 ## Configuration example
 
 Switch it on with the exact mode:

@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The team panels of a multiplayer game over the running match: TABMENU.GUI
-// (Tab), SHARE.GUI ('h' and the tab menu), ALLIES.GUI, CONTROL.GUI and the
-// removal question CONTROL.GUI asks. Each loads as the match HUD over the
-// running game; what they tell the other players' machines goes through the
-// extension's TeamPanelHost.
+// (Tab), SHARE.GUI ('h' and the tab menu), ALLIES.GUI, CONTROL.GUI, the
+// removal question CONTROL.GUI asks, and TIMEOUT.GUI while a player's machine
+// is silent. Each loads as the match HUD over the running game; what they
+// tell the other players' machines goes through the extension's
+// TeamPanelHost.
 #include "oa/app/runtime.hpp"
 #include "panel_first_draw.hpp"
 #include "oa/app/panel_records.hpp"
@@ -110,14 +111,26 @@ bool numbered(std::string_view name, std::string_view prefix) {
     );
 }
 
+/// Tells whether a panel is laid out for a screen larger than 640x480: its
+/// root, placed from the edges of the 640x480 screen, starts off that screen,
+/// or is larger than it.
+///
+/// @param root the panel's root, placed from the edges
+/// @return whether it is laid out for a larger screen
+bool laid_out_for_larger_screen(const oa::ui::gui_layout::CommonFields& root) {
+    return root.x < 0 || root.y < 0 || root.width > kSourceScreenWidth ||
+           root.height > kSourceScreenHeight;
+}
+
 /// Places a panel as the game places it: one whose root lies at a negative
 /// position from the bottom or right edge of the 640x480 screen, and one that
 /// would then reach past an edge, as CONTROL.GUI does, in the middle.
 ///
 /// @param[in,out] layout the loaded panel, its records already at their root's origin
-void place_from_edges(oa::ui::gui_layout::Layout& layout) {
+/// @return whether the panel is laid out for a larger screen (laid_out_for_larger_screen)
+bool place_from_edges(oa::ui::gui_layout::Layout& layout) {
     if (layout.gadgets.empty())
-        return;
+        return false;
     const auto& root = layout.gadgets.front().common;
     const int16_t dx = root.x < 0 ? kSourceScreenWidth : 0;
     const int16_t dy = root.y < 0 ? kSourceScreenHeight : 0;
@@ -125,7 +138,9 @@ void place_from_edges(oa::ui::gui_layout::Layout& layout) {
         gadget.common.x = static_cast<int16_t>(gadget.common.x + dx);
         gadget.common.y = static_cast<int16_t>(gadget.common.y + dy);
     }
+    const bool larger = laid_out_for_larger_screen(root);
     place_panel(layout, 0);
+    return larger;
 }
 
 /// The share panel's added switches and the command each gives.
@@ -218,7 +233,19 @@ void Runtime::forget_team_panel() {
 bool Runtime::load_team_panel(const char* file, bool back_tile_face) {
     if (!match_ || !load_match_hud_layout(oa::data::defs::gui_path(file)))
         return false;
-    place_from_edges(match_hud_->layout);
+    if (match_hud_->layout.gadgets.empty())
+        return false;
+    const auto& root = match_hud_->layout.gadgets.front().common;
+    const oa::ui::display_layout::Point authored{root.x, root.y};
+    const bool larger = place_from_edges(match_hud_->layout);
+    if (larger) {
+        // A panel laid out for a screen larger than 640x480 is drawn at its
+        // own size, its root placed from the edges of the screen it is shown
+        // on (placed_panel_area); its records are drawn in the middle of the
+        // 640x480 interface.
+        place_match_panel(oa::ui::gui_input::panel_flag::centre, false);
+        match_hud_own_size_root_ = authored;
+    }
     // The loader gives the focus from where the panel is placed.
     match_hud_focus_ = loaded_panel_focus();
     // The panel's first draw, where it is placed, binds its scroll bars and
@@ -414,6 +441,17 @@ bool Runtime::team_menu_every_game() const {
     return match_ && match_->rules().teams.alliance_menu_all_game_types.enabled;
 }
 
+bool Runtime::team_menu_on_bar() const {
+    return team_session().panel == TeamPanel::tab_menu ||
+           std::any_of(
+               match_panels_below_.begin(),
+               match_panels_below_.end(),
+               [](const MatchPanelUnder& under) {
+                   return under.file == oa::data::defs::gui_path("TABMENU.GUI");
+               }
+           );
+}
+
 void Runtime::toggle_team_menu() {
     if (!match_ || match_finished_ || silent_player_shown() ||
         (!multiplayer_session() && !team_menu_every_game()))
@@ -429,12 +467,7 @@ void Runtime::toggle_team_menu() {
     };
     // Tab over any team panel closes it, as over the tab menu itself, and so
     // it does over the in-game menu the tab menu opened.
-    const bool below = std::any_of(
-        match_panels_below_.begin(), match_panels_below_.end(), [](const MatchPanelUnder& under) {
-            return under.file == oa::data::defs::gui_path("TABMENU.GUI");
-        }
-    );
-    if (team_panel_open() || (below && !team_session().reopening)) {
+    if (team_panel_open() || (team_menu_on_bar() && !team_session().reopening)) {
         hud::play_sound(events, "SmallButton");
         resume_match_pause();
         return;

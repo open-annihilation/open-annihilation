@@ -228,14 +228,16 @@ bool Runtime::feature_hidden_by_fog(uint16_t feature_index, int32_t cell_x, int3
         oa::present::world_renderer::FeatureOwnerRule rule{};
         rule.enabled = ignore_los.enabled;
         rule.map_owner = static_cast<uint8_t>(ignore_los.feature_owner);
-        // A feature counts as the map's while its plot holds the feature the
-        // map put there; the plots keep 3.1c's owner slot, which the match
-        // hashes and saves.
+        // A feature counts as the map's while it is the feature the map file
+        // names at its cell and its plot keeps 3.1c's owner slot for the map's
+        // features, which the match hashes and saves. The map file is read,
+        // since the prepared map's plots go once the match has copied them.
         const auto map_plot = static_cast<std::size_t>(cell_z) * selected_tnt_->attribute_width +
                               static_cast<std::size_t>(cell_x);
-        const bool placed_by_map =
-            rule.enabled && prepared_map_ && map_plot < prepared_map_->feature_plots.size() &&
-            prepared_map_->feature_plots[map_plot].feature_word == feature_index;
+        const bool placed_by_map = rule.enabled &&
+                                   static_cast<uint32_t>(cell_x) < selected_tnt_->attribute_width &&
+                                   map_plot < selected_tnt_->attributes.size() &&
+                                   selected_tnt_->attributes[map_plot].feature == feature_index;
         if (plot < spatial.map_plots.size() &&
             oa::present::world_renderer::feature_drawn_without_sight(
                 static_cast<uint8_t>(

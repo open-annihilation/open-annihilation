@@ -15,6 +15,10 @@
 
 Early in a network game each machine sends the start positions of its players' first units, and the other machines move their copy of each player's commander there. This keeps the commander from appearing in different places on different machines at the start.
 
+![Diagram: off, Bravo's commander stands in different places on Alpha's and Bravo's machines; on, at tick 90 Bravo's machine sends a unit state record for unit 0 holding the commander's position, and Alpha's machine moves its copy there](images/network.commander-start-sync.png)
+
+The original game as patched by a mod sends the same record at tick 90: one unit state record for unit 0 with a two-point ground move and no full record. 3.1c sends none.
+
 ## Configuration example
 
 ```yaml
@@ -40,7 +44,7 @@ Each record is an ordinary unit state record (`0x2c`) holding one entry:
 - it holds the unit's type and a ground move with two points: the whole parts of the unit's x and z, then the first point of its path (or the position again when it has no path);
 - the list terminator follows, with no full unit record.
 
-**Receiving.** While the game's tick is below the unit limit, every unit state record from a remote, non-watching player whose first entry is for unit index 0 and holds a move of two or more points sets the sender's first unit's position: the whole parts of x and z are replaced and the fractions kept. Because every start-position record names unit index 0, a player with several such units sends several records and the receiver keeps the last. The record is then decoded as an ordinary unit state record as well.
+**Receiving.** While the game's tick is below the unit limit, every unit state record from a remote, non-watching player whose first entry is for unit index 0 and holds a move of two or more points sets the sender's first unit's position: the whole parts of x and z are replaced and the fractions kept. Because every start-position record names unit index 0, a player with several such units sends several records and the receiver keeps the last. The record is then decoded as an ordinary unit state record as well. A game whose unit limit is at or below `tick` takes none of the records, which arrive once its tick has reached the limit.
 
 `tick: 0` turns the sync off, which is what the `baseline` preset does.
 
@@ -61,7 +65,7 @@ Every machine sends for its own players and applies the records of the others. A
 - The record is written by `unit_state_write_start_position` and read by `unit_state_start_position` (`src/totala/netgame/include/oa/netgame/unit_state.hpp`).
 - Sending and receiving are `send_commander_sync` and `apply_commander_sync` in `src/totala/netgame/match/src/net_match.cpp`, called from `net_match_send_player_state` and `dispatch_record`.
 - The profile's `network.commander_start_sync.tick` becomes `WireRules::commander_sync_tick` in `src/totala/app/netgame/wire_rules_binding.cpp`.
-- Tests: `net-match` (`src/totala/netgame/match/tests/net_match_test.cpp`, `commander_start_sync_places_the_commander`) and `netgame-wire-rules` (`src/totala/app/netgame/tests/wire_rules_test.cpp`, `every_rule_maps`). The network loopback check in `src/totala/app/netgame/runtime_net.cpp` confirms a host sends start-position records when the hack is on.
+- Tests: `net-match` (`src/totala/netgame/match/tests/net_match_test.cpp`, `commander_start_sync_places_the_commander`) and `netgame-wire-rules` (`src/totala/app/netgame/tests/wire_rules_test.cpp`, `every_rule_maps`). The network loopback check in `src/totala/app/netgame/runtime_net.cpp` confirms, with the hack on, that the host sends start-position records and the joiner places the host's commander from them; its room's unit limit then reaches past `tick`. The ctest `native-net-loopback-commander-sync` runs it.
 
 ## Full configuration schema
 

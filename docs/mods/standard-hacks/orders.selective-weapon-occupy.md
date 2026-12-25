@@ -15,6 +15,8 @@
 
 An Attack order holds only the weapon it was given, and a D-gun fired at the ground holds only the third weapon. The unit's other weapons keep choosing their own targets, where 3.1c makes them wait while the order runs.
 
+![A Krogoth ordered to attack an enemy Krogoth, three seconds in: off, its third weapon is held and only the ordered weapons fire; on, the third weapon's rockets fly as well](images/orders.selective-weapon-occupy.png)
+
 ## Configuration example
 
 ```yaml
@@ -39,6 +41,8 @@ A unit's weapon slot is either **occupied**, firing only at what an order gives 
 - `slots-0-and-2`: both stages occupy slots 0 and 2, as in 3.1c.
 - `ordered-slot-first-stage`: the first stage occupies only the ordered slot; the second stage occupies slots 0 and 2.
 - `ordered-slot-both-stages`: both stages occupy only the ordered slot.
+
+This is the Attack order of units that move. A structure's Attack order holds its first weapon alone, with or without the hack, so a Doomsday Machine's other weapons keep picking targets in 3.1c too.
 
 The ordered slot is read as slot 2 when the order names a slot past 1, and slot 0 otherwise. Slot 1 is therefore never occupied: an order for slot 1 occupies slot 0, and slot 1 then aims at the target without being held. The engine reproduces this.
 

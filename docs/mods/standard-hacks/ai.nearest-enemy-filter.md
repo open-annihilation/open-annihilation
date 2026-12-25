@@ -15,6 +15,10 @@
 
 When the computer player looks for the nearest enemy to attack, its land groups ignore fully submerged units, and every search also passes over a wider set of units. Its naval group still finds submerged units.
 
+![A computer player's eight Thuds, with a submerged Lurker in the canal nearer to them than a Stumpy tank on land, in a skirmish of the base game: off, the Thuds never move; on, their path runs north to the Stumpy](images/ai.nearest-enemy-filter.png)
+
+Off, the nearest enemy to the land group is the submerged Lurker, and the Thuds stay where they are; with no Lurker in the canal, the same group attacks the Stumpy. On, the search passes over the Lurker and the group sets off for the Stumpy.
+
 ## Configuration example
 
 ```yaml

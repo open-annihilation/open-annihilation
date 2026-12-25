@@ -193,6 +193,26 @@ void Runtime::load_side_table() {
     oa::ui::frontend_multiplayer::multiplayer_bind_side_names(side_names);
 }
 
+uint32_t Runtime::sides_without_art() const {
+    const auto& layout = oa::data::defs::data_layout();
+    constexpr uint32_t arm_and_core = 0b11U;
+    const bool plays_more_sides =
+        limits_.sides.count > oa::data::limits::base_sides || layout.side_names.size() > 2 ||
+        ((layout.skirmish_hidden_sides | layout.computer_player_sides) & ~arm_and_core) != 0;
+    uint32_t side_art = arm_and_core;
+    if (const auto* art = gaf_sequence(resources_.sprites, "SIDEx")) {
+        const std::size_t watcher_frame = oa::data::defs::watcher_side_frame();
+        for (std::size_t side = 2; side < art->frames.size() && side < 32; ++side) {
+            const auto& frame = art->frames[side];
+            if (side != watcher_frame && (frame.layer_count > 0 || !frame.layers.empty()))
+                side_art |= 1U << side;
+        }
+    }
+    return skirmish::sides_without_art(
+        static_cast<int32_t>(side_table_.count), side_art, plays_more_sides
+    );
+}
+
 void Runtime::load_match_side_table() {
     const SideBytes again = side_bytes(assets_, side_data_path());
     const bool same = again.missing == side_data_missing_ && again.digest == side_data_digest_;

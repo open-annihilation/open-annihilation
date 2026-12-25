@@ -160,6 +160,8 @@ std::optional<Runtime::PendingBuildSite> Runtime::build_site_under(float x, floa
 }
 
 std::optional<oa::sim::ground_orders::Point> Runtime::build_cursor_point(float x, float y) const {
+    if (megamap_shown())
+        return megamap_ground(x, y);
     return ground_point_under(x, y);
 }
 

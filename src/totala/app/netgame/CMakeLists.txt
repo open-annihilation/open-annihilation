@@ -310,6 +310,26 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${OA_GAME_DIR}")
     --mod "${oa_netgame_checks}/whiteboard.oamod.yaml"
     --preferences-file "${oa_netgame_checks}/net-loopback-whiteboard.conf")
   set_tests_properties(native-net-loopback-whiteboard PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+  # Under a profile with the commander start sync over the installed game,
+  # the host's start position reaches the joiner at tick 90 and places its
+  # copy of the host's commander.
+  file(WRITE "${oa_netgame_checks}/commander-sync.oamod.yaml"
+    "oamod: 1\n"
+    "id: loopback-commander-sync\n"
+    "name: Loopback commander start sync\n"
+    "version: \"1.0\"\n"
+    "requires: {base: ta-3.1c, catalogue: 1}\n"
+    "author: {name: unknown}\n"
+    "packaging: {revision: 1, date: 2026-12-25, packager: Open Annihilation}\n"
+    "hacks:\n"
+    "  network.commander-start-sync: true\n")
+  add_test(NAME native-net-loopback-commander-sync COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+    --skip-intro --mute --headless-check --net-loopback-check 300
+    --mod "${oa_netgame_checks}/commander-sync.oamod.yaml"
+    --preferences-file "${oa_netgame_checks}/net-loopback-commander-sync.conf")
+  set_tests_properties(native-net-loopback-commander-sync PROPERTIES
+    TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+    PASS_REGULAR_EXPRESSION "placed the commander from [1-9]")
   # The host seats a computer player, which builds for 6000 ticks, is given
   # a squad and strikes the joiner's commander; with the watcher, the
   # joiner watches it strike the host's.

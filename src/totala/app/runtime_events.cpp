@@ -224,8 +224,9 @@ void Runtime::handle_sdl_event(SDL_Event& event, bool& running) {
         return;
     if (event.type == SDL_EVENT_MOUSE_WHEEL && screen_ == Screen::match) {
         // The menus have nothing a turn moves, and the battle behind one
-        // stays as it is.
-        if (match_paused_)
+        // stays as it is. The megamap still closes beside the team menu it
+        // opened.
+        if (match_paused_ && !(megamap_shown() && megamap_beside_team_menu()))
             return;
         // A turn the bindings give another action is that action's.
         if (take_wheel_actions())

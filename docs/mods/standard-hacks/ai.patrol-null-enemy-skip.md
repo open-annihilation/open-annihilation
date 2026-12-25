@@ -15,6 +15,8 @@
 
 A computer player's small air wing that has no base yet patrols to a random map edge instead of heading for the nearest enemy. In 3.1c the same wing is sent at the nearest enemy unit, which the search may not find.
 
+![Canal Crossing's minimap with the flight path of a computer player's wing of three fighters after its commander is destroyed, in a skirmish of the base game: off, the wing flies to the enemy commander in the far corner and stays there; on, it patrols to one point on the map edge after another, numbered in order](images/ai.patrol-null-enemy-skip.png)
+
 ## Configuration example
 
 ```yaml

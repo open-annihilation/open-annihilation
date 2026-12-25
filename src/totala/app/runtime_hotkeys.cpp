@@ -634,6 +634,8 @@ bool Runtime::handle_match_action(const keys::ActionEvent& action) {
         capture_screenshot();
         return true;
     }
+    // The chat line stays open under a silent player's window, which takes
+    // line after line.
     if (id == "chat.cancel") {
         if (!silent_player_shown())
             close_chat_line();

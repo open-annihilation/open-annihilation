@@ -13,7 +13,13 @@
 
 ## Description
 
-Draws the features a map places, such as rocks and trees, even where the viewer has no line of sight, instead of hiding them under the fog as 3.1c does for features that hide under the gray fog.
+Draws the features a map places that hide under the gray fog, such as dragon's teeth and walls, even where the viewer has no line of sight. 3.1c hides them there; rocks, trees and the other features are drawn under the fog either way.
+
+![Slated Fate with line of sight and the map not mapped, the same view out of sight: off, the gray ground shows no feature; on, the map's line of dragon's teeth is drawn across it](images/ui.map-features-ignore-los.png)
+
+In the original game, 3.1c, a map's dragon's teeth vanish under the gray fog:
+
+![Slated Fate in 3.1c with the map mapped and true line of sight: under the gray fog a line of the map's dragon's teeth is hidden; after the +LOS cheat the same view shows them](images/ui.map-features-ignore-los-original.png)
 
 ## Configuration example
 
@@ -50,7 +56,11 @@ there. A feature that replaced it, such as a wreck or a new tree, keeps its
 own owner slot and the usual sight test. Features that do not hide under
 the gray fog are drawn as in 3.1c whatever this hack says.
 
-3.1c hides fog-hidden map features outside line of sight.
+3.1c hides fog-hidden map features outside line of sight. The dragon's
+teeth and fortification walls (`DragonsTeeth`, `DragonsTeeth_Core`,
+`Fortification`, `Fortification_Core`) hide under the gray fog whatever
+their feature files say; any other feature hides only when its file sets
+`nodrawundergray=1`.
 
 ### In a network game
 
@@ -70,13 +80,17 @@ same with the hack on or off.
 
 - The engine reads `UiRules::map_features_ignore_los` (fields `enabled`,
   `feature_owner`) in `src/totala/app/runtime_fog.cpp`, where it decides whether a
-  fog-hidden feature is drawn. A feature counts as the map's while its cell
-  holds the feature the prepared map put there.
+  fog-hidden feature is drawn. A feature counts as the map's while it is
+  the feature the map file names at its cell and its plot keeps the map's
+  owner slot.
 - The decision is `feature_drawn_without_sight` with its `FeatureOwnerRule`
   in `src/totala/present/world-renderer/include/oa/present/world_renderer/world_fog.hpp`.
 - Test: `world-fog` (`feature_owner_rule_skips_the_sight_test` in
   `src/totala/present/world-renderer/tests/world_fog_test.cpp`) covers 3.1c's rule,
   owner 11, owner 10 under the rule, a player slot and a replaced feature.
+- Test: `native-map-feature-sight` (`--check-map-feature-sight`) checks
+  the rule in a running skirmish on Slated Fate: the map's dragon's teeth
+  out of sight are drawn with the hack on and hidden with it off.
 
 ## Full configuration schema
 

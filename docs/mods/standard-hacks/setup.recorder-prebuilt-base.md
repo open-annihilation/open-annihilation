@@ -19,6 +19,8 @@ file, that the host's machine creates for a player around the spot where
 that player's second unit appeared. 3.1c has no prebuilt bases: players
 start with their commander only.
 
+![The host's view of its own corner of Acid Foursome after both players typed .dobase: off, the commander and the solar plant it began stand alone and the lines are only chat; on, "Bravo just built a base" and "Alpha just built a base" show and fifteen Arm buildings stand around the solar plant](images/setup.recorder-prebuilt-base.png)
+
 ## Configuration example
 
 ```yaml

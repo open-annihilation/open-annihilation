@@ -15,6 +15,10 @@
 
 A computer player's commander keeps its orders when it is hit. In 3.1c, damage to it clears all its orders and stops it taking build jobs for a short while.
 
+![Chart, measured in a match with an enemy Light Laser Tower beside the computer player's commander: off, the commander loses its orders at every hit, stands still under fire and is destroyed at 32 seconds; on, its build order takes it into range and it destroys the tower at 10 seconds, at about 85% health](images/ai.commander-keeps-orders-when-damaged.png)
+
+The hold starts again at every hit, so in 3.1c a commander under steady fire from something it cannot reach takes no build job until the fire stops.
+
 ## Configuration example
 
 ```yaml

@@ -34841,3 +34841,11 @@
 	es=Para configurarlo, ve al menú principal y elige la carpeta del juego en los ajustes.;
 	it=Per configurarlo, vai al menu principale e scegli la cartella del gioco nelle impostazioni.;
 	}
+
+[will be rejected in %d seconds]
+	{
+	de=wird in %d Sekunden abgelehnt;
+	fr=sera rejeté dans %d secondes;
+	es=será rechazado en %d segundos;
+	it=sarà rifiutato tra %d secondi;
+	}

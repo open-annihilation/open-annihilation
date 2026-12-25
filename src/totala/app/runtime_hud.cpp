@@ -1461,10 +1461,11 @@ bool Runtime::draw_dead_unit_panel() {
 void Runtime::draw_unit_panel() {
     unit_panel_hover_name_.clear();
     unit_panel_hover_description_.clear();
-    // Debug key 'i''s information takes the whole bar. The open unit info
-    // panel has the pointer: over one of its controls the bar shows that
-    // control's unit, and none of them is a unit's button.
-    if (!match_ || draw_debug_information() || pointer_on_unit_info_control())
+    // The team menu takes the bottom bar in place of the panel's lines, and
+    // debug key 'i''s information the whole bar. The open unit info panel has
+    // the pointer: over one of its controls the bar shows that control's unit,
+    // and none of them is a unit's button.
+    if (!match_ || team_menu_on_bar() || draw_debug_information() || pointer_on_unit_info_control())
         return;
     auto& world = match_->state();
     const bool debug_keys =

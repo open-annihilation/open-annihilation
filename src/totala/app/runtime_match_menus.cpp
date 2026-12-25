@@ -1751,6 +1751,7 @@ bool Runtime::load_match_hud_layout(const std::string& layout, oa::ui::hud::Side
     match_hud_side_page_ = side_page;
     match_hud_authored_.clear();
     match_hud_placement_ = 0;
+    match_hud_own_size_root_.reset();
     match_panel_under_.reset();
     match_hud_side_backdrop_ = {};
     match_dialog_pixels_ = {};
@@ -2816,6 +2817,7 @@ void Runtime::place_match_panel(uint32_t placement, bool back_tile_face) {
         return;
     place_panel(match_hud_->layout, placement);
     match_hud_placement_ = placement;
+    match_hud_own_size_root_.reset();
     match_hud_focus_ = loaded_panel_focus();
     // What the side column shows under the root where the panel does not
     // show over it: the background before the panel's face.
@@ -3151,6 +3153,27 @@ std::optional<oa::ui::display_layout::Rect> Runtime::placed_panel_area() const {
     const auto& root = match_hud_->layout.gadgets.front().common;
     if (root.width <= 0 || root.height <= 0)
         return std::nullopt;
+    if (match_hud_own_size_root_) {
+        // A panel laid out for a larger screen: at its own size, its root
+        // placed from the canvas's edges, a negative position counting from
+        // the right or bottom edge, and centred on an axis it runs past.
+        const auto& authored = *match_hud_own_size_root_;
+        auto x =
+            static_cast<int16_t>(authored.x < 0 ? match_layout_.width + authored.x : authored.x);
+        auto y =
+            static_cast<int16_t>(authored.y < 0 ? match_layout_.height + authored.y : authored.y);
+        oa::ui::gui_input::place_root(
+            x,
+            y,
+            root.width,
+            root.height,
+            panel_flag::first_draw,
+            match_layout_.width,
+            match_layout_.height,
+            match_layout_.left
+        );
+        return oa::ui::display_layout::Rect{x, y, root.width, root.height};
+    }
     const auto scaled = [this](int32_t value) {
         return std::max(
             1, static_cast<int32_t>(std::lround(static_cast<double>(value) * match_layout_.scale))

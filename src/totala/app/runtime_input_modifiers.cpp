@@ -22,6 +22,7 @@
 #include "oa/ui/touch_hud.hpp"
 #include <SDL3/SDL.h>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -43,6 +44,10 @@ EndpointHeld& endpoint_held() noexcept {
     static EndpointHeld held;
     return held;
 }
+
+/// The queued key events a read of a key looks through, from the front of
+/// SDL's queue.
+constexpr std::size_t kQueuedKeyEventsRead = 64;
 
 /// A modifier key and the modifier bit it holds.
 struct ModifierKey {
@@ -105,6 +110,24 @@ namespace device_state {
 bool key_held(SDL_Scancode scancode) noexcept {
     if (scancode <= SDL_SCANCODE_UNKNOWN || scancode >= SDL_SCANCODE_COUNT)
         return false;
+    // The devices and the endpoint change a key's state as its event is
+    // queued, so while the events of one batch are handled, a key let go
+    // or pressed later in the batch already reads so. The first event for
+    // the key still queued tells its state as of the event being handled:
+    // down before its release or its repeat, up before its press.
+    std::array<SDL_Event, kQueuedKeyEventsRead> queued{};
+    const int queued_count = SDL_PeepEvents(
+        queued.data(),
+        static_cast<int>(queued.size()),
+        SDL_PEEKEVENT,
+        SDL_EVENT_KEY_DOWN,
+        SDL_EVENT_KEY_UP
+    );
+    for (int index = 0; index < queued_count; ++index) {
+        const SDL_KeyboardEvent& key = queued[static_cast<std::size_t>(index)].key;
+        if (key.scancode == scancode)
+            return !key.down || key.repeat;
+    }
     int count = 0;
     const bool* keys = SDL_GetKeyboardState(&count);
     return endpoint_held().keys[scancode] ||

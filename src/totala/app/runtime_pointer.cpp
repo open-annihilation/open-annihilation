@@ -490,6 +490,16 @@ void Runtime::pick_cursor_unit(bool refresh_view) {
     game.pointer_state[0] = static_cast<uint32_t>(point.x);
     game.pointer_state[1] = static_cast<uint32_t>(point.y);
     refresh_pointer_area();
+    // Over the open megamap the cursor unit is the one whose icon is under
+    // the pointer, which the unit panel names as the battlefield's, and no
+    // unit off the map's picture; the battlefield hidden under the megamap
+    // gives none, and no feature is under the pointer there.
+    if (megamap_shown() && battlefield_contains(pointer_x_, pointer_y_)) {
+        game.cursor_unit_id = megamap_unit_at(pointer_x_, pointer_y_);
+        game.cursor_feature = oa::sim::spatial_state::no_feature;
+        hovered_match_unit_ = game.cursor_unit_id;
+        return;
+    }
     // The ground under the pointer, its cell and the feature on it, which
     // the unit panel shows when no unit is under the cursor.
     if (const auto ground = match_world_point(pointer_x_, pointer_y_)) {

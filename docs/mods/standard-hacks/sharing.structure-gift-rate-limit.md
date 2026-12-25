@@ -17,6 +17,8 @@ Structures given away through the share panel go across at once only while few s
 across lately; otherwise the whole batch waits a fixed time and the giver is told so. Mobile units
 still go across at once. In 3.1c every gift goes across immediately.
 
+![The giver's base just after giving 14 selected structures to another player through the share panel: off, they are already the recipient's red; on, they are still the giver's blue under the message "Sharing 14 structures - transfer will complete in 30 seconds."](images/sharing.structure-gift-rate-limit.png)
+
 ## Configuration example
 
 ```yaml

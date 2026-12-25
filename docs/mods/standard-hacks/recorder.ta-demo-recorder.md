@@ -15,6 +15,10 @@
 
 The game recorder is present: every network game is recorded to a file, and the engine takes part in the recorder traffic that recorder-equipped players exchange inside the game's packets. In 3.1c there is no recorder: games are not recorded and no recorder traffic is sent or read.
 
+![The original TA Demo Replayer's information panel for two files: left, a two-player game on Show Down recorded by the original recorder, with its lobby chat; right, a two-player network game on Acid Foursome recorded by Open Annihilation with the hack on, which the replayer opens and offers to play](images/recorder.ta-demo-recorder.png)
+
+The picture shows the original TA Demo Replayer reading both files. With the hack off, as in 3.1c, the same game leaves no `.tad`: it is kept only as an `.oademo` replay, when the player's setting keeps replays.
+
 ## Configuration example
 
 ```yaml
@@ -71,6 +75,7 @@ A recorder peer may send the records of its first game frame twice. The engine d
 - The engine runs no cheat scanner and never sends a cheat report of its own; it only reads its peers' reports.
 - `header-version` is accepted and hashed, but the engine always writes version 5.
 - `registry-root`, where the recorder keeps its own settings, is accepted and not used.
+- The battle room's chat is not recorded: the original replayer lists no lobby chat for a file this game wrote, as the picture above shows.
 - `weapon-id-patch` (wider weapon ids in the recorder's records) is not supported. A mod that numbers weapons past 255 raises [`limits.weapon-types`](../oamod-standard.md#63-limits) instead. The patch is still accepted, hashed and noted on the console, nothing more.
 
 ## Full configuration schema

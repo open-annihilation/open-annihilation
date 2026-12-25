@@ -15,6 +15,8 @@
 
 Every machine draws the wind from one generator, seeded the same way everywhere, instead of from its own random numbers. Wind generators then earn the same energy on every machine, and the wind's timing no longer depends on the machine's local random stream.
 
+![Diagram: off, each machine times the next wind change from its own random numbers and draws the strength from the shared numbers; on, every machine runs one generator seeded with the host player's id and changes the wind at the same tick](images/economy.deterministic-wind.png)
+
 ## Configuration example
 
 ```yaml

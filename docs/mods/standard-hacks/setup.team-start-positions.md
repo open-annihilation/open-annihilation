@@ -13,10 +13,13 @@
 
 ## Description
 
-Players on the same team start next to each other in the order of the map's start positions,
-instead of taking positions one after another in slot order (or in a shuffled order) as in 3.1c.
+Each team takes every *n*-th of the map's start positions, *n* being the number of teams, instead
+of players taking positions one after another in slot order (or in a shuffled order) as in 3.1c.
+On a map whose start positions alternate between its sides, that puts team-mates on the same side.
 On a map that places units for the neutral player, computer players that are alone on their team
 start after everyone else.
+
+![Minimap of Acid Foursome at the start of a four-player network game with fixed positions, Alpha and Bravo on team 1 and Charlie and Delta on team 2; the map's positions run top left, bottom right, top right, bottom left. Off, slot order puts Bravo in the bottom right corner, far from Alpha; on, team 1 takes positions 1 and 3, the two top corners, and team 2 the bottom ones](images/setup.team-start-positions.png)
 
 ## Configuration example
 

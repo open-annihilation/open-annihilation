@@ -6659,6 +6659,10 @@ battle opens in the Library, reaches the engine through a declared header:
 network play calls `note_battle_recording` (`oa/app/battle_recording.hpp`)
 as the recording starts, when it is refused and when a finished game's file
 is renamed, and with an empty path for a game that is not recorded.
+A player whose machine falls silent reaches it through
+`oa/app/battle_talk.hpp`: each frame of a battle network play calls
+`note_awaited_player` with the player its stall check names and the seconds
+before they are rejected, or with nothing while every player is heard.
 What a replay tells the engine about the watch reaches it the same way,
 through `oa/app/replay_watch.hpp`: as a replay starts, network play calls
 `seat_replay_watcher` with the slot it is watched from, and after each

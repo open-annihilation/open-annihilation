@@ -16,6 +16,8 @@
 In the battle room a player's Allied Victory setting stays as the player set it, even when the player
 is on no team or alone on a team. 3.1c clears it in those cases.
 
+![The in-game alliance dialog of a player who shared a team with the other player in the battle room until that player moved to another team: off, Allied Victory reads Off; on, it reads On](images/teams.allied-victory-kept.png)
+
 ## Configuration example
 
 ```yaml

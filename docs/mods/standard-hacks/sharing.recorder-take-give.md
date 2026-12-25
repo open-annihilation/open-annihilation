@@ -18,6 +18,8 @@ grants it and `.stopgive <names>` withdraws it, and allying with a player grants
 granted player who types `.take` or `.takecmd` takes over the units of a granting player whose
 machine has sent nothing for more than 30 seconds. 3.1c has no such commands.
 
+![Alpha's view of Bravo's base in a three-player game, after Bravo typed .give Alpha, Bravo's machine fell silent for 34 seconds and Alpha typed .take: off, the line is only chat and the buildings stay red; on, "Alpha taking Bravos units" and "Bravo has been shown the door" show, the buildings are Alpha's blue and Bravo's commander is gone](images/sharing.recorder-take-give.png)
+
 ## Configuration example
 
 ```yaml
@@ -79,7 +81,9 @@ sends or receives, matching the command word without regard to case.
   machines as the taker's new unit.
 - At the end of the walk the taker's machine sends every player a reject of the silent player,
   with a lost connection as the reason, and each machine that receives it drops that player from
-  the game.
+  the game. The reject does not come back to the taker's machine, which keeps the silent player
+  until its own timeout drops them: in a game of two, the player stays in the game, their units
+  with them, until the taker's timeout dialog runs out or the taker presses Reject Now.
 
 **Claims from other machines.**
 

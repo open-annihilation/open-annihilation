@@ -15,6 +15,10 @@
 
 A computer player's armed buildings (squad 5) run the same task as its other buildings: armed factories queue units from their build lists and power users follow the energy surplus. In 3.1c squad 5 has no task, so an armed building that builds, such as a silo that builds its own stockpile weapons, never builds anything for a computer player.
 
+![Diagram: a computer player's armed building with a build list; off, squad 5 has no task and the building is never told to build; on, squad 5 runs the structures task and the building queues one unit from its build list](images/ai.squad5-factory-tick.png)
+
+None of the base game's armed buildings has a build list or is covered by the power toggle, so with its units, and squads sorted as in 3.1c, a match plays out the same with the hack on or off. Mods add such buildings: in some, a defence tower builds its own upgrade.
+
 ## Configuration example
 
 ```yaml

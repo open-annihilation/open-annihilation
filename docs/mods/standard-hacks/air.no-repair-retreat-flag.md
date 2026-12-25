@@ -15,6 +15,10 @@
 
 Aircraft whose unit definition sets a chosen tag never break off to a repair pad when damaged, and neither the Move command nor a right press in the right-click interface lands them on a pad. In 3.1c every aircraft below three quarters of its health leaves its order to find a pad.
 
+![A mod's data: a heavy gunship whose type sets CantBeTransported=1 and a Brawler, both at 40% health, attack three Raiders near an air repair pad, with their flight paths drawn: off, both break off for the pad, where the Brawler lands and the heavy gunship circles waiting; on, the Brawler still lands, and the heavy gunship stays and destroys the Raiders](images/air.no-repair-retreat-flag.png)
+
+None of the base game's aircraft sets `CantBeTransported=1`, so with its units every aircraft still breaks off for a pad; the picture uses a mod's data, in which some aircraft set it.
+
 ## Configuration example
 
 ```yaml

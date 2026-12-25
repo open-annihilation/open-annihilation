@@ -15,6 +15,8 @@
 
 Units speak at better moments: a builder reclaiming a feature says "working" once instead of at every reclaim step, an aircraft reclaiming a unit speaks when it starts reclaiming instead of as it sets off, and a landing that finds no free pad may use a voice other than "cannot comply".
 
+![Diagram: off, a builder says "working" at every step of a feature reclaim, an aircraft reclaiming a unit speaks as it sets off, and a failed landing uses category 7, "cannot comply"; on, "working" once as the reclaim begins, the aircraft speaks when it arrives, and a failed landing uses category 6](images/ui.unit-voice-fixes.png)
+
 ## Configuration example
 
 ```yaml

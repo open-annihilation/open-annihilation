@@ -15,6 +15,10 @@
 
 A mobile unit's `YardMap` key is read and compiled into a yard, as a building's is. In 3.1c only buildings have a yard, so a mobile unit placed on the map is tested against a plain footprint; with this hack its own yard cells decide which ground it needs.
 
+![Diagram: off, a mobile unit's frame is tested with the default o cell everywhere; on, its own YardMap cells, such as w cells, decide the site, and a unit without the key gets empty cells, or no yard with units.skip-empty-yardmap](images/units.mobile-unit-yardmap.png)
+
+No mobile unit in the base game's files has a `YardMap` key, so with base data and this hack alone every mobile unit gets a yard of empty cells.
+
 ## Configuration example
 
 ```yaml

@@ -13,7 +13,13 @@
 
 ## Description
 
-The three difficulties carry different names. By default Easy and Hard swap places: the game's first difficulty, which 3.1c calls Easy, is called Hard, and the third is called Easy. Every menu label, the computer player's plan selection, its report and the campaign mission's schema choice follow the new names.
+The three difficulties carry different names. By default Easy and Hard swap places: the game's first difficulty, which 3.1c calls Easy, is called Hard, and the third is called Easy. The game settings and saved-game labels, the computer player's plan selection, its report and the campaign mission's schema choice follow the new names. A difficulty button shows the names its menu file gives it, so a mod that renames the difficulties names them in its own menu files too.
+
+![The in-game Game Settings of one skirmish played on the first difficulty: off, Difficulty reads Easy; on, it reads Hard](images/ai.difficulty-names.png)
+
+In the original game, 3.1c cannot open its skirmish setup without its game disc; its menu file names the three positions Easy, Medium and Hard. The original game as patched by a mod that swaps the names shows them in the swapped order, from the mod's own menu file:
+
+![The original game patched by a mod, skirmish setup: the difficulty button reads Hard with its first lamp lit, Medium with the second and Easy with the third](images/ai.difficulty-names-original.png)
 
 ## Configuration example
 
@@ -35,7 +41,7 @@ The game keeps its difficulty as a number: 0, 1 or 2. 3.1c names each number fro
 
 With the hack on, `names[i]` is the name difficulty `i` carries in every one of these tables. The list holds each name once.
 
-- **Menus:** the skirmish setup's difficulty button, the in-game menu, the save and load dialogs and the single-player campaign menu show the name the difficulty carries.
+- **Menus:** the in-game menu's Game Settings and the save and load dialogs show the name the difficulty carries. A difficulty button (the skirmish setup's, the single-player campaign menu's and the in-game Restart panel's) lights the lamp of the difficulty's number and shows the text its menu file gives that position, as in 3.1c. 3.1c's own menu files read Easy, Medium, Hard, so under them the skirmish setup's button reads Easy on difficulty 0 while Game Settings reads Hard. A mod that renames the difficulties writes the names into its menu files in its own order, Hard, Medium, Easy for the default swap.
 - **AI plan lines:** a `plan` line of an AI script applies when it names the keyword the game's difficulty carries, or `any`. So with the default swap, lines under `plan hard` apply on difficulty 0. The console's AI plan directive follows the same rule.
 - **AI weight report:** the report labels the difficulty with its upper-case name.
 - **Brain levels:** a brain level's `difficulty` (`easy`, `medium` or `hard`) names the difficulty that carries that name, so a `hard` level plays the difficulty the menus call Hard and earns its income. A setup's difficulty picks a brain's level by the same names. See [3.2 Levels](../../brains/oabrain-standard.md#32-levels).

@@ -15,6 +15,8 @@
 
 The computer player's land and naval attack groups gather until they hold N units (default 10) before they set off. In 3.1c they set off at six. Once attacking, a group keeps attacking while it has more than three units, as in 3.1c.
 
+![Chart, measured in a match: off, the Core computer player's land attack group sets off with 6 units at 13:50; on, it waits for 10 and sets off at 15:10, and in both it keeps attacking down to 4 units](images/ai.attack-wave-size.png)
+
 ## Configuration example
 
 ```yaml

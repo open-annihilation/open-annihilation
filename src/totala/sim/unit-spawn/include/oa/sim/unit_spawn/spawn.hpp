@@ -441,10 +441,25 @@ struct StartResult {
 /// @param energy energy storage from the player setup
 void grant_start_storage(oa::Player& player, int32_t metal, int32_t energy) noexcept;
 
+/// Sets up a player for its start without placing anything.
+///
+/// Records the chosen side and logo colour and grants the setup's resources
+/// as start storage (grant_start_storage), as a player's start does before
+/// its commander is placed. A player whose map units take the commander's
+/// place is set up the same way.
+///
+/// @param[in,out] world world whose player record takes the start storage
+/// @param[in,out] tables player setups, indexed by player
+/// @param player player index
+/// @param setup the player's side, colour and start resources
+/// @return false, changing nothing, for a player past the ten players or the setup table
+bool set_up_start_player(
+    oa::World& world, Tables& tables, uint8_t player, const PlayerSetup& setup
+) noexcept;
+
 /// Places a player's commander at its start position.
 ///
-/// Records the chosen side, grants the setup's resources as start storage, spawns the
-/// side's commander at the start marker, finished and on the ground, and centres the
+/// Sets the player up (set_up_start_player), spawns the side's commander at the start marker, finished and on the ground, and centres the
 /// local camera on it. The stores themselves are seeded afterwards.
 ///
 /// When the start marker is missing the report is made and no commander is

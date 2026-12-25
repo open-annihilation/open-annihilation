@@ -15,6 +15,10 @@
 
 A weapon whose target has moved out of range drops it and picks a target it can reach. In 3.1c the weapon keeps an out-of-range target for as long as it lives (target locking).
 
+![A Luger artillery vehicle fired at a light laser tower, then drove to where that tower is out of its range and a second tower is in range; 3.1c and the engine with the hack off leave its gun on the first tower and the second one untouched; on, it fires at the second tower](images/weapons.retarget-out-of-range.png)
+
+The left picture is the 3.1c game itself, in the same skirmish on Canal Crossing.
+
 ## Configuration example
 
 ```yaml

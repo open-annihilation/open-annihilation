@@ -19,6 +19,17 @@ is five sides, `SIDE0` to `SIDE4`. The default when the limit is on is 10,
 so `true` loads `SIDE0` to `SIDE9` when those sections exist. A section
 past the limit is left unread: its keys and rectangles are not taken.
 
+![Diagram of a side data file with seven sides, SIDE0 to SIDE6: 3.1c itself stops at start-up; off, five load and SIDE5 and SIDE6 are left out; on, with sides: 7, all seven load and the skirmish offers ARM5 and ARM6](images/limits.sides.png)
+
+Given seven sides, 3.1c itself stops at start-up rather than leaving the
+extra sections out. Given five it starts, and its skirmish still offers
+only ARM and CORE.
+Open Annihilation's skirmish offers a side past CORE only when the
+skirmish's side art has a picture of it, or the profile plays it, such as
+with this limit above five
+([8.2](../oamod-standard.md#82-behaviour-mods-rely-on-without-a-profile-entry)).
+With the base art, five sides offer ARM and CORE alone.
+
 ## Configuration example
 
 Written under `limits`. The `limits.` prefix of the registry id is dropped.

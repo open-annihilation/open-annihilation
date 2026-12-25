@@ -269,7 +269,31 @@ void build_limit_leaves_out_other_types() {
     CHECK(limited.units[4].type_index == 0);
 }
 
+// A player whose map units take the commander's place is set up as a
+// commander's start sets it up: side, colour and start storage, and nothing
+// placed. A player past the setup table is left alone.
+void start_player_set_up_without_commander() {
+    SpawnWorld sw(4, 3);
+    auto& w = *sw;
+    PlayerSetup setup;
+    setup.side = 1;
+    setup.color = 5;
+    setup.metal = 1000;
+    setup.energy = 150;
+    CHECK(set_up_start_player(w, sw.tables, 2, setup));
+    CHECK(sw.setups[2].side == 1 && sw.setups[2].color == 5);
+    CHECK((sw.player(2).resource_flags & 1) != 0);
+    CHECK(
+        sw.player(2).shared_metal_storage == 1000.0f && sw.player(2).shared_energy_storage == 200.0f
+    );
+    CHECK(sw.player(2).metal == 0.0f && sw.player(2).energy == 0.0f);
+    for (const auto& unit : sw.units)
+        CHECK(unit.type_index == 0);
+    CHECK(!set_up_start_player(w, sw.tables, OA_PLAYER_COUNT, setup));
+}
+
 int main() {
+    start_player_set_up_without_commander();
     slot_reuse_waits_for_its_tick();
     build_limit_leaves_out_other_types();
     created_under_the_sea_starts_submerged();

@@ -19,6 +19,14 @@ its commander, timed units appear once their countdown has passed, and units
 for player 11 go to a neutral computer player. 3.1c places schema units only
 in campaign missions.
 
+![A skirmish on a test map, Two Continents' terrain with a units list added, whose schema lists a lab, two solar collectors, two light laser towers and a commander for the first start position: off, the player's commander stands alone; on, those units stand where the map puts them, and the minimap shows the neutral towers in the middle](images/setup.map-scripted-units.png)
+
+The original game as patched by a mod places the same test map's units in a
+skirmish (its own data reads them from another section of the schema, as
+the profile's `map-units-section` says):
+
+![The original game as patched by a mod, the same test map: the lab, the solar collectors, the light laser towers and the commander where the map lists them](images/setup.map-scripted-units-original.png)
+
 ## Configuration example
 
 Switch it on with timed units and the neutral computer player:
@@ -43,10 +51,16 @@ hacks:
 ### Behaviour
 
 The map's schema lists units entries, each with a unit name, a position, an
-optional `CreationCountdown` (in seconds) and an owner player number. Player
-numbers 1 to 10 are start positions (1 is the first start position); 11 is
-the neutral player. An entry with any flag set in its player number belongs
-to no start position.
+optional `CreationCountdown` (in seconds) and an owner player number. The
+section read is the profile's `map-units-section` layout value (`units` in
+3.1c's data). Player numbers 1 to 10 are start positions (1 is the first
+start position); 11 is the neutral player. An entry with any flag set in its
+player number belongs to no start position. The entry's flags are its
+`MissionCriticalUnit`, `AiIgnore`, `AiPriorityTarget` and `Immunity` keys and
+its `InitialGroup`, so an entry that gives any of them is never placed at the
+start. Two Continents, the one 3.1c multiplayer map whose schema lists units,
+sets them on all three of its entries, so with 3.1c's data the hack places
+nothing there.
 
 **At the start.** Each machine places the units of the players it runs,
 humans and computer players, but not watchers:
@@ -55,8 +69,12 @@ humans and computer players, but not watchers:
   start position + 1. When the map has neutral units, the computer player
   placed at the last counted start position takes the entries of player 11
   instead of its own.
-- When a player takes any entries, they replace its commander. A player that
-  takes none starts with its commander as usual.
+- When a player takes any entries, they replace its commander. The player
+  still starts as a commander's player does: with its side and colour, and
+  with the game's starting metal and energy in its stores and as start
+  storage, which its units' own storage adds to (1,000 of each and a lab's
+  100 make 1,100). A player that takes none starts with its commander as
+  usual.
 - An entry that names one of the sides' commanders (exactly) takes the slot
   90 + the entry's index past the player's first slot; other entries take
   any free slot.
@@ -75,8 +93,8 @@ order. An entry is due once its countdown is at most the whole seconds of
 game time (tick / 30). It goes to the player placed at its start position, or
 to the neutral computer player for player 11, and only the machine that runs
 that player places it. The check runs once per rendered frame, so several
-entries can come due together. A resumed saved game skips the entries
-already due.
+entries can come due together, and a headless run, which renders no frames,
+places none. A resumed saved game skips the entries already due.
 
 **Neutral computer player** (`auto-neutral-ai`). When the host presses START,
 map-placed units are on, the selected map lists units for player 11 and no
@@ -129,9 +147,15 @@ of the profile hash, so every machine reads the same rule.
   `seat_neutral_computer` and `lobby_run_setup_command` in
   `src/totala/ui/frontend-multiplayer/src/battleroom.cpp`, reading
   `auto_neutral_ai`.
+- A player whose map units replace its commander is set up by
+  `Match::set_up_player` (`set_up_start_player` in
+  `src/totala/sim/unit-spawn/src/spawn.cpp`), as `spawn_player_commander` sets up a
+  commander's player.
 - Tests: `sim-mission-map-units`
   (`src/totala/sim/mission-units/tests/map_units_test.cpp`) covers owner numbers,
-  start picks, creation, timed entries and the swap;
+  start picks, creation, timed entries and the swap; `unit-spawn`
+  (`start_player_set_up_without_commander`) covers the player's set-up
+  without a commander;
   `ui-multiplayer-lobby-rules` (`test_commands`, `test_neutral_computer`)
   covers the chat commands and the neutral computer player.
 - Known limit: `+spawnoff` only stops the battle room seating the neutral

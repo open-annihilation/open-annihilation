@@ -560,6 +560,22 @@ std::optional<uint8_t> Runtime::shown_match_cursor() {
         unit_info_point(pointer_x_, pointer_y_).has_value() ||
         chat_panel_point(pointer_x_, pointer_y_).has_value())
         return static_cast<uint8_t>(input::OrderCursor::normal);
+    // Over the open megamap the cursor is the one a click there acts by: on
+    // the icon or the ground under the pointer, never the hidden
+    // battlefield's (ui.megamap). Off the map's picture, on the bars beside
+    // it, it is the arrow. Placing a building keeps the cursor the pointer
+    // brought, as over the battlefield; the footprint shows the site.
+    if (megamap_shown()) {
+        if (!oa::ui::hud::megamap_map_point(
+                megamap_.layout,
+                static_cast<int32_t>(pointer_x_) - match_layout_.left,
+                static_cast<int32_t>(pointer_y_) - match_layout_.top
+            ))
+            return static_cast<uint8_t>(input::OrderCursor::normal);
+        if (match_command_ == MatchCommand::build)
+            return std::nullopt;
+        return megamap_cursor_at(pointer_x_, pointer_y_);
+    }
     auto& world = match_->state();
     world.game.local_player_index = match_local_player_;
     input::set_pointer_command(world.game, armed_order(match_command_));

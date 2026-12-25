@@ -21,6 +21,10 @@ settings remain independent. Lighter far units, under Graphics, is off
 unless the player turns it on. Saved games and recordings keep the revision
 and features they were played with.
 
+![Chart, measured in the battle benchmark (combat on Core Prime Industrial Area, seed 7, 300 ticks, one run each on a shared build machine): the slowest 1% of ticks take 17.5 ms off and 18.7 ms in Revision 1 at 4,000 units, 36.7 ms off and 18.0 ms in Revision 1 at 10,000 units; at 20,000 units the benchmark cannot field the army with Enhanced Mode off, and Revision 1 takes 71.2 ms](images/setup.enhanced-mode.png)
+
+3.1c has no such mode: Off is 3.1c's rules.
+
 ## Configuration example
 
 Select Enhanced Mode in Settings under Engine Limits. A profile can declare

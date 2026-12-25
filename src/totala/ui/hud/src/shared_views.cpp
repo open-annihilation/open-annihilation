@@ -10,6 +10,10 @@ namespace {
 
 constexpr uint8_t kFirstSharingSlot = 1;
 
+/// The palette index each colour number is drawn in while colour vision is
+/// off (set_player_dot_colors).
+std::array<uint8_t, OA_PLAYER_COUNT> g_dot_colors = kPlayerDotColors;
+
 /// Places a map coordinate on the minimap, as a float truncated.
 int32_t on_minimap(
     int32_t map, int32_t map_size, int32_t picture_size, int32_t picture_start, int32_t half
@@ -38,12 +42,21 @@ uint8_t stock_dot_color(const World& world, uint8_t slot) noexcept {
     return kPlayerDotColors[player_color_number(world, slot)];
 }
 
+void set_player_dot_colors(const std::array<uint8_t, OA_PLAYER_COUNT>& colors) noexcept {
+    g_dot_colors = colors;
+}
+
+const std::array<uint8_t, OA_PLAYER_COUNT>& player_dot_colors() noexcept {
+    return g_dot_colors;
+}
+
 uint8_t colour_dot_index(uint8_t colour) noexcept {
     if (colour >= kPlayerDotColors.size())
         colour = 0;
-    // Off is the table above, unchanged. A mode is the anchor matched to the palette in use.
+    // Off is the table set, 3.1c's unless a profile gives its own. A mode is
+    // the anchor matched to the palette in use.
     if (oa::present::colour_vision::active_mode() == oa::present::colour_vision::Mode::off)
-        return kPlayerDotColors[colour];
+        return g_dot_colors[colour];
     return oa::present::colour_vision::player_dot(static_cast<int>(colour));
 }
 
@@ -52,12 +65,13 @@ uint8_t player_dot_color(const World& world, uint8_t slot) noexcept {
 }
 
 uint8_t drawn_dot_color(uint8_t stored) noexcept {
-    if (oa::present::colour_vision::active_mode() == oa::present::colour_vision::Mode::off)
+    if (oa::present::colour_vision::active_mode() == oa::present::colour_vision::Mode::off &&
+        g_dot_colors == kPlayerDotColors)
         return stored;
     for (uint8_t color = 0; color < kPlayerDotColors.size(); ++color) {
         if (kPlayerDotColors[color] != stored)
             continue;
-        return oa::present::colour_vision::player_dot(static_cast<int>(color));
+        return colour_dot_index(color);
     }
     return stored;
 }

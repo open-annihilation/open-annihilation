@@ -1573,12 +1573,14 @@ set(oa_game_self_check_sources src/totala/app/runtime_checks.cpp src/totala/app/
   src/totala/app/runtime_reclaim_check.cpp src/totala/app/runtime_weapon_fire_check.cpp
   src/totala/app/runtime_patrol_check.cpp
   src/totala/app/runtime_reclaim_cursor_check.cpp src/totala/app/runtime_wreck_pick_check.cpp
+  src/totala/app/runtime_map_feature_sight_check.cpp
   src/totala/app/runtime_underwater_features_check.cpp
   src/totala/app/runtime_click_snap_check.cpp src/totala/app/runtime_build_past_edge_check.cpp
   src/totala/app/runtime_player_mute_check.cpp
   src/totala/app/runtime_build_preview_check.cpp src/totala/app/runtime_dialog_backdrop_check.cpp
   src/totala/app/runtime_render_corpus_check.cpp src/totala/app/render_corpus_rules.cpp
   src/totala/app/runtime_check_support.cpp
+  src/totala/app/runtime_share_dialog_size_check.cpp
   src/totala/app/runtime_pointer_check.cpp src/totala/app/runtime_key_table_check.cpp
   src/totala/app/runtime_key_latches_check.cpp
   src/totala/app/runtime_hardware_cursor_check.cpp
@@ -5218,6 +5220,29 @@ endforeach()
       set_tests_properties(native-wreck-pick PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
         WORKING_DIRECTORY "${oa_wreck_pick_dir}"
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+      # On Slated Fate under a profile with ui.map-features-ignore-los on, a
+      # running skirmish draws the dragon's teeth the map placed out of sight,
+      # and hides them with the hack off.
+      set(oa_map_feature_sight_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/map-feature-sight")
+      file(MAKE_DIRECTORY "${oa_map_feature_sight_dir}")
+      file(WRITE "${oa_map_feature_sight_dir}/map-feature-sight.oamod.yaml"
+        "oamod: 1\n"
+        "id: map-feature-sight\n"
+        "name: Map feature sight\n"
+        "version: \"1.0\"\n"
+        "requires: {base: ta-3.1c, catalogue: 1}\n"
+        "author: {name: unknown}\n"
+        "packaging: {revision: 1, date: 2026-12-25, packager: Open Annihilation}\n"
+        "hacks:\n"
+        "  ui.map-features-ignore-los: true\n")
+      add_test(NAME native-map-feature-sight COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+        --skip-intro --mute --check-map-feature-sight
+        --mod "${oa_map_feature_sight_dir}/map-feature-sight.oamod.yaml"
+        --preferences-file "${oa_map_feature_sight_dir}/map-feature-sight.conf")
+      set_tests_properties(native-map-feature-sight PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+        WORKING_DIRECTORY "${oa_map_feature_sight_dir}"
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software"
+        SKIP_RETURN_CODE 77)
       # On Steel Jungle, metal patches on the sea bed, one in open water, one
       # on the shallows of a shore and one at the west edge of a Skeeter's
       # sight, drawn at zoom 1 in the Off, Basic and Full tiers on SDL's
@@ -5358,6 +5383,21 @@ endforeach()
       set_tests_properties(native-dialog-backdrop PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
         WORKING_DIRECTORY "${oa_dialog_backdrop_dir}" SKIP_RETURN_CODE 77
         ENVIRONMENT "SDL_AUDIO_DRIVER=dummy")
+      # SHARE.GUI in a 1024x768 window: as the game ships it at the
+      # interface's scale, and as a mod laid out for 1024x768 has it at its
+      # own size where the game places it. The scratch mod folder starts
+      # empty; the check writes the mod's SHARE.GUI there.
+      set(oa_share_dialog_size_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/share-dialog-size")
+      file(MAKE_DIRECTORY "${oa_share_dialog_size_dir}")
+      file(MAKE_DIRECTORY "${oa_share_dialog_size_dir}/mod")
+      add_test(NAME native-share-dialog-size COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+        --skip-intro --mute --check-share-dialog-size
+        --mod-dir "${oa_share_dialog_size_dir}/mod"
+        --snapshot "${oa_share_dialog_size_dir}/share-dialog-size.ppm"
+        --preferences-file "${oa_share_dialog_size_dir}/share-dialog-size.conf")
+      set_tests_properties(native-share-dialog-size PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+        WORKING_DIRECTORY "${oa_share_dialog_size_dir}"
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
       # The screen's edges scrolling the camera, in full screen and in a
       # window, and both interface types' pointer buttons, through SDL input:
       # left clicks and right presses on open ground, units and the radar,
@@ -5635,7 +5675,15 @@ endforeach()
       # battlefield's; a drop of the selection on it closing the unit info
       # panel; and the touch controls' taps, double tap, order wheel, box and
       # building placement on it acting as the mouse's clicks there, never on
-      # the battlefield under it; under a profile that turns the megamap on.
+      # the battlefield under it; what it draws and does as the original
+      # megamap does (the cursor, the profile's dot colours, a unit hit lately
+      # blinking, shots, a box's colour and its B filter, also with B let go
+      # in the same batch of events as the button, the unit panel's unit, the
+      # unit taken where icons overlap and its weapon reach, an armed
+      # building's footprint and the line build tool's row, an armed order
+      # given on the press, the ground under a lifted icon, the orders with
+      # the order-queue modifier, interceptor rings cut to the picture and the
+      # team menu beside it); under a profile that turns the megamap on.
       set(oa_megamap_check_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/megamap-clicks")
       file(MAKE_DIRECTORY "${oa_megamap_check_dir}")
       file(WRITE "${oa_megamap_check_dir}/megamap-clicks.oamod.yaml"
@@ -5647,7 +5695,11 @@ endforeach()
         "author: {name: unknown}\n"
         "packaging: {revision: 1, date: 2026-10-06, packager: Open Annihilation}\n"
         "hacks:\n"
-        "  ui.megamap: true\n")
+        "  ui.megamap:\n"
+        "    dot-colours: [252, 249, 17, 250, 36, 218, 208, 67, 100, 210]\n"
+        "    under-attack-flash: true\n"
+        "  ui.selection-shortcuts: true\n"
+        "  ui.build-tools: true\n")
       add_test(NAME native-megamap-clicks COMMAND oa-game --game-dir "${OA_GAME_DIR}"
         --skip-intro --mute --check-megamap-clicks
         --mod "${oa_megamap_check_dir}/megamap-clicks.oamod.yaml"
@@ -6592,6 +6644,17 @@ endforeach()
           --game-dir "${OA_GAME_DIR}"
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-side-panels PROPERTIES
+          TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+        # The skirmish Side button over five sides and no profile: with the
+        # installation's art, whose frames past CORE are WATCH and bare faces,
+        # it offers ARM and CORE alone; with art that pictures SIDE3, it
+        # offers that side too.
+        add_test(NAME native-side-art COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_side_art.py"
+          --native $<TARGET_FILE:oa-game> --oa-tool $<TARGET_FILE:oa-tool>
+          --game-dir "${OA_GAME_DIR}"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-side-art PROPERTIES
           TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
         # Weapon ids past 255 and seven sides, made from the installed game
         # into the build tree so a later check can read real game data.

@@ -19,6 +19,8 @@ with. `min` and `max` bound the limits a player or a host may choose, and
 player, chosen from 20 to 500. The unit slots and the highest unit id
 follow the limit the game plays with.
 
+![Chart, measured in a skirmish of the base game: one player owns at most 250 units off, 500 at the highest limit 3.1c offers, and 1,500 with the limit on](images/limits.units-per-player.png)
+
 ## Configuration example
 
 Written under `limits`. The `limits.` prefix of the registry id is dropped.

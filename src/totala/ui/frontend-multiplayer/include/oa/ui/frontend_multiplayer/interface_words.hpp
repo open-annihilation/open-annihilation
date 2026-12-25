@@ -100,6 +100,7 @@ inline constexpr std::string_view interface_words[] = {
     "not written",
     "refused",
     "unreachable",
+    "will be rejected in %d seconds",
     "wrong file",
     "wrong size",
     "{item} ✓",

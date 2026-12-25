@@ -15,6 +15,10 @@
 
 Changes how a computer player sorts its idle units into squads and which standing orders it gives them. With the role-squad rules, buildings are split by what they do rather than whether they are armed, unarmed mobile units join a squad instead of staying idle, and only commanders get the Maneuver move order.
 
+![A computer player's seven Thuds and an unarmed Informer radar vehicle, in a skirmish of the base game: off, the Thuds drive north to attack a Stumpy and the Informer stays where it stood; on, the Informer joins the land army and moves off with the group's orders](images/ai.squad-assignment.png)
+
+![Diagram: the squad four of the base game's units join; off, the Seer radar vehicle joins none and the solar collector joins the structures; on, the Seer joins the land army and the solar collector the armed structures; the L.L.T. and the metal maker join the same squad either way](images/ai.squad-assignment-sorting.png)
+
 ## Configuration example
 
 ```yaml

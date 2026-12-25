@@ -18,6 +18,14 @@ that can include their slot, such as `AI:Steve 3`, instead of 3.1c's
 `AI:<local player name>`. Several computer players from one machine can then
 be told apart.
 
+![The battle room with three computer players seated by Steve: off, each is AI:Steve; on, they are AI:Steve 1, AI:Steve 2 and AI:Steve 3](images/setup.ai-player-name-format.png)
+
+In the original game, 3.1c seats one computer player per machine and names
+it `AI:Steve`; the original game as patched by a mod that seats several names
+them by slot, as the hack does:
+
+![The original game's battle room: 3.1c with one computer player, AI:Steve; the original game patched by a mod, with three, AI:Steve 1 to AI:Steve 3](images/setup.ai-player-name-format-original.png)
+
 ## Configuration example
 
 Switch it on with the default format, `AI:%s %d`:

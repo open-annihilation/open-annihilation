@@ -18,6 +18,14 @@ free slots. The hack remains so a profile that names it still loads; the
 battle room no longer reads it. 3.1c's own battle room seats one computer
 player per machine, and accepts any number another machine seats.
 
+![The battle room after Steve seats computer players in three slots: off, three are seated; on, the same](images/setup.multiple-local-ai.png)
+
+In the original game, 3.1c seats the first; a click on the next open slot
+then only blocks it or opens it again. The original game as patched by a mod
+that seats several takes three:
+
+![The original game's battle room: 3.1c with one computer player and the next slot BLOCKED; the original game patched by a mod, with three computer players from one machine](images/setup.multiple-local-ai-original.png)
+
 ## Configuration example
 
 ```yaml
@@ -38,7 +46,9 @@ option must not be deathmatch. The hack is not consulted.
 
 ### Baseline
 
-3.1c's battle room seats at most one computer player per machine. Another
+3.1c's battle room seats at most one computer player per machine; once it
+has one, a click on another open slot's player control only blocks the slot
+or opens it again. Another
 machine's extra computer players are ordinary players of that machine, and
 3.1c plays with them.
 

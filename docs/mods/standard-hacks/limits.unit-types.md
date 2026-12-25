@@ -19,6 +19,11 @@ unit of the types already selected gathers those types in a bitset of
 adds its type nor is added. In 3.1c the bitset holds 512 type ids, and a
 type past them is left out the same way.
 
+![A mod's data: one of ten Mobile Rocket Launchers selected, then Ctrl+Z: off, the type is numbered past 512 and none of the others join; on, all ten are selected](images/limits.unit-types.png)
+
+The base game numbers 278 unit types, so no type there reaches 512. A
+type numbered below 512 joins the same-type selection either way.
+
 `partial-widening` is kept for the profile. The engine has one type bitset,
 and it always takes `bitset-bits`. Nothing reads `partial-widening` yet.
 

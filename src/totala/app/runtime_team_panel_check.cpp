@@ -4,6 +4,7 @@
 // The headless checks of the Pause key, the menus' hold on the match clock
 // and the team panels, over the navigation check's skirmish, and of a
 // skirmish saved paused and loaded again.
+#include "oa/app/battle_talk.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/data/defs/layout.hpp"
 #include "oa/data/persist/save_sections.hpp"
@@ -21,6 +22,7 @@
 #include <cstdint>
 #include <cstring>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>

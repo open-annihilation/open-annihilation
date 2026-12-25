@@ -15,6 +15,8 @@
 
 A dead unit's slot is not handed to a new unit until a delay has passed since its death. Late network records about the dead unit then cannot reach a newly built unit in the same slot. 3.1c reuses a slot as soon as it is free.
 
+![Chart, measured in a skirmish on the base game: a Flea dies in slot 2 and a Peewee is placed every 15 ticks; off, slot 2 goes to the Peewee placed at tick 75; with the default 150 ticks, to the one placed at tick 225](images/units.id-reuse-delay.png)
+
 ## Configuration example
 
 ```yaml

@@ -19,6 +19,8 @@ screen, and the victory announcement plays as the victory banner is drawn,
 at most once every 300 ticks. 3.1c plays its music from the CD and has no
 victory announcement on the banner.
 
+![Diagram: the install's music folder of 0.mp3 to 17.mp3 as disc tracks. Off, n.mp3 is track n, 1.mp3 the data track and tracks 2 to 17 play; on, numbered-mp3 gives the same tracks for this folder, while folder-scan sorts by name and makes 0.mp3 track 2, 1.mp3 track 3, 10.mp3 track 4, 17.mp3 track 11, 2.mp3 track 12 and 9.mp3 track 19](images/ui.audio.png)
+
 ## Configuration example
 
 ```yaml

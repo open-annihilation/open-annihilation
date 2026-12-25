@@ -1124,6 +1124,11 @@ std::optional<int> Runtime::begin_run() {
             flush_preferences();
             return status;
         }
+        if (options_.check_share_dialog_size) {
+            check_share_dialog_size();
+            flush_preferences();
+            return 0;
+        }
         if (options_.check_match_orders) {
             check_match_orders();
             flush_preferences();
@@ -1343,6 +1348,11 @@ std::optional<int> Runtime::begin_run() {
             check_wreck_pick();
             flush_preferences();
             return 0;
+        }
+        if (options_.check_map_feature_sight) {
+            const int status = check_map_feature_sight();
+            flush_preferences();
+            return status;
         }
         if (options_.check_underwater_features) {
             const int status = check_underwater_features();

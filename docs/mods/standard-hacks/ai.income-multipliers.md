@@ -15,6 +15,10 @@
 
 Computer players earn resources at a rate the profile sets for each difficulty. 3.1c gives an Easy computer player half its income, a Medium one 70 percent and a Hard one its full income; with the hack on, the default rates are half, full and four times the income. Production and feature reclaim have separate lists.
 
+![Chart, measured in matches: metal an Arm computer player produced in its first 10 minutes; Easy 1,796 off and 1,796 on; Medium 3,489 off and 4,309 on; Hard 4,323 off and 11,477 on](images/ai.income-multipliers.png)
+
+The totals follow the rates only loosely, since the rate changes what the computer player builds and so what it earns from: there, Hard's total rose about 2.7 times for a rate four times 3.1c's.
+
 ## Configuration example
 
 ```yaml

@@ -827,6 +827,11 @@ struct Options {
     // high ground through the SDL presenter and checks each is picked where
     // it is drawn.
     bool check_wreck_pick = false;
+    // Plays a skirmish on Slated Fate under a profile with
+    // ui.map-features-ignore-los on and checks the dragon's teeth the map
+    // placed are drawn out of sight with the hack on and hidden with it off;
+    // skips (exit code 77) when the game has no Slated Fate.
+    bool check_map_feature_sight = false;
     // Draws metal patches under the water, in open water, at a shore and at
     // the edge of a unit's sight, in the Off, Basic and Full tiers and checks
     // each against the processor's picture; skips (exit code 77) under 2 GiB
@@ -859,6 +864,12 @@ struct Options {
     /// scenes at 640x480 and 1280x1024 in Software and Full 3D (Full tier),
     /// compares digests against FILE and checks Software-to-Full-3D thresholds.
     std::string check_render_corpus{};
+    // Opens SHARE.GUI over a skirmish in a 1024x768 window as the game
+    // ships it and as a mod laid out for 1024x768 would (written under
+    // --mod-dir), and checks the first keeps the interface's scale and the
+    // second is drawn at its own size where the game places it, a press on
+    // its OK landing on OK.
+    bool check_share_dialog_size = false;
     // Drives both interface types' pointer buttons through the SDL presenter:
     // clicks and right presses, shift cancels, radar scrolls, mouse look and a
     // factory build button's right click.

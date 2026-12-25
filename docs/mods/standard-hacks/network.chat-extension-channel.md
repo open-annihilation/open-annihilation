@@ -15,6 +15,10 @@
 
 Chat records whose text starts with a zero byte carry private binary messages between machines, such as integrity checks and votes to reject a player. They are handed to their handlers and never shown as chat.
 
+![Diagram: a 65-byte chat record 05 00 2b 41 00 01 followed by 32 random bytes; off, it is read as text and shows as an empty chat line; on, it goes to the private channel and its handler, and the chat shows only the ordinary lines](images/network.chat-extension-channel.png)
+
+The original game as patched by a mod sends its integrity challenge in this same record and shows no line for it. 3.1c has no private channel.
+
 ## Configuration example
 
 ```yaml

@@ -15,6 +15,14 @@
 
 Extends the in-game share dialog with switches for sharing metal and energy, shooting at all and screen shake, a ready button and sliders for the share thresholds, each giving the game's own console commands; and adds host buttons to the battle room. 3.1c's dialog has none of these.
 
+![The battle room's message log after the host presses AUTOPAUSE and then AUTOTEAM, with a mod's battle room layout: off, nothing is said; on, the host says .autopause, the room answers "Autopause enabled - At the start only the host can unpause", and the host says +autoteam](images/ui.share-dialog-and-lobby-buttons.png)
+
+The original game as patched by a mod has the same share dialog controls and battle room buttons; plain 3.1c has neither:
+
+![The original game's share dialog: plain 3.1c's Transfer Resources dialog has only the player list, the metal and energy sliders, Chosen Units and Map Info; the patched game's adds the +setsharemetal and +setshareenergy sliders, the NoShare switches, +shootall, +noshake and .ready](images/ui.share-dialog-and-lobby-buttons-original.png)
+
+![The original game's battle room below the message log: plain 3.1c has no buttons there; the patched game has AUTOTEAM and AUTOPAUSE](images/ui.share-dialog-and-lobby-buttons-original-room.png)
+
 ## Configuration example
 
 ```yaml
@@ -105,6 +113,10 @@ the hacks that handle them, not by this one.
   `src/totala/ui/frontend-multiplayer/include/oa/ui/frontend_multiplayer/lobby.hpp`).
 - Tests: `app-view-rules` (`share_sliders`) and `ui-multiplayer-lobby`
   (`test_mod_lobby_buttons`: the host's presses, a client's grayed buttons).
+- A share dialog whose GUI file is laid out for a screen larger than 640
+  by 480 is drawn at its own size where the original game places it
+  (`load_team_panel`, `placed_panel_area`); `native-share-dialog-size`
+  checks it.
 
 ## Full configuration schema
 

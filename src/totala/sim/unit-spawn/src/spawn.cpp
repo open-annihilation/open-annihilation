@@ -585,6 +585,18 @@ void grant_start_storage(oa::Player& player, int32_t metal, int32_t energy) noex
     player.shared_metal_storage = static_cast<float>(metal < storage_floor ? storage_floor : metal);
 }
 
+bool set_up_start_player(
+    oa::World& world, Tables& tables, uint8_t player, const PlayerSetup& setup
+) noexcept {
+    if (player >= OA_PLAYER_COUNT || player >= tables.setups.size())
+        return false;
+    auto& stored = tables.setups[player];
+    stored.side = setup.side;
+    stored.color = setup.color;
+    grant_start_storage(world.game.players[player], setup.metal, setup.energy);
+    return true;
+}
+
 StartResult spawn_player_commander(
     oa::World& w,
     Tables& tables,
@@ -601,16 +613,12 @@ StartResult spawn_player_commander(
 ) {
     if (fault)
         *fault = SpawnFault::none;
-    if (player >= OA_PLAYER_COUNT || player >= tables.setups.size()) {
+    if (!set_up_start_player(w, tables, player, setup)) {
         if (fault)
             *fault = SpawnFault::player_outside_table;
         return {};
     }
-    auto& p = w.game.players[player];
-    auto& stored = tables.setups[player];
-    stored.side = setup.side;
-    stored.color = setup.color;
-    grant_start_storage(p, setup.metal, setup.energy);
+    const auto& stored = tables.setups[player];
     Request request;
     request.player = player;
     request.finished = true;

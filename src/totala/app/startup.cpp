@@ -408,6 +408,7 @@ void check_game_files_options(Options& options) {
         {options.check_patrol_reclaim, "--check-patrol-reclaim"},
         {options.check_reclaim_cursor, "--check-reclaim-cursor"},
         {options.check_wreck_pick, "--check-wreck-pick"},
+        {options.check_map_feature_sight, "--check-map-feature-sight"},
         {options.check_underwater_features, "--check-underwater-features"},
         {options.check_click_snap, "--check-click-snap"},
         {options.check_player_mute, "--check-player-mute"},
@@ -415,6 +416,7 @@ void check_game_files_options(Options& options) {
         {options.check_build_preview, "--check-build-preview"},
         {options.check_dialog_backdrop, "--check-dialog-backdrop"},
         {!options.check_render_corpus.empty(), "--check-render-corpus"},
+        {options.check_share_dialog_size, "--check-share-dialog-size"},
         {options.check_pointer_interfaces, "--check-pointer-interfaces"},
         {options.check_megamap_clicks, "--check-megamap-clicks"},
         {options.check_single_player_offers, "--check-single-player-offers"},
@@ -809,6 +811,7 @@ void check_director_options(Options& options) {
         {options.check_patrol_reclaim, "--check-patrol-reclaim"},
         {options.check_reclaim_cursor, "--check-reclaim-cursor"},
         {options.check_wreck_pick, "--check-wreck-pick"},
+        {options.check_map_feature_sight, "--check-map-feature-sight"},
         {options.check_underwater_features, "--check-underwater-features"},
         {options.check_click_snap, "--check-click-snap"},
         {options.check_player_mute, "--check-player-mute"},
@@ -816,6 +819,7 @@ void check_director_options(Options& options) {
         {options.check_build_preview, "--check-build-preview"},
         {options.check_dialog_backdrop, "--check-dialog-backdrop"},
         {!options.check_render_corpus.empty(), "--check-render-corpus"},
+        {options.check_share_dialog_size, "--check-share-dialog-size"},
         {options.check_pointer_interfaces, "--check-pointer-interfaces"},
         {options.check_megamap_clicks, "--check-megamap-clicks"},
         {options.check_single_player_offers, "--check-single-player-offers"},
@@ -969,6 +973,7 @@ void refuse_left_out_self_checks([[maybe_unused]] const Options& options) {
             {options.check_patrol_reclaim, "--check-patrol-reclaim"},
             {options.check_reclaim_cursor, "--check-reclaim-cursor"},
             {options.check_wreck_pick, "--check-wreck-pick"},
+            {options.check_map_feature_sight, "--check-map-feature-sight"},
             {options.check_underwater_features, "--check-underwater-features"},
             {options.check_click_snap, "--check-click-snap"},
             {options.check_player_mute, "--check-player-mute"},
@@ -976,6 +981,7 @@ void refuse_left_out_self_checks([[maybe_unused]] const Options& options) {
             {options.check_build_preview, "--check-build-preview"},
             {options.check_dialog_backdrop, "--check-dialog-backdrop"},
             {!options.check_render_corpus.empty(), "--check-render-corpus"},
+            {options.check_share_dialog_size, "--check-share-dialog-size"},
             {options.check_pointer_interfaces, "--check-pointer-interfaces"},
             {options.check_megamap_clicks, "--check-megamap-clicks"},
             {options.check_single_player_offers, "--check-single-player-offers"},
@@ -1298,12 +1304,14 @@ constexpr FlagOption kFlagOptions[] = {
     {"--check-patrol-reclaim", &Options::check_patrol_reclaim},
     {"--check-reclaim-cursor", &Options::check_reclaim_cursor},
     {"--check-wreck-pick", &Options::check_wreck_pick},
+    {"--check-map-feature-sight", &Options::check_map_feature_sight},
     {"--check-underwater-features", &Options::check_underwater_features},
     {"--check-click-snap", &Options::check_click_snap},
     {"--check-player-mute", &Options::check_player_mute},
     {"--check-build-past-edge", &Options::check_build_past_edge},
     {"--check-build-preview", &Options::check_build_preview},
     {"--check-dialog-backdrop", &Options::check_dialog_backdrop},
+    {"--check-share-dialog-size", &Options::check_share_dialog_size},
     {"--check-pointer-interfaces", &Options::check_pointer_interfaces},
     {"--check-key-timing", &Options::check_key_timing},
     {"--check-pointer-keys", &Options::check_pointer_keys},
@@ -2420,10 +2428,12 @@ void write_startup_line(std::string_view text) {
                      "[--check-text-fit [--check-language TAG]...] "
                      "[--check-folder-chooser] "
                      "[--check-patrol-reclaim] [--check-reclaim-cursor] [--check-wreck-pick] "
+                     "[--check-map-feature-sight] "
                      "[--check-underwater-features] "
                      "[--check-click-snap] [--check-player-mute] [--check-build-past-edge] "
                      "[--check-build-preview] [--check-dialog-backdrop] "
                      "[--check-render-corpus FILE] "
+                     "[--check-share-dialog-size] "
                      "[--check-megamap-clicks] [--check-single-player-offers] "
                      "[--check-radar-orders] "
                      "[--check-key-latches] [--check-hold-confirm] [--check-order-wheel] "
@@ -3055,7 +3065,7 @@ void write_startup_line(std::string_view text) {
         result.check_side_orders || result.check_skirmish_sides || result.check_mod_limits ||
         result.check_click_snap || result.check_build_past_edge || result.check_selection_keys ||
         result.check_factory_departure || result.check_build_page_fallback ||
-        result.check_shader_install || result.check_player_mute;
+        result.check_shader_install || result.check_player_mute || result.check_map_feature_sight;
     if (!result.check_render_corpus.empty())
         result.fixed_clock = true;
     // The Library's Replays section, a replay opened into it, a replay that
@@ -3064,6 +3074,8 @@ void write_startup_line(std::string_view text) {
     result.fixed_clock = result.fixed_clock || result.check_library_replays ||
                          !result.check_library_replay.empty() || result.check_replay_import ||
                          result.check_replays_content || result.check_replays_core_prime;
+    // So is the share dialog in a window of the size it is laid out for.
+    result.fixed_clock = result.fixed_clock || result.check_share_dialog_size;
     // A capture and a showcase need the application's own loop and window,
     // which checks and benchmarks do not run.
     const bool check_run = result.fixed_clock || result.check_navigation ||

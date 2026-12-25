@@ -15,6 +15,10 @@
 
 The computer player's factory and power management passes over buildings that are busy with a background order, such as a stockpile build, and switches on and off any building that uses 32 or more energy. In 3.1c it gives orders to busy buildings and switches only metal makers.
 
+![Chart, measured in a match: a computer player given a Targeting Facility and a Metal Maker; off, the Targeting Facility stays on and keeps its stored energy at 0 for the whole minute, and it builds nothing; on, it switches the facility off within a second and finishes three buildings](images/ai.factory-tick-filter.png)
+
+Among 3.1c's own units, the switch then also reaches the Targeting Facility, which uses 1250 energy or more while it is on.
+
 ## Configuration example
 
 ```yaml

@@ -15,6 +15,8 @@
 
 The computer player's aircraft patrol out to a random point on the map edge only once the wing holds N aircraft (default 15). Smaller wings stay near the base and scout around it. In 3.1c a wing goes out at five.
 
+![Chart, measured in a match of two computer players on Ashap Plateau with the base game's units: off, every wing of five or more patrols to the map edge, the first at 35 minutes with 6 aircraft; on, wings of up to 14 keep scouting the base and the first trip to the edge comes at 52 minutes with 15](images/ai.patrol-group-size.png)
+
 ## Configuration example
 
 ```yaml

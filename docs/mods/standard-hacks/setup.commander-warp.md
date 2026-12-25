@@ -19,6 +19,13 @@ then presses Done, and the game starts once every human player is done.
 3.1c has no such start: each commander starts on its start position and
 the game runs at once.
 
+![A network game just after loading: off, the game runs and the commander stands on its start position; on, the game is paused with "Place your commander and click done" and a Done button over the battlefield](images/setup.commander-warp.png)
+
+The original game as patched by a mod holds its start the same way after
+the same `.cmdwarp` command; plain 3.1c starts at once:
+
+![The original game just after loading a network game: plain 3.1c already running, and the patched game paused with "Place your commander and click done" and a Done button](images/setup.commander-warp-original.png)
+
 ## Configuration example
 
 ```yaml

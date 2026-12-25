@@ -15,6 +15,8 @@
 
 The `+LOSType` console command becomes a cheat. It runs only where cheats are allowed, and using it is announced to every player.
 
+![Diagram: in a multiplayer game with cheats off, a player types +LOSType; off, it runs and only that player sees the line; on, it does not run](images/console.lostype-cheat-group.png)
+
 ## Configuration example
 
 ```yaml

@@ -5034,7 +5034,8 @@ void the_earliest_claim_takes_a_silent_players_units() {
 // player silent for over 30 seconds hands its units that the last full
 // records showed finished over, one place of its block each step the pump
 // takes, with the health those records gave, and ends with a reject of it
-// sent to every player. Another player's .take is a claim this machine
+// sent to every other player; this machine keeps the player until its own
+// timeout drops it. Another player's .take is a claim this machine
 // notes in place of any other and releases at the next reject; one with no
 // recorder has the empty slots of its block killed then, and any other has
 // nothing killed.
@@ -5139,6 +5140,13 @@ void recorder_take_hands_a_silent_players_units_over() {
         WireError::ok
     );
     CHECK(sent_reject.player_id == kB && sent_reject.reason == 6);
+    // The reject goes to the other machines alone. Between two machines no
+    // one passes it back, so Bravo stays in this game, its silence counted
+    // towards the timeout and the 0x78 s after it, until the host rejects it.
+    CHECK(a.player(1).reject_reason == 0 && a.player(1).in_use != 0);
+    a.world->game.player_timeout_seconds = 30;
+    CHECK(!net_match_timeout_expired(a.match.get(), kB));
+    CHECK(a.player(1).reject_reason == 0);
 
     // .takecmd starts at the commander.
     a.match->take.granted[1] = true;

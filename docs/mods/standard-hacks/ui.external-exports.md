@@ -15,6 +15,8 @@
 
 Lets a profile ask for two outside integrations: a live export of unit state for external viewers, and an export of the battle room's game state for outside lobbies. Neither changes anything a player sees or plays; 3.1c publishes neither.
 
+![Diagram of a measured run: the same skirmish, 20 units a side with orders, seed 7, saved at tick 600, has world digest def0fdec7c2511e6 and features digest 330f9b836b7145b0 off and with both exports on, and publishes nothing either way](images/ui.external-exports.png)
+
 ## Configuration example
 
 ```yaml

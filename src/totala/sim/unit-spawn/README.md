@@ -16,6 +16,8 @@ Entry points:
 
 * `start_position`: start-marker lookup; kind 1 and matching index, first match
   wins, signed integer x/z converted to 16.16, y zero.
+* `set_up_start_player`: a player's side, colour and start storage, placing
+  nothing; also the first step of `spawn_player_commander`.
 * `spawn_player_commander`: player setup, start storage floor, commander lookup,
   spawn and local camera positioning.
 * `create`: slot choice, `initialize_numeric`, `attach_model_script`, weapons,

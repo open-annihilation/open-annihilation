@@ -154,6 +154,12 @@ class SpawnBridge final : public sim::unit_spawn::Host {
     /// @return False, with the refusal noted, when the type has no loaded model or the
     ///     instance cannot be built.
     bool rebuild_instance(sim::unit_spawn::Slot& slot);
+    /// Records the player's side and colour and grants its start storage
+    /// (sim::unit_spawn::set_up_start_player), placing nothing.
+    ///
+    /// @param player Player index 0..9; another changes nothing.
+    /// @param setup The player's side, colour and starting resources.
+    void set_up_player(uint8_t player, const sim::unit_spawn::PlayerSetup& setup);
     /// Records the player's side, grants its start storage, creates the
     /// side's commander at a start marker and centres the local view on it.
     ///

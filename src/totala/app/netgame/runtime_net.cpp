@@ -74,6 +74,7 @@
 #include "oa/ui/hud/team_panels.hpp"
 #include "oa/ui/hud/whiteboard.hpp"
 #include "oa/ui/frontend_multiplayer/connect.hpp"
+#include "oa/ui/frontend_multiplayer/dialogs.hpp"
 #include "oa/ui/frontend_multiplayer/room_limits.hpp"
 #include "oa/ui/frontend_multiplayer/room_enhanced.hpp"
 #include "oa/ui/frontend_multiplayer/screens.hpp"
@@ -1957,20 +1958,24 @@ struct NetworkPlay::NetHost {
         // their draws before the first commander's or map unit's, and before
         // any other machine's commander arrives.
         oa::sim::ai::prepare_match_computer_players(*runtime.match_);
+        auto& match = *runtime.match_;
         for (const auto& placed : starts) {
             const uint8_t slot = placed.first;
             // A position an earlier move swapped is read from the table.
             int32_t start = start_positions[slot];
             runtime.move_map_unit_computer_last(start_positions, start, fixed_positions);
-            if (runtime.place_map_units(slot, start)) {
-                runtime.remember_brain_player_start(slot, start, true, true);
-                continue;
-            }
             const auto& info = world.player_info[slot];
             const oa::sim::unit_spawn::PlayerSetup setup{
                 info.side, info.color, host->metal_hundreds * 100, host->energy_hundreds * 100
             };
-            const auto started = runtime.match_->start_player(
+            // The map's units take the commander's place; the player still
+            // takes its side, colour and start storage.
+            if (runtime.place_map_units(slot, start)) {
+                match.set_up_player(slot, setup);
+                runtime.remember_brain_player_start(slot, start, true, true);
+                continue;
+            }
+            const auto started = match.start_player(
                 slot, setup, map_markers, start, kBattlefieldWidth, kBattlefieldHeight, runtime
             );
             if (!started.position_found || started.unit == nullptr)
@@ -5071,6 +5076,11 @@ int NetworkPlay::run_net_loopback_check(std::size_t ticks) {
         host_info.max_units = static_cast<uint16_t>(
             std::min<std::size_t>(burst + kLoopbackUnitsPerPlayer, UINT16_MAX)
         );
+    // A commander start sync is taken only while the game is younger than
+    // the unit limit, so the limit reaches past the tick the sync is sent at.
+    if (const uint16_t sync_tick = host.lobby->wire_rules.commander_sync_tick;
+        sync_tick != 0 && host_info.max_units <= sync_tick)
+        host_info.max_units = static_cast<uint16_t>(std::min(sync_tick + 1, int{UINT16_MAX}));
     host_info.metal_hundreds = 10;
     host_info.energy_hundreds = 10;
     host_info.side = 0;
@@ -6293,6 +6303,10 @@ int NetworkPlay::run_net_loopback_check(std::size_t ticks) {
     // owner's next records, so only the sync and the settled worlds are held.
     if (host_net.rules.commander_sync_tick != 0) {
         require(host_net.commander_syncs_sent > 0, "the host sent no commander start sync");
+        require(
+            client_net.commander_syncs_applied > 0,
+            "the client placed the commander from no commander start sync"
+        );
         std::cout << "net loopback check: the host sent " << host_net.commander_syncs_sent
                   << " commander start sync records; the client placed the commander from "
                   << client_net.commander_syncs_applied << "\n";

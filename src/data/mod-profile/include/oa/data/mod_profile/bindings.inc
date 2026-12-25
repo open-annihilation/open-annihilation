@@ -213,6 +213,9 @@ template <class Visitor, class Profile> void visit_bindings(Visitor& visitor, Pr
     visitor.parameter("ui.megamap", "feature-blobs", profile.ui.megamap.feature_blobs);
     visitor.parameter("ui.megamap", "ring-minimums", profile.ui.megamap.ring_minimums);
     visitor.parameter("ui.megamap", "icon-categories", profile.ui.megamap.icon_categories);
+    visitor.parameter("ui.megamap", "dot-colours", profile.ui.megamap.dot_colours);
+    visitor.parameter("ui.megamap", "under-attack-flash", profile.ui.megamap.under_attack_flash);
+    visitor.parameter("ui.megamap", "shots", profile.ui.megamap.shots);
     visitor.hack("ui.whiteboard", profile.ui.whiteboard.enabled);
     visitor.hack("ui.resource-panel", profile.ui.resource_panel.enabled);
     visitor.hack("ui.camera-sharing", profile.ui.camera_sharing.enabled);

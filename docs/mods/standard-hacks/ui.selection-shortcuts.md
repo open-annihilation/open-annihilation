@@ -79,7 +79,8 @@ Shift with these keys leaves them to the game.
 
 Holding W, B or Y as a drag box closes keeps only the mobile combat units,
 constructors or factories of the box's selection; W wins over B, and B over
-Y.
+Y. A key let go at the same moment as the button, its release arriving
+with the button's, still counts as held.
 
 #### Queue step
 
