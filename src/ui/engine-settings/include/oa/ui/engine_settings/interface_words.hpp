@@ -624,6 +624,7 @@ inline constexpr std::string_view interface_words[] = {
     "Softer aircraft shadows, laid under every unit and tree (3D).",
     "Solid",
     "Squad Assignment",
+    "Stacked Aircraft Damage",
     "Standard",
     "Start playing",
     "Statistics Exclude Shared Income",

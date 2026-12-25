@@ -3742,6 +3742,31 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     ///     because another player's aircraft is there; false leaves it to
     ///     the contact test on the map.
     bool strike_off_map_aircraft(oa::Projectile& shot, bool over_map);
+    /// Allocates the marks and the aircraft list of
+    /// weapons.stacked-aircraft-damage; nothing while the rule is off.
+    void keep_blast_visits();
+    /// Lists the aircraft over the map for this tick's blasts, by unit index,
+    /// carried ones left out; a second call in one tick keeps the list.
+    void list_stacked_aircraft();
+    /// Starts a blast's own round of unit marks.
+    ///
+    /// @return The blast's number, above every earlier one.
+    uint32_t begin_blast_visits() noexcept;
+    /// Marks a unit as reached by a blast.
+    ///
+    /// @param blast The blast's number.
+    /// @param unit Unit index.
+    /// @return False when the blast, or one it set off, already reached it.
+    bool note_blast_visit(uint32_t blast, uint16_t unit) noexcept;
+    /// Hands a blast the listed aircraft whose footprint covers a cell, up to
+    /// the rule's count (blast_targets.hpp).
+    ///
+    /// @tparam Strike Callable with a unit index.
+    /// @param cell_x Map cell x.
+    /// @param cell_z Map cell z.
+    /// @param strike The callable.
+    template <class Strike>
+    void strike_stacked_aircraft(int32_t cell_x, int32_t cell_z, Strike&& strike);
     /// Allocates orders.patrol-reclaim-thresholds' shares, each player's at
     /// the rule's own, and adds them to the rule state as
     /// "patrol-reclaim-shares", saved but not shared.
@@ -4112,6 +4137,14 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     // The heal remainders of repair.rate exact-remainder (repair_remainders).
     std::unique_ptr<sim::unit_health::RepairRemainders[]> repair_remainders_;
     size_t repair_remainder_count_{};
+    // weapons.stacked-aircraft-damage: the last blast that reached each unit
+    // slot, the blasts so far, and the aircraft over the map this tick.
+    std::unique_ptr<uint32_t[]> blast_marks_;
+    uint32_t blast_count_{};
+    std::unique_ptr<uint16_t[]> stacked_aircraft_;
+    size_t stacked_aircraft_count_{};
+    uint32_t stacked_aircraft_tick_{};
+    bool stacked_aircraft_listed_{};
     // orders.patrol-reclaim-thresholds: each player's metal and energy share
     // of storage, in percent.
     std::array<std::array<uint8_t, 2>, OA_PLAYER_COUNT> patrol_reclaim_shares_{};

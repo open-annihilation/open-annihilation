@@ -158,6 +158,8 @@ SENTENCES = {
         "A ballistic shell whose timer runs out explodes, unless its weapon opts out, instead of fizzling.",
     "weapons.vlaunch-before-turret":
         "A weapon that is both vertical-launch and turreted fires as a vertical-launch weapon.",
+    "weapons.stacked-aircraft-damage":
+        "A blast hits aircraft stacked over one spot, not only one of them.",
     "repair.rate":
         "Repair heals in proportion to the builder's work time and the unit's build time instead of one hit "
         "point a step.",

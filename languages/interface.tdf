@@ -31734,6 +31734,14 @@
 	it=Brain Lab non è potuto partire: {reason};
 	}
 
+[Stacked Aircraft Damage]
+	{
+	de=Schaden an gestapelten Flugzeugen;
+	fr=Dégâts aux avions superposés;
+	es=Daño a aeronaves superpuestas;
+	it=Danni ad aerei sovrapposti;
+	}
+
 [{file} cannot be read]
 	{
 	de={file} kann nicht gelesen werden;

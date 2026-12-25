@@ -86,6 +86,8 @@ template <class Visitor, class Profile> void visit_bindings(Visitor& visitor, Pr
     visitor.hack("weapons.timed-shell-detonation", profile.rules.weapons.timed_shell_detonation.enabled);
     visitor.parameter("weapons.timed-shell-detonation", "rule", profile.rules.weapons.timed_shell_detonation.rule);
     visitor.hack("weapons.vlaunch-before-turret", profile.rules.weapons.vlaunch_before_turret.enabled);
+    visitor.hack("weapons.stacked-aircraft-damage", profile.rules.weapons.stacked_aircraft_damage.enabled);
+    visitor.parameter("weapons.stacked-aircraft-damage", "extra-per-cell", profile.rules.weapons.stacked_aircraft_damage.extra_per_cell);
     visitor.hack("repair.rate", profile.rules.repair.rate.enabled);
     visitor.parameter("repair.rate", "mode", profile.rules.repair.rate.mode);
     visitor.hack("repair.healtime-self-heal", profile.rules.repair.healtime_self_heal.enabled);

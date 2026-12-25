@@ -818,6 +818,19 @@ entries:
     ownership: all-machines
     scope: sim
     params: {}
+  weapons.stacked-aircraft-damage:
+    kind: hack
+    title: Stacked Aircraft Damage
+    implemented: true
+    area: weapons
+    summary: "A blast also reaches this many more aircraft over each map cell than the one 3.1c keeps there, and never hits one unit twice however many it reaches."
+    ownership: all-machines
+    scope: sim
+    shorthand: extra-per-cell
+    params:
+      extra-per-cell: {type: int, min: 0, max: 64, unit: aircraft, baseline: 0, default: 6, adjustable: fixed, scope: sim}
+    presets:
+      baseline: {extra-per-cell: 0}
   repair.rate:
     kind: hack
     title: Repair Rate

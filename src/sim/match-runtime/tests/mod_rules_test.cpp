@@ -116,6 +116,44 @@ void aircraft_past_the_edge_are_seen() {
     std::cout << "aircraft past the edge are seen passed\n";
 }
 
+/// Three aircraft over one cell: a blast there hurts the one the cell holds in
+/// 3.1c, that one and the first of the list with one extra, and all three with
+/// six, each once.
+void a_blast_reaches_stacked_aircraft() {
+    for (const int32_t extra : {0, 1, 6}) {
+        Options options;
+        options.rules.weapons.stacked_aircraft_damage.enabled = extra != 0;
+        options.rules.weapons.stacked_aircraft_damage.extra_per_cell = extra;
+        options.per_player_limit = 8;
+        Fixture f(options);
+        CHECK(
+            sim::combat_state::install_weapon_text(
+                f.weapons, test_gun_tdf("0.1", "areaofeffect=64;", 50)
+            ) == 1
+        );
+        std::copy(
+            f.weapons.records().begin(),
+            f.weapons.records().end(),
+            std::begin(f.match->state().game.weapon_defs)
+        );
+        std::vector<sim::unit_spawn::Slot*> planes;
+        for (int i = 0; i < 3; ++i) {
+            planes.push_back(&f.spawn(1, 40 + static_cast<uint32_t>(i) * 48, 200));
+            fly_to(f, *planes.back(), 128, 60, 128);
+        }
+        f.match->detonate(shot_at(f, 128, 60, 128), nullptr);
+        int hurt = 0;
+        for (const auto* plane : planes) {
+            const int32_t lost = 1000 - plane->unit->health;
+            CHECK(lost == 0 || lost == 50);
+            hurt += lost != 0;
+        }
+        // The cell keeps the first that came; it is also the list's first.
+        CHECK(hurt == (extra == 6 ? 3 : 1));
+    }
+    std::cout << "a blast reaches stacked aircraft passed\n";
+}
+
 /// Every player starts at the rule's shares; one player's change is kept for
 /// that player, saved and not digested. With the rule off the shares are
 /// 3.1c's 20% and cannot be changed.
@@ -156,6 +194,7 @@ int main() {
     try {
         aircraft_past_the_edge_are_hit();
         aircraft_past_the_edge_are_seen();
+        a_blast_reaches_stacked_aircraft();
         patrol_shares_are_each_players();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

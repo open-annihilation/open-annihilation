@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // air.off-map-targets: aircraft a little past the map's edge can be seen and
-// hit.
+// hit. weapons.stacked-aircraft-damage: a blast reaches more than one aircraft
+// over a cell.
 
 #include "oa/core/weapon_def.h"
 #include "blast_targets.hpp"
@@ -123,6 +124,42 @@ bool Match::strike_off_map_aircraft(oa::Projectile& shot, bool over_map) {
         return true;
     }
     return in_reach && !over_map;
+}
+
+void Match::keep_blast_visits() {
+    if (rules().weapons.stacked_aircraft_damage.extra_per_cell <= 0)
+        return;
+    blast_marks_ = std::make_unique<uint32_t[]>(slots_.size());
+    stacked_aircraft_ = std::make_unique<uint16_t[]>(slots_.size());
+}
+
+void Match::list_stacked_aircraft() {
+    if (stacked_aircraft_tick_ == simulation_.tick && stacked_aircraft_listed_)
+        return;
+    stacked_aircraft_tick_ = simulation_.tick;
+    stacked_aircraft_listed_ = true;
+    stacked_aircraft_count_ = 0;
+    for (std::size_t index = 1; index < slots_.size(); ++index) {
+        const auto& slot = slots_[index];
+        if (slot.unit != nullptr && airborne(slot.record) && link_parent(slot.record) == 0 &&
+            !off_the_map(slot.record))
+            stacked_aircraft_[stacked_aircraft_count_++] = static_cast<uint16_t>(index);
+    }
+}
+
+bool Match::note_blast_visit(uint32_t blast, uint16_t unit) noexcept {
+    if (blast_marks_[unit] >= blast)
+        return false;
+    blast_marks_[unit] = blast;
+    return true;
+}
+
+uint32_t Match::begin_blast_visits() noexcept {
+    if (++blast_count_ == 0) {
+        std::fill_n(blast_marks_.get(), slots_.size(), 0U);
+        blast_count_ = 1;
+    }
+    return blast_count_;
 }
 
 } // namespace oa::sim::match_runtime

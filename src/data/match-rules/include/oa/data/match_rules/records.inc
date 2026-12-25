@@ -458,12 +458,23 @@ struct WeaponsVlaunchBeforeTurret {
     bool operator==(const WeaponsVlaunchBeforeTurret&) const = default;
 };
 
+/// weapons.stacked-aircraft-damage: A blast also reaches this many more aircraft over each map cell
+/// than the one 3.1c keeps there, and never hits one unit twice however many it reaches.
+struct WeaponsStackedAircraftDamage {
+    bool enabled{}; ///< the profile turns the hack on
+    /// extra-per-cell (aircraft); 3.1c: 0
+    int32_t extra_per_cell{0};
+    /// Compares every field.
+    bool operator==(const WeaponsStackedAircraftDamage&) const = default;
+};
+
 /// The rules of every hack in area weapons.
 struct WeaponsRules {
     WeaponsRetargetOutOfRange retarget_out_of_range{};
     WeaponsHighArcBallistic high_arc_ballistic{};
     WeaponsTimedShellDetonation timed_shell_detonation{};
     WeaponsVlaunchBeforeTurret vlaunch_before_turret{};
+    WeaponsStackedAircraftDamage stacked_aircraft_damage{};
     /// Compares every field.
     bool operator==(const WeaponsRules&) const = default;
 };

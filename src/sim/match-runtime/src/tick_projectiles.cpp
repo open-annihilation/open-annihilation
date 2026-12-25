@@ -325,12 +325,18 @@ void Match::detonate_area(
     sim::weapon_execution::AreaBlastVisits visits{};
     auto enemy = 0;
     auto friendly = 0;
+    const auto stacked = rules().weapons.stacked_aircraft_damage.extra_per_cell > 0;
+    const uint32_t blast = stacked ? begin_blast_visits() : 0U;
+    if (stacked)
+        list_stacked_aircraft();
     // Hurts one unit the blast found, once.
     const auto strike = [&](uint16_t id) {
         if (id == 0 || id >= slots_.size() || slots_[id].unit == nullptr)
             return;
         auto& victim = slots_[id];
-        if (&victim == source || !sim::weapon_execution::note_blast_unit(visits, victim.record))
+        if (&victim == source ||
+            !(stacked ? note_blast_visit(blast, id)
+                      : sim::weapon_execution::note_blast_unit(visits, victim.record)))
             return;
         const auto* bounds = bounds_for(*victim.unit);
         const auto& at = victim.record.position;
@@ -369,6 +375,8 @@ void Match::detonate_area(
             const uint16_t occupants[2] = {plot.ground, plot.air};
             for (const auto id : occupants)
                 strike(id);
+            if (stacked)
+                strike_stacked_aircraft(x, z, strike);
             // weapon_ground_skip_flag skips features. A continuation walks back
             // to the origin. Only the origin cell of a record-bearing feature
             // measures from the record's position (PlacedFeature.model.position,
