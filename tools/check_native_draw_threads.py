@@ -68,7 +68,7 @@ VIEWS = (
     ("1920x1080", "1", 180, 24, 30, False, 4, True),
 )
 # One drawing thread, then counts that split the rows unevenly and evenly.
-THREAD_COUNTS = (1, 2, 3, 4, 7)
+THREAD_COUNTS = (1, 2, 3, 4, 7, 16)
 # Runs played at once.
 WORKERS = 3
 

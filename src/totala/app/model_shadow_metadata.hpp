@@ -9,14 +9,16 @@
 
 namespace oa::app {
 
-/// Selects an undirected Enhanced frame whose players are simulated locally.
+/// Selects an undirected frame, whose players are simulated locally, that
+/// may draw shadows from geometry (PresentationPolicy::geometry_shadow_metadata).
 /// @param game the canonical player slots
-/// @param enhanced whether this match enables Enhanced Mode
+/// @param allowed the frame's presentation policy allows it
 /// @param directed whether a recording director controls the view
-/// @return false for Off, directed frames or any active mirrored player
+/// @return false where the policy does not allow it, for directed frames
+///     and for any active mirrored player
 [[nodiscard]] inline bool
-local_geometry_shadow_frame(const oa::Game& game, bool enhanced, bool directed) noexcept {
-    if (!enhanced || directed)
+local_geometry_shadow_frame(const oa::Game& game, bool allowed, bool directed) noexcept {
+    if (!allowed || directed)
         return false;
     for (const auto& player : game.players)
         if (player.in_use != 0 && player.status == OA_PLAYER_STATUS_MIRRORED)

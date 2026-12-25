@@ -56,7 +56,10 @@ void test_policy() {
     CHECK(job_pool::default_threads(3) == 2);
     CHECK(job_pool::default_threads(4) == 3);
     CHECK(job_pool::default_threads(5) == 4);
+    CHECK(job_pool::default_threads(8) == 7);
+    CHECK(job_pool::default_threads(17) == 16);
     CHECK(job_pool::default_threads(24) == job_pool::default_thread_limit);
+    CHECK(job_pool::default_threads(64) == 16);
     CHECK(job_pool::bands_of_rows(0, 32) == 0);
     CHECK(job_pool::bands_of_rows(1, 32) == 1);
     CHECK(job_pool::bands_of_rows(32, 32) == 1);

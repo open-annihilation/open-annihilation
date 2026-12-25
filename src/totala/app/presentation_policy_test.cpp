@@ -55,6 +55,22 @@ void test_enhanced_off_draws_nothing_new() {
     CHECK(!app::presentation_policy(inputs).ground_index_before_passes);
 }
 
+void test_shadows_from_geometry_follow_the_frame_alone() {
+    // They leave the picture and the match as they are, so Enhanced Mode
+    // Off draws the turned view with them too; a director's or a photo's
+    // frame never does.
+    auto inputs = plain();
+    CHECK(app::presentation_policy(inputs).geometry_shadow_metadata);
+    inputs.enhanced = true;
+    CHECK(app::presentation_policy(inputs).geometry_shadow_metadata);
+    inputs.enhanced = false;
+    inputs.director = true;
+    CHECK(!app::presentation_policy(inputs).geometry_shadow_metadata);
+    inputs.director = false;
+    inputs.photo = true;
+    CHECK(!app::presentation_policy(inputs).geometry_shadow_metadata);
+}
+
 void test_mode_group_follows_enhanced_mode() {
     auto inputs = plain();
     const auto policy = app::presentation_policy(inputs);
@@ -153,6 +169,7 @@ void test_dot_overlays_and_card() {
 
 int main() {
     test_enhanced_off_draws_nothing_new();
+    test_shadows_from_geometry_follow_the_frame_alone();
     test_mode_group_follows_enhanced_mode();
     test_option_group_needs_the_switch_and_enhanced_mode();
     test_frame_exclusions();

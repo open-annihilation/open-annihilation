@@ -54,8 +54,11 @@ struct PresentationPolicy {
 
 /// Decides every drawing choice for one frame.
 ///
-/// Choices that leave the picture unchanged turn on with Enhanced Mode.
-/// Choices that change the picture also need Lighter far units, and they
+/// Choices that leave the picture unchanged turn on with Enhanced Mode,
+/// but for the turned view's shadows from geometry, which also lets it
+/// leave out the units it proves it does not show before their copies
+/// are planned: that one turns on whatever the mode, because it changes
+/// neither the picture nor the match. Choices that change the picture also need Lighter far units, and they
 /// stay off while Enhanced Mode is off. Distance markers are the one
 /// change to the picture Enhanced Mode makes alone. Root-prefix bodies
 /// also need the prototype flag. Storage for deferred geometry ignores a
@@ -80,7 +83,7 @@ presentation_policy(const PresentationInputs& inputs) noexcept {
     policy.full_display_cadence = inputs.enhanced;
     policy.ground_holds = inputs.enhanced;
     // Mirrored players stay excluded by local_geometry_shadow_frame.
-    policy.geometry_shadow_metadata = inputs.enhanced && !inputs.director && !inputs.photo;
+    policy.geometry_shadow_metadata = !inputs.director && !inputs.photo;
     policy.initial_ground_queries = inputs.enhanced && !inputs.photo;
     policy.compact_picking_coordinates = inputs.enhanced;
     policy.checked_integer_rotation = inputs.enhanced;

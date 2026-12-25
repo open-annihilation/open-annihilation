@@ -2437,14 +2437,16 @@ if(OA_BUILD_PLATFORM)
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
       # A battle in Software with a graphics pack installed and turned off:
       # the picture and, within 8 MiB, the peak memory (KiB) of the same battle
-      # with nothing installed. Other builds lay memory out differently.
+      # with nothing installed. Other builds lay memory out differently. It
+      # draws on four threads, which its ceiling was measured on: each
+      # drawing thread holds memory of its own.
       find_package(Python3 COMPONENTS Interpreter QUIET)
       if(Python3_Interpreter_FOUND AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SIZEOF_VOID_P EQUAL 8
          AND NOT OA_SANITIZERS)
         add_test(NAME native-low-memory COMMAND ${Python3_EXECUTABLE}
           "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_low_memory.py" 135168 armcom
           $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}" --match-ticks 300 --seed 1
-          --headless-check --skip-intro --mute)
+          --headless-check --skip-intro --mute --draw-threads 4)
         set_tests_properties(native-low-memory PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
       endif()
       # A Total Annihilation skirmish, Kingdoms, then the same skirmish, in one
@@ -3455,7 +3457,8 @@ if(OA_BUILD_PLATFORM)
       # prints the process's peak memory and stores the minimap and far-view
       # digests in the working directory. Each renderer has its own folder.
       # Hardware 2D and Full name the card capable: the software renderer is
-      # what the farm has.
+      # what the farm has. It draws on four threads, which the check's peak
+      # ceilings were measured on: each drawing thread holds memory of its own.
       foreach(oa_largest_renderer software hardware-2d full-3d)
         set(oa_largest_dir
           "${CMAKE_CURRENT_BINARY_DIR}/native-checks/largest-map-${oa_largest_renderer}")
@@ -3482,7 +3485,7 @@ if(OA_BUILD_PLATFORM)
           --game-dir "${OA_GAME_DIR}"
           --mod "${oa_largest_dir}/mod/oamod.yaml"
           --mod-dir "${oa_largest_dir}/mod"
-          --skip-intro --mute --check-largest-map
+          --skip-intro --mute --check-largest-map --draw-threads 4
           --renderer=${oa_largest_renderer} ${oa_largest_force}
           --resolution 640x480
           --preferences-file "${oa_largest_dir}/largest-map.conf"
@@ -3543,7 +3546,7 @@ if(OA_BUILD_PLATFORM)
         add_test(NAME native-largest-map-baseline-${oa_base_renderer} COMMAND oa-game
           --game-dir "${OA_GAME_DIR}"
           --mod-dir "${oa_base_dir}/mod"
-          --skip-intro --mute --check-largest-map
+          --skip-intro --mute --check-largest-map --draw-threads 4
           --renderer=${oa_base_renderer} ${oa_base_force}
           --resolution 640x480
           --preferences-file "${oa_base_dir}/largest-map.conf"
@@ -6468,7 +6471,7 @@ endforeach()
         # fight (--busy-combat: missiles, nano particles, a loaded transport,
         # selection boxes), into its explosions, debris and fragments, with
         # enhanced anti-aliasing off, half its frames between ticks, and at
-        # 4x, on 1, 2, 3, 4 and 7 drawing
+        # 4x, on 1, 2, 3, 4, 7 and 16 drawing
         # threads, which plan the units and draw the battlefield's units and
         # effects in as many bands of rows: every count plans the same draw
         # lists, draws the same frames and reaches the same world.

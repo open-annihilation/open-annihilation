@@ -326,7 +326,8 @@ constexpr uint64_t peak_ceiling_slack_bytes = 4ull * 1024ull * 1024ull;
 /// The peak resident memory this check may reach, by renderer and side.
 ///
 /// Each is the highest peak the farm measured in 30 runs of the check at
-/// 2,040 cells, or 10 at 1,280 cells, plus peak_ceiling_slack_bytes.
+/// 2,040 cells, or 10 at 1,280 cells, on four drawing threads (the tests
+/// pass --draw-threads 4), plus peak_ceiling_slack_bytes.
 /// Software and hardware-2d at 2,040 cells stay under the floor: they peaked
 /// at 254,955,520 and 255,139,840 bytes. Full's figures count the card's
 /// textures, which hold Seven Islands' level-1 mosaic at 1,280 cells and the

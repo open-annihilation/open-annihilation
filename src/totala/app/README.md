@@ -3847,7 +3847,7 @@ prompts, Settings › Updates and the headers name one state with one size.
   `--draw-threads N` (1 to 32), else the `OA_DRAW_THREADS`
   environment variable, else the pool's default, one thread on a machine of
   one or two logical processors and otherwise one fewer than the
-  processors, at most four. With one thread there is no pool and every
+  processors, at most sixteen. With one thread there is no pool and every
   band runs on the drawing thread. The conversion's, the terrain's, the
   fog's and the effects' bands are fixed by the rows, and the 3D view's
   depth is worked out in bands of 16 rows, or in one band with no pool,
@@ -3883,7 +3883,7 @@ prompts, Settings › Updates and the headers name one state with one size.
   `native-draw-threads` draws the seeded skirmish's fight frame by frame at
   zoom 1, 1.37 and 0.6, and a longer `--busy-combat` fight into its
   explosions and debris with enhanced anti-aliasing off (half its frames
-  between ticks) and at 4x, on 1, 2, 3, 4 and 7 drawing threads and checks
+  between ticks) and at 4x, on 1, 2, 3, 4, 7 and 16 drawing threads and checks
   that every count gives the same frames digest, draw list digest and world
   digest, and draws in one band a thread at zoom 1 and in more than one
   elsewhere.
@@ -4764,6 +4764,10 @@ prompts, Settings › Updates and the headers name one state with one size.
   (`presentation_policy.hpp`): Enhanced Mode on or off, the Graphics
   settings and the frame. Lighter far units is the switch for the choices
   that change the picture, and it does nothing while Enhanced Mode is off.
+  The turned view's shadows from geometry, with which it leaves out the
+  units it proves it does not show before their copies are planned, follow
+  the frame alone: they change neither the picture nor the match, so
+  Enhanced Mode Off has them too.
   `app-presentation-policy` checks that function.
 - Units of other machines' players: `advance_match_clock` has the unit
   playout (`src/present/unit-playout`, `Runtime::unit_playout_`) read the

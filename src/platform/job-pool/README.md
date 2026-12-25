@@ -73,7 +73,7 @@ after another, whatever the threads.
   drawing passes do when they are given no pool.
 - `default_threads(processors)` is the policy the game uses: 1 on a machine
   of one or two logical processors; otherwise one fewer than the processors,
-  at most `default_thread_limit` (4). The game's `--draw-threads N` and the
+  at most `default_thread_limit` (16). The game's `--draw-threads N` and the
   `OA_DRAW_THREADS` environment variable override it, up to `max_threads`.
 - `bands_of_rows(rows, band_rows)` counts the bands that cover a pass's rows.
 
