@@ -115,6 +115,14 @@ std::string screen_action_for_key(
     return best;
 }
 
+std::string clipboard_line() {
+    char* clipboard = SDL_GetClipboardText();
+    std::string line = clipboard != nullptr ? clipboard : "";
+    SDL_free(clipboard);
+    line.resize(std::min(line.size(), line.find_first_of("\r\n")));
+    return line;
+}
+
 std::string latched_words(std::string_view id) {
     const oa::data::input_actions::Action* action = oa::data::input_actions::find(id);
     const std::string_view name = action != nullptr ? action->words.name : id;

@@ -77,6 +77,7 @@ struct WhiteboardInput {
     int32_t edit_x{};
     int32_t edit_y{};
     std::string edit_text;
+    std::size_t edit_after{}; ///< bytes of edit_text after the caret, whole characters
 };
 
 /// Draws a line and queues its record.

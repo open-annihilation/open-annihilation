@@ -8,10 +8,10 @@
 #include "oa/app/runtime.hpp"
 #include "oa/formats/fnt.hpp"
 #include "oa/present/game_text.hpp"
-#include "oa/present/typed_text.hpp"
 #include "oa/sim/messages.hpp"
 #include "oa/ui/hud/shared_views.hpp"
 #include "oa/ui/hud/whiteboard.hpp"
+#include "typed_line.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -30,8 +30,6 @@ namespace keys = oa::ui::key_bindings;
 
 /// Map pixels past the view's edges that lines are still drawn within.
 constexpr int32_t kLineMargin = 75;
-/// Bytes a marker's game text holds.
-constexpr std::size_t kMarkerTextLimit = 64;
 /// The rows a marker's text line takes where the game's label font has not
 /// loaded.
 constexpr int32_t kMarkerTextFallbackRows = 12;
@@ -114,6 +112,7 @@ bool Runtime::whiteboard_pointer(const SDL_Event& event, float x, float y) {
                                             game_text_utf8()
                                         )
                                       : "";
+            input.edit_after = 0;
             // The marker's text box: from the dot's corner, a line of
             // the label font tall with the dot, across the rest of the
             // overlays' area.
@@ -211,8 +210,6 @@ bool Runtime::take_whiteboard_chord(const SDL_KeyboardEvent& key) {
                 hud::whiteboard_place_marker(whiteboard_, input.edit_x, input.edit_y, color, text);
             return true;
         }
-        if (key.key == SDLK_BACKSPACE && !input.edit_text.empty())
-            input.edit_text.erase(oa::present::last_character_start(input.edit_text));
         return true;
     }
     if (!whiteboard_on() || key.repeat)
@@ -228,33 +225,6 @@ bool Runtime::take_whiteboard_chord(const SDL_KeyboardEvent& key) {
         return true;
     }
     return action_key_matches("whiteboard.draw", key);
-}
-
-bool Runtime::whiteboard_text(const SDL_Event& event) {
-    auto& input = whiteboard_input_;
-    if (event.type != SDL_EVENT_TEXT_INPUT || !input.editing)
-        return false;
-    // Characters that would take the marker's game text past its limit are
-    // not taken, the first such one and the rest after it.
-    const std::string taken =
-        oa::present::typed_characters(event.text.text, oa::present::TypedCharacters::text);
-    std::string typed = input.edit_text;
-    for (std::size_t at = 0; at < taken.size();) {
-        // One character more each time.
-        std::string with = typed;
-        const oa::present::TypedLimits limits{
-            with.size() + taken.size(), oa::present::character_count(with) + 1
-        };
-        const auto added = oa::present::take_typed_text(
-            with, std::string_view(taken).substr(at), oa::present::TypedCharacters::text, limits
-        );
-        if (added == 0 || typed_game_text(with).size() > kMarkerTextLimit)
-            break;
-        typed = std::move(with);
-        at += added;
-    }
-    input.edit_text = std::move(typed);
-    return true;
 }
 
 void Runtime::draw_whiteboard(const oa::present::world_renderer::BattlefieldViewport& viewport) {
@@ -301,6 +271,13 @@ void Runtime::draw_whiteboard(const oa::present::world_renderer::BattlefieldView
         }
     }
     const auto& input = whiteboard_input_;
+    // The text being typed, the input method's composition and then the
+    // cursor, an underscore, at its caret.
+    const auto edited_text = [&] {
+        const auto before = typed_line_before(input.edit_text, input.edit_after);
+        return typed_game_text(std::string(before) + text_composition_) + '_' +
+               typed_game_text(std::string_view(input.edit_text).substr(before.size()));
+    };
     for (const auto& marker : whiteboard_.markers) {
         if (!inside(marker.x, marker.y))
             continue;
@@ -315,8 +292,7 @@ void Runtime::draw_whiteboard(const oa::present::world_renderer::BattlefieldView
         );
         const bool edited = input.editing && input.editing_marker && input.edit_x == marker.x &&
                             input.edit_y == marker.y;
-        const auto text =
-            edited ? typed_game_text(input.edit_text + text_composition_) : marker.text;
+        const auto text = edited ? edited_text() : marker.text;
         if (!text.empty())
             draw_match_label(
                 at.x + half + 2, at.y - half, text, hud::drawn_dot_color(marker.color)
@@ -327,7 +303,7 @@ void Runtime::draw_whiteboard(const oa::present::world_renderer::BattlefieldView
         draw_match_label(
             at.x,
             at.y,
-            typed_game_text(input.edit_text + text_composition_) + "_",
+            edited_text(),
             hud::drawn_dot_color(hud::stock_dot_color(match_->state(), match_local_player_))
         );
     }

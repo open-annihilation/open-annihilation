@@ -1545,6 +1545,7 @@ set(oa_game_sources src/totala/app/main.cpp src/totala/app/ta_shell.cpp
   src/totala/app/runtime_game_files.cpp
   src/totala/app/runtime_pad.cpp src/totala/app/runtime_pad_actions.cpp src/totala/app/runtime_pad_pointer.cpp
   src/totala/app/runtime_pad_haptics.cpp src/totala/app/runtime_text_input.cpp
+  src/totala/app/runtime_typed_line.cpp
   src/totala/app/folder_chooser_screen.cpp
   src/totala/app/runtime_found_install.cpp
   src/totala/app/simulation_hash.cpp
@@ -1583,6 +1584,7 @@ set(oa_game_self_check_sources src/totala/app/runtime_checks.cpp src/totala/app/
   src/totala/app/runtime_share_dialog_size_check.cpp
   src/totala/app/runtime_pointer_check.cpp src/totala/app/runtime_key_table_check.cpp
   src/totala/app/runtime_key_latches_check.cpp
+  src/totala/app/runtime_typed_line_check.cpp
   src/totala/app/runtime_hardware_cursor_check.cpp
   src/totala/app/runtime_hold_confirm_check.cpp
   src/totala/app/runtime_order_wheel_check.cpp
@@ -5602,6 +5604,41 @@ endforeach()
         --preferences-file "${oa_key_latches_dir}/key-latches.conf")
       set_tests_properties(native-key-latches PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
         WORKING_DIRECTORY "${oa_key_latches_dir}"
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+      # The chat line, a whiteboard marker's text and a save's name: the
+      # editing keys, typing and a paste, with a layout that gives End, Delete
+      # and Backspace to the camera, which keeps its view meanwhile.
+      set(oa_typed_lines_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/typed-lines")
+      file(MAKE_DIRECTORY "${oa_typed_lines_dir}")
+      file(WRITE "${oa_typed_lines_dir}/typed-lines.oamod.yaml"
+        "oamod: 1\n"
+        "id: typed-lines\n"
+        "name: Typed lines\n"
+        "version: \"1.0\"\n"
+        "requires: {base: ta-3.1c, catalogue: 1}\n"
+        "author: {name: unknown}\n"
+        "packaging: {revision: 1, date: 2026-12-25, packager: Open Annihilation}\n"
+        "hacks:\n"
+        "  ui.whiteboard: true\n")
+      file(WRITE "${oa_typed_lines_dir}/oakeys.yaml"
+        "oakeys: 1\n"
+        "id: typed-lines\n"
+        "name: \"Typed lines\"\n"
+        "version: \"1.0\"\n"
+        "author: {name: \"Open Annihilation\"}\n"
+        "tags: [grid]\n"
+        "base: oa-default\n"
+        "bindings:\n"
+        "  camera.zoom-in-key: [End]\n"
+        "  camera.zoom-out-key: [Delete]\n"
+        "  camera.zoom-reset: [Backspace]\n")
+      add_test(NAME native-typed-lines COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+        --skip-intro --mute --check-typed-lines
+        --mod "${oa_typed_lines_dir}/typed-lines.oamod.yaml"
+        --keys "${oa_typed_lines_dir}/oakeys.yaml"
+        --preferences-file "${oa_typed_lines_dir}/typed-lines.conf")
+      set_tests_properties(native-typed-lines PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+        WORKING_DIRECTORY "${oa_typed_lines_dir}"
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
       # Hardware cursor in a window, on the main menu and in a skirmish: off,
       # the game draws its cursor; on, the system's pointer is the game's

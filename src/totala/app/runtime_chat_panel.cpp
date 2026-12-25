@@ -18,7 +18,7 @@
 #include "oa/ui/gui_layout/gui_gadget.hpp"
 #include "oa/ui/hud/chat_panel.hpp"
 #include "oa/ui/hud/team_panels.hpp"
-#include "oa/ui/kit/input.hpp"
+#include "typed_line.hpp"
 
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -385,43 +385,11 @@ void say_in_battle(Runtime& runtime, std::string_view words, bool to_allies) {
 }
 
 std::string_view Runtime::chat_before_caret() const {
-    const std::string_view line = chat_buffer_;
-    return line.substr(0, line.size() - std::min(chat_after_caret_, line.size()));
+    return typed_line_before(chat_buffer_, chat_after_caret_);
 }
 
 std::string_view Runtime::chat_after_caret() const {
     return std::string_view(chat_buffer_).substr(chat_before_caret().size());
-}
-
-void Runtime::type_chat_text(std::string_view text) {
-    chat_buffer_.insert(chat_before_caret().size(), text);
-}
-
-std::optional<oa::ui::kit::Key> Runtime::chat_edit_key(SDL_Keycode key) {
-    using oa::ui::kit::Key;
-    switch (key) {
-    case SDLK_BACKSPACE:
-        return Key::backspace;
-    case SDLK_DELETE:
-        return Key::delete_forward;
-    case SDLK_LEFT:
-        return Key::left;
-    case SDLK_RIGHT:
-        return Key::right;
-    case SDLK_HOME:
-        return Key::home;
-    case SDLK_END:
-        return Key::end;
-    default:
-        return std::nullopt;
-    }
-}
-
-void Runtime::edit_chat_line(oa::ui::kit::Key key) {
-    oa::ui::kit::TextField line{chat_buffer_, chat_before_caret().size()};
-    std::ignore = oa::ui::kit::edit_text(line, key);
-    chat_after_caret_ = line.text.size() - line.caret;
-    chat_buffer_ = std::move(line.text);
 }
 
 void Runtime::draw_typed_field(

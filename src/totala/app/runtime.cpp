@@ -1297,6 +1297,11 @@ std::optional<int> Runtime::begin_run() {
             flush_preferences();
             return 0;
         }
+        if (options_.check_typed_lines) {
+            check_typed_lines();
+            flush_preferences();
+            return 0;
+        }
         if (options_.check_hardware_cursor) {
             check_hardware_cursor();
             flush_preferences();

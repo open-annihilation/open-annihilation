@@ -14,7 +14,6 @@
 #include "oa/app/mcp_quit.hpp"
 #include "oa/ui/frontend_multiplayer/screens.hpp"
 #include "oa/media/intro_player.hpp"
-#include "oa/present/typed_text.hpp"
 #include "oa/ui/gui_input.hpp"
 #include "oa/ui/gui_input/gadget_panel.hpp"
 #include "oa/ui/gui_input/tab_order.hpp"
@@ -172,13 +171,8 @@ void Runtime::handle_sdl_event(SDL_Event& event, bool& running) {
         return;
     if (event.type == SDL_EVENT_TEXT_EDITING && match_question_open())
         return;
-    if (whiteboard_text(event))
-        return;
-    if (event.type == SDL_EVENT_TEXT_INPUT && chat_composing_) {
-        type_chat_text(
-            oa::present::typed_characters(event.text.text, oa::present::TypedCharacters::text)
-        );
-        chat_composition_.clear();
+    if (event.type == SDL_EVENT_TEXT_INPUT && typing_match_line()) {
+        type_match_line(event.text.text);
         return;
     }
     // The input method's composition shows at the chat line's caret until
@@ -187,7 +181,7 @@ void Runtime::handle_sdl_event(SDL_Event& event, bool& running) {
         chat_composition_ = text_composition_;
         return;
     }
-    // The save dialog shows it at the end of the name being typed, and the
+    // The save dialog shows it at the caret of the name being typed, and the
     // battle room at the end of its chat line.
     if (event.type == SDL_EVENT_TEXT_EDITING && save_dialog_open()) {
         compose_save_name(text_composition_);

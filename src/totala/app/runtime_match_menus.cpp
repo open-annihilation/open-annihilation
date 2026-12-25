@@ -37,6 +37,7 @@
 #include "oa/ui/hud/resource_bar.hpp"
 #include "oa/app/view_rules.hpp"
 #include "engine_settings_state.hpp"
+#include "typed_line.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -507,9 +508,12 @@ struct LoadGameOverlay {
     std::vector<std::string_view> side_views; // saves.side_names, over side_names
     ScreenContext* context = nullptr;         // valid during a hook
     int32_t pressed_row = -1;                 // the GAMES row the left button went down on
-    // The input method's composition shown at the end of GAMENAME, as much
+    // The input method's composition shown at the caret of GAMENAME, as much
     // of it as fits; it is no part of the name a save is written under.
     std::string composition;
+    // The bytes of GAMENAME after its caret, whole characters: zero at the
+    // name's end, where a chosen save's name starts it.
+    std::size_t name_after = 0;
 };
 
 LoadGameOverlay& load_overlay() {
@@ -520,6 +524,7 @@ LoadGameOverlay& load_overlay() {
 void load_overlay_bind(ScreenContext* ctx, LoadGameOverlay& overlay) {
     overlay.bound = true;
     overlay.composition.clear();
+    overlay.name_after = 0;
     try {
         auto parsed = oa::ui::gui_layout::parse(
             ctx->assets->read(oa::data::defs::gui_path("loadgame.gui")).bytes,
@@ -644,6 +649,7 @@ int save_overlay_result(
         return 1;
     }
     case ui::SaveDialogAction::refreshed:
+        overlay.name_after = 0;
         return 1;
     default:
         return 1;
@@ -692,13 +698,14 @@ oa::present::TypedCharacters save_name_characters() {
                                                   : oa::present::TypedCharacters::ascii_file_name;
 }
 
-/// Takes the input method's composition away from the end of the name.
+/// Takes the input method's composition away from the name's caret.
 ///
 /// @param[in,out] overlay the bound save dialog
 /// @param[in,out] text the name field's text
 void drop_save_composition(LoadGameOverlay& overlay, std::string& text) {
-    if (!overlay.composition.empty() && text.ends_with(overlay.composition))
-        text.resize(text.size() - overlay.composition.size());
+    const auto before = typed_line_before(text, overlay.name_after);
+    if (before.ends_with(overlay.composition))
+        text.erase(before.size() - overlay.composition.size(), overlay.composition.size());
     overlay.composition.clear();
 }
 
@@ -730,11 +737,12 @@ int save_overlay_enter(ScreenContext* ctx, LoadGameOverlay& overlay, int32_t con
 
 // Typing edits GAMENAME up to its length, in whole characters of the
 // scripts save_name_characters gives; the characters no file's name may
-// hold are not taken. Backspace takes the last character away, Return saves
-// under the name and Escape leaves the dialog. While the ring shows on
-// DELETE or CANCEL, Return presses that button instead. Left, Right, Home
-// and End stay with the name. Tab, Shift+Tab and the list keys are the menu
-// actions, so they move.
+// hold are not taken. Backspace, Delete, Left, Right, Home and End edit the
+// name at its caret (edit_typed_line), whatever else the player's layout
+// gives them, and a paste goes in there as typing does. Return saves under
+// the name and Escape leaves the dialog. While the ring shows on DELETE or
+// CANCEL, Return presses that button instead. Tab, Shift+Tab and the list
+// keys are the menu actions, so they move.
 int save_overlay_key(ScreenContext* ctx, LoadGameOverlay& overlay, const ScreenInput& input) {
     const auto field = save_name_field(overlay);
     if (!field)
@@ -742,18 +750,28 @@ int save_overlay_key(ScreenContext* ctx, LoadGameOverlay& overlay, const ScreenI
     const auto index = ui::panel_find(overlay.panel, "GAMENAME");
     auto& control = *field->control;
     std::string text(ui::control_text(control));
-    if (input.kind == ScreenInputKind::text && input.text != nullptr) {
+    const auto type = [&](std::string_view typed) {
         drop_save_composition(overlay, text);
-        std::ignore =
-            oa::present::take_typed_text(text, input.text, save_name_characters(), field->limits);
+        std::ignore = oa::present::take_typed_text(
+            text, overlay.name_after, typed, save_name_characters(), field->limits
+        );
+        ui::set_control_text(control, text);
+        return 1;
+    };
+    if (input.kind == ScreenInputKind::text && input.text != nullptr)
+        return type(input.text);
+    if (input.kind != ScreenInputKind::key_down)
+        return 1;
+    if (const auto edit = typed_line_key(input.key)) {
+        drop_save_composition(overlay, text);
+        edit_typed_line(text, overlay.name_after, *edit);
         ui::set_control_text(control, text);
         return 1;
     }
-    if (input.kind != ScreenInputKind::key_down)
-        return 1;
-    if (input.key == SDLK_BACKSPACE && oa::present::erase_last_character(text)) {
-        ui::set_control_text(control, text);
-    } else if (input.key == SDLK_RETURN) {
+    if (const auto line =
+            static_cast<const Runtime*>(ctx->host)->pasted_line(input.key, input.modifiers))
+        return type(*line);
+    if (input.key == SDLK_RETURN) {
         const std::string_view ringed_name =
             static_cast<const Runtime*>(ctx->host)->load_dialog_ringed_button();
         const int32_t ringed_index =
@@ -911,6 +929,7 @@ int load_overlay_event(ScreenContext* ctx, void*) {
                 static_cast<int16_t>(row);
             overlay.context = ctx;
             ui::savegame_on_games_selected(panel, overlay.saves);
+            overlay.name_after = 0;
             overlay.context = nullptr;
             // The list steps from the row pressed when an arrow moves it.
             runtime.select_frontend_list_row("GAMES", static_cast<std::size_t>(row));
@@ -1030,7 +1049,8 @@ void load_overlay_draw(ScreenContext* ctx, void*) {
              rect->right - rect->left + 1,
              rect->bottom - rect->top + 1},
             ui::control_text(*name),
-            overlay.composition
+            overlay.composition,
+            overlay.name_after
         );
 }
 
@@ -1040,10 +1060,13 @@ void Runtime::draw_save_name(
     renderer::Surface& surface,
     const renderer::SourceRect& rect,
     std::string_view text,
-    std::string_view composition
+    std::string_view composition,
+    std::size_t after
 ) const {
-    if (!composition.empty() && text.ends_with(composition))
-        text.remove_suffix(composition.size());
+    std::string_view before = typed_line_before(text, after);
+    const std::string_view rest = text.substr(before.size());
+    if (!composition.empty() && before.ends_with(composition))
+        before.remove_suffix(composition.size());
     else
         composition = {};
     const auto* cursor = &screen_palette()[renderer::text_cursor_entry * oa::palette_entry_bytes];
@@ -1051,8 +1074,9 @@ void Runtime::draw_save_name(
         surface,
         resources_,
         {.rect = rect,
-         .text = text,
+         .text = before,
          .composition = composition,
+         .after = rest,
          .focused = true,
          .cursor = {cursor[0], cursor[1], cursor[2]}}
     );
@@ -1481,10 +1505,11 @@ void Runtime::compose_save_name(std::string_view composition) {
         return;
     std::string text(ui::control_text(*field->control));
     drop_save_composition(overlay, text);
-    const std::size_t committed = text.size();
-    std::ignore =
-        oa::present::take_typed_text(text, composition, save_name_characters(), field->limits);
-    overlay.composition = text.substr(committed);
+    const std::size_t caret = typed_line_before(text, overlay.name_after).size();
+    const std::size_t shown = oa::present::take_typed_text(
+        text, overlay.name_after, composition, save_name_characters(), field->limits
+    );
+    overlay.composition = text.substr(caret, shown);
     ui::set_control_text(*field->control, text);
 }
 
@@ -1590,6 +1615,7 @@ bool Runtime::step_load_game_list(bool forward) {
         if (auto* list = ui::panel_control(overlay.panel, "GAMES")) {
             list->list_selection = static_cast<int16_t>(*row);
             ui::savegame_on_games_selected(overlay.panel, overlay.saves);
+            overlay.name_after = 0;
         }
     }
     rebuild_surface();

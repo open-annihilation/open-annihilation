@@ -1011,14 +1011,7 @@ bool Runtime::handle_match_hotkey(const SDL_KeyboardEvent& key) {
     // slowest; held ',' or '.' goes on turning the order panel's page, a page
     // and a nextbuildmenu with each repeat, as in 3.1c, taking the order page
     // into its turn as a press does; held zoom-in or zoom-out takes another
-    // wheel step about the battlefield's centre. Held Backspace goes on
-    // deleting from the chat line or a marker's text being typed, and the
-    // chat line's other editing keys go on too, as held keys go on typing in
-    // 3.1c; held letters arrive as repeated text.
-    const auto line_key = chat_composing_ ? chat_edit_key(key.key) : std::nullopt;
-    const bool edits_typed_text =
-        !question &&
-        (line_key.has_value() || (key.key == SDLK_BACKSPACE && whiteboard_input_.editing));
+    // wheel step about the battlefield's centre.
     const auto events = match_action_events();
     // Another key's press ends a run of presses of one group's key. A
     // modifier's own key does not: Alt may go down again between the two.
@@ -1048,7 +1041,12 @@ bool Runtime::handle_match_hotkey(const SDL_KeyboardEvent& key) {
         }
         return true;
     }
-    if (key.repeat && !edits_typed_text && !repeats_speed_or_page(events))
+    // The line being typed takes its editing keys and a paste first,
+    // whatever else the player's layout gives them. Held, they go on, as held
+    // keys go on typing in 3.1c; held letters arrive as repeated text.
+    if (!question && typing_match_line() && edit_match_line(key))
+        return true;
+    if (key.repeat && !repeats_speed_or_page(events))
         return false;
     if ((!question && take_whiteboard_chord(key)) || take_megamap_toggle(key))
         return true;
@@ -1077,8 +1075,6 @@ bool Runtime::handle_match_hotkey(const SDL_KeyboardEvent& key) {
                 close_chat_line();
             return true;
         }
-        if (line_key)
-            edit_chat_line(*line_key);
         return true;
     }
     // The surrender confirmation answers its accept action: Yes when a close

@@ -40,7 +40,7 @@ The hack takes no parameters.
 | --- | --- |
 | Left drag | Draws a line along the pointer's path. |
 | Left press on a marker, then drag | Moves the marker. A press lands on the last placed marker within 10 pixels. |
-| Left double-click | Opens a text editor on the marker there, or at that spot for a new marker. Enter or Escape closes it and keeps the text. A marker's text holds up to 64 bytes. |
+| Left double-click | Opens a text editor on the marker there, or at that spot for a new marker. Enter or Escape closes it and keeps the text. A marker's text holds up to 64 bytes, and is edited and pasted into as the chat line is ([typing.md](../../typing.md)). |
 | Middle button release | Places a dot (a marker without text). |
 | Right drag | Area erase: around each point of the path, removes marks within 50 pixels. |
 | Right double-click | Spot erase: removes marks within 10 pixels. |
@@ -80,6 +80,7 @@ Records go out in batches. A batch starts with a byte counting its records. A ma
 - `src/totala/app/runtime_whiteboard.cpp` takes the pointer, keys and text, and draws the marks. It also makes and applies batches through `Runtime::take_whiteboard_batch` and `Runtime::receive_whiteboard_batch`.
 - `NetworkPlay::net_frame` (`src/totala/app/netgame/runtime_net.cpp`) sends each frame's batches with `net_match_send_whiteboard`, and the match's `whiteboard_marks` hook hands it the batches to show (`src/totala/netgame/match/include/oa/netgame/match/net_match.hpp`). The match decides which batches are shown, in `handle_recorder_record` (`src/totala/netgame/match/src/net_match.cpp`).
 - Tests:
+  - `native-typed-lines` types, edits and pastes a marker's text, with the editing keys given to the camera by a layout.
   - `ui-hud-whiteboard` covers the records, batches, receiving and echo, erase squares and marker hits.
   - `whiteboard_marks_reach_allies` in `src/totala/netgame/match/tests/net_match_test.cpp` (ctest `net-match`) covers the message bytes, its frame of its own, who it goes to, and which batches are shown.
   - `native-net-loopback-whiteboard` plays a network game between two engines in one process under a profile with the recorder and this hack on: a line and a marker the host draws reach the joiner while the host allies it, with the marker echoed to its log, and stay away once the alliance is broken.

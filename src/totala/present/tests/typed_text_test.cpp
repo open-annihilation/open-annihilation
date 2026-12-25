@@ -66,7 +66,7 @@ void keeps_limits() {
     std::string text = "ab";
     OA_CHECK(
         present::take_typed_text(
-            text, std::string(middle) + std::string(writing) + "c", TypedCharacters::text, {6, 0}
+            text, 0, std::string(middle) + std::string(writing) + "c", TypedCharacters::text, {6, 0}
         ) == 3
     );
     OA_CHECK(text == "ab" + std::string(middle));
@@ -74,10 +74,28 @@ void keeps_limits() {
     text.clear();
     OA_CHECK(
         present::take_typed_text(
-            text, std::string(middle) + std::string(writing) + "xyz", TypedCharacters::text, {64, 3}
+            text,
+            0,
+            std::string(middle) + std::string(writing) + "xyz",
+            TypedCharacters::text,
+            {64, 3}
         ) == 7
     );
     OA_CHECK(text == std::string(middle) + std::string(writing) + "x");
+}
+
+void types_at_the_caret() {
+    // The text goes in before the characters after the caret, which count
+    // towards the limits and are never pushed out by them.
+    std::string text = "ab" + std::string(middle);
+    OA_CHECK(
+        present::take_typed_text(text, middle.size() + 1, "xyz", TypedCharacters::text, {7, 0}) == 2
+    );
+    OA_CHECK(text == "axyb" + std::string(middle));
+    OA_CHECK(present::take_typed_text(text, 0, "z", TypedCharacters::text, {7, 0}) == 0);
+    // A caret before the text's start is at its start.
+    OA_CHECK(present::take_typed_text(text, 99, "z", TypedCharacters::text, {64, 6}) == 1);
+    OA_CHECK(text == "zaxyb" + std::string(middle));
 }
 
 void erases_whole_characters() {
@@ -97,6 +115,7 @@ int main() {
     takes_characters();
     reads_typed_characters();
     keeps_limits();
+    types_at_the_caret();
     erases_whole_characters();
     return oa::test::check_exit_status();
 }

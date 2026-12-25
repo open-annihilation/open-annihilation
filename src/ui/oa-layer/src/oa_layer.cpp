@@ -48,6 +48,7 @@
 #include "oa/ui/library/library.hpp"
 #include "oa/ui/library/text.hpp"
 #include "oa/ui/oa_layer/family_ring.hpp"
+#include "oa/ui/oa_layer/key_services.hpp"
 #include "oa/ui/paint/painter.hpp"
 
 #include <SDL3/SDL.h>
@@ -3526,10 +3527,7 @@ OaLayer::hand_input(LayerScreen& screen, const LayerView& seen, const ScreenInpu
         // Paste gives a focused field the clipboard's text up to its first
         // line break, as typed text arrives. With no field, the key goes on.
         if (action == "ui.screen-paste" && screen.text_field()) {
-            char* clipboard = SDL_GetClipboardText();
-            std::string pasted = clipboard != nullptr ? clipboard : "";
-            SDL_free(clipboard);
-            pasted = pasted.substr(0, pasted.find_first_of("\r\n"));
+            const std::string pasted = clipboard_line();
             if (pasted.empty())
                 return LayerAnswer::none;
             return screen.text(pasted);

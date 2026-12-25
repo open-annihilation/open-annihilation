@@ -700,6 +700,8 @@ struct Options {
     bool check_kill_board = false;
     // Latches Shift and Space from a scratch layout, then sticky Ctrl and Alt.
     bool check_key_latches = false;
+    // Edits and pastes into the chat line, a marker's text and a save's name.
+    bool check_typed_lines = false;
     // Shows the game's cursor as the system's pointer on the menu and in a skirmish.
     bool check_hardware_cursor = false;
     // Holds self-destruct and the surrender question's Yes for the long-press time.

@@ -472,6 +472,7 @@ const std::vector<FlagCase>& flag_cases() {
         {"--check-side-column", &Options::check_side_column, {}},
         {"--check-match-bars", &Options::check_match_bars, {}},
         {"--check-key-latches", &Options::check_key_latches, {}},
+        {"--check-typed-lines", &Options::check_typed_lines, {}},
         {"--check-hardware-cursor", &Options::check_hardware_cursor, {}},
         {"--check-hold-confirm", &Options::check_hold_confirm, {}},
         {"--check-order-wheel", &Options::check_order_wheel, {}},

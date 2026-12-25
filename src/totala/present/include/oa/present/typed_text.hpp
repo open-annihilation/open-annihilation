@@ -58,19 +58,25 @@ struct TypedLimits {
 ///         out
 [[nodiscard]] std::string typed_characters(std::string_view typed, TypedCharacters kind);
 
-/// Adds typed text to a field's text, whole characters at a time, while the
-/// text stays within the field's limits.
+/// Puts typed text into a field's text at its caret, whole characters at a
+/// time, while the text stays within the field's limits.
 ///
 /// The characters the field refuses are left out; the first character that
 /// would take the text past a limit, and the rest after it, are not taken.
 ///
 /// @param[in,out] text the field's text, UTF-8
+/// @param after the bytes of the text after the caret, whole characters; the
+///        caret stays before them
 /// @param typed UTF-8, as the platform sends it
 /// @param kind which characters the field takes
 /// @param limits the most the field holds
 /// @return the bytes added
 std::size_t take_typed_text(
-    std::string& text, std::string_view typed, TypedCharacters kind, TypedLimits limits
+    std::string& text,
+    std::size_t after,
+    std::string_view typed,
+    TypedCharacters kind,
+    TypedLimits limits
 );
 
 /// Removes the last character of a field's text, for the erase key.

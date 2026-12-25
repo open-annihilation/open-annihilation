@@ -6031,10 +6031,16 @@ into the records and decisions of the modules that carry them out, and
   the input method's composition at its caret, underlined
   (`oa::present::modern_text_underline`, `underline_typed_composition`),
   until it is committed, and
-  Backspace in the chat line and on the whiteboard takes a whole
-  character. In the chat line Home, End, Left and Right move the caret, and
-  Delete takes the character after it, as in 3.1c's text field
-  (`edit_chat_line`).
+  Backspace takes a whole character. In the chat line, a whiteboard
+  marker's text and the save dialog's name Home, End, Left and Right move
+  the caret, and Delete takes the character after it, as in 3.1c's text
+  field (`typed_line.hpp`), whatever else the player's layout gives those
+  keys. The Paste action's keys (`ui.screen-paste`) put the clipboard's text
+  up to its first line break in at the caret, as much of it as the line
+  holds: 255 bytes of game text in the chat line, 64 in a marker's, and the
+  field's own length in a name (`Runtime::pasted_line`). 3.1c's field puts
+  the pasted text in place of the whole line. `native-typed-lines`
+  (`--check-typed-lines`, `runtime_typed_line_check.cpp`) edits all three.
 - **Game text** (the Language settings, `text_style`): the match's
   text, what players type and send and their names are drawn as
   `oa/present/game_text.hpp` lays them out (`runtime_game_text.cpp`): with

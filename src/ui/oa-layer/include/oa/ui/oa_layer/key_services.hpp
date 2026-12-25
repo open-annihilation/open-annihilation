@@ -42,6 +42,12 @@ namespace oa::ui::oa_layer {
     uint16_t modifiers
 );
 
+/// Returns the clipboard's text up to its first line break, as a paste into
+/// a field of one line takes it.
+///
+/// @return the text, UTF-8; empty without one
+[[nodiscard]] std::string clipboard_line();
+
 /// Returns the words of a latched action's chip, in the player's language.
 ///
 /// @param id the action

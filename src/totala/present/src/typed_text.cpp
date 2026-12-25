@@ -5,6 +5,7 @@
 
 #include "oa/present/game_text.hpp"
 
+#include <algorithm>
 #include <string_view>
 
 namespace oa::present {
@@ -76,21 +77,25 @@ std::string typed_characters(std::string_view typed, TypedCharacters kind) {
 }
 
 std::size_t take_typed_text(
-    std::string& text, std::string_view typed, TypedCharacters kind, TypedLimits limits
+    std::string& text,
+    std::size_t after,
+    std::string_view typed,
+    TypedCharacters kind,
+    TypedLimits limits
 ) {
-    const std::size_t before = text.size();
+    const std::size_t caret = text.size() - std::min(after, text.size());
     std::size_t characters = character_count(text);
+    std::size_t fits = 0;
     const std::string taken = typed_characters(typed, kind);
     for (std::size_t at = 0; at < taken.size();) {
-        const std::size_t bytes = first_character(std::string_view(taken).substr(at)).bytes;
-        if (text.size() + bytes > limits.bytes ||
-            (limits.characters != 0 && characters + 1 > limits.characters))
+        at += first_character(std::string_view(taken).substr(at)).bytes;
+        if (text.size() + at > limits.bytes ||
+            (limits.characters != 0 && ++characters > limits.characters))
             break;
-        text.append(taken, at, bytes);
-        ++characters;
-        at += bytes;
+        fits = at;
     }
-    return text.size() - before;
+    text.insert(caret, taken, 0, fits);
+    return fits;
 }
 
 bool erase_last_character(std::string& text) noexcept {

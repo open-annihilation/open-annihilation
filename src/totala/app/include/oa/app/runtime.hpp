@@ -1385,20 +1385,31 @@ class Runtime final : public menu::Host,
     /// @return true while that screen is up with nothing to load
     [[nodiscard]] bool load_game_message_only() const;
 
-    /// Draws the save dialog's name as 3.1c draws it: lit, with the bar after it.
+    /// Returns what a key pastes into a line being typed: the clipboard's text up to its
+    /// first line break, for a key the player's layout gives Paste (ui.screen-paste).
+    /// [runtime_typed_line.cpp]
+    ///
+    /// @param key the SDL keycode
+    /// @param sdl_mods the SDL modifier bits
+    /// @return the text, empty when the clipboard has none; nothing for any other key
+    [[nodiscard]] std::optional<std::string> pasted_line(uint32_t key, uint16_t sdl_mods) const;
+
+    /// Draws the save dialog's name as 3.1c draws it: lit, with the bar at its caret.
     ///
     /// Typing lands in the name whichever control Tab is on, so the bar always
     /// shows.
     ///
     /// @param[in,out] surface the drawn screen
     /// @param rect the name field, in the surface's pixels
-    /// @param text the name, the input method's composition at its end
+    /// @param text the name, the input method's composition at its caret
     /// @param composition that composition; empty while there is none
+    /// @param after the bytes of the name after its caret
     void draw_save_name(
         renderer::Surface& surface,
         const renderer::SourceRect& rect,
         std::string_view text,
-        std::string_view composition
+        std::string_view composition,
+        std::size_t after
     ) const;
 
     /// Replaces the text of a label on the current screen.
@@ -2526,6 +2537,13 @@ class Runtime final : public menu::Host,
     ///
     /// Throws std::runtime_error on a failure. [runtime_key_latches_check.cpp]
     void check_key_latches();
+
+    /// Runs --check-typed-lines: the editing keys, typing and a paste in a skirmish's chat
+    /// line, its save dialog's name and a whiteboard marker's text.
+    ///
+    /// Needs a profile with ui.whiteboard on. Throws std::runtime_error on a failure.
+    /// [runtime_typed_line_check.cpp]
+    void check_typed_lines();
 
     /// Checks the Hardware cursor setting in a window, on the main menu and
     /// in a skirmish: off, the game draws its cursor and the system's
@@ -5898,7 +5916,7 @@ class Runtime final : public menu::Host,
     /// @return true for a key press the composition takes, which no screen may see
     bool take_composition_event(const SDL_Event& event);
 
-    /// Shows the input method's composition at the end of the save dialog's name, in place of
+    /// Shows the input method's composition at the caret of the save dialog's name, in place of
     /// the one shown before; committed text replaces it. [runtime_match_menus.cpp]
     ///
     /// @param composition UTF-8; empty takes the shown one away
@@ -20001,12 +20019,6 @@ class Runtime final : public menu::Host,
     /// @return true when the whiteboard took the key
     bool take_whiteboard_chord(const SDL_KeyboardEvent& key);
 
-    /// Takes typed text into ui.whiteboard's open text editor.
-    ///
-    /// @param event the text event
-    /// @return true when the editor took it
-    bool whiteboard_text(const SDL_Event& event);
-
     /// Draws ui.whiteboard's lines and markers over the battlefield, where
     /// the frame draws their map points.
     ///
@@ -20408,25 +20420,23 @@ class Runtime final : public menu::Host,
     /// Returns the line being typed after its caret.
     [[nodiscard]] std::string_view chat_after_caret() const;
 
-    /// Puts typed text into the chat line at its caret.
+    /// Tells whether a line is being typed over the match: a marker's text on the
+    /// whiteboard, or the chat line. [runtime_typed_line.cpp]
+    [[nodiscard]] bool typing_match_line() const;
+
+    /// Puts typed or pasted text into the line being typed over the match, at its caret, up
+    /// to the most game text the line holds. A marker's text has the keyboard ahead of the
+    /// chat line. [runtime_typed_line.cpp]
     ///
     /// @param text the text, UTF-8
-    void type_chat_text(std::string_view text);
+    void type_match_line(std::string_view text);
 
-    /// Returns what a key does to the line being typed in the chat line.
+    /// Applies an editing key (typed_line_key) or a paste to the line being typed over the
+    /// match. [runtime_typed_line.cpp]
     ///
-    /// @param key the key
-    /// @return the editing key; none for a key that does not edit a line
-    [[nodiscard]] static std::optional<oa::ui::kit::Key> chat_edit_key(SDL_Keycode key);
-
-    /// Applies an editing key to the chat line, as 3.1c's text field takes it.
-    ///
-    /// Backspace and Delete take the character before and after the caret,
-    /// Left and Right move it by a character, and Home and End to the
-    /// line's ends.
-    ///
-    /// @param key the editing key
-    void edit_chat_line(oa::ui::kit::Key key);
+    /// @param key the key's press or its repeat
+    /// @return true when the key edits a line, whether or not the line changed
+    bool edit_match_line(const SDL_KeyboardEvent& key);
 
     /// Draws the part of the chat panel that lies over the battlefield.
     void draw_chat_panel_over_battlefield();
