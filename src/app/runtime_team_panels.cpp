@@ -138,6 +138,17 @@ void place_from_edges(oa::ui::gui_layout::Layout& layout) {
     }
 }
 
+/// Tells whether a panel is laid out for a screen larger than 640x480: its
+/// root, placed from the edges of the 640x480 screen, starts off that screen,
+/// or is larger than it.
+///
+/// @param root the panel's root, placed (place_from_edges)
+/// @return whether it is laid out for a larger screen
+bool laid_out_for_larger_screen(const oa::ui::gui_layout::CommonFields& root) {
+    return root.x < 0 || root.y < 0 || root.width > kSourceScreenWidth ||
+           root.height > kSourceScreenHeight;
+}
+
 /// The share panel's added switches and the command each gives.
 struct ShareSwitch {
     const char* gadget{};
@@ -273,9 +284,21 @@ void Runtime::forget_team_panel() {
 bool Runtime::load_team_panel(const char* file, bool back_tile_face) {
     if (!match_ || !load_match_hud_layout(oa::data::defs::gui_path(file)))
         return false;
+    if (match_hud_->layout.gadgets.empty())
+        return false;
+    const auto& root = match_hud_->layout.gadgets.front().common;
+    const oa::ui::display_layout::Point authored{root.x, root.y};
     place_from_edges(match_hud_->layout);
-    if (back_tile_face)
+    if (laid_out_for_larger_screen(root)) {
+        // A panel laid out for a screen larger than 640x480 is drawn at its
+        // own size, its root placed from the edges of the screen it is shown
+        // on (placed_panel_area); its records are drawn in the middle of the
+        // 640x480 interface.
+        place_match_panel(oa::ui::gui_input::panel_flag::centre, back_tile_face);
+        match_hud_own_size_root_ = authored;
+    } else if (back_tile_face) {
         draw_match_panel_back_tile();
+    }
     // The loader gives the focus from where the panel is placed.
     match_hud_focus_ = loaded_panel_focus();
     // The panel's first draw, where it is placed, binds its scroll bars.

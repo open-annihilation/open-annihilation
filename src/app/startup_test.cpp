@@ -505,6 +505,7 @@ const std::vector<FlagCase>& flag_cases() {
         {"--check-build-past-edge", &Options::check_build_past_edge, {}},
         {"--check-build-preview", &Options::check_build_preview, {}},
         {"--check-dialog-backdrop", &Options::check_dialog_backdrop, {}},
+        {"--check-share-dialog-size", &Options::check_share_dialog_size, {}},
         {"--check-pointer-interfaces", &Options::check_pointer_interfaces, {}},
         {"--check-key-timing", &Options::check_key_timing, {}},
         {"--check-pointer-keys", &Options::check_pointer_keys, {}},

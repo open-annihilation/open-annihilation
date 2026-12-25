@@ -6958,7 +6958,11 @@ class Runtime final : public menu::Host,
     /// The panel keeps the side column's scale and is centred as it was
     /// placed: on the whole match canvas, or right of the drawn side column,
     /// as 3.1c centres it on its screen or right of the strip; on a 640x480
-    /// window that is the panel's own position.
+    /// window that is the panel's own position. A team panel laid out for a
+    /// screen larger than 640x480 (load_team_panel) is shown at its own size
+    /// instead, its root placed from the canvas's edges as 3.1c places a
+    /// panel on its screen: a negative position counts from the right or
+    /// bottom edge, and an axis on which it runs past the canvas is centred.
     ///
     /// @return the panel's rectangle in canvas pixels, or nothing when no such
     ///         panel shows
@@ -7334,7 +7338,9 @@ class Runtime final : public menu::Host,
     /// Loads a team menu or panel as the match HUD over the running match.
     ///
     /// A panel whose root lies at a negative position is placed from the
-    /// bottom or right edge of the 640x480 screen. The in-game menu counts as
+    /// bottom or right edge of the 640x480 screen. A panel whose root then
+    /// starts off that screen or is larger than it, laid out for a larger
+    /// one, is drawn at its own size (placed_panel_area). The in-game menu counts as
     /// open (match_paused_), which blocks the battlefield's input; a team
     /// panel holds no match (match_clock_steps).
     ///
@@ -20676,6 +20682,16 @@ class Runtime final : public menu::Host,
     ///
     /// @return 0, or 77 where the machine cannot run the accelerated tiers
     int check_dialog_backdrop();
+
+    /// Checks the share dialog's size and place in a 1024x768 window over a
+    /// skirmish: SHARE.GUI as the game ships it keeps the interface's scale
+    /// and its place on the 640x480 screen; the same dialog with its root at
+    /// 400 across and 600 up from the bottom, written under --mod-dir as a
+    /// mod laid out for 1024x768 has it, is drawn at its own size at
+    /// (400, 168), the frame showing its pixels one to one there, and a press
+    /// on the middle of its OK lands on OK. Writes the frame to --snapshot
+    /// when given. Throws std::runtime_error on a failure.
+    void check_share_dialog_size();
     // Chat line and "+command" console (runtime_console.cpp).
 
     /// Returns the match's console, binding it to the running match's world on first use.
@@ -24207,6 +24223,11 @@ class Runtime final : public menu::Host,
     // How place_match_panel placed match_hud_ (panel_flag::beside_hud or
     // panel_flag::centre), or 0 for a panel at its own position.
     uint32_t match_hud_placement_ = 0;
+    // The root position a team panel laid out for a screen larger than
+    // 640x480 gives in its GUI file, which placed_panel_area places it by on
+    // the canvas at its own size; nothing for a panel drawn at the
+    // interface's scale.
+    std::optional<oa::ui::display_layout::Point> match_hud_own_size_root_;
     // The panel the match dialog in match_hud_ opened over (open_match_dialog).
     std::optional<MatchPanelUnder> match_panel_under_;
     // The panels kept drawn under the match HUD panel and the panel kept
