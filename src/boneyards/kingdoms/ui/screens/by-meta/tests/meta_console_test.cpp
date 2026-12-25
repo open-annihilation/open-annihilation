@@ -468,6 +468,10 @@ void check_visits(Yard& yard, bool returning) {
         walk(yard, "bymetawarconsole", window.controls, ways, war_back);
     }
     click_on(yard, "GatheringName", "People");
+    // Escape stays in the war room.
+    yard.key(kEscape);
+    yard.step(2);
+    OA_CHECK(yard.on("bymetawarconsole"));
     // Back is walked last: it leaves the Boneyards from its war room.
     walk(yard, "bymetawarconsole", all_but(kWarControls, "Back"), war_ways, war_back);
     click_on(yard, "GatheringName", "Back");
@@ -681,13 +685,22 @@ void check_first_visit(Yard& yard) {
     OA_CHECK(yard.on("bymetawarconsole"));
 }
 
-/// Back on the meta console itself leaves the Boneyards.
+/// Back on the meta console itself leaves the Boneyards, and Escape does not: it
+/// closes the box that asks, and pressed again does nothing.
 void check_back(Yard& yard) {
     OA_CHECK(yard.on("bypagemessagedialogue"));
     yard.click("Ok");
     enter(yard);
     OA_CHECK(yard.on("bymetaconsole"));
     (void)yard.sent();
+    click_on(yard, "TName", "WarRoom");
+    OA_CHECK(yard.on("bymetaleave"));
+    for (int press = 0; press < 3; ++press) {
+        yard.key(kEscape);
+        yard.step(2);
+        OA_CHECK(yard.on("bymetaconsole"));
+    }
+    OA_CHECK(yard.sent().empty());
     click_on(yard, "TName", "Back");
     yard.step(2);
     OA_CHECK(yard.on("selectgame") && !yard.screens.in_war_room());

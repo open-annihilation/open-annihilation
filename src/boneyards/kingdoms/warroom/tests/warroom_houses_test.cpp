@@ -375,8 +375,11 @@ void check_ways_out(Yard& yard) {
     yard.click("MetaWarConsole");
     yard.step(4);
     enter();
-    // Escape presses the way out.
+    // Escape stays in the house, and the way out leaves.
     yard.key(kEscape);
+    yard.step(4);
+    OA_CHECK(yard.on(kHonour));
+    yard.click("Back");
     yard.step(4);
     OA_CHECK(yard.on("selectgame"));
 }

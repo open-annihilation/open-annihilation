@@ -523,6 +523,13 @@ void check_every_control(Yard& yard) {
     yard.press(yard.centre("Back"));
     yard.release({300, 200});
     OA_CHECK(yard.on(kConsole));
+    // Escape closes the box in front. Pressed again it does nothing: only Back leaves.
+    yard.click("PageAction");
+    OA_CHECK(yard.on(kPage));
+    for (int press = 0; press < 3; ++press) {
+        yard.key(kEscape);
+        OA_CHECK(yard.on(kConsole) && yard.session.console().is_open());
+    }
     yard.click("Back");
     OA_CHECK(yard.on("selectgame") && !yard.screens.in_war_room());
     yard.session.leave();

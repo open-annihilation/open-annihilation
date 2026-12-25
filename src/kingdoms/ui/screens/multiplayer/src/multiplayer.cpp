@@ -2681,10 +2681,14 @@ Action Screens::key(int32_t code) {
     }
     std::string_view name = code == enter ? "Ok" : "Cancel";
     if (s.on_dialogue()) {
+        // A whole screen of the War Room stays for Escape. Its way out signs the player out, and
+        // only a press on it does that.
+        if (code == escape && find(s.active(), "Back"))
+            return Action::none;
         // The panel names its buttons for the two keys; some name one they do not have.
         const std::string_view own = code == enter ? s.active().enter_key : s.active().escape_key;
         constexpr std::string_view accept[] = {"Okay", "Ok"};
-        constexpr std::string_view leave[] = {"Cancel", "Okay", "Back"};
+        constexpr std::string_view leave[] = {"Cancel", "Okay"};
         if (!own.empty() && find(s.active(), own))
             name = own;
         else

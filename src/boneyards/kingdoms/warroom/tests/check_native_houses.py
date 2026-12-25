@@ -50,6 +50,7 @@ PENDING = click(202, 109)
 ACTION = click(130, 369)
 WAR_ROOM = click(565, 432)
 ESCAPE = key(27, 41)
+BACK = click(80, 54)
 
 LIST_TOP = 141
 ROW_HEIGHT = 17
@@ -242,7 +243,7 @@ def main():
     check(
         command, NAME,
         [*ENTER_HOUSE, ONLINE, None, OVERVIEW, None, MEMBERS, None, click(*row(1)), *WAIT, DOWN,
-         *WAIT, *boot, *accept_all, WAR_ROOM, *WAIT, ESCAPE, *WAIT],
+         *WAIT, *boot, *accept_all, WAR_ROOM, *WAIT, BACK, *WAIT],
         None,
         extra=extra,
         ordered=[

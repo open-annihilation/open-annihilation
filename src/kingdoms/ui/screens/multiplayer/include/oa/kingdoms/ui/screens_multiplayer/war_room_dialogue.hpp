@@ -173,7 +173,8 @@ class WarRoomDialogue {
     virtual void press(formats::gui::Widget& panel, std::string_view control) = 0;
 
     /// Closes the dialogue showing without sending anything. Escape does this
-    /// on a panel without a button for it.
+    /// on a box without a button for it, and nothing on a screen with a way
+    /// out of the Boneyards.
     virtual void dismiss() = 0;
 
     /// Takes the next sentence for the player, who reads it in their language.

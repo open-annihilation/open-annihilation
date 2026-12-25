@@ -173,8 +173,11 @@ void check_news(Yard& yard) {
     OA_CHECK(yard.on(kNews) && yard.page() == arena);
     yard.go("ActionButton");
     OA_CHECK(yard.on(kSearch));
-    yard.key(kEscape);
-    OA_CHECK(yard.on(kNews));
+    // The second Escape finds no box, and the news stay.
+    for (int press = 0; press < 2; ++press) {
+        yard.key(kEscape);
+        OA_CHECK(yard.on(kNews));
+    }
     // The entry takes fifteen characters.
     yard.go("ActionButton");
     yard.screens.type("a word far too long");
@@ -393,7 +396,9 @@ int main() {
         check_controls(yard, kNews, false);
         check_help(yard);
         check_controls(yard, kHelp, false);
-        // The way out leaves the Boneyards.
+        // Escape stays, and the way out leaves the Boneyards.
+        yard.key(kEscape);
+        OA_CHECK(yard.on(kHelp));
         yard.go("Back");
         OA_CHECK(yard.on("selectgame") && !yard.screens.in_war_room());
         yard.session.leave();

@@ -9,8 +9,10 @@ The session opens with the Kingdoms profile (port 9120, HousesManager), the
 update console (byupdateconsole) plays its placeholder pass into the login
 console (byloginconsole), and a name and a password typed key by key and one
 press of Okay log in: the replay gives the dossier, with which the War Room
-console opens and tells a new player of the Crusades in a box. Its Back
-leaves, and the session closes once the replay has received the logout.
+console opens and tells a new player of the Crusades in a box. Escape closes
+the box. Escape and a gamepad's B then do nothing on the War Room, the news, the
+help and the map. Back leaves, and the session closes once the replay has
+received the logout.
 
 Further runs read the composed frame: the update list and its bar change as
 the pass runs, the server list is not blank, a refused password shows in the
@@ -41,6 +43,12 @@ from battle_steps import check, click, key, native_offline  # noqa: E402
 NAME = "native-kingdoms-warroom-entry"
 WIDTH, HEIGHT = 640, 480
 ESCAPE = key(27, 41)
+PAD_B = [{"kind": kind, "button": "b"} for kind in ("pad_down", "pad_up")]
+# Middles of the consoles' ways to the news, the map, the help and out.
+NEWS = click(74, 432)
+METAGAME = click(141, 432)
+HELP = click(498, 432)
+BACK = click(80, 54)
 
 # The boxes of the frame the checks read: x, y, width, height.
 UPDATE_LIST = (232, 163, 154, 108)
@@ -170,8 +178,12 @@ def refuse_missing_replay(command, folder):
 def check_entry(command, replay):
     """The typed login reaches the War Room console, and Back leaves."""
     steps = ENTER + PASS + login("oa_check", "secret") + [None] * 10
-    # The first Escape closes the box, the second is Back.
-    steps += [ESCAPE, None, ESCAPE, *[None] * 5]
+    # The first Escape closes the box. After it Escape and B do nothing on any screen.
+    stay = [ESCAPE, ESCAPE, None, PAD_B, None, PAD_B, *[None] * 5]
+    steps += [ESCAPE, *stay]
+    for way in (NEWS, HELP, METAGAME, NEWS):
+        steps += [way, *[None] * 16, *stay]
+    steps += [BACK, *[None] * 5]
     check(
         command, NAME, steps, None,
         extra=["--boneyards-replay", replay],
@@ -186,6 +198,10 @@ def check_entry(command, replay):
             "Multiplayer screen bywarconsole",
             "Multiplayer screen bypagemessagedialogue",
             "Multiplayer screen bywarconsole",
+            "Multiplayer screen bynniconsole",
+            "Multiplayer screen byhelpconsole",
+            "Multiplayer screen bymetaconsole",
+            "Multiplayer screen bynniconsole",
             "Multiplayer screen selectgame",
             "War Room: session closed (logout received for user 1).",
         ],

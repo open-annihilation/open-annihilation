@@ -744,6 +744,26 @@ void war_room_dialogues(oa::AssetStore& store) {
         );
     }
 
+    // Escape does nothing on a whole screen, however often. Only a press on its way out leaves.
+    dialogue.picture = {};
+    for (const char* whole :
+         {"bywarconsole",
+          "bymetawarconsole",
+          "bymetaconsole",
+          "bynniconsole",
+          "byhelpconsole",
+          "byhouseconsole_honor",
+          "byhouseconsole_terror"}) {
+        dialogue.name = whole;
+        OA_CHECK(screens.update() && screens.current() == whole);
+        dialogue.pressed.clear();
+        for (int press = 0; press < 3; ++press)
+            OA_CHECK(screens.key(27) == Action::none);
+        OA_CHECK(dialogue.pressed.empty() && dialogue.name == whole && screens.current() == whole);
+        static_cast<void>(click(screens, "Back"));
+        OA_CHECK(dialogue.pressed == std::vector<std::string>{"Back"});
+    }
+
     // It closes with the session's dialogue; one that is not installed is told of and dropped.
     dialogue.dismiss();
     OA_CHECK(screens.update() && screens.current() == "byupdateconsole");

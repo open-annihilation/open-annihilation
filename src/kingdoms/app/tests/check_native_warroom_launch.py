@@ -73,7 +73,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import native_offline  # noqa: E402
 import overlay_launch_check as overlay_check  # noqa: E402
-from battle_steps import click, key, leave_battle  # noqa: E402
+from battle_steps import click, leave_battle  # noqa: E402
 from check_native_pad_menus import pad  # noqa: E402
 from kingdoms_lan import addresses, type_keys, type_line  # noqa: E402
 
@@ -113,7 +113,6 @@ MAP_OF_FOUR = "abnar's terrace"
 ROOM_MAP = f"Kingdoms room {MAP}"
 SESSION = r"^Kingdoms game \d+ \S+ \d+ oa_host \d+ %s$"
 BATTLE_TICK = re.compile(r"^(?:Network battle at tick |Tick )(\d+)", re.M)
-ESCAPE = (27, 41)
 PLAY = (560, 430)
 PREVIOUS = (79, 432)
 READY = (76, 69)
@@ -123,6 +122,8 @@ CHAT = (150, 378)
 OPPONENTS, BONEYARDS = (518, 300), (450, 43)
 LOGIN_FRAME = 72
 LOGIN_NAME, LOGIN_PASSWORD, OKAY = (200, 140), (200, 203), (503, 376)
+# The War Room's Exit Boneyards.
+BACK = (80, 54)
 # The Ok of the box that tells a new player of the Crusades, and of the box
 # that explains their war room.
 TOLD_OK = (501, 308)
@@ -689,7 +690,7 @@ def play_leave(args):
     """A joiner that leaves while searching stays out of the room its host then opens."""
     began = time.monotonic()
     joiner = start_side(
-        args, "leave", "join", frames=2400, steps={LEAVE_FRAME: key(*ESCAPE)}, headless=False
+        args, "leave", "join", frames=2400, steps={LEAVE_FRAME: click(*BACK)}, headless=False
     )
     host = None
     try:

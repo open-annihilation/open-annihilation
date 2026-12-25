@@ -41,6 +41,7 @@ GATHERINGS = click(447, 113)
 LOCATOR = click(585, 113)
 ACTION = click(513, 369)
 QUICK_PLAY = click(565, 432)
+BACK = click(80, 54)
 SECOND_GATHERING = click(440, 166)
 # The menu of the first gathering, and its first line.
 VIEW = [secondary(440, 150), click(500, 162)]
@@ -105,7 +106,7 @@ def quick_access(command, extra):
         *found(BATTLE_ROW, 2), None, *typed("oak"), ENTER, *WAIT,
         *with_battle("ysolt"), *found(BATTLE_ROW, 1), *WAIT, ESCAPE, None,
         QUICK_PLAY, None, FOUR, ENDS, FAVOURITE_MAP, None, FIRST_MAP, None, MAP_OK, None,
-        OKAY, *WAIT, CANCEL, None, ESCAPE, None, ESCAPE, *WAIT,
+        OKAY, *WAIT, CANCEL, None, ESCAPE, None, BACK, *WAIT,
     ]
     console = "bywarconsole"
     screens = [
@@ -193,7 +194,7 @@ def main():
     quick = [QUICK_PLAY, None, OKAY, *WAIT, CANCEL, None, ESCAPE, None]
     console = "Multiplayer screen bywarconsole"
     check(
-        command, NAME, [*refused, *find, *quick, *create, ESCAPE, *WAIT], None,
+        command, NAME, [*refused, *find, *quick, *create, BACK, *WAIT], None,
         extra=extra,
         ordered=[
             "War Room: dossier loaded for oa_check (user 1).",
