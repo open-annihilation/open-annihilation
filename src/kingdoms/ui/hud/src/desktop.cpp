@@ -516,8 +516,9 @@ void select_hud_cursor(
     );
 }
 
-KingdomsUnit* hovered_unit(const Desktop& desktop) {
-    return live_unit(desktop, desktop.game.hover_unit);
+KingdomsUnit* hovered_unit(const Desktop& desktop, uint16_t fallback) {
+    const auto slot = desktop.game.hover_unit;
+    return live_unit(desktop, slot ? slot : fallback);
 }
 
 void select_hovered_unit(

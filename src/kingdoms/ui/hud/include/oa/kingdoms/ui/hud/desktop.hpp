@@ -134,8 +134,9 @@ void reset_order(Desktop& desktop);
 /// Finds the live unit under the pointer, even if it cannot be selected.
 ///
 /// @param desktop match and unit pool
-/// @return hovered unit, or null for slot zero, an out-of-range id or a dead unit
-[[nodiscard]] KingdomsUnit* hovered_unit(const Desktop& desktop);
+/// @param fallback last contact for UnitInfo over a panel, zero for other callers
+/// @return live unit at the hovered slot or, when the slot is zero, at the fallback slot
+[[nodiscard]] KingdomsUnit* hovered_unit(const Desktop& desktop, uint16_t fallback = 0);
 
 /// Toggles the hovered unit with Shift or selects it alone and plays its cue.
 ///

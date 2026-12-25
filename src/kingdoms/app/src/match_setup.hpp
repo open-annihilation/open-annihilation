@@ -1210,6 +1210,8 @@ struct Setup {
     bool pointer_focused{};
     /// The last pointer event reached the field's command picker, not a panel.
     bool pointer_on_field{};
+    /// UnitInfo remembers the last contact over the side panel after the radar clears it.
+    uint16_t unit_info_contact{};
     /// Where the box of the word "Paused" stands over the field, while it shows.
     std::optional<present::core::PictureRect> paused_word{};
     std::unique_ptr<MenuInput> battle_controls{};

@@ -233,6 +233,8 @@ void bind_session(Setup& setup) {
         auto& state = match(owner);
         if (state.game.hover_unit == unit.slot_index)
             state.game.hover_unit = 0;
+        if (state.unit_info_contact == unit.slot_index)
+            state.unit_info_contact = 0;
         if (state.script.kind == scenario::MapScriptKind::cob)
             map_script::sim_script_unit_destroyed(
                 state.script.holder, unit, state.load.script_hooks.owner

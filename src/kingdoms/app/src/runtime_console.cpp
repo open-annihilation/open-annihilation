@@ -390,7 +390,7 @@ void open_unit_info(Setup& state) {
     };
     hooks.hover = [](void* context) -> const KingdomsUnit* {
         auto& active = Opening::from(context).state;
-        return ui::hud::hovered_unit({active.game, active.slots});
+        return ui::hud::hovered_unit({active.game, active.slots}, active.unit_info_contact);
     };
     hooks.sight = [](void* context, const KingdomsPlayer& viewer, const KingdomsUnit& unit) {
         return unit_in_sight(&Opening::from(context).state, viewer, unit);

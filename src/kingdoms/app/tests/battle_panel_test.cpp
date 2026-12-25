@@ -260,6 +260,11 @@ void pointer_over_the_maps_is_the_orders() {
     if (!play.open())
         return;
     const auto shown = [&] { return std::string(battle_cursor(*play.run.battle)); };
+    // Moving onto the side panel clears the monarch's highlight on the small map.
+    play.point(PanelPlay::monarch_x, PanelPlay::monarch_y);
+    OA_CHECK(play.match().game.hover_unit == play.match().panel_selection.last_slot);
+    play.point(576, 300);
+    OA_CHECK(play.match().game.hover_unit == 0);
     play.point(320, 185);
     const auto move = shown();
     play.point(581, 301);
