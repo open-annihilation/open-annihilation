@@ -1587,45 +1587,59 @@ PackageMaker entry_maker(const Entry& entry) noexcept {
 
 namespace {
 
-/// Uses the size the author names when the pack counts one less on both
-/// axes. A pack can round both sides down to whole terrain units. Leave its
-/// size alone for other numbers in the description, such as wind and tide.
+/// Uses one explicit size across the two copies of a map. For a map
+/// without terrain metadata the package size is the fallback. Only accept
+/// the author's dimensions when both sides differ by exactly one.
 ///
-/// @param[in,out] map one map in the Library's copy of the package
-/// @param description this map's description, or the summary of a single-map pack
-void reconcile_map_size(MapLine& map, std::string_view description) {
-    constexpr std::string_view digits = "0123456789";
-    constexpr std::string_view spaces = " \t";
-    constexpr std::string_view boundaries = " \t\r\n()[]{}:-,.;!?";
+/// @param[in,out] map the listed map, or a map found only on disk
+/// @param summary the pack summary for a single map
+/// @param installed the matching installed map, if any
+void reconcile_map_size(MapLine& map, std::string_view summary, const MapLine* installed) {
+    if (installed != nullptr && !installed->size.empty())
+        map.size = installed->size;
     std::string named_size;
-    for (std::size_t cross = description.find_first_of("xX"); cross != std::string_view::npos;
-         cross = description.find_first_of("xX", cross + 1)) {
-        if (cross == 0)
-            continue;
-        const auto left = description.find_last_not_of(spaces, cross - 1);
-        const auto right = description.find_first_not_of(spaces, cross + 1);
-        if (left == std::string_view::npos || right == std::string_view::npos)
-            continue;
-        const auto before = description.find_last_not_of(digits, left);
-        const auto after = description.find_first_not_of(digits, right);
-        if ((before != std::string_view::npos &&
-             boundaries.find(description[before]) == std::string_view::npos) ||
-            (after != std::string_view::npos &&
-             boundaries.find(description[after]) == std::string_view::npos))
-            continue;
-        const auto start = before == std::string_view::npos ? 0 : before + 1;
-        const char* data = description.data();
-        uint32_t width{};
-        uint32_t height{};
-        if (std::from_chars(data + start, data + left + 1, width).ec != std::errc{} ||
-            std::from_chars(data + right, data + description.size(), height).ec != std::errc{} ||
-            width <= 1 || height <= 1)
-            continue;
-        // Multiple dimensions in one description are ambiguous.
-        if (!named_size.empty() ||
-            map.size != std::to_string(width - 1) + "x" + std::to_string(height - 1))
-            return;
-        named_size = std::to_string(width) + "x" + std::to_string(height);
+    for (const std::string_view description :
+         {summary,
+          std::string_view(map.description),
+          installed != nullptr ? std::string_view(installed->description) : std::string_view{}}) {
+        constexpr std::string_view digits = "0123456789";
+        constexpr std::string_view spaces = " \t";
+        constexpr std::string_view boundaries = " \t\r\n()[]{}:-,.;!?";
+        for (std::size_t cross = description.find_first_of("xX"); cross != std::string_view::npos;
+             cross = description.find_first_of("xX", cross + 1)) {
+            if (cross == 0)
+                continue;
+            const auto left = description.find_last_not_of(spaces, cross - 1);
+            const auto right = description.find_first_not_of(spaces, cross + 1);
+            if (left == std::string_view::npos || right == std::string_view::npos)
+                continue;
+            const auto before = description.find_last_not_of(digits, left);
+            const auto after = description.find_first_not_of(digits, right);
+            if ((before != std::string_view::npos &&
+                 boundaries.find(description[before]) == std::string_view::npos) ||
+                (after != std::string_view::npos &&
+                 boundaries.find(description[after]) == std::string_view::npos))
+                continue;
+            // A decimal or version component is not a whole side.
+            if ((before != std::string_view::npos && before > 0 && description[before] == '.' &&
+                 digits.find(description[before - 1]) != std::string_view::npos) ||
+                (after != std::string_view::npos && after + 1 < description.size() &&
+                 description[after] == '.' &&
+                 digits.find(description[after + 1]) != std::string_view::npos))
+                continue;
+            const auto start = before == std::string_view::npos ? 0 : before + 1;
+            const char* data = description.data();
+            uint32_t width{};
+            uint32_t height{};
+            if (std::from_chars(data + start, data + left + 1, width).ec != std::errc{} ||
+                std::from_chars(data + right, data + description.size(), height).ec != std::errc{})
+                continue;
+            // Conflicting dimensions anywhere in the two copies are ambiguous.
+            if (width <= 1 || height <= 1 ||
+                map.size != std::to_string(width - 1) + "x" + std::to_string(height - 1))
+                return;
+            named_size = std::to_string(width) + "x" + std::to_string(height);
+        }
     }
     if (!named_size.empty())
         map.size = std::move(named_size);
@@ -1659,13 +1673,6 @@ void refresh(Library& library, Inputs inputs) {
                                item.key == formats::content_needs::developer_tilesets_id))
             item.name = expansion_name(library.text, item.key);
     }
-    for (Listing& listing : inputs.listings) {
-        if (listing.kind == Kind::map_pack && listing.maps.size() == 1)
-            reconcile_map_size(listing.maps.front(), listing.summary);
-    }
-    for (InstalledMaps& pack : inputs.map_packs)
-        for (MapLine& map : pack.maps)
-            reconcile_map_size(map, map.description);
     library.inputs = std::move(inputs);
     library.entries.clear();
     const Inputs& in = library.inputs;
@@ -1679,10 +1686,33 @@ void refresh(Library& library, Inputs inputs) {
         }
         return library.entries[found->second];
     };
-    for (const Listing& listing : in.listings) {
+    std::map<const MapLine*, std::string> matched_sizes;
+    for (Listing& listing : library.inputs.listings) {
         Entry& entry = entry_for({listing.registry, listing.kind, listing.key});
-        if (entry.listing == nullptr)
-            entry.listing = &listing;
+        if (entry.listing != nullptr)
+            continue;
+        entry.listing = &listing;
+        if (listing.kind != Kind::map_pack)
+            continue;
+        const InstalledMaps* pack = installed_pack(library, entry);
+        for (MapLine& map : listing.maps) {
+            const MapLine* local = pack != nullptr ? installed_map(*pack, map) : nullptr;
+            reconcile_map_size(
+                map,
+                listing.maps.size() == 1 ? std::string_view(listing.summary) : std::string_view{},
+                local
+            );
+            if (local != nullptr)
+                matched_sizes.emplace(local, map.size);
+        }
+    }
+    for (InstalledMaps& pack : library.inputs.map_packs) {
+        for (MapLine& map : pack.maps) {
+            if (const auto found = matched_sizes.find(&map); found != matched_sizes.end())
+                map.size = std::move(found->second);
+            else
+                reconcile_map_size(map, {}, nullptr);
+        }
     }
     for (const Installed& installed : in.installed) {
         Entry& entry = entry_for({installed.registry, installed.kind, installed.key});

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// What library.cpp and search.cpp share: folding, the search's cap, what
-// each filter keeps, and the visible list in its order.
+// How the model and layout match maps, and how the catalogue filters,
+// ranks and orders the visible list.
 #pragma once
 
 #include "oa/formats/content_needs.hpp"
@@ -17,6 +17,45 @@
 #include <vector>
 
 namespace oa::ui::library {
+
+/// Returns the installed pack an entry is, by its key and registry, or by
+/// its name when the pack names no key.
+///
+/// @param library the model
+/// @param entry the entry
+/// @return the pack; null when the entry is not an installed map pack
+[[nodiscard]] inline const InstalledMaps*
+installed_pack(const Library& library, const Entry& entry) {
+    if (entry.id.kind != Kind::map_pack)
+        return nullptr;
+    const InstalledMaps* by_name = nullptr;
+    for (const InstalledMaps& pack : library.inputs.map_packs) {
+        if (!pack.key.empty() && pack.key == entry.id.key && pack.registry == entry.id.registry)
+            return &pack;
+        if (pack.key.empty() && pack.name == entry_name(entry))
+            by_name = &pack;
+    }
+    return by_name;
+}
+
+/// Returns the installed map that is the same as a listed one: the stem
+/// when both name one, else the title.
+///
+/// @param pack the installed pack
+/// @param listed the catalogue's map
+/// @return the installed map; null when none matches
+[[nodiscard]] inline const MapLine*
+installed_map(const InstalledMaps& pack, const MapLine& listed) {
+    if (!listed.stem.empty()) {
+        for (const MapLine& map : pack.maps)
+            if (map.stem == listed.stem)
+                return &map;
+    }
+    for (const MapLine& map : pack.maps)
+        if ((listed.stem.empty() || map.stem.empty()) && map.name == listed.name)
+            return &map;
+    return nullptr;
+}
 
 /// Folds ASCII letters to lower case; other bytes stay as they are.
 ///

@@ -862,17 +862,17 @@ void test_new_filter() {
     OA_CHECK(visible_keys(library) == newest_mods);
 }
 
-/// A single map's own dimensions take precedence over a rounded-down size.
+/// A single map's own dimensions take precedence over a smaller package size.
 /// Wind, tide, version numbers and a different map's size are not dimensions
 /// of the current map.
 void test_map_sizes() {
     lib::Inputs inputs = base_inputs();
     lib::Listing pack = listing(core, Kind::map_pack, "lake", "Lake");
-    pack.summary = "3-28 wind, 25 tide, 10x10";
+    pack.summary = "several hot springs feed an unfrozen lake. 3-28 wind, 25 tide, 10x10";
     pack.maps = {{"Lake", 4, "9x9"}};
     inputs.listings.push_back(pack);
     pack.key = "islands";
-    pack.summary = "19 x 19 battle on the large coastline";
+    pack.summary = "19 x 19 battle on the large coastline or on the islands at sea.";
     pack.maps = {{"Islands", 10, "18x18"}};
     inputs.listings.push_back(pack);
     pack.key = "ambiguous";
@@ -883,24 +883,69 @@ void test_map_sizes() {
     pack.summary = "10x10 and 8x12";
     pack.maps = {{"West", 4, "9x9"}, {"East", 4, "7x11"}};
     inputs.listings.push_back(pack);
+    pack.key = "archipelago";
+    pack.summary = "8 x 12 Samsonseller!";
+    pack.maps = {{"Archipelago", 4, "7x11"}};
+    inputs.listings.push_back(pack);
     inputs.map_packs.push_back(
         {"Fixture",
          {{"East", 4, "7x11", "Pic-Nic v2 (8 x 12 Map)"},
           {"West", 4, "9x9", "110x100"},
           {"Wind", 4, "16x16", "17 wind, 17 tide"}}}
     );
+    pack.key = "version";
+    pack.summary = "Updated for 1.10x10";
+    pack.maps = {{"Version", 4, "9x9"}};
+    inputs.listings.push_back(pack);
     const lib::Library library = built(std::move(inputs));
     const auto& listings = library.inputs.listings;
     OA_CHECK_TEXT(listings[0].maps.front().size, "10x10");
     OA_CHECK_TEXT(listings[1].maps.front().size, "19x19");
     OA_CHECK_TEXT(listings[2].maps.front().size, "9x9");
     OA_CHECK_TEXT(listings[3].maps.front().size, "9x9");
+    OA_CHECK_TEXT(listings[4].maps.front().size, "8x12");
+    OA_CHECK_TEXT(listings[5].maps.front().size, "9x9");
     const lib::ActiveSetup setup = lib::active_setup(library);
     OA_CHECK(setup.maps.size() == 3);
     if (setup.maps.size() == 3) {
         OA_CHECK_TEXT(setup.maps[0].line, "East · 4 players · 8x12");
         OA_CHECK_TEXT(setup.maps[1].size, "9x9");
         OA_CHECK_TEXT(setup.maps[2].size, "16x16");
+    }
+
+    // A map may have a different local title. Either source can name its size.
+    for (const bool local : {false, true}) {
+        auto copies = base_inputs();
+        auto lake = listing(core, Kind::map_pack, "lake", "Lake");
+        lake.summary = local ? "Hot springs" : "Hot springs, 10x10";
+        lake.maps = {{"Lake", 4, "9x9", "", "lake-map"}};
+        copies.listings.push_back(lake);
+        copies.installed.push_back(installed(core, Kind::map_pack, "lake", "Lake"));
+        copies.map_packs.push_back(
+            {"Lake",
+             {{"Springs", 4, "9x9", local ? "10x10" : "Water", "lake-map"}},
+             "lake",
+             std::string(core)}
+        );
+        auto matched = built(copies);
+        lib::set_tab(matched, lib::Tab::maps);
+        const auto list = lib::library_layout(matched, {}, screen_fixture::frames()[2].frame, {});
+        OA_CHECK(std::any_of(list.items.begin(), list.items.end(), [](const auto& item) {
+            return item.text == "4 players · 10x10";
+        }));
+        const auto active = lib::active_setup(matched);
+        OA_CHECK(active.maps.size() == 1);
+        if (!active.maps.empty())
+            OA_CHECK_TEXT(active.maps.front().line, "Springs · 4 players · 10x10");
+
+        // Contradictory descriptions should not change either copy.
+        if (local)
+            copies.listings.front().summary = "8x12";
+        else
+            copies.map_packs.front().maps.front().description = "8x12";
+        lib::refresh(matched, std::move(copies));
+        OA_CHECK_TEXT(matched.inputs.listings.front().maps.front().size, "9x9");
+        OA_CHECK_TEXT(matched.inputs.map_packs.front().maps.front().size, "9x9");
     }
 }
 

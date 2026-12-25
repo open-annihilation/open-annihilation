@@ -61,6 +61,7 @@ class Window(NamedTuple):
     interface: str = "automatic"
     # The size comes from the player's stored Screen size, not --resolution.
     saved: bool = False
+    german_classic: bool = False
 
     @property
     def pixels(self):
@@ -131,6 +132,7 @@ class Shown:
 
 def play(command, keep, window, name, steps):
     """Run the steps in a window, one a frame, and return what it showed."""
+    trace = name == "battle library"
     name = f"{window.name}, {name}"
     with tempfile.TemporaryDirectory() as folder:
         home = Path(folder)
@@ -142,6 +144,10 @@ def play(command, keep, window, name, steps):
         preferences.write_text(
             native_offline.preferences_text() + '"open-annihilation.modern-fonts" "1"\n'
             f'"open-annihilation.interface-size" "{window.interface}"\n', encoding="utf-8")
+        if window.german_classic:
+            with preferences.open("a", encoding="utf-8") as file:
+                print('"open-annihilation.language" "de"', file=file)
+                print('"open-annihilation.ui.look" "classic"', file=file)
         size = ["--resolution", "x".join(map(str, window.points))]
         if window.saved:
             size = []
@@ -154,6 +160,8 @@ def play(command, keep, window, name, steps):
             XDG_CONFIG_HOME=str(home / "config"), SDL_VIDEO_DRIVER="dummy",
             SDL_AUDIO_DRIVER="dummy", SDL_RENDER_DRIVER="software",
             OA_PIXEL_DENSITY=str(window.density), OA_NOTE_LIBRARY="1")
+        if trace:
+            environment["SDL_EVENT_LOGGING"] = "1"
         run = subprocess.run(
             [*command, *size, "--preferences-file", preferences, "--input-events", inputs,
              "--frames", str(len(steps) + 3), "--snapshot", picture],
@@ -161,6 +169,10 @@ def play(command, keep, window, name, steps):
             check=False)
         if run.returncode or not picture.is_file():
             sys.exit(f"{name}: exit status {run.returncode}\n{run.stdout}{run.stderr}")
+        if trace:
+            events = [line for line in run.stderr.splitlines() if "SDL_EVENT_MOUSE_BUTTON_" in line]
+            for line in events[-2:]:
+                print(f"{name}: {line}")
         drawn = picture.read_bytes()
     if keep:
         (keep / (re.sub(r"[^\w]+", "-", name) + ".ppm")).write_bytes(drawn)
@@ -181,16 +193,19 @@ def require_dialog(window, shown, screen, button):
     if left != (window.pixels[0] - across) // 2 or top != (window.pixels[1] - down) // 2:
         shown.fail(f"{screen} is not centred: {place}")
     height = shown.capitals(button)
-    wanted = CAPITALS[window.scale]
     print(f"{shown.name}: {screen} at {place}, {scale}%, capitals {height} pixels high")
-    if height != wanted:
+    if height == 0:
+        shown.fail(f"{button} has no visible caption")
+    # Classic uses the game's own lettering. The measured heights are for the modern fonts.
+    wanted = CAPITALS[window.scale]
+    if not window.german_classic and height != wanted:
         shown.fail(f"{button}'s capitals are {height} pixels high, not {wanted}")
 
 
 def check_window(command, keep, window):
     """Open, work and close the dialogs over the main menu, then over a battle."""
-    def run(name, *steps):
-        return play(command, keep, window, name, steps)
+    def run(name, *steps, profile=window):
+        return play(command, keep, profile, name, steps)
 
     settings = run("settings", GEAR)
     require_dialog(window, settings, "oa_settings", OK)
@@ -211,21 +226,38 @@ def check_window(command, keep, window):
         opened = run(name, *opening, *language)
         require_dialog(window, opened, "oa_settings", OK)
         opened.place(GERMAN)
-    fought = run("battle settings", *battle)
-    require_dialog(window, fought, "oa_settings", OK)
-    if fought.place(OK) != settings.place(OK):
-        fought.fail("OK lies elsewhere than over the main menu")
-    # In a battle only Games' own button opens the Library from Settings.
-    games = [settings.press(LANGUAGE)[:1] + [{"kind": "wheel", "dx": 0, "dy": -1}] * 40]
-    games.append(run("sections", GEAR, *games).press(GAMES))
-    page = run("Games", GEAR, *games)
-    middle = settings.press(OK, 6)[:1]
-    games.append(middle + [{"kind": "wheel", "dx": 0, "dy": -1}] * 80)
-    games.append(run("end of Games", GEAR, *games).press(LIBRARY))
-    fought = run("battle library", *battle, accept, SHORTCUT, *games)
-    require_dialog(window, fought, "oa_library", CLOSE)
-    if fought.screens[-4:] != ["oa_settings", "f2menuskirmish", "oa_settings", "oa_library"]:
-        fought.fail(f"OK did not close Settings: {fought.screens}")
+
+    # The locked folder hints wrap differently in a battle. In German Classic
+    # at 150% the centre of the menu's Library button misses the battle's.
+    profiles = [window]
+    if window.scale == 150:
+        profiles.append(window._replace(name=f"{window.name} German Classic", german_classic=True))
+    for profile in profiles:
+        menu = run("settings", GEAR, profile=profile) if profile.german_classic else settings
+        opened = run("battle settings", *battle, profile=profile)
+        require_dialog(profile, opened, "oa_settings", OK)
+        if opened.place(OK) != menu.place(OK):
+            opened.fail("OK lies elsewhere than over the main menu")
+
+        def games_page(name, first, *start):
+            """Find Games and its Library button over the same menu that will take the click."""
+            sections = first.press(LANGUAGE)[:1] + [{"kind": "wheel", "dx": 0, "dy": -1}] * 40
+            steps = [*start, sections]
+            steps.append(run(f"{name} sections", *steps, profile=profile).press(GAMES))
+            steps.append(first.press(OK, 6)[:1] + [{"kind": "wheel", "dx": 0, "dy": -1}] * 80)
+            return steps, run(f"{name} Games", *steps, profile=profile)
+
+        _, front = games_page("menu", menu, GEAR)
+        steps, page = games_page("battle", opened, *battle, opened.press(OK), SHORTCUT)
+        press = page.press(LIBRARY)
+        fought = run("battle library", *steps, press, profile=profile)
+        print(f"{fought.name}: {LIBRARY} menu {front.place(LIBRARY)}, battle {page.place(LIBRARY)}, "
+              f"pressed ({press[0]['x']}, {press[0]['y']}), screens {fought.screens}")
+        if fought.place(LIBRARY) != page.place(LIBRARY):
+            fought.fail("the Library button moved between the battle probe and the press")
+        if fought.screens[-4:] != ["oa_settings", "f2menuskirmish", "oa_settings", "oa_library"]:
+            fought.fail(f"OK and Games did not reach the Library: {fought.screens}")
+        require_dialog(profile, fought, "oa_library", CLOSE)
 
 
 def main():

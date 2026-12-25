@@ -229,10 +229,16 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
   one has been decoded, and the link "From Alpha Pack" when the pack holds
   several maps (empty when it holds one). The pack's entry
   is the map-pack entry of the same key and registry, or, when the pack
-  names no key, the entry of the pack's name. A map pack can round down
-  both sides. If a map description or a single-map listing's summary
-  gives dimensions exactly one larger on both axes, the Library shows
-  those dimensions on Active or Maps. The package itself stays unchanged.
+  names no key, the entry of the pack's name. Maps and Active use the
+  same size for the same map (matched by file stem, or by title when a
+  stem is missing). Select Map reads the map's own size from its game
+  data. The Library has only the manifest and catalogue, even for maps
+  unavailable to Select Map. Its display policy is to use the installed
+  size when supplied, otherwise the listed size. When a description or
+  single-map summary gives one unambiguous size exactly one larger on
+  both axes, show that size on both pages. Conflicting dimensions leave
+  the package size in place. No terrain rounding is inferred and the
+  package itself stays unchanged.
 - `entry_actions`, `facts`, `status_line`, `byline` and `playing_note`
   describe an entry:
   - the buttons Turn on first, when `content_lines` says one press would

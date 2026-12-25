@@ -3172,43 +3172,6 @@ const MapPicture* map_pixels(const MapLine& line) noexcept {
     return &*line.preview;
 }
 
-/// Returns the installed pack an entry is, by its key and registry, or by
-/// its name when the pack names no key.
-///
-/// @param library the model
-/// @param entry the entry
-/// @return the pack; null when the entry is not an installed map pack
-const InstalledMaps* installed_pack(const Library& library, const Entry& entry) {
-    if (entry.id.kind != Kind::map_pack)
-        return nullptr;
-    const InstalledMaps* by_name = nullptr;
-    for (const InstalledMaps& pack : library.inputs.map_packs) {
-        if (!pack.key.empty() && pack.key == entry.id.key && pack.registry == entry.id.registry)
-            return &pack;
-        if (pack.key.empty() && pack.name == entry_name(entry))
-            by_name = &pack;
-    }
-    return by_name;
-}
-
-/// Returns the installed map that is the same as a listed one: the stem
-/// when both name one, else the title.
-///
-/// @param pack the installed pack
-/// @param listed the catalogue's map
-/// @return the installed map; null when none matches
-const MapLine* installed_map(const InstalledMaps& pack, const MapLine& listed) {
-    if (!listed.stem.empty()) {
-        for (const MapLine& map : pack.maps)
-            if (map.stem == listed.stem)
-                return &map;
-    }
-    for (const MapLine& map : pack.maps)
-        if (map.name == listed.name)
-            return &map;
-    return nullptr;
-}
-
 /// One map as the details and a row show it. The words point into the
 /// Library's inputs until the next refresh.
 struct ShownMap {

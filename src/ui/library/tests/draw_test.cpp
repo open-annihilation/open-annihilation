@@ -170,6 +170,7 @@ struct Scene {
     /// The full-canvas series opens each game with no add-ons installed.
     std::optional<lib::GameSlot> game{};
     std::string query{};
+    bool show_map_size{}; ///< scroll the details to the text under the minimap
 };
 
 /// A drawing of a scene: the picture with its margin, and its scale.
@@ -836,6 +837,17 @@ Drawing draw_scene(const Scene& scene, const kit::Fonts& fonts) {
         show_catalogue(library, *scene.game);
         if (scene.tab == lib::Tab::registries)
             dress_registries(library);
+        // Keep the empty Kingdoms pages, then offer the selected fixture
+        // for this title too so both palettes show its details.
+        if (kingdoms && !scene.select_key.empty()) {
+            for (auto& listing : library.inputs.listings) {
+                if (listing.key == scene.select_key) {
+                    listing.supported_games = {"kingdoms"};
+                    listing.required_expansions.clear();
+                }
+            }
+            lib::refresh(library, std::move(library.inputs));
+        }
     } else if (scene.tab == lib::Tab::games) {
         library.inputs.queue.clear();
         auto& rows = library.inputs.games.rows;
@@ -897,8 +909,20 @@ Drawing draw_scene(const Scene& scene, const kit::Fonts& fonts) {
         if (const lib::Entry* entry = lib::selected_entry(library))
             lib::open_key_use(library, *entry);
     }
+    if (scene.show_map_size)
+        state.details_scroll = std::numeric_limits<int32_t>::max();
     const kit::Frame frame = kit::frame_of(scene.window);
     const kit::DisplayList list = lib::library_layout(library, state, frame, fonts);
+    if (scene.show_map_size) {
+        OA_CHECK(std::any_of(list.items.begin(), list.items.end(), [](const kit::Item& item) {
+            return item.text == "3 players · 10x10" &&
+                   fixture::drawn_area(item).height == item.rect.height;
+        }));
+    }
+    if (scene.game && scene.select_key == "beacon") {
+        const auto* status = fixture::named(list, "library.status");
+        OA_CHECK(status != nullptr && status->text == "Not installed · version 1");
+    }
     Drawing drawing;
     drawing.scale = frame.scale_percent / 100;
     drawing.window = lib::window_size(frame);
@@ -924,7 +948,7 @@ Drawing draw_scene(const Scene& scene, const kit::Fonts& fonts) {
 
     // The square thumbnail fills the detail frame up to its outline,
     // even when the scale is not a whole multiple of the source.
-    if (scene.tab == lib::Tab::maps && scene.select_key == "shore" &&
+    if (scene.tab == lib::Tab::maps && scene.select_key == "shore" && !scene.show_map_size &&
         frame.size_class != kit::SizeClass::compact) {
         kit::Rect preview{};
         for (const kit::Item& item : list.items) {
@@ -1095,7 +1119,14 @@ void write_catalogues(const std::filesystem::path& directory, kit::Fonts fonts) 
                     Scene scene{prefix + std::string(name), window, false, tab};
                     scene.game = game;
                     save(scene);
-                    if (tab == Tab::maps && !kingdoms) {
+                    if (tab == Tab::mutators) {
+                        scene.select_registry = std::string(fixture::core);
+                        scene.select_key = "beacon";
+                        scene.details_page = fonts.size_class == kit::SizeClass::compact;
+                        scene.name += "-details";
+                        save(scene);
+                    }
+                    if (tab == Tab::maps) {
                         scene.select_registry = std::string(fixture::core);
                         scene.select_key = "shore";
                         scene.query = "shore";
@@ -1106,6 +1137,11 @@ void write_catalogues(const std::filesystem::path& directory, kit::Fonts fonts) 
                         (tab == Tab::languages || tab == Tab::keys || !scene.query.empty())) {
                         scene.name += "-details";
                         scene.details_page = true;
+                        save(scene);
+                    }
+                    if (tab == Tab::maps) {
+                        scene.name += "-size";
+                        scene.show_map_size = true;
                         save(scene);
                     }
                     if (tab == Tab::languages && !kingdoms) {

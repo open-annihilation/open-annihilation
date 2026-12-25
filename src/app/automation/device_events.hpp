@@ -146,6 +146,9 @@ class StepMaker {
     bool make(const InputEvent& event, SDL_TouchID touch, bool text_taken) {
         Step step;
         SDL_Event& made = step.event;
+        // Clear the whole union. A stray SDL_TOUCH_MOUSEID makes the game
+        // discard a scripted click as a duplicate of a finger press.
+        SDL_zero(made);
         const uint64_t now = SDL_GetTicksNS();
         switch (event.kind) {
         case InputKind::key_down:

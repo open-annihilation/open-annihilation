@@ -37,7 +37,10 @@ inline constexpr kit::ControlId tab_scroll_right = 16;
     if (library.tab == Tab::replays)
         return library.replays.source != ReplaySource::computer ||
                !library.inputs.replays.rows.empty();
-    return !library.visible.empty() || tab_count(library, library.tab) > 0;
+    // Blocked updates are searchable even when Update all cannot run.
+    if (library.tab == Tab::updates)
+        return filter_count(library, shown_filter(library)) > 0;
+    return tab_count(library, library.tab) > 0;
 }
 
 /// The search field.

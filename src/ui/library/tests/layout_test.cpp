@@ -9890,6 +9890,43 @@ void catalogue_search_follows_the_rows() {
     }
 }
 
+/// A blocked update can be found even though Update all has nothing to do.
+void blocked_update_search() {
+    auto inputs = fixture::fixture_inputs();
+    std::erase_if(inputs.updates, [](const auto& note) { return note.key != "ironclad"; });
+    for (const auto& named : fixture::frames()) {
+        lib::Library library;
+        lib::refresh(library, inputs);
+        lib::set_tab(library, lib::Tab::updates);
+        lib::ScreenState state;
+        auto list = laid_out(library, state, named.frame);
+        OA_CHECK(library.visible.size() == 1 && lib::update_count(library) == 0);
+        const auto* all = fixture::named(list, "library.action.update-all");
+        OA_CHECK(all != nullptr && !all->enabled);
+        OA_CHECK(lib::library_command(library, state, list, lib::ScreenCommand::find).redraw);
+        OA_CHECK(lib::library_text(library, state, list, "z").redraw);
+        list = laid_out(library, state, named.frame);
+        OA_CHECK(library.visible.empty());
+        OA_CHECK(fixture::named(list, "library.search") != nullptr);
+        OA_CHECK(text_item(list, "Nothing matches \"z\".") != nullptr);
+        OA_CHECK(!text_starts(list, "Everything is"));
+        state.interaction = {};
+        OA_CHECK(lib::library_command(library, state, list, lib::ScreenCommand::find).redraw);
+        OA_CHECK(lib::focused_field(state, list).has_value());
+        OA_CHECK(lib::library_key(library, state, list, kit::Key::backspace).redraw);
+        list = laid_out(library, state, named.frame);
+        OA_CHECK(library.query.empty() && library.visible.size() == 1);
+        OA_CHECK(fixture::named(list, "library.row.fixture-core.ironclad") != nullptr);
+
+        auto empty = inputs;
+        empty.updates.clear();
+        lib::refresh(library, std::move(empty));
+        list = laid_out(library, state, named.frame);
+        OA_CHECK(fixture::named(list, "library.search") == nullptr);
+        OA_CHECK(text_starts(list, "Everything is up to date."));
+    }
+}
+
 /// Change opens each catalogue on the current row with the last search cleared.
 void active_change_opens_the_current_row() {
     for (const auto tab : {lib::Tab::mods, lib::Tab::languages}) {
@@ -10052,6 +10089,7 @@ int main() {
     no_updates_is_one_sentence();
     an_unreachable_registry_offers_to_try_again();
     catalogue_search_follows_the_rows();
+    blocked_update_search();
     active_change_opens_the_current_row();
     the_title_and_the_hint_are_whole();
     a_registry_card_has_room();

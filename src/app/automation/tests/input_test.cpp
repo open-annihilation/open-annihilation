@@ -228,22 +228,35 @@ void check_scripted_devices() {
     const auto file = steps_of(
         R"([{"frame":1,"events":[{"kind":"key_down","scancode":225},)"
         R"({"kind":"pointer_move","x":10,"y":12,"space":"window"}]},)"
-        R"({"frame":2,"events":[{"kind":"key_down","scancode":4,"keycode":97}]}])"
+        R"({"frame":2,"events":[{"kind":"key_down","scancode":4,"keycode":97},)"
+        R"({"kind":"button_down"},{"kind":"button_up"},{"kind":"wheel","dy":-1}]}])"
     );
     OA_CHECK(file.steps.size() == 2);
     for (const auto& step : file.steps)
         OA_CHECK(devices.push(window, nullptr, step.events).empty());
     std::vector<SDL_Event> taken;
     for (SDL_Event event; SDL_PollEvent(&event);)
-        if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_MOUSE_MOTION)
+        if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_MOUSE_MOTION ||
+            event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP ||
+            event.type == SDL_EVENT_MOUSE_WHEEL)
             taken.push_back(event);
-    OA_CHECK(taken.size() == 3);
-    if (taken.size() == 3) {
+    OA_CHECK(taken.size() == 6);
+    if (taken.size() == 6) {
         OA_CHECK(taken[0].type == SDL_EVENT_KEY_DOWN);
+        OA_CHECK(taken[0].key.which == 0);
         OA_CHECK(taken[0].key.scancode == SDL_SCANCODE_LSHIFT);
         OA_CHECK(taken[1].type == SDL_EVENT_MOUSE_MOTION);
+        OA_CHECK(taken[1].motion.which == 0);
         OA_CHECK(taken[1].motion.x == 10.0F && taken[1].motion.y == 12.0F);
+        OA_CHECK(taken[2].type == SDL_EVENT_KEY_DOWN);
+        OA_CHECK(taken[2].key.which == 0);
         OA_CHECK(taken[2].key.key == SDLK_A && (taken[2].key.mod & SDL_KMOD_LSHIFT) != 0);
+        OA_CHECK(taken[3].type == SDL_EVENT_MOUSE_BUTTON_DOWN);
+        OA_CHECK(taken[3].button.which == 0);
+        OA_CHECK(taken[4].type == SDL_EVENT_MOUSE_BUTTON_UP);
+        OA_CHECK(taken[4].button.which == 0);
+        OA_CHECK(taken[5].type == SDL_EVENT_MOUSE_WHEEL);
+        OA_CHECK(taken[5].wheel.which == 0);
     }
     SDL_DestroyWindow(window);
 }
