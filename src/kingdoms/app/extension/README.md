@@ -24,7 +24,7 @@ A library registers with [`oa_add_extension`](../../../../cmake/OaExtensions.cma
 | `war_room_launch_ended` | when a battle the War Room launched is over or its room is left, with the scores it reports |
 | `war_room_battle_left` | once after that, when the player has left the battle: at once, or when the page of scores is closed |
 
-The [War Room extension](../../../boneyards/kingdoms/warroom/README.md), in builds with `OA_BONEYARDS` on, fills the first eight.
+The [War Room extension](../../../boneyards/kingdoms/warroom/README.md), in builds with `OA_BONEYARDS` on, fills all of these but `lobby_launch`, `battle_handover` and `end_of_game_report`.
 
 With no extension registered, the War Room entry stays on the connection screen. The player is told "The War Room is not in this build." Nothing in such a build reads the network, so the question about the connection comes first. The start activates the table for the menu run ([../README.md](../README.md)).
 
