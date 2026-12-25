@@ -10226,6 +10226,14 @@
 	it=Gioca la demo del 1997;
 	}
 
+[Player Mute]
+	{
+	de=Spieler stummschalten;
+	fr=Silence d'un joueur;
+	es=Silenciar jugadores;
+	it=Silenzia giocatori;
+	}
+
 [Playing]
 	{
 	de=Im Spiel;

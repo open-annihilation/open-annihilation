@@ -340,7 +340,10 @@ std::vector<uint8_t> Runtime::take_whiteboard_batch() {
     return hud::whiteboard_take_batch(whiteboard_);
 }
 
-void Runtime::receive_whiteboard_batch(std::span<const uint8_t> batch) {
+void Runtime::receive_whiteboard_batch(std::span<const uint8_t> batch, uint8_t sender) {
+    if (ui_rules().player_mute.enabled && sender < player_mutes_.size() &&
+        (player_mutes_[sender] & player_mutes::mute_drawings) != 0)
+        return;
     if (!match_ || !ui_rules().whiteboard.enabled)
         return;
     hud::WhiteboardEcho echo{};

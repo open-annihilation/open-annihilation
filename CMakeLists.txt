@@ -495,7 +495,8 @@ target_link_libraries(oa-app-seat-chat PUBLIC oa-app-headers oa-sim-messages oa-
   PRIVATE oa-options)
 # A mod profile's display rules as the records and decisions of the modules
 # that carry them out (view_rules.hpp).
-add_library(oa-app-view-rules src/app/view_rules.cpp src/app/move_formation.cpp)
+add_library(oa-app-view-rules src/app/view_rules.cpp src/app/move_formation.cpp
+  src/app/player_mutes.cpp)
 add_library(oa::app::view_rules ALIAS oa-app-view-rules)
 target_link_libraries(oa-app-view-rules PUBLIC oa-app-headers oa-data-mod-profile oa-sim-match-runtime
   oa-ui-frontend-state oa-present-world-renderer oa-ui-engine-settings

@@ -1525,8 +1525,8 @@ struct NetworkPlay::NetHost {
             };
         // ui.whiteboard: marks an ally's recorder sent join this machine's whiteboard.
         hooks.whiteboard_marks =
-            [](void* context, uint8_t, const uint8_t* batch, std::size_t size) {
-                self(context).runtime_.receive_whiteboard_batch({batch, size});
+            [](void* context, uint8_t sender, const uint8_t* batch, std::size_t size) {
+                self(context).runtime_.receive_whiteboard_batch({batch, size}, sender);
             };
         hooks.vote_shown =
             [](void* context, const nm::Vote& vote, uint8_t target, uint8_t, uint8_t) {

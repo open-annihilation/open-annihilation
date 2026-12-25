@@ -744,7 +744,7 @@ void Runtime::submit_chat_line() {
     std::string line = typed_game_text(chat_buffer_);
     line.resize(oa::base::text::whole_characters(line, oa::ui::hud::typed_text_bytes - 1));
     close_chat_line();
-    if (!match_)
+    if (!match_ || run_mute_line(line))
         return;
     oa::ui::hud::ChatHost host{};
     host.user = this;

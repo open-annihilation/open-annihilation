@@ -622,6 +622,7 @@ and the hacks within each follow their titles alphabetically. Scope is
 | [Megamap](standard-hacks/ui.megamap.md) | `ui.megamap` | Adds a full-screen strategic map with category icons and sensor rings. | view | implemented |
 | [Metal Extractor Upgrade](standard-hacks/ui.extractor-upgrade.md) | `ui.extractor-upgrade` | Placing a better metal extractor over an old one reclaims the old one first. | view | implemented |
 | [Options Dialog](standard-hacks/ui.options-dialog.md) | `ui.options-dialog` | Adds a settings dialog and options page for the added settings, and a chat macro key. | view | implemented |
+| [Player Mute](standard-hacks/ui.player-mute.md) | `ui.player-mute` | The chat lines .mute and .unmute hide a player's chat, pings or drawings. | view | implemented |
 | [Resource Panel](standard-hacks/ui.resource-panel.md) | `ui.resource-panel` | Watchers see every player's resources and can switch their view to a player and follow it. | view | implemented |
 | [Selection Shortcuts](standard-hacks/ui.selection-shortcuts.md) | `ui.selection-shortcuts` | Adds selection shortcuts: same type, filters while dragging and larger queue steps. | view | implemented |
 | [Shading Floor](standard-hacks/ui.shading-floor.md) | `ui.shading-floor` | Model corners that would be drawn at the darkest shade get a lighter one. | view | implemented |

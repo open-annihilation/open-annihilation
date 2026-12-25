@@ -6,6 +6,7 @@
 
 #include "app.hpp"
 #include "oa/app/move_formation.hpp"
+#include "oa/app/player_mutes.hpp"
 #include "oa/app/automation_host.hpp"
 #include "oa/app/brain_lab.hpp"
 #include "director_presentation.hpp"
@@ -1168,6 +1169,23 @@ class Runtime final : public menu::Host,
         const oa::present::world_renderer::BattlefieldViewport& viewport
     );
 
+    /// Tells whether a line of another player's is hidden by a mute
+    /// (ui.player-mute).
+    ///
+    /// @param text the line
+    /// @param kind its message kind
+    /// @param value its message value
+    /// @param sender the player who sent it
+    /// @return true to leave it out
+    [[nodiscard]] bool
+    message_muted(std::string_view text, uint8_t kind, uint16_t value, uint8_t sender) const;
+
+    /// Runs a typed .mute or .unmute line and shows its answer (ui.player-mute).
+    ///
+    /// @param line the line typed
+    /// @return true when it was one, which is then not sent
+    bool run_mute_line(std::string_view line);
+
     /// Takes a press and release of the left button with the snap override
     /// key held (ui.build-tools): a press on one of the local player's own
     /// units with a movement object picks it up, and the release sends it
@@ -1593,7 +1611,8 @@ class Runtime final : public menu::Host,
     /// profile leaves ui.whiteboard off.
     ///
     /// @param batch the batch, its count byte first
-    void receive_whiteboard_batch(std::span<const uint8_t> batch);
+    /// @param sender the ally's player slot, whose drawings a mute hides
+    void receive_whiteboard_batch(std::span<const uint8_t> batch, uint8_t sender = OA_PLAYER_COUNT);
 
     /// Returns ui.whiteboard's marks, with the records drawn here that wait
     /// to go to the other machines.
@@ -26050,6 +26069,7 @@ class Runtime final : public menu::Host,
     /// @return true while it does
     [[nodiscard]] bool laying_grid() const;
     FormationDraw move_formation_{};
+    player_mutes::Mutes player_mutes_{};
     // The unit the left button picked up with the snap override key held,
     // to be sent where it comes up (ui.build-tools); 0 for none.
     uint16_t order_drag_unit_{};

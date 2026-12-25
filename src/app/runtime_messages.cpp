@@ -299,10 +299,41 @@ void Runtime::check_profile_texts() {
               << "\"\n";
 }
 
+bool Runtime::message_muted(
+    std::string_view text, uint8_t kind, uint16_t value, uint8_t sender
+) const {
+    if (!ui_rules().player_mute.enabled || sender >= player_mutes_.size())
+        return false;
+    const uint8_t mutes = player_mutes_[sender];
+    // A chat line starts with its sender's name; a ping is a report of no unit.
+    if ((kind & messages::kind_mask) == messages::kind_player_chat)
+        return (mutes & player_mutes::mute_chat) != 0 && text.starts_with('<');
+    if ((kind & messages::kind_mask) == messages::kind_unit_report)
+        return (mutes & player_mutes::mute_pings) != 0 && value == 0;
+    return false;
+}
+
+bool Runtime::run_mute_line(std::string_view line) {
+    if (!ui_rules().player_mute.enabled || !match_)
+        return false;
+    std::array<std::string, OA_PLAYER_COUNT> names{};
+    for (std::size_t slot = 0; slot < names.size(); ++slot) {
+        const auto& player = match_->state().game.players[slot];
+        if (player.in_use != 0)
+            names[slot].assign(player.name, ::strnlen(player.name, sizeof player.name));
+    }
+    const auto answer = player_mutes::run_mute_line(line, names, player_mutes_);
+    if (!answer)
+        return false;
+    for (const auto& shown : *answer)
+        post_match_message(shown, messages::kind_status);
+    return true;
+}
+
 void Runtime::post_match_message(
     std::string_view text, uint8_t kind, uint16_t value, uint8_t sender
 ) {
-    if (!match_)
+    if (!match_ || message_muted(text, kind, value, sender))
         return;
     // The line keeps what fits, less a UTF-8 character the cut would split.
     char line[messages::text_bytes];

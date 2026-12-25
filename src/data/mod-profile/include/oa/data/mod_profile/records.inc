@@ -286,6 +286,14 @@ struct UiMoveFormations {
     bool operator==(const UiMoveFormations&) const = default;
 };
 
+/// ui.player-mute: The chat lines .mute and .unmute hide a player's chat, pings or whiteboard
+/// drawings on this machine; they are not sent.
+struct UiPlayerMute {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const UiPlayerMute&) const = default;
+};
+
 /// ui.extractor-upgrade: A metal extractor may be placed over the player's own one that extracts
 /// less: the builder reclaims the old one, then builds the new one there.
 struct UiExtractorUpgrade {
@@ -656,6 +664,7 @@ struct UiRules {
     UiBuildTools build_tools{};
     UiGridBuild grid_build{};
     UiMoveFormations move_formations{};
+    UiPlayerMute player_mute{};
     UiExtractorUpgrade extractor_upgrade{};
     UiClickSnap click_snap{};
     UiBuildPreview build_preview{};

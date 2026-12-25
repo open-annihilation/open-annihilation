@@ -1682,6 +1682,15 @@ entries:
     params: {}
     actions:
       - build.snap-override
+  ui.player-mute:
+    kind: hack
+    title: Player Mute
+    implemented: true
+    area: ui
+    summary: "The chat lines .mute and .unmute hide a player's chat, pings or whiteboard drawings on this machine; they are not sent."
+    ownership: local-view
+    scope: view
+    params: {}
   ui.extractor-upgrade:
     kind: hack
     title: Metal Extractor Upgrade

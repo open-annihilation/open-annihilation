@@ -533,6 +533,7 @@ inline constexpr std::string_view interface_words[] = {
     "Playing",
     "Plays Enhanced Mode, Revision {revision}, in skirmishes, campaigns and the battle rooms you "
     "host. Applies from the next game.",
+    "Player Mute",
     "Pointer",
     "Pointer acceleration",
     "Pointer keys",

@@ -4,6 +4,7 @@
 // A profile's display rules as the records and decisions of the modules
 // that carry them out: 3.1c's without rules, and each parameter on its own.
 #include "oa/app/move_formation.hpp"
+#include "oa/app/player_mutes.hpp"
 #include "oa/app/view_rules.hpp"
 #include "oa/test/check.hpp"
 
@@ -791,8 +792,45 @@ void drawn_moves() {
     }
 }
 
+// .mute and .unmute: what each line changes and answers.
+void mute_lines() {
+    namespace pm = oa::app::player_mutes;
+    using Lines = std::vector<std::string>;
+    std::array<std::string, OA_PLAYER_COUNT> names{};
+    names[0] = "Ann";
+    names[1] = "Annabel";
+    names[2] = "Bo";
+    pm::Mutes mutes{};
+    OA_CHECK(!pm::run_mute_line("hello", names, mutes));
+    OA_CHECK(!pm::run_mute_line(".muted Bo", names, mutes));
+    OA_CHECK(pm::run_mute_line(".mute", names, mutes) == Lines{"[mute] nobody is muted"});
+    OA_CHECK(
+        pm::run_mute_line(".mute bo", names, mutes) == Lines{"[mute] Bo: chat pings drawings"}
+    );
+    OA_CHECK(mutes[2] == pm::mute_all);
+    // A whole name wins over a longer one it starts.
+    OA_CHECK(pm::run_mute_line(".mute chat ann", names, mutes) == Lines{"[mute] Ann: chat"});
+    OA_CHECK(
+        pm::run_mute_line(".mute draw annab", names, mutes) == Lines{"[mute] Annabel: drawings"}
+    );
+    OA_CHECK(
+        pm::run_mute_line(".mute an", names, mutes) ==
+        Lines{"[mute] that name matches more than one player"}
+    );
+    OA_CHECK(
+        pm::run_mute_line(".mute Zed", names, mutes) == Lines{"[mute] no player called 'Zed'"}
+    );
+    OA_CHECK(pm::run_mute_line(".mute", names, mutes)->size() == 3);
+    OA_CHECK(pm::run_mute_line(".unmute Bo", names, mutes) == Lines{"[mute] Bo: nothing muted"});
+    OA_CHECK(mutes[2] == 0 && mutes[0] == pm::mute_chat);
+    OA_CHECK(pm::run_mute_line(".unmute all", names, mutes) == Lines{"[mute] all mutes cleared"});
+    OA_CHECK(mutes == pm::Mutes{});
+    OA_CHECK(pm::run_mute_line(".mute ping", names, mutes)->front().starts_with("[mute] usage"));
+}
+
 int main() {
     drawn_moves();
+    mute_lines();
     match_display_rules_follow_the_profile();
     explosion_flash_follows_the_lower_level();
     victory_announcement_gate();
