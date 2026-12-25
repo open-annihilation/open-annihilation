@@ -36,6 +36,11 @@ constexpr uint32_t kMaxStringBytes = 4'096;
 // copies 17,573 vertex indices and 32,417 name bytes.
 constexpr uint64_t kMaxModelVertexIndices = 1u << 20;
 constexpr uint64_t kMaxModelNameBytes = 1u << 20;
+// Vertices, and primitives, a whole model may copy beyond as many as its
+// file has room for, so a model that writes each array once always loads.
+// No model of the game and the mods it was measured against shares an array;
+// the largest copies 7,503 vertices and 4,466 primitives.
+constexpr uint64_t kMaxModelSharedElements = 1u << 18;
 
 struct ObjectRecord {
     int32_t version_signature{};
@@ -265,6 +270,14 @@ class Parser {
         const auto vertices_at = as_offset(h.offset_to_vertex_array);
         if (!check_array(r, vertices_at, vertex_count, kVertexRecordBytes))
             return kNoObject;
+        if (!count_elements(vertex_count, kVertexRecordBytes, vertices_copied_)) {
+            r.fail(
+                DecodeCode::limit_exceeded,
+                static_cast<uint64_t>(at) + offsetof(ObjectRecord, number_of_vertexes),
+                "3DO vertices exceed the model's safety limit"
+            );
+            return kNoObject;
+        }
         object.vertices.reserve(vertex_count);
         for (uint32_t i = 0; i < vertex_count; ++i) {
             const uint64_t p = static_cast<uint64_t>(vertices_at) + i * kVertexRecordBytes;
@@ -276,6 +289,14 @@ class Parser {
         const auto primitives_at = as_offset(h.offset_to_primitive_array);
         if (!check_array(r, primitives_at, primitive_count, kPrimitiveRecordBytes))
             return kNoObject;
+        if (!count_elements(primitive_count, kPrimitiveRecordBytes, primitives_copied_)) {
+            r.fail(
+                DecodeCode::limit_exceeded,
+                static_cast<uint64_t>(at) + offsetof(ObjectRecord, number_of_primitives),
+                "3DO primitives exceed the model's safety limit"
+            );
+            return kNoObject;
+        }
         object.primitives.reserve(primitive_count);
         for (uint32_t i = 0; i < primitive_count; ++i) {
             const uint64_t p = static_cast<uint64_t>(primitives_at) + i * kPrimitiveRecordBytes;
@@ -330,6 +351,22 @@ class Parser {
         uint32_t child_at{};
     };
 
+    /// Counts an object's vertices or primitives against the model's budget:
+    /// as many as the file has room for, and kMaxModelSharedElements more.
+    ///
+    /// @param count elements the object copies
+    /// @param stride bytes one element takes in the file
+    /// @param[in,out] copied elements of this kind the model has copied; left
+    ///                as it was when the object's do not fit
+    /// @return false when they pass the budget
+    [[nodiscard]] bool count_elements(uint32_t count, uint64_t stride, uint64_t& copied) const {
+        const uint64_t budget = r.size() / stride + kMaxModelSharedElements;
+        if (count > budget - copied)
+            return false;
+        copied += count;
+        return true;
+    }
+
     /// Copies the name at `at` into `name`, counting its bytes against the
     /// model's name budget.
     ///
@@ -352,6 +389,8 @@ class Parser {
 
     ByteReader r;
     Model model;
+    uint64_t vertices_copied_{};       ///< vertices the model has copied
+    uint64_t primitives_copied_{};     ///< primitives the model has copied
     uint64_t vertex_indices_copied_{}; ///< vertex indices the model has copied
     uint64_t name_bytes_copied_{};     ///< name bytes the model has copied
     std::unordered_map<uint32_t, uint32_t> offset_to_index;

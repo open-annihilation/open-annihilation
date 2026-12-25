@@ -163,6 +163,38 @@ aliased_primitives(std::size_t primitives, std::size_t indices, std::size_t name
     return d;
 }
 
+/// Builds a sibling list of `objects` objects that all name one array of
+/// `vertices` vertices and one array of `primitives` empty primitives.
+///
+/// @param objects count of objects
+/// @param vertices vertices in the shared array
+/// @param primitives primitives in the shared array
+/// @return the file
+std::vector<std::byte>
+aliased_objects(std::size_t objects, std::size_t vertices, std::size_t primitives) {
+    constexpr std::size_t record = 52;
+    const std::size_t vertices_at = objects * record;
+    const std::size_t primitives_at = vertices_at + vertices * 12;
+    std::vector<std::byte> d(primitives_at + primitives * 32);
+    for (std::size_t i = 0; i < objects; ++i)
+        header(
+            d,
+            i * record,
+            static_cast<int32_t>(vertices),
+            static_cast<int32_t>(primitives),
+            -1,
+            0,
+            0,
+            0,
+            0,
+            static_cast<int32_t>(vertices_at),
+            static_cast<int32_t>(primitives_at),
+            i + 1 < objects ? static_cast<int32_t>((i + 1) * record) : 0,
+            0
+        );
+    return d;
+}
+
 void require(bool value, const char* message) {
     if (!value)
         throw std::runtime_error(message);
@@ -312,6 +344,40 @@ int main() {
             DecodeCode::limit_exceeded,
             52 + 12,
             "primitives sharing one texture name past the model's budget accepted"
+        );
+        // Objects that share one vertex or primitive array each copy it, up
+        // to 262,144 more than the file has room for: 264,286 vertices in
+        // the first file, 263,585 primitives in the second.
+        const auto shared_vertices = load(aliased_objects(258, 1024, 0));
+        require(
+            shared_vertices.objects.size() == 258 &&
+                shared_vertices.objects[257].vertices.size() == 1024,
+            "objects sharing one vertex array within the model's budget differ"
+        );
+        rejects(
+            aliased_objects(259, 1024, 0),
+            DecodeCode::limit_exceeded,
+            258 * 52 + 4,
+            "objects sharing one vertex array past the model's budget accepted"
+        );
+        const auto shared_primitives = load(aliased_objects(257, 0, 1024));
+        require(
+            shared_primitives.objects.size() == 257 &&
+                shared_primitives.objects[256].primitives.size() == 1024,
+            "objects sharing one primitive array within the model's budget differ"
+        );
+        rejects(
+            aliased_objects(258, 0, 1024),
+            DecodeCode::limit_exceeded,
+            257 * 52 + 8,
+            "objects sharing one primitive array past the model's budget accepted"
+        );
+        // A model that writes each array once loads whatever its size.
+        const auto large = load(aliased_objects(1, 300'000, 300'000));
+        require(
+            large.objects[0].vertices.size() == 300'000 &&
+                large.objects[0].primitives.size() == 300'000,
+            "a large model that shares nothing differs"
         );
         auto shared = chain_model(3, true);
         put32(shared, 44, 104);
