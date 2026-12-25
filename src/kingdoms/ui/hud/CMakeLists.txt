@@ -71,7 +71,7 @@ if(BUILD_TESTING)
   add_test(NAME kingdoms-ui-hud-footprints COMMAND oa-kingdoms-ui-hud-footprints-test)
   add_executable(oa-kingdoms-ui-hud-commands-test tests/commands_test.cpp)
   target_link_libraries(oa-kingdoms-ui-hud-commands-test
-    PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
+    PRIVATE oa-kingdoms-ui-hud oa-base-rand15 oa-test-support oa-options)
   add_test(NAME kingdoms-ui-hud-commands COMMAND oa-kingdoms-ui-hud-commands-test)
   add_executable(oa-kingdoms-ui-hud-unit_card-test tests/unit_card_test.cpp)
   target_link_libraries(oa-kingdoms-ui-hud-unit_card-test

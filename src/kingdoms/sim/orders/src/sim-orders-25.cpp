@@ -908,7 +908,7 @@ void sim_command_order_at(void* console, KingdomsGame& game, SeatEnv& env, Comma
         issue.collected,
         issue.local_units,
         *need(env.random_state, "random state"),
-        issue.crt_seed,
+        *need(issue.crt_seed, "crt seed"),
         issue.hooks
     );
 }

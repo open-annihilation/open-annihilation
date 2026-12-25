@@ -905,7 +905,7 @@ void ui_hud_sync_command_buttons(
             issue.collected,
             issue.local_units,
             random_state,
-            issue.crt_seed,
+            *require_hook(issue.crt_seed, "crt seed", not_implemented),
             issue.hooks
         );
     };

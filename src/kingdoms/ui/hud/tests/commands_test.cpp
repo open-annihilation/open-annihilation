@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Battle screen menus, command displays and order dispatch.
+#include "oa/base/rand15.hpp"
 #include "oa/kingdoms/ui/hud/commands.hpp"
 #include "oa/kingdoms/ui/hud/unit_card.hpp"
 #include "oa/test/check.hpp"
@@ -6349,6 +6350,8 @@ uint8_t script_index(const char* name) {
     return where == last ? 0 : static_cast<uint8_t>(where - std::begin(script_names));
 }
 
+constexpr uint32_t first_chance = 1;
+
 /// Binds the command menu to a local seat with one order slot.
 struct Match {
     const DispatchButtonCase& row;
@@ -6362,6 +6365,7 @@ struct Match {
     uint8_t occupied[2]{};
     orders::OrderStore store{nodes, occupied, 2, 0};
     orders::OrderQueueEnv queue{};
+    uint32_t chance{first_chance}; ///< the owner's C runtime generator
     orders::CommandIssue issue{};
     DispatchHooks hooks{};
     CommandUi ui{};
@@ -6449,6 +6453,7 @@ struct Match {
         issue.tables.units = units;
         issue.tables.unit_count = 6;
         issue.tables.scripts = scripts;
+        issue.crt_seed = &chance;
         issue.hooks.envs.queue = &queue;
         issue.hooks.script_id = [](void*, uint8_t* out, const char* key) {
             *out = script_index(key);
@@ -6526,6 +6531,11 @@ void check_button(const DispatchButtonCase& row, bool slots = false) {
     OA_CHECK(std::memcmp(&match.button, &expected_button, sizeof(match.button)) == 0);
     OA_CHECK(std::memcmp(&summary, &expected_summary, sizeof(summary)) == 0);
     OA_CHECK(match.call_count == row.call_count);
+    // An order to chosen units takes one draw of the owner's chance, and nothing else does.
+    uint32_t chance = dispatch_checks::first_chance;
+    for (uint32_t order = 0; order < match.issued; ++order)
+        oa::base::rand15::step(chance);
+    OA_CHECK(match.chance == chance);
     if (match.issued != 0) {
         OA_CHECK(match.units[1].node_list == 1);
         OA_CHECK(match.nodes[1].target == 0);

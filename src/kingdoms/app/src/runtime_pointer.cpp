@@ -33,7 +33,7 @@ namespace match_calls {
 bool battle_unit_input(BattleGesture& input, MenuInput::UnitInput event) {
     auto& active = input.state;
     orders::CommandIssue issue{
-        input.world.tables, input.collected, input.selected, input.dispatch.crt_seed, input.issue
+        input.world.tables, input.collected, input.selected, &input.dispatch.crt_seed, input.issue
     };
     ui::hud::DispatchHooks hooks{};
     hooks.context = &active;

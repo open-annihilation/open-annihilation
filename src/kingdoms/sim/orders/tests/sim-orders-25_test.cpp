@@ -620,7 +620,9 @@ void check_command_cases() {
             OA_CHECK(flag == 0);
             ++static_cast<Console*>(context)->drops;
         };
+        uint32_t chance = 1;
         orders::CommandIssue issue{};
+        issue.crt_seed = &chance;
         issue.tables.units = &unit;
         issue.tables.unit_count = 1;
         issue.tables.scripts = input.scripts;
@@ -638,6 +640,7 @@ void check_command_cases() {
         orders::sim_command_order_at(&input, game, env, issue);
         OA_CHECK(std::memcmp(&game, before.get(), sizeof game) == 0);
         OA_CHECK(input.calls == c.call_count);
+        OA_CHECK((chance != 1) == (input.issued != nullptr));
         if (input.issued == nullptr) {
             OA_CHECK(unit.node_list == 0 && used[1] == 0);
             continue;

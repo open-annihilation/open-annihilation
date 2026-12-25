@@ -29,7 +29,7 @@ struct CommandIssue {
     IssueTables tables{};
     UnitList collected{};
     UnitList local_units{};
-    uint32_t crt_seed{};
+    uint32_t* crt_seed{}; ///< the C runtime generator's seed itself, which the match keeps
     IssueOrderHooks hooks{};
 };
 

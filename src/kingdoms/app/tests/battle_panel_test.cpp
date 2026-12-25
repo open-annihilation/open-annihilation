@@ -11,6 +11,7 @@
 #include "menu_play.hpp"
 #include "skirmish.hpp"
 
+#include "oa/base/rand15.hpp"
 #include "oa/formats/gui.hpp"
 #include "oa/kingdoms/core/game.h"
 #include "oa/kingdoms/core/unit.h"
@@ -76,6 +77,15 @@ struct PanelPlay : MenuPlay {
         OA_CHECK(code != 0);
         key(code);
         steps(2);
+    }
+
+    /// Presses the key of a command that gives the chosen monarch an order at once. The
+    /// order takes one draw from the battle's own chance, which stands while it is paused.
+    void order(const char* name) {
+        uint32_t chance = match().runtime_seed;
+        command(name);
+        oa::base::rand15::step(chance);
+        OA_CHECK(match().runtime_seed == chance);
     }
 
     bool paused() { return (match().game.pause_bit & OA_KINGDOMS_PAUSE_BIT) != 0; }
@@ -188,9 +198,10 @@ void switches_light_while_paused() {
         play.command("TogglePause");
         OA_CHECK(play.paused());
         for (const bool on : {!began, began, !began}) {
-            play.command(lamps.command);
+            play.order(lamps.command);
             OA_CHECK(play.lit(lamps.on) == on && play.lit(lamps.off) != on);
         }
+        play.order("UnitCommand Stop");
         play.command("TogglePause");
         play.steps(20);
         OA_CHECK(play.lit(lamps.on) != began && play.lit(lamps.off) == began);

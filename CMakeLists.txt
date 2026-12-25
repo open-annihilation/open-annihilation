@@ -7344,6 +7344,9 @@ if(BUILD_TESTING AND IS_DIRECTORY "${OA_KINGDOMS_GAME_DIR}" AND TARGET oa-game A
     oa_add_kingdoms_native_check(native-kingdoms-shore-walk ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_shore_walk.py"
       $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>)
+    oa_add_kingdoms_native_check(native-kingdoms-command-orders ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_command_orders.py"
+      $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>)
     set_tests_properties(native-kingdoms-map-side-base native-kingdoms-map-side-raised
       native-kingdoms-mod-unit PROPERTIES TIMEOUT 600)
     # Two engines on the loopback address agree on unit data and the host's
