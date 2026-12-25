@@ -399,7 +399,9 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
         state.console_line.menu->handle(event);
         return;
     }
-    if (take_camera_input(state, event))
+    // A letter reaches the line as text, so its key is not the camera's either.
+    const bool typing = console_line_open(state) && event.kind == MenuEvent::Kind::key;
+    if (!typing && take_camera_input(state, event))
         return;
     if (take_network_box_release(state, event))
         return;

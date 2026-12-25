@@ -181,6 +181,15 @@ def chosen_layout(command):
     if "Chat Player: hello" not in report or report.count("Camera yaw ") != 1:
         sys.exit(f"{name}: Home did not go to the line first, then to the camera\n{report}")
 
+    # So has a letter: typing it does not move the camera.
+    name = "zoom on J, J in a typed line"
+    down, up = letter("j")
+    typed = [down, {"kind": "text", "text": "j"}, up]
+    report = installed(command, name, {"camera.zoom-in-key": "J"}, [
+        ENTER, typed, ENTER, letter("j")])
+    if "Chat Player: j" not in report or report.count("Camera yaw ") != 1:
+        sys.exit(f"{name}: J did not go to the line first, then to the camera\n{report}")
+
     # The special order arms the special weapon, on the layout's key.
     name = "special weapon on J"
     report = installed(command, name, {"order.dgun": "J"}, [letter("j")])
