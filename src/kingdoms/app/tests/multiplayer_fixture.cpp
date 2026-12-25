@@ -138,7 +138,9 @@ std::string CutWords::find(const formats::gui::Widget& panel) {
         if (state->read.contains(key))
             continue;
         auto ample = w;
-        ample.x = ample.y = 0;
+        // The label keeps its column: a letter can reach over its left edge, which the
+        // screen's edge would cut.
+        ample.y = 0;
         ample.height = ample_height;
         const bool wraps = (face.alignment & wrapped) != 0;
         if (!wraps) {

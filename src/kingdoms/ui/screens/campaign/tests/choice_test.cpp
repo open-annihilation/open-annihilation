@@ -539,13 +539,13 @@ void check_names(Widget root) {
     OA_CHECK(!choice.iron);
     choice.click(root, "PlayerEditName", false);
     choice.key(root, 0x4000004d);
-    for (char c : std::string_view("bcdefghijklmnopq"))
+    for (char c : std::string_view("bcdefghijklmnopqrstu"))
         choice.key(root, c);
-    OA_CHECK(choice.player == "Abcdefghijklmnop");
-    OA_CHECK(find(root, "PlayerEditName").edit_text.text == "Abcdefghijklmnop");
+    OA_CHECK(choice.player == "Abcdefghijklmnopqrst");
+    OA_CHECK(find(root, "PlayerEditName").edit_text.text == "Abcdefghijklmnopqrst");
     OA_CHECK(find(root, "OK").state == 2);
     OA_CHECK(choice.click(root, "CampaignList", true) == ChoiceResult::accept);
-    OA_CHECK(choice.profiles == std::vector<std::string>{"Abcdefghijklmnop"});
+    OA_CHECK(choice.profiles == std::vector<std::string>{"Abcdefghijklmnopqrst"});
 }
 
 void check_selection(Widget root) {
@@ -593,7 +593,18 @@ void name_keys(const Widget& page) {
         pressed.push_back(code);
     for (int32_t place = 0x39; place <= 0x120; ++place)
         pressed.push_back(0x40000000 + place);
-    for (const std::string_view name : {"", "Abcdefghijklmnop"})
+    // The original game's own box held these twenty letters and took no more.
+    constexpr std::string_view longest = "Walabcdefghijklmnopr";
+    Widget entry = page;
+    Choice full;
+    full.open(entry, true, "", false);
+    for (const char letter : longest)
+        full.key(entry, letter);
+    OA_CHECK(full.player == longest);
+    full.key(entry, 's');
+    OA_CHECK(full.player == longest);
+    OA_CHECK(find(entry, "PlayerEditName").edit_text.text == longest);
+    for (const std::string_view name : {std::string_view{}, longest})
         for (const gui::LineModifiers held :
              {gui::LineModifiers{},
               gui::LineModifiers{.shift = true},
@@ -604,7 +615,7 @@ void name_keys(const Widget& page) {
                 // An open dialog marks the whole name.
                 typed.open(dialog, true, name, false);
                 typed.key(dialog, code, held);
-                OA_CHECK(typed.player.size() <= 16);
+                OA_CHECK(typed.player.size() <= longest.size());
                 typed.key(dialog, home);
                 typed.key(dialog, code, held);
                 OA_CHECK(find(dialog, "PlayerEditName").edit_text.text == typed.player);

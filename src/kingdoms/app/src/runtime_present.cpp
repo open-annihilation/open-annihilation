@@ -392,6 +392,8 @@ bool compose_menu(Runtime& runtime) {
             const bool war_room = runtime.opponents->in_war_room();
             for (std::size_t index = 0; index < panel.children.size(); ++index) {
                 auto& w = panel.children[index];
+                if (w.name.text == "HelpText")
+                    fit_help_line(*runtime.store, *runtime.composed, runtime.pictures, w);
                 if (w.kind == Kind::list_box && !draw_list_rows(runtime, w))
                     return false;
                 if (w.kind == Kind::single_edit && !war_room) {

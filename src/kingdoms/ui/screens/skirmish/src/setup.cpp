@@ -576,10 +576,12 @@ struct Setup::State {
         if (source.kind == Kind::single_edit)
             gui::panel::caption(control, source.edit_text.text);
         if (source.name.text == "HelpText") {
+            constexpr int32_t wrapped = 0x10;
             if (page == Page::players)
-                gui::panel::caption(control, dialogs.question());
+                gui::panel::caption(control, dialogs.question(), wrapped);
+            // The room's line opens empty, without the words of the screen file.
             if (page == Page::room)
-                gui::panel::caption(control, room.notice());
+                gui::panel::caption(control, "");
         }
         display.children.push_back(std::move(control));
         sources.push_back(&source);
@@ -875,7 +877,11 @@ Outcome Setup::click(size_t index, int32_t x, int32_t y, bool twice) {
     if (action == Action::options)
         return open(Page::options) ? Outcome::stay : Outcome::failed;
     s.refresh();
-    return Outcome::stay;
+    return refusal().empty() ? Outcome::stay : Outcome::refused;
+}
+
+std::string_view Setup::refusal() const {
+    return state_->room.notice();
 }
 
 bool Setup::press(size_t index, int32_t x, int32_t y) {

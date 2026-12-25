@@ -3,10 +3,12 @@
 
 // The chapter image on the first and last pages of both stories.
 #include "campaign.hpp"
+#include "menu_controls.hpp"
 #include "oa/kingdoms/sim/map/footprint.hpp"
 #include "oa/kingdoms/sim/scenario/mission_end.hpp"
 #include "oa/kingdoms/sim/scenario/victory.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
+#include "oa/kingdoms/ui/screens_campaign/briefing.hpp"
 #include "oa/data/campaign_file.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
@@ -19,6 +21,54 @@
 #include <span>
 
 namespace {
+/// The aims of The Iron Plague's first chapter break where the original game's picture of them
+/// breaks: the second does not fit its line, and "point." stands alone on the next.
+void aims_break_as_the_originals(const std::string& orders) {
+    using namespace oa::kingdoms;
+    using oa::formats::gui::Widget;
+    // The store of the books has a stand-in for this screen.
+    oa::AssetStore store(oa::test::require_kingdoms_game_directory("campaign aims"));
+    store.discover(oa::kingdoms_discovery_plan());
+
+    struct Drawing {
+        oa::AssetStore& store;
+        present::surface::Frame frame{640, 480};
+        app::PictureCache cache{};
+    } drawing{store};
+
+    Widget root;
+    OA_CHECK(app::read_panel(store, "briefing", root).empty());
+    const auto game = std::make_unique<KingdomsGame>();
+    uint8_t held{};
+    ui::screens_campaign::fill_briefing(
+        root,
+        *game,
+        held,
+        1,
+        0,
+        "Chapter",
+        "Blood and Gold",
+        orders,
+        {640, 480},
+        [](void* context, const Widget& label, std::string& text) {
+            auto& d = *static_cast<Drawing*>(context);
+            app::wrap_briefing(d.store, d.frame, d.cache, label, text);
+        },
+        &drawing
+    );
+    const auto line = [&](int number) {
+        const auto* label = ui::gui::panel::find(root, ("Line" + std::to_string(number)).c_str());
+        OA_CHECK(label != nullptr && label->texts.size() > 1);
+        auto text = label ? label->texts.at(1).text.text : std::string{};
+        std::erase(text, '\r');
+        return text;
+    };
+    OA_CHECK(line(2).ends_with("Sink all Verunan transports on their way to Creon."));
+    OA_CHECK(line(3).ends_with("Do not let any transport make it past the lighthouse at Kuvera"));
+    OA_CHECK(line(4) == "point.");
+    OA_CHECK(line(5).ends_with("The Cult of Lokken ship cannot be destroyed."));
+}
+
 // Reference cases, generated: set zvtvmqjmgj, 6 cases. Do not edit by hand.
 enum ChapterPictureBuffer : int8_t {
     chapter_picture_panel,
@@ -891,6 +941,8 @@ void check_missions() {
                     std::string::npos
                 );
             }
+            if (i == 0 && choice)
+                aims_break_as_the_originals(story.orders);
             for (const auto& widget : journal.root.children) {
                 const std::string_view name = widget.name.text;
                 if (name == "Play")

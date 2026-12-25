@@ -367,7 +367,7 @@ struct Screens::State {
             hovered_button = w.name.text;
             help = w.help.text.text;
         }
-        label("HelpText", translated(help));
+        help_line(translated(help));
     }
 
     /// Lets go of a slider held when its panel closes or changes.
@@ -630,6 +630,12 @@ struct Screens::State {
     void label(std::string_view name, std::string_view text) {
         if (auto* w = find(layers.front(), name))
             caption(*w, text);
+    }
+
+    /// Writes the help line of the screen at the back. A long sentence wraps.
+    void help_line(std::string_view text) {
+        if (auto* w = find(layers.front(), "HelpText"))
+            caption(*w, text, wrapped);
     }
 
     State(AssetStore& assets, Session settings) : store(assets), session(std::move(settings)) {
@@ -1028,7 +1034,7 @@ struct Screens::State {
         auto root = load_panel(wanted.file);
         if (!root) {
             message = "Could not open " + std::string(wanted.file);
-            label("HelpText", message);
+            help_line(message);
             return true;
         }
         window = wanted;
@@ -1796,7 +1802,7 @@ bool Screens::open(std::string_view id) {
             s.back();
         if (s.screen != connection && !open(connection))
             return false;
-        s.label("HelpText", "");
+        s.help_line("");
         s.covered_at = s.pointer_at == s.hint_press ? std::nullopt : s.pointer_at;
     }
     const bool modal = id == notice_page || id == question || id == consent;
@@ -1996,7 +2002,7 @@ void Screens::refuse(std::string reason) {
     auto& s = *state_;
     s.message = std::move(reason);
     if (!s.layers.empty())
-        s.label("HelpText", s.message);
+        s.help_line(s.message);
 }
 
 bool Screens::in_war_room() const {
@@ -2047,7 +2053,7 @@ bool Screens::follow_dialogue() {
         if (!open(wanted)) {
             s.notice(("Could not open " + std::string(wanted)).c_str(), 0);
             shown->dismiss();
-            s.label("HelpText", s.message);
+            s.help_line(s.message);
             return true;
         }
         if (s.window.screen == wanted) {
@@ -2080,7 +2086,7 @@ bool Screens::follow_dialogue() {
         s.notice(s.translated(notice.text).c_str(), 0);
         s.goes_on = notice.goes_on;
         if (!open(notice.asks ? consent : notice_page))
-            s.label("HelpText", s.message);
+            s.help_line(s.message);
         changed = true;
     }
     return changed;
@@ -2403,9 +2409,9 @@ Action Screens::activate(std::size_t index, bool twice) {
         s.message = "Could not open " + std::string(s.next);
     if (const auto kind = std::exchange(s.message_kind, 0)) {
         if (!open(kind == 4 ? question : notice_page))
-            s.label("HelpText", s.message);
+            s.help_line(s.message);
     } else if (!s.message.empty())
-        s.label("HelpText", s.message);
+        s.help_line(s.message);
     return s.action;
 }
 
@@ -2426,7 +2432,7 @@ void Screens::hover(int x, int y) {
                 x >= w.x && y >= w.y && int64_t(x) - w.x < w.width && int64_t(y) - w.y < w.height)
                 help = w.help.text.text, name = w.name.text;
         if (auto* line = find(s.active(), "HelpText"))
-            caption(*line, s.translated(std::string(help)));
+            caption(*line, s.translated(std::string(help)), wrapped);
         if (auto* shown = s.dialogue()) {
             shown->pointed(s.active(), std::string(name));
             shown->moved(s.active(), x, y);
@@ -2444,7 +2450,7 @@ void Screens::hover(int x, int y) {
             return;
         const auto help = gui::panel::help_at(controls(), x, y);
         if (auto* line = find(s.active(), "HelpText"))
-            caption(*line, s.translated(std::string(help)));
+            caption(*line, s.translated(std::string(help)), wrapped);
         return;
     }
     if (current() != connection)
@@ -2641,7 +2647,7 @@ Action Screens::key(int32_t code) {
                 s.value = s.recording_name;
                 if (owner.record)
                     owner.record(owner.context, s.recording_name);
-                s.label("HelpText", multiplayer::recording_notice(s.recording_name));
+                s.help_line(multiplayer::recording_notice(s.recording_name));
                 return Action::none;
             }
             s.value = std::move(line);

@@ -38,6 +38,7 @@ constexpr int32_t view_width = 640;
 constexpr int32_t view_height = 480;
 constexpr size_t name_bytes = 256;
 constexpr int32_t wrapped = 0x10;
+constexpr int32_t from_left = 1;
 
 /// The mounted store holds some maps. Others stay in map packages beside that store.
 bool installed_skirmish_map(const AssetStore& assets, std::string map) {
@@ -866,7 +867,7 @@ struct Chooser::State {
                 if (notice.empty())
                     caption(item, language::wording(nullptr, help.c_str()), wrapped);
                 else
-                    caption(item, language::wording(nullptr, notice.c_str()), 1);
+                    caption(item, language::wording(nullptr, notice.c_str()), from_left | wrapped);
             }
             shown.children.push_back(std::move(item));
         }

@@ -165,8 +165,9 @@ load_screen(const AssetStore& store, std::string_view name, formats::gui::Widget
 /// The active panel or dialog. Closing a dialog leaves its caller in charge.
 enum class Page { room, choose_map, view_map, players, options };
 
-/// Actions that leave the setup screens.
-enum class Outcome { stay, back, play, accepted, cancelled, load, applied, failed };
+/// Actions that leave the setup screens. A refused start leaves the room open, and its reason
+/// belongs in a message box.
+enum class Outcome { stay, back, play, refused, accepted, cancelled, load, applied, failed };
 
 /// Owns the open screen and the map selection shared with its dialogs.
 class Setup {
@@ -228,6 +229,10 @@ class Setup {
     /// Returns the chosen map or player name.
     /// @return current selection
     [[nodiscard]] std::string selection() const;
+
+    /// Returns why the room refused to start the battle.
+    /// @return the sentence in the player's language, valid until the next click
+    [[nodiscard]] std::string_view refusal() const;
 
     /// Finds the list row under the pointer.
     /// @param index child in drawing order

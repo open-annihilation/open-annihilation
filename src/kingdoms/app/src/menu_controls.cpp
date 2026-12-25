@@ -1316,6 +1316,23 @@ void set_hover_text(gui::Caption& caption, const std::string& text) {
     caption.text.length = static_cast<int32_t>(text.size());
 }
 
+void fit_help_line(AssetStore& store, Frame& frame, PictureCache& cache, gui::Widget& line) {
+    constexpr int32_t wrapped = 0x10;
+    if (line.state < 0 || static_cast<size_t>(line.state) >= line.texts.size() ||
+        line.font.name.text.empty())
+        return;
+    const auto& caption = line.texts[static_cast<size_t>(line.state)];
+    if (caption.text.text.empty() || (caption.alignment & wrapped) == 0)
+        return;
+    const auto more =
+        cache.text_height(store, frame, line.font.name.text, caption.text.text, line.width) -
+        line.height;
+    if (more <= 0)
+        return;
+    line.y -= more;
+    line.height += more;
+}
+
 void wrap_briefing(
     AssetStore& store,
     Frame& frame,

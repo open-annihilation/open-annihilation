@@ -581,6 +581,10 @@ bool take_setup_input(Runtime& runtime, const MenuEvent& event) {
         runtime.pending.push_back("Opened " + screen.panel().name.text + ".");
     }
     bind_setup(runtime);
+    if (result == setup::Outcome::refused)
+        return show_message(
+            runtime, {"ok", std::string(screen.refusal()), runtime.options.language()}
+        );
     return true;
 }
 

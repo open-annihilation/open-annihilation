@@ -2238,10 +2238,10 @@ void walk(const oa::AssetStore& store) {
     walk_map(path);
     for (const auto* group : {"2", "3", "4"})
         path.click(named(named(path.layout, group), "PlayerName"));
-    path.click(named(path.layout, "Play"));
-    OA_CHECK(
-        path.visible("HelpText").texts.at(1).text.text == "This map can only accommodate 4 players."
-    );
+    path.click(named(path.layout, "Play"), Outcome::refused);
+    OA_CHECK(path.setup.refusal() == "This map can only accommodate 4 players.");
+    // The sentence belongs in a box. The help line stays free for the buttons' help.
+    OA_CHECK(path.visible("HelpText").texts.at(1).text.text.empty());
     for (const auto* group : {"2", "3", "4"})
         path.click(named(named(path.layout, group), "PlayerName"));
     walk_players(path);

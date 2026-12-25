@@ -18,7 +18,8 @@ track repeats it and dragging the thumb keeps capture outside the list.
 Page Up and Page Down also move the selected game.
 Captions, help lines and prompts are in the interface language. The connection
 screen and the dialogs over it show the help text of the control under the
-pointer, each on its own help line. The values under Game Information start
+pointer, each on its own help line. A long sentence wraps, and the line reaches
+up for a second row when its box is too low. The values under Game Information start
 at the left, beside their headings, and a map's name has its capitals
 (`screens_skirmish::titled_map_name`). `front_box` names the box that dims
 what is behind it: the front one of several, once, and not one that covers

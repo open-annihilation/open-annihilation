@@ -215,7 +215,7 @@ def main(command):
     if len(re.findall(r"^LIVE slot [0-9]+ TARZOM ", darien_start, re.MULTILINE)) != 50:
         sys.exit("Darien's Taros placements differ")
     iron_start = check(command, "Iron start", iron + [start, [illustration[0]]],
-          "1fd18cd2db38b989be96a657e8a9ae51d8b2586ae2d000e9f5588497f1eaa98c",
+          "d55ecb73077f76f37f75ea3a7332a44fcfa58854fd8106881fb9f4e27811d4ed",
           "Mission objectives: 1 victory, 1 defeat.", "KillAllOfType VERTRANS", "AllUnitsKilledOfType TARCSHIP",
           "Campaign file: camps/the iron plague.tdf", "Mission description: Destroy Verunan ships",
           "missions/takx01_dh.ota, 22 unit placements, 2 markers, 0 features",

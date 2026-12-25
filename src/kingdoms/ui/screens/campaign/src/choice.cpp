@@ -26,7 +26,7 @@ constexpr int32_t normal = 1;
 
 enum Label : oa_ref32 { no_text, player_text, campaign_text, edit_slot };
 
-constexpr int32_t name_limit = 16;
+constexpr int32_t name_limit = 20;
 constexpr int32_t page_up = 0x4000004b;
 constexpr int32_t page_down = 0x4000004e;
 constexpr int32_t up = 0x40000052;

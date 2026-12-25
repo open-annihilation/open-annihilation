@@ -4413,6 +4413,9 @@ void check_prompt(const AssetStore& store, const Options& prefs, const Screen& s
     OA_CHECK(cancel.x == 121 && cancel.y == 282 && cancel.width == 38 && cancel.height == 53);
     const auto message = control(s, "Message", Kind::static_widget);
     OA_CHECK(message.x == 123 && message.y == 172);
+    // The question is longer than its line in every language, so it wraps.
+    constexpr int32_t wrapped = 0x10;
+    OA_CHECK(message.texts.at(static_cast<std::size_t>(message.state)).alignment == wrapped);
 }
 
 void check_answer(Screen& s, Options& prefs, int64_t result) {

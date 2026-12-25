@@ -374,6 +374,12 @@ void Campaign::select(uint32_t page) {
         pages[i].links = {i == cursor.count ? 0 : i + 1, i ? i - 1 : cursor.count};
 }
 
+std::string Campaign::printed_orders() const {
+    std::string text = orders;
+    std::erase(text, '\r');
+    return text;
+}
+
 void Campaign::show_notice(const std::string& key) {
     notice = languages::translate(&journal.captions(), key.c_str());
 }
@@ -464,8 +470,10 @@ std::string Campaign::read_orders(const AssetStore& store) try {
         packed == nullptr ? std::string_view{} : std::string_view(packed)
     );
     mission.briefing = message ? 1 : 0;
+    // The game's own text keeps its carriage returns: they take room when a line wraps.
     orders = message ? message : "";
-    std::erase(orders, '\r');
+    if (packed != nullptr)
+        std::erase(orders, '\r');
     return {};
 } catch (const std::runtime_error& error) {
     return error.what();

@@ -179,6 +179,9 @@ struct Campaign {
     /// @return error text, empty on success
     std::string read_orders(const AssetStore& store);
 
+    /// @return the orders for the log, without the carriage returns of the game's file
+    [[nodiscard]] std::string printed_orders() const;
+
     /// @return book selected in the campaign list
     [[nodiscard]] const Book& book() const;
 

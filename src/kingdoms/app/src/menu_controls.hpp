@@ -337,6 +337,22 @@ struct DrawnControls {
     MenuInput* menu = nullptr
 );
 
+/// Gives a help line room for every row of its sentence.
+///
+/// The help lines of some screens are a little lower than two rows. The line
+/// keeps its foot and reaches up as far as the rows need.
+///
+/// @param store installation containing the font
+/// @param[in,out] frame current drawing surface
+/// @param[in,out] cache loaded pictures and fonts
+/// @param[in,out] line the control, with the wrapped sentence in its state
+void fit_help_line(
+    AssetStore& store,
+    oa::kingdoms::present::surface::Frame& frame,
+    PictureCache& cache,
+    oa::formats::gui::Widget& line
+);
+
 /// Wraps a mission briefing using the font and width of its line template.
 ///
 /// @param store installation containing the font

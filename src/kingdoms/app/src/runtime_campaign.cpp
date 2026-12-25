@@ -95,6 +95,7 @@ bool compose_adventure(Runtime& runtime) {
             if (adventure.screen == Screen::book && !runtime.story->notice.empty())
                 help = runtime.story->notice;
             set_hover_text(item.texts[static_cast<size_t>(item.state)], help);
+            fit_help_line(*runtime.store, frame, runtime.pictures, item);
         }
     }
     if (adventure.screen == Screen::choice) {
@@ -425,7 +426,7 @@ bool start_chapter(
     story.loading_picture.reset();
     runtime.pending.emplace_back("LoadScreen");
     if (!saved)
-        runtime.pending.push_back(story.orders);
+        runtime.pending.push_back(story.printed_orders());
     std::string report;
     story.book_pointer.emplace(runtime.battle_x, runtime.battle_y);
     const auto error = check_terrain(
@@ -628,7 +629,7 @@ bool open_adventure(Runtime& runtime) {
 /// Records the orders the briefing draws for the chapter now on the page.
 void log_orders(Runtime& runtime) {
     std::string line("Orders ");
-    line.append(runtime.story->orders);
+    line.append(runtime.story->printed_orders());
     runtime.pending.push_back(std::move(line));
 }
 

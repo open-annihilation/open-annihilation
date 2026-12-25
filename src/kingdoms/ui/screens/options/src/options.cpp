@@ -1430,8 +1430,9 @@ struct Screen::Impl {
             w = root;
         };
         h.parent_enabled = [](void*, const Window& w) -> uint8_t { return w.enabled; };
-        h.set_caption = [](void* c, Window& w, const char* text, int) {
-            owner(c).label(owner(c).pool.ref(&w), text);
+        // The style wraps a question longer than its line.
+        h.set_caption = [](void* c, Window& w, const char* text, int32_t style) {
+            gui::panel::caption(owner(c).widget(owner(c).pool.ref(&w)), text, style);
         };
         h.create_brush = [](void* c, int red, int green, int blue, int alpha) {
             using Colour = std::array<int32_t, 4>;

@@ -15,8 +15,11 @@
 #include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/sim/core/phases.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
+#include "oa/kingdoms/data/languages.hpp"
 #include "oa/kingdoms/ui/multiplayer.hpp"
 #include "oa/kingdoms/ui/screens_dialogs.hpp"
+#include "oa/kingdoms/ui/screens_loadsave.hpp"
+#include "oa/kingdoms/ui/screens_options.hpp"
 #include "oa/kingdoms/ui/screens_skirmish.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/room_controls.hpp"
 #include "oa/test/check.hpp"
@@ -2925,6 +2928,212 @@ void rooms_read_in_every_language(const fs::path& folder) {
     }
 }
 
+/// Counts the rows of the picture from the first to the last that differ inside a control's columns.
+int changed_rows(
+    const oa::kingdoms::present::surface::Frame& before,
+    const oa::kingdoms::present::surface::Frame& after,
+    const oa::formats::gui::Widget& line
+) {
+    int first = after.height(), last = -1;
+    for (int y = 0; y < after.height(); ++y)
+        for (int x = line.x; x < line.x + line.width; ++x)
+            if (before.pixels()[y * before.stride() + x] !=
+                after.pixels()[y * after.stride() + x]) {
+                first = std::min(first, y);
+                last = y;
+            }
+    return std::max(0, last - first + 1);
+}
+
+/// The boxes and help lines of the menus show whole sentences in every language the game ships.
+void sentences_stand_whole(const fs::path& folder) {
+    namespace languages = oa::kingdoms::data::languages;
+    namespace saves = oa::kingdoms::ui::screens_loadsave;
+    namespace screens = oa::kingdoms::ui::screens_options;
+    using oa::formats::gui::Widget;
+    using WidgetKind = oa::formats::gui::Kind;
+    // Two rows of the menus' letters are at least this high.
+    constexpr int two_rows = 20;
+    const auto scratch = oa::test::make_scratch_directory("kingdoms-sentences");
+    for (const char* const language : {"english", "german", "french", "italian", "spanish"}) {
+        Runtime game;
+        game.folder = folder;
+        game.headless = game.skip_intro = game.cinema.muted = true;
+        auto hooks = game.game_hooks();
+        if (!hooks.create(hooks.context) || !game.frame) {
+            OA_CHECK(false);
+            return;
+        }
+        bind_lan(game);
+        fixture::bind_chat_font(game.session, *game.store);
+        fixture::bind_measures(game.session, *game.store);
+        game.options.set_text("InterfaceOptions", "Language", language);
+        show_interface_language(game);
+        languages::TranslationTable table{};
+        OA_CHECK(languages::load_translation_table(&table, *game.store, language));
+        fixture::CutWords reader(*game.store);
+        const auto reads = [&](const char* place, const Widget& panel) {
+            const auto problem = reader.find(panel);
+            if (!problem.empty())
+                std::cerr << place << " in " << language << ": " << problem << '\n';
+            OA_CHECK(problem.empty());
+        };
+        const auto send = [&](const MenuEvent& event) {
+            game.cinema.input.push_back(event);
+            OA_CHECK(hooks.receive_input(hooks.context));
+        };
+        const auto click = [&](int x, int y) {
+            for (const auto kind : {Kind::move, Kind::press, Kind::release})
+                send({kind, x, y});
+        };
+        const auto words = [](Widget& panel, std::string_view name) {
+            const auto* w = oa::kingdoms::ui::gui::panel::find(panel, name);
+            OA_CHECK(w != nullptr);
+            return w && static_cast<size_t>(w->state) < w->texts.size()
+                       ? w->texts[static_cast<size_t>(w->state)].text.text
+                       : std::string{};
+        };
+        /// The help line as it is drawn, alone on a panel.
+        const auto help_line = [&](std::span<const Widget> controls) {
+            Widget alone;
+            for (const auto& w : controls)
+                if (w.name.text == "HelpText") {
+                    alone.children.push_back(w);
+                    fit_help_line(
+                        *game.store, *game.composed, game.pictures, alone.children.back()
+                    );
+                }
+            OA_CHECK(!alone.children.empty());
+            return alone;
+        };
+
+        // Play in the skirmish room, alone and then with everybody on one team. Each reason
+        // stands in a box over the room, and the room is still there after its answer.
+        click(121, 298);
+        OA_CHECK(game.in_setup && game.skirmish);
+        if (!game.skirmish)
+            return;
+        const auto refused = [&](const char* reason) {
+            click(563, 432);
+            OA_CHECK(game.requester && !game.showing_battle);
+            if (!game.requester)
+                return;
+            OA_CHECK(
+                words(game.message_box.root, "Message") == languages::translate(&table, reason)
+            );
+            reads("The skirmish room's box", game.message_box.root);
+            auto room = game.skirmish->panel();
+            OA_CHECK(words(room, "HelpText").empty());
+            send({Kind::key, 0, 0, menu_keys::enter});
+            OA_CHECK(!game.requester && game.in_setup && game.skirmish);
+        };
+        // The room opens with one computer. A click on its name takes it away, another brings
+        // it back.
+        constexpr int first_row = 72, row_height = 22;
+        click(130, first_row + row_height);
+        OA_CHECK(!game.setup_battle->game.players[1].occupied);
+        refused("NO_OPPONENT_IN_BATTLEROOM");
+        click(130, first_row + row_height);
+        OA_CHECK(game.setup_battle->game.players[1].occupied);
+        for (const int row : {0, 1})
+            click(342, first_row + row_height * row);
+        refused("EVERYONE_ON_SAME_TEAM");
+        send({Kind::key, 0, 0, menu_keys::escape});
+        OA_CHECK(!game.in_setup);
+
+        // The question after a change of the cursor.
+        screens::Screen options(*game.store, game.options);
+        const auto press = [&](std::string_view name) {
+            const auto page = options.drawing();
+            for (const auto& w : page.children)
+                if (w.name.text == name && w.kind != WidgetKind::static_widget) {
+                    const int x = w.x + w.width / 2, y = w.y + w.height / 2;
+                    options.move(x, y);
+                    options.press(x, y);
+                    options.release(x, y);
+                    return;
+                }
+            OA_CHECK(false);
+        };
+        press("Visual");
+        press("HardwareCursor");
+        OA_CHECK(options.page() == "okcancel");
+        auto question = options.drawing();
+        OA_CHECK(
+            words(question, "Message") == languages::translate(&table, "CONFIRM_HARDWARE_CURSOR")
+        );
+        std::erase_if(question.children, [](const Widget& w) { return w.name.text != "Message"; });
+        reads("The cursor's question", question);
+
+        // Every help line of the network forms.
+        click(518, 300);
+        OA_CHECK(game.opponents != nullptr);
+        if (!game.opponents)
+            return;
+        for (const char* form : {"selectgame", "hostgame", "entertcpipaddress"}) {
+            OA_CHECK(game.opponents->open(form));
+            const auto open = game.opponents->controls();
+            const std::vector<Widget> controls(open.begin(), open.end());
+            int helped = 0;
+            for (const auto& w : controls) {
+                game.opponents->hover(w.x + w.width / 2, w.y + w.height / 2);
+                auto line = help_line(game.opponents->controls());
+                helped += words(line, "HelpText").empty() ? 0 : 1;
+                reads(form, line);
+            }
+            OA_CHECK(helped > 1);
+        }
+
+        // A failed connection's sentence of two rows in the list of games.
+        OA_CHECK(game.opponents->open("selectgame") && runtime_calls::compose_menu(game));
+        const auto list = *game.composed;
+        OA_CHECK(
+            runtime_calls::connection_error(game, "The game password is longer than 15 characters.")
+        );
+        OA_CHECK(runtime_calls::compose_menu(game));
+        auto line = help_line(game.opponents->controls());
+        reads("The list of games", line);
+        OA_CHECK(changed_rows(list, *game.composed, line.children.front()) >= two_rows);
+
+        // A name that cannot be a file's.
+        saves::SaveSession session;
+        session.folder = scratch;
+        session.accept = [](const saves::SaveRequest&) {};
+        saves::Chooser chooser(*game.store, session, "SaveGame");
+        for (const char letter : std::string_view("bad?\r"))
+            chooser.input({6, letter});
+        OA_CHECK(chooser.notice() == "ENTER_VALID_FILENAME");
+        auto saving = chooser.panel();
+        OA_CHECK(words(saving, "HelpText") == languages::translate(&table, "ENTER_VALID_FILENAME"));
+        std::erase_if(saving.children, [](const Widget& w) { return w.name.text != "HelpText"; });
+        reads("The save box", saving);
+        languages::translation_table_free(&table);
+    }
+    fs::remove_all(scratch);
+}
+
+/// The book's help line shows both rows of a sentence that needs them.
+void book_shows_a_long_sentence() {
+    MenuPlay play;
+    auto& run = play.run;
+    OA_CHECK(play.hooks.create(&run));
+    play.click(320, 300);
+    play.key('a');
+    play.key(menu_keys::enter);
+    OA_CHECK(run.story && !run.showing_battle);
+    if (!run.story)
+        return;
+    OA_CHECK(runtime_calls::compose_menu(run));
+    const auto book = *run.composed;
+    const auto* line = oa::kingdoms::ui::gui::panel::find(run.panel_root, "HelpText");
+    OA_CHECK(line != nullptr);
+    run.story->show_notice("ENTER_VALID_FILENAME");
+    OA_CHECK(run.story->notice != "ENTER_VALID_FILENAME" && runtime_calls::compose_menu(run));
+    constexpr int two_rows = 20;
+    if (line)
+        OA_CHECK(changed_rows(book, *run.composed, *line) >= two_rows);
+}
+
 #if defined(__linux__)
 /// A guest whose host leaves is told so over the room, in a box that is the original's to the
 /// pixel. The answer leads to the game list.
@@ -3568,6 +3777,8 @@ int main(int argc, char** argv) {
     map_box_and_war_room_match(folder);
     rejection_is_asked(folder);
     rooms_read_in_every_language(folder);
+    sentences_stand_whole(folder);
+    book_shows_a_long_sentence();
 #if defined(__linux__)
     lone_room(folder);
     host_leaves(folder);
