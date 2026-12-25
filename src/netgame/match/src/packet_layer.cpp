@@ -302,7 +302,8 @@ uint32_t send_through_cipher(
     if (cipher.encrypting && from == cipher.own_id &&
         (to == broadcast_destination_id ? everyone_ready(layer) : cipher_ready(cipher, to))) {
         const auto written = cipher_encrypt(&cipher, {data, size}, layer->cipher_tx);
-        if (written != 0)
+        if (written != 0) {
+            ++layer->encrypted_sent;
             return layer->plain_transport.send(
                 layer->plain_transport.context,
                 from,
@@ -311,6 +312,7 @@ uint32_t send_through_cipher(
                 layer->cipher_tx,
                 static_cast<uint32_t>(written)
             );
+        }
     }
     return layer->plain_transport.send(layer->plain_transport.context, from, to, flags, data, size);
 }
@@ -330,9 +332,11 @@ uint32_t receive_through_cipher(
         // One no key opens is dropped, and the next is read in its place.
         const auto plain = cipher_decrypt(&layer->cipher, *from, {buffer, *size});
         if (plain != 0) {
+            ++layer->encrypted_received;
             *size = static_cast<uint32_t>(plain);
             return result;
         }
+        ++layer->encrypted_refused;
         ++layer->dropped_frames;
     }
 }
@@ -356,6 +360,7 @@ void packet_layer_create(PacketLayer* layer) noexcept {
     layer->send_options = nullptr;
     layer->ticks_between_sends = send_pacing(0).ticks_between_sends;
     layer->sent_frames = layer->send_failures = layer->dropped_frames = 0;
+    layer->encrypted_sent = layer->encrypted_received = layer->encrypted_refused = 0;
     for (auto& channel : layer->channels)
         send_channel_init(&channel, free_channel_id, layer->ticks_between_sends);
     condenser_init(&layer->send_condenser);
@@ -387,6 +392,7 @@ void packet_layer_start_cipher(
 ) noexcept {
     if (!layer->cipher.on)
         layer->plain_transport = layer->transport;
+    layer->encrypted_sent = layer->encrypted_received = layer->encrypted_refused = 0;
     cipher_start(&layer->cipher, hosting, own_id, send_key_copy, seed);
     layer->transport = NetTransport{layer, send_through_cipher, receive_through_cipher};
 }
