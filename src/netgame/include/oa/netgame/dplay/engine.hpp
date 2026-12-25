@@ -19,6 +19,13 @@
 // new name server is awaited, machines that stay silent are pinged and
 // dropped after eight unanswered pings.
 //
+// A message is acted on only when it comes from a machine that may send it:
+// the machine of the player it speaks for, or the name server's. Machines are
+// told apart by IP address, never by port. A machine's messages may arrive
+// from another address than the one it advertises (address translation, a
+// VPN, several network cards), so the address they first arrive from is kept,
+// and only a different one is refused.
+//
 // System messages are queued with from id 0 as byte images of the
 // corresponding DPMSG_* structures (32-bit layout), with every pointer
 // replaced by a byte offset from the start of the image (0 = none).
@@ -73,6 +80,9 @@ inline constexpr uint32_t max_machine_reservations = 11;
 inline constexpr uint32_t ping_period_ms = 35000;
 /// Pings a silent machine is sent before it is dropped.
 inline constexpr uint8_t max_unanswered_pings = 8;
+/// Silence of a machine's known addresses, in milliseconds, after which data
+/// for its players is taken from any address: its own may have changed.
+inline constexpr uint32_t address_silence_ms = 10000;
 
 // DirectPlay Send dwFlags bit for guaranteed delivery (TA passes exactly 0 or 1).
 inline constexpr uint32_t send_guaranteed = send_flag_guaranteed;
@@ -207,6 +217,16 @@ struct EnginePlayer {
     /// Remote system player: pings sent to its machine since it was last heard from.
     uint8_t unanswered_pings{};
     PlayerInfo info{};
+    /// Remote system player: where its machine's stream messages and its
+    /// datagrams arrive from; ip 0.0.0.0 until the first one.
+    Address stream_source{};
+    Address datagram_source{};
+    /// Remote system player: stream_source took part in the join exchange,
+    /// so it stands whatever else arrives.
+    bool source_met{};
+    /// Remote system player: when a known address of its machine last sent
+    /// something, in milliseconds.
+    uint32_t source_heard_at{};
 };
 
 struct SessionEntry {

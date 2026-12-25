@@ -674,6 +674,127 @@ void run_ping_timer(Engine* e, uint32_t now) {
             remove_player(e, p);
 }
 
+// ---- who may send what ----
+
+/// Returns the entry that keeps a player's machine: its system player, or the player itself while that
+/// system player is unknown.
+///
+/// @param[in,out] e Engine holding the players.
+/// @param p The player.
+/// @return The entry.
+EnginePlayer* machine_of(Engine* e, EnginePlayer* p) {
+    if (is_system(p->info))
+        return p;
+    EnginePlayer* system = find_player(e, p->info.system_id);
+    return system != nullptr ? system : p;
+}
+
+/// Tells whether an address is one a machine is known by: one it advertises, or the one its streams arrive
+/// from.
+///
+/// @param machine The machine's entry.
+/// @param source Address a message arrived from; 0.0.0.0, an unknown one, passes.
+/// @return True when it is.
+bool known_address(const EnginePlayer& machine, const Address& source) {
+    return address_ip_is_zero(source) || same_ip(source, machine.stream_source) ||
+           same_ip(source, machine.info.stream) || same_ip(source, machine.info.datagram);
+}
+
+/// Tells whether an address is a known one of any other machine in the session.
+///
+/// @param e Engine holding the players.
+/// @param source Address a message arrived from.
+/// @return True when it is.
+bool from_session_machine(const Engine* e, const Address& source) {
+    for (const auto& p : e->players)
+        if (p.used && !p.local && is_system(p.info) && known_address(p, source))
+            return true;
+    return false;
+}
+
+/// Tells whether a message comes from the name server's machine.
+///
+/// While joining, that is the machine asked to join. While no name server is
+/// known, any other machine of the session may be the next one.
+///
+/// @param[in,out] e Engine holding the players.
+/// @param source Address the message arrived from.
+/// @return True when it does; false on the name server itself.
+bool from_name_server(Engine* e, const Address& source) {
+    if (e->state == EngineState::joining)
+        return address_ip_is_zero(source) || address_ip_is_zero(e->name_server) ||
+               same_ip(source, e->name_server);
+    const EnginePlayer* server = find_player(e, e->name_server_id);
+    if (server == nullptr)
+        return from_session_machine(e, source);
+    return !server->local && known_address(*server, source);
+}
+
+/// Records the address a machine used in the join exchange as its own.
+///
+/// @param[in,out] machine The machine's system player, or null for none.
+/// @param source Address its message arrived from.
+/// @param now Current time in milliseconds.
+void meet_machine(EnginePlayer* machine, const Address& source, uint32_t now) {
+    if (machine == nullptr || machine->local || address_ip_is_zero(source))
+        return;
+    machine->stream_source = source;
+    machine->source_met = true;
+    machine->source_heard_at = now;
+}
+
+/// Tells whether a message may speak for a machine: it comes from the machine itself or the name server's.
+///
+/// The first message on a transport sets the machine's address there when no
+/// other is known. A known address takes the place of one that was only
+/// first to arrive.
+///
+/// @param[in,out] e Engine holding the players.
+/// @param[in,out] machine The machine's entry; one of this machine's own is never spoken for.
+/// @param source Address the message arrived from.
+/// @param stream True for a control message or stream data, false for datagram data.
+/// @param now Current time in milliseconds.
+/// @return True when it may.
+bool speaks_for(
+    Engine* e, EnginePlayer* machine, const Address& source, bool stream, uint32_t now
+) {
+    if (machine->local)
+        return false;
+    Address* kept = stream ? &machine->stream_source : &machine->datagram_source;
+    const bool known = known_address(*machine, source) || same_ip(source, *kept);
+    if (!known && from_name_server(e, source))
+        return true;
+    if (!known && !address_ip_is_zero(*kept))
+        return false;
+    if (!address_ip_is_zero(source) && !(stream && machine->source_met))
+        *kept = source;
+    machine->source_heard_at = now;
+    return true;
+}
+
+/// Tells whether a machine may announce a player.
+///
+/// The name server announces machines; a machine, or the name server for
+/// it, announces its own players. A player can arrive ahead of its machine's
+/// announcement, which comes on another stream, so a machine other than the
+/// name server takes a player whose machine it does not know yet.
+///
+/// @param[in,out] e Engine holding the players.
+/// @param info The player announced.
+/// @param source Address the message arrived from.
+/// @param now Current time in milliseconds.
+/// @return True when it may.
+bool may_announce(Engine* e, const PlayerInfo& info, const Address& source, uint32_t now) {
+    if (is_system(info))
+        return from_name_server(e, source) || from_session_machine(e, source);
+    EnginePlayer* player = find_player(e, info.id);
+    if (player == nullptr)
+        player = find_player(e, info.system_id);
+    if (player == nullptr)
+        return e->state != EngineState::open_host;
+    return speaks_for(e, machine_of(e, player), source, true, now);
+}
+
 // ---- name-server handlers ----
 
 void host_enum_request(Engine* e, const Message& m, const Address& source) {
@@ -933,23 +1054,32 @@ void handle_control(Engine* e, const Message& m, const Address& source, uint32_t
             host_request_player_id(e, m, source, now);
         return;
     case command::request_player_reply:
-        peer_request_reply(e, m);
+        if (from_name_server(e, source))
+            peer_request_reply(e, m);
         return;
     case command::add_forward_request:
-        if (host)
+        if (host) {
+            const bool known = find_player(e, m.player.id) != nullptr;
             host_add_forward_request(e, m, source);
+            if (!known)
+                meet_machine(find_player(e, m.player.id), source, now);
+        }
         return;
     case command::add_forward_reply:
-        if (e->state == EngineState::joining)
+        if (e->state == EngineState::joining && from_name_server(e, source))
             fail_join(e, m.result != result::ok ? m.result : result::generic);
         return;
     case command::super_enum_players_reply:
-        if (e->state == EngineState::joining)
+        if (e->state == EngineState::joining && from_name_server(e, source)) {
             peer_roster(e, m, source);
+            if (e->state == EngineState::open_client)
+                meet_machine(find_player(e, e->name_server_id), source, now);
+        }
         return;
     case command::create_player:
     case command::add_forward:
-        if (is_open(e) || e->state == EngineState::joining) {
+        if ((is_open(e) || e->state == EngineState::joining) &&
+            may_announce(e, m.player, source, now)) {
             const bool known = find_player(e, m.player.id) != nullptr;
             EnginePlayer* p = add_remote_player(e, m.player, source, true);
             if (p != nullptr && p->reserved)
@@ -968,11 +1098,12 @@ void handle_control(Engine* e, const Message& m, const Address& source, uint32_t
         }
         return;
     case command::delete_player:
-        if (EnginePlayer* p = find_player(e, m.player_id); p != nullptr && !p->local)
+        if (EnginePlayer* p = find_player(e, m.player_id);
+            p != nullptr && speaks_for(e, machine_of(e, p), source, true, now))
             remove_player(e, p);
         return;
     case command::session_desc_changed:
-        if (e->state == EngineState::open_client) {
+        if (e->state == EngineState::open_client && from_name_server(e, source)) {
             e->desc = m.desc;
             copy_name(e->session_name, m.session_name);
             copy_name(e->password, m.password);
@@ -1011,7 +1142,8 @@ void handle_control(Engine* e, const Message& m, const Address& source, uint32_t
             return;
         }
         EnginePlayer* server = find_player(e, m.player_id);
-        if (server == nullptr || server->local || !is_system(server->info))
+        if (server == nullptr || server->local || !is_system(server->info) ||
+            !speaks_for(e, server, source, true, now))
             return;
         for (auto& p : e->players)
             if (p.used && is_system(p.info))
@@ -1027,12 +1159,14 @@ void handle_control(Engine* e, const Message& m, const Address& source, uint32_t
         return;
     }
     case command::you_are_dead:
-        if (is_open(e) && !e->session_lost)
+        // A name server hears this from another machine that took its place.
+        if (is_open(e) && !e->session_lost &&
+            (host ? from_session_machine(e, source) : from_name_server(e, source)))
             lose_session(e);
         return;
     case command::player_data_changed:
         if (EnginePlayer* p = find_player(e, m.player_id);
-            is_open(e) && p != nullptr && !p->local) {
+            is_open(e) && p != nullptr && speaks_for(e, machine_of(e, p), source, true, now)) {
             p->info.data_size = m.player.data_size;
             std::memcpy(p->info.data, m.player.data, m.player.data_size);
             if (!is_system(p->info))
@@ -1041,7 +1175,7 @@ void handle_control(Engine* e, const Message& m, const Address& source, uint32_t
         return;
     case command::player_name_changed:
         if (EnginePlayer* p = find_player(e, m.player_id);
-            is_open(e) && p != nullptr && !p->local) {
+            is_open(e) && p != nullptr && speaks_for(e, machine_of(e, p), source, true, now)) {
             p->info.has_short_name = m.player.has_short_name;
             p->info.has_long_name = m.player.has_long_name;
             copy_name(p->info.short_name, m.player.short_name);
@@ -1055,11 +1189,26 @@ void handle_control(Engine* e, const Message& m, const Address& source, uint32_t
     }
 }
 
-void deliver_data(Engine* e, uint32_t from, uint32_t to, const uint8_t* payload, std::size_t size) {
+void deliver_data(
+    Engine* e,
+    uint32_t from,
+    uint32_t to,
+    const uint8_t* payload,
+    std::size_t size,
+    const Address& source,
+    bool stream,
+    uint32_t now
+) {
     if (!is_open(e))
         return;
-    const EnginePlayer* sender = find_player(e, from);
+    EnginePlayer* sender = find_player(e, from);
     if (sender == nullptr || sender->local)
+        return;
+    EnginePlayer* machine = machine_of(e, sender);
+    // A machine whose address changed during the game goes on playing once
+    // nothing has come from its old one for a while.
+    if (!speaks_for(e, machine, source, stream, now) &&
+        (machine->local || now - machine->source_heard_at < address_silence_ms))
         return;
     heard_from_player(e, from);
     if (to == all_players_id) {
@@ -1604,7 +1753,7 @@ void engine_on_stream(
     if (r == ParseError::not_control) {
         DataMessage d{};
         if (decode_stream_data(bytes, size, &d) == ParseError::ok)
-            deliver_data(e, d.from_id, d.to_id, d.payload, d.payload_size);
+            deliver_data(e, d.from_id, d.to_id, d.payload, d.payload_size, source, true, now);
     }
 }
 
@@ -1629,7 +1778,10 @@ void engine_on_datagram(
         load_u32(bytes + at),
         load_u32(bytes + at + 4),
         bytes + at + data_ids_bytes,
-        size - at - data_ids_bytes
+        size - at - data_ids_bytes,
+        source,
+        false,
+        now
     );
 }
 

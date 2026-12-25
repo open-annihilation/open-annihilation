@@ -14,6 +14,7 @@
 #include <cstring>
 #include <memory>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace oa::netgame;
@@ -39,7 +40,20 @@ struct Node {
     Engine engine;
     Address source;
     bool silent{}; ///< the machine has stopped: what reaches it is dropped and it sends nothing
+    /// A machine behind the same router, which this one reaches from
+    /// near_source instead of source; null for none.
+    const Node* near{};
+    Address near_source{};
 };
+
+/// Returns the address a machine's messages arrive from at another.
+///
+/// @param from Machine sending.
+/// @param to Machine receiving.
+/// @return The address.
+const Address& source_toward(const Node& from, const Node* to) {
+    return to == from.near ? from.near_source : from.source;
+}
 
 struct Wire {
     Node* nodes[4]{};
@@ -74,7 +88,9 @@ bool mem_send_stream(void* context, const Address& to, const uint8_t* bytes, std
     Node* target = node_for(to, true);
     if (target == nullptr)
         return false;
-    g_wire->in_flight.push_back({target, self->source, true, Bytes(bytes, bytes + size)});
+    g_wire->in_flight.push_back(
+        {target, source_toward(*self, target), true, Bytes(bytes, bytes + size)}
+    );
     g_wire->sent.push_back(g_wire->in_flight.back());
     return true;
 }
@@ -85,7 +101,9 @@ bool mem_send_datagram(void* context, const Address& to, const uint8_t* bytes, s
     for (Node* n : g_wire->nodes)
         if (n != nullptr && n != self &&
             (n->engine.config.enum_port == to.port || n->engine.config.datagram.port == to.port))
-            g_wire->in_flight.push_back({n, self->source, false, Bytes(bytes, bytes + size)});
+            g_wire->in_flight.push_back(
+                {n, source_toward(*self, n), false, Bytes(bytes, bytes + size)}
+            );
     return true;
 }
 
@@ -1692,6 +1710,338 @@ void a_reservation_is_used_only_from_the_address_that_asked() {
     g_wire = nullptr;
 }
 
+constexpr Address stranger_source{{10, 9, 9, 9}, 4000};
+
+/// Builds a control message with one of the encoders.
+///
+/// @param encode Writes the message into a buffer of a capacity and returns its size.
+/// @return The message.
+template <typename Encode>
+Bytes built(Encode encode) {
+    Bytes bytes(max_message_bytes);
+    bytes.resize(encode(bytes.data(), bytes.size()));
+    CHECK(!bytes.empty());
+    return bytes;
+}
+
+/// Builds data from one player to every player, as a datagram or a stream message.
+///
+/// @param from Sending player.
+/// @param stream True for a stream message.
+/// @return The message.
+Bytes data_from(uint32_t from, bool stream) {
+    const uint8_t payload = 0x02;
+    return built([&](uint8_t* out, std::size_t cap) {
+        return stream ? encode_stream_data(Address{}, from, all_players_id, &payload, 1, out, cap)
+                      : encode_datagram_data(from, all_players_id, &payload, 1, out, cap);
+    });
+}
+
+/// Feeds one message to a machine.
+///
+/// @param to Machine receiving.
+/// @param source Address the message arrives from.
+/// @param stream True for a stream message, false for a datagram.
+/// @param bytes The message.
+/// @param now Current time in milliseconds.
+void feed(Node* to, const Address& source, bool stream, const Bytes& bytes, uint32_t now = 0) {
+    if (stream)
+        engine_on_stream(&to->engine, source, bytes.data(), bytes.size(), now);
+    else
+        engine_on_datagram(&to->engine, source, bytes.data(), bytes.size(), now);
+}
+
+/// Sends one byte from a machine's player to every player.
+///
+/// @param from Machine sending.
+/// @param player Its player.
+/// @param flags Send flags.
+/// @return True when it was sent.
+bool say(Node* from, uint32_t player, uint32_t flags) {
+    const uint8_t payload = 0x02;
+    return engine_send(&from->engine, player, all_players_id, flags, &payload, 1) == result::ok;
+}
+
+/// Empties a machine's queue and counts the messages from one player.
+///
+/// @param e Engine whose queue is emptied.
+/// @param from The player.
+/// @return The count.
+std::size_t heard_data(Engine* e, uint32_t from) {
+    std::size_t n = 0;
+    uint8_t buffer[1024];
+    uint32_t sender = 0, to = 0, size = sizeof buffer;
+    while (engine_receive(e, &sender, &to, buffer, &size) == result::ok) {
+        n += sender == from ? 1 : 0;
+        size = sizeof buffer;
+    }
+    return n;
+}
+
+// Every message that ends the session, changes its players or its
+// description, or carries a player's data is ignored from an address that
+// is no machine's of the session, by a client and by the host, and does not
+// count as hearing from the machine it names. The same messages from the
+// right machine are obeyed.
+void a_stranger_is_not_obeyed() {
+    current_test = "a_stranger_is_not_obeyed";
+    Wire wire;
+    g_wire = &wire;
+    auto a = make_node(1, 2300, 111);
+    auto b = make_node(2, 2301, 113);
+    auto c = make_node(3, 2302, 115);
+    wire.nodes[0] = a.get();
+    wire.nodes[1] = b.get();
+    wire.nodes[2] = c.get();
+    uint32_t a_player = 0, b_player = 0, c_player = 0;
+    CHECK(host_with_player(a.get(), session_flag::migrate_host, &a_player));
+    CHECK(join_with_player(b.get(), &b_player));
+    CHECK(join_with_player(c.get(), &c_player));
+    for (const auto& [node, player] :
+         {std::pair{a.get(), a_player}, {b.get(), b_player}, {c.get(), c_player}})
+        CHECK(say(node, player, 0));
+    deliver_all(0);
+    (void)system_types(&a->engine);
+    (void)system_types(&b->engine);
+
+    const uint32_t c_system = c->engine.system_id;
+    const auto changes = [&](uint32_t player, const Address& header) {
+        const uint8_t data = 5;
+        return std::vector<Bytes>{
+            built([&](uint8_t* out, std::size_t cap) {
+                return encode_player_name_changed(header, 0, player, "x", "x", out, cap);
+            }),
+            built([&](uint8_t* out, std::size_t cap) {
+                return encode_player_data_changed(header, 0, player, &data, 1, out, cap);
+            }),
+            data_from(player, true),
+            built([&](uint8_t* out, std::size_t cap) {
+                return encode_delete_player(header, 0, player, out, cap);
+            }),
+        };
+    };
+    const auto announcement = [&](uint16_t word, uint32_t id, uint32_t system, uint32_t flags) {
+        PlayerInfo player{};
+        player.id = id;
+        player.system_id = system;
+        player.flags = flags;
+        player.has_addresses = true;
+        player.stream.port = 4000;
+        player.datagram.port = 4001;
+        return built([&](uint8_t* out, std::size_t cap) {
+            return encode_player_message(Address{}, word, 0, player, "", 0, out, cap);
+        });
+    };
+    const Bytes dead = built([](uint8_t* out, std::size_t cap) {
+        return encode_you_are_dead(Address{}, out, cap);
+    });
+
+    for (Node* node : {b.get(), a.get()}) {
+        std::vector<Bytes> forged = changes(c_player, c->engine.config.stream);
+        const std::vector<Bytes> of_system = changes(c_system, c->engine.config.stream);
+        forged.insert(forged.end(), of_system.begin(), of_system.end());
+        forged.push_back(dead);
+        forged.push_back(announcement(command::create_player, 0x7001, c_system, 0));
+        forged.push_back(
+            announcement(command::create_player, 0x7002, 0x7002, player_flag::system_player)
+        );
+        forged.push_back(
+            announcement(command::add_forward, 0x7003, 0x7003, player_flag::system_player)
+        );
+        if (node == b.get()) {
+            const std::vector<Bytes> of_host = changes(a_player, a->engine.config.stream);
+            forged.insert(forged.end(), of_host.begin(), of_host.end());
+            forged.push_back(built([&](uint8_t* out, std::size_t cap) {
+                return encode_session_desc_changed(
+                    Address{}, 0, a->engine.desc, "Taken", "", out, cap
+                );
+            }));
+            forged.push_back(built([&](uint8_t* out, std::size_t cap) {
+                return encode_i_am_name_server(
+                    Address{},
+                    0,
+                    c_system,
+                    player_flag::name_server,
+                    stranger_source,
+                    stranger_source,
+                    out,
+                    cap
+                );
+            }));
+        } else {
+            // The host knows every machine, so a player of none is refused.
+            forged.push_back(announcement(command::create_player, 0x7004, 0x7005, 0));
+        }
+        const uint32_t chatter = engine_find_player(&node->engine, c_system)->chatter_count;
+        wire.sent.clear();
+        for (const Bytes& bytes : forged)
+            feed(node, stranger_source, true, bytes);
+        feed(node, stranger_source, false, data_from(c_player, false));
+        CHECK(node->engine.queue_count == 0 && wire.sent.empty());
+        CHECK(!node->engine.session_lost && node->engine.name_server_id == a->engine.system_id);
+        CHECK(std::strcmp(node->engine.session_name, "Game") == 0);
+        CHECK(engine_player_count(&node->engine) == 3);
+        for (uint32_t id : {0x7001u, 0x7002u, 0x7003u, 0x7004u})
+            CHECK(engine_find_player(&node->engine, id) == nullptr);
+        const EnginePlayer* machine = engine_find_player(&node->engine, c_system);
+        CHECK(machine != nullptr && machine->chatter_count == chatter);
+
+        // Another machine of the session does not speak for this one either;
+        // the machine itself does.
+        const Node* other = node == b.get() ? nullptr : b.get();
+        if (other != nullptr)
+            for (const Bytes& bytes : changes(c_player, other->engine.config.stream))
+                feed(node, other->source, true, bytes);
+        CHECK(node->engine.queue_count == 0);
+        for (const Bytes& bytes : changes(c_player, c->engine.config.stream))
+            feed(node, c->source, true, bytes);
+        CHECK(system_types(&node->engine) == (Types{name_changed, data_changed, destroyed}));
+    }
+
+    // The name server may remove another machine's player, and end the session.
+    feed(c.get(), a->source, true, changes(b_player, a->engine.config.stream).back());
+    CHECK(engine_find_player(&c->engine, b_player) == nullptr);
+    feed(b.get(), a->source, true, dead);
+    CHECK(b->engine.session_lost);
+    g_wire = nullptr;
+}
+
+// While a machine joins, the answers to its requests are taken only from
+// the machine it asked; the join then goes on as if nothing had come.
+void a_stranger_does_not_answer_a_join() {
+    current_test = "a_stranger_does_not_answer_a_join";
+    Wire wire;
+    g_wire = &wire;
+    auto a = make_node(1, 2300, 121);
+    auto b = make_node(2, 2301, 123);
+    wire.nodes[0] = a.get();
+    wire.nodes[1] = b.get();
+    uint32_t a_player = 0;
+    CHECK(host_with_player(a.get(), session_flag::migrate_host, &a_player));
+    CHECK(engine_enum_sessions(&b->engine, game_application(), everywhere, 0) == result::ok);
+    deliver_all(0);
+    CHECK(b->engine.session_count == 1);
+    CHECK(engine_join(&b->engine, b->engine.sessions[0].instance, nullptr, 0) == result::ok);
+    const auto id_reply = [](uint32_t code) {
+        return built([&](uint8_t* out, std::size_t cap) {
+            return encode_request_player_reply(Address{}, 0x7001, code, out, cap);
+        });
+    };
+    feed(b.get(), stranger_source, true, id_reply(result::ok));
+    feed(b.get(), stranger_source, true, id_reply(result::cant_create_player));
+    CHECK(engine_join_status(&b->engine) == result::connecting && b->engine.system_id == 0);
+    deliver_except(is_admission, 0);
+    feed(b.get(), stranger_source, true, built([](uint8_t* out, std::size_t cap) {
+             return encode_add_forward_reply(Address{}, result::invalid_password, out, cap);
+         }));
+    feed(b.get(), stranger_source, true, built([&](uint8_t* out, std::size_t cap) {
+             return encode_super_enum_players_reply(
+                 Address{}, a->engine.desc, "Taken", "", nullptr, 0, out, cap
+             );
+         }));
+    CHECK(engine_join_status(&b->engine) == result::connecting);
+    deliver_all(0);
+    CHECK(engine_join_status(&b->engine) == result::ok);
+    CHECK(std::strcmp(b->engine.session_name, "Game") == 0);
+
+    uint32_t b_player = 0;
+    CHECK(
+        engine_create_player(&b->engine, "b", "b", nullptr, 0, 0, &b_player) == result::connecting
+    );
+    feed(b.get(), stranger_source, true, id_reply(result::cant_create_player));
+    deliver_all(0);
+    CHECK(engine_create_player_status(&b->engine, &b_player) == result::ok);
+    CHECK(has_application_player(a->engine, b_player));
+    g_wire = nullptr;
+}
+
+// Two machines behind one router join a host outside it. The host sees both
+// at the router's address and tells each that the other is there, but they
+// hear each other from addresses inside. Each hears the other's data, and
+// goes on when the host leaves and one takes its place. A stranger still
+// speaks for neither.
+void machines_behind_one_router_play_from_unadvertised_addresses() {
+    current_test = "machines_behind_one_router_play_from_unadvertised_addresses";
+    Wire wire;
+    g_wire = &wire;
+    auto a = make_node(1, 2300, 131);
+    auto b = make_node(2, 2301, 133);
+    auto c = make_node(2, 2302, 135);
+    b->near = c.get();
+    b->near_source = Address{{192, 168, 0, 2}, 0};
+    c->near = b.get();
+    c->near_source = Address{{192, 168, 0, 3}, 0};
+    wire.nodes[0] = a.get();
+    wire.nodes[1] = b.get();
+    wire.nodes[2] = c.get();
+    uint32_t a_player = 0, b_player = 0, c_player = 0;
+    CHECK(host_with_player(a.get(), session_flag::migrate_host, &a_player));
+    CHECK(join_with_player(b.get(), &b_player));
+    CHECK(join_with_player(c.get(), &c_player));
+    const EnginePlayer* c_machine = engine_find_player(&b->engine, c->engine.system_id);
+    CHECK(c_machine != nullptr && c_machine->info.stream.ip[0] == 10);
+
+    const auto both_speak = [&] {
+        (void)system_types(&b->engine);
+        (void)system_types(&c->engine);
+        for (uint32_t flags : {0u, send_guaranteed}) {
+            CHECK(say(b.get(), b_player, flags));
+            CHECK(say(c.get(), c_player, flags));
+        }
+        deliver_all(0);
+        CHECK(heard_data(&b->engine, c_player) == 2);
+        CHECK(heard_data(&c->engine, b_player) == 2);
+    };
+    both_speak();
+    CHECK(heard_data(&a->engine, b_player) == 2);
+
+    engine_close(&a->engine);
+    deliver_all(0);
+    Node* lower = b->engine.system_id < c->engine.system_id ? b.get() : c.get();
+    Node* higher = lower == b.get() ? c.get() : b.get();
+    CHECK(lower->engine.state == EngineState::open_host);
+    CHECK(higher->engine.name_server_id == lower->engine.system_id);
+    both_speak();
+    CHECK(engine_set_session_desc(&lower->engine, lower->engine.desc, "New", "") == result::ok);
+    deliver_all(0);
+    CHECK(std::strcmp(higher->engine.session_name, "New") == 0);
+
+    (void)system_types(&b->engine);
+    feed(b.get(), stranger_source, true, data_from(c_player, true));
+    feed(b.get(), stranger_source, false, data_from(c_player, false));
+    CHECK(b->engine.queue_count == 0);
+    g_wire = nullptr;
+}
+
+// A machine whose address changes during a game is heard again once its old
+// address has been silent for a while.
+void a_machine_that_moves_is_heard_after_a_silence() {
+    current_test = "a_machine_that_moves_is_heard_after_a_silence";
+    Wire wire;
+    g_wire = &wire;
+    auto a = make_node(1, 2300, 141);
+    auto b = make_node(2, 2301, 143);
+    wire.nodes[0] = a.get();
+    wire.nodes[1] = b.get();
+    uint32_t a_player = 0, b_player = 0;
+    CHECK(host_with_player(a.get(), session_flag::migrate_host, &a_player));
+    CHECK(join_with_player(b.get(), &b_player));
+    (void)system_types(&a->engine);
+    const Bytes data = data_from(b_player, false);
+    feed(a.get(), b->source, false, data, 1000);
+    CHECK(heard_data(&a->engine, b_player) == 1);
+    const Address moved{{10, 8, 8, 8}, 0};
+    feed(a.get(), moved, false, data, 1000 + address_silence_ms - 1);
+    CHECK(heard_data(&a->engine, b_player) == 0);
+    feed(a.get(), moved, false, data, 1000 + address_silence_ms);
+    CHECK(heard_data(&a->engine, b_player) == 1);
+    // The old address is still the machine's.
+    feed(a.get(), b->source, false, data, 1001 + address_silence_ms);
+    feed(a.get(), moved, false, data, 1002 + address_silence_ms);
+    CHECK(heard_data(&a->engine, b_player) == 1);
+    g_wire = nullptr;
+}
+
 } // namespace
 
 int main() {
@@ -1717,6 +2067,10 @@ int main() {
     one_machine_reserves_a_full_set_of_players();
     two_machines_behind_one_address_join_together();
     a_reservation_is_used_only_from_the_address_that_asked();
+    a_stranger_is_not_obeyed();
+    a_stranger_does_not_answer_a_join();
+    machines_behind_one_router_play_from_unadvertised_addresses();
+    a_machine_that_moves_is_heard_after_a_silence();
     if (failures != 0) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;
