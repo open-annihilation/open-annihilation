@@ -37,9 +37,17 @@ and loaded in both games, shows the same megamap: the same terrain and
 features pixel for pixel, the same fog, icons of the same shapes in the same
 places, and the same sensor rings around the selected radar tower.
 
-![One saved game on Dire Straits, megamap open in both games: the original game patched by a mod on the left and Open Annihilation on the right show the same terrain, the same grey fog outside sight, the base's icons at the top left, the allied base at the top right, the lake outpost in the middle and red radar contacts at the bottom right, with the same green radar ring around the selected tower; the player's icons are pure blue on the left and a lighter blue on the right, and the ally's are pink on the left and white on the right.](images/ui.megamap-original.png)
+![One saved game on Dire Straits, megamap open in both games: the original game patched by a mod on the left and Open Annihilation on the right show the same terrain, the same grey fog outside sight, the base's icons at the top left in pure blue, the allied base at the top right in pink, the lake outpost in the middle and red radar contacts at the bottom right. The original keeps the radar tower it saved selected, with its large radar ring; Open Annihilation shows the commander's ring.](images/ui.megamap-original.png)
 
-*The same saved game in the original game patched by a mod (left) and in Open Annihilation (right). Only the players' colours differ: Open Annihilation was drawn here with 3.1c's colour table, where the mod's patch reads its own colour list; `dot-colours` set to that list draws them alike.*
+*The same saved game in the original game patched by a mod (left) and in Open Annihilation with the mod's `dot-colours` (right).*
+
+![The pointer on the megamap in both games: over an enemy radar contact both show the attack cursor; over one of the player's own units both show the select cursor.](images/ui.megamap-pointer.png)
+
+*The pointer shows the cursor for the icon or ground under it: attack over an enemy, select over the player's own unit. The attack cursor is animated, so the two captures show different frames of it.*
+
+![Shift held after a move order and a queued attack, in both games: the move markers and the path dots from the base to them, the attack marker on the enemy, and the selected units' sensor rings.](images/ui.megamap-shift.png)
+
+*While the order-queue modifier is held, the megamap draws the selected units' order targets and the path dots to them.*
 
 ![The base of that saved game box-selected, enlarged 3x, in both games: the same squares, circles and factory crosses with a white frame on each selected icon and the same green radar and sonar and red jammer rings.](images/ui.megamap-icons.png)
 
