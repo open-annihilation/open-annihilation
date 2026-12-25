@@ -81,7 +81,9 @@ sends or receives, matching the command word without regard to case.
   machines as the taker's new unit.
 - At the end of the walk the taker's machine sends every player a reject of the silent player,
   with a lost connection as the reason, and each machine that receives it drops that player from
-  the game.
+  the game. The reject does not come back to the taker's machine, which keeps the silent player
+  until its own timeout drops them: in a game of two, the player stays in the game, their units
+  with them, until the taker's timeout dialog runs out or the taker presses Reject Now.
 
 **Claims from other machines.**
 
