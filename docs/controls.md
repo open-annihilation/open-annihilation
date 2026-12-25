@@ -316,9 +316,17 @@ the view**, in Settings › Controls, changes that: On a double press is the
 default, Never leaves the view, and On every press centres it when the
 group is already exactly the selection, however long after the last press,
 which is what 0.8.6 did. 3.1c leaves the view where it is on a first press
-and on a second. The view goes to the average of the units' positions, and
-the camera does not start following a unit. T follows the selection. Home
-centres on the selected unit and does not follow it.
+and on a second. The view goes to the average of the places the units are
+drawn, and the camera does not start following a unit. T follows the
+selection. Home centres on the selected unit and does not follow it.
+
+Ctrl+C, T, N, F3 and Home each show the unit they go to in the middle of the
+battlefield, on high ground as on low. In Total Annihilation 3.1c, F3 alone
+leaves a unit on high ground a little above the middle.
+
+The view can be moved while the game is paused: the arrow keys, the screen's
+edges, Ctrl+C and T all move it, so you can look round before you go on. In
+3.1c only the minimap moves it then.
 
 A gamepad's group buttons centre on the group when it is already exactly
 the selection. With the groups grip held, a tap selects the group and a

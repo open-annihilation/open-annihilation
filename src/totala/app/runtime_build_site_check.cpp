@@ -97,6 +97,10 @@ SiteFault site_fault(
     return found;
 }
 
+// Screen pixels the pointer slides from the press that places a building to
+// its release: more than an extractor's outline is wide.
+constexpr int kSlidePixels = 120;
+
 // The metal on the plots under a footprint.
 int32_t metal_under(
     const oa::sim::spatial_state::World& spatial,
@@ -240,6 +244,59 @@ void Runtime::check_build_site_pointer(uint16_t builder, uint16_t type) {
             );
         match_->stop_orders(builder);
     };
+    // A press on a clear site places the building there as it goes down. The
+    // pointer then slides away, and the release gives no second order.
+    const auto slide_from = [&](int32_t x, int32_t z) {
+        match_command_ = MatchCommand::build;
+        pending_build_type_ = type;
+        const auto centre_x = (x * 2 + fx) * 8;
+        const auto centre_z = (z * 2 + fz) * 8;
+        match_camera_x_ = centre_x - visible_map_width() / 2;
+        match_camera_z_ = centre_z - visible_map_height() / 2;
+        render_match_surface();
+        const auto ground = std::max<int32_t>(
+            match_->map_height(
+                static_cast<uint32_t>(centre_x) << 16, static_cast<uint32_t>(centre_z) << 16
+            ),
+            oa::sim::unit_movement::Terrain(*selected_tnt_).sea_level()
+        );
+        const auto from = project_match_point(
+            live_viewport(match_camera_x_, match_camera_z_),
+            {static_cast<uint32_t>(centre_x) << 16,
+             static_cast<uint32_t>(ground) << 16,
+             static_cast<uint32_t>(centre_z) << 16}
+        );
+        const oa::ui::display_layout::Point press{from.x, from.y};
+        const oa::ui::display_layout::Point release{from.x + kSlidePixels, from.y};
+        const auto site =
+            build_site_under(static_cast<float>(press.x), static_cast<float>(press.y));
+        if (!site || !site->legal)
+            throw std::runtime_error("build site check: the slide does not start on a clear site");
+        const auto require_placed = [&](const char* when) {
+            std::size_t count = 0;
+            bool there = false;
+            match_->visit_primary_queue(builder, [&](const auto& queued) {
+                there = count++ == 0 && queued.kind == oa::sim::match_runtime::mobile_build_kind &&
+                        queued.build_type == type && queued.destination[0] == site->world[0] &&
+                        queued.destination[2] == site->world[2];
+            });
+            if (count != 1 || !there)
+                throw std::runtime_error(
+                    std::string("build site check: ") + when + ", " + std::to_string(count) +
+                    " orders and " + (there ? "one" : "none") + " where the press went down"
+                );
+        };
+        const uint8_t button = match_select_button();
+        send_check_pointer(SDL_EVENT_MOUSE_MOTION, press, button);
+        send_check_pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, press, button);
+        require_placed("with the button down");
+        send_check_pointer(SDL_EVENT_MOUSE_MOTION, release, button);
+        send_check_pointer(SDL_EVENT_MOUSE_BUTTON_UP, release, button);
+        require_placed("with the button up again");
+        if (match_command_ != MatchCommand::none || match_drag_)
+            throw std::runtime_error("build site check: the slide left more than its building");
+        match_->stop_orders(builder);
+    };
 
     std::string report;
     const auto note = [&](SiteFault fault, int32_t x, int32_t z) {
@@ -296,6 +353,7 @@ void Runtime::check_build_site_pointer(uint16_t builder, uint16_t type) {
     if (!clear)
         throw std::runtime_error("build site check: the map has no clear site");
     try_site(clear->first, clear->second, true, "clear");
+    slide_from(clear->first, clear->second);
     // The site test has no metal rule: an extractor's ghost is green, and the
     // click orders it, on the clear site with the least metal under it (none,
     // off the deposits of a map without surface metal) as on the richest.

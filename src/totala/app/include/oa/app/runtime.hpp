@@ -21806,9 +21806,20 @@ class Runtime final : public menu::Host,
     /// less ten pixels down the 640x480 screen at columns 131, 188 and 494.
     void draw_debug_status_line();
 
+    /// Draws debug key 'i''s information over the bottom bar, in place of the
+    /// unit's readout, while the debug keys and the key's switch are on, as
+    /// 3.1c does: the camera's place, the units in play and on the screen,
+    /// the updates heard from the first three other players, the cell under
+    /// the pointer with its height, the page flips, the standing orders of the
+    /// unit under the pointer, the ticks still to run and the tick.
+    ///
+    /// @return true when it was drawn
+    bool draw_debug_information();
+
     /// Checks the debug keys' line in the console check, with the debug keys
     /// on: drawn, it changes the frame on its row alone, from its first
-    /// column on, and debug key 'i' changes only its mode words.
+    /// column on, and debug key 'i' changes only its mode words and the bottom
+    /// bar, where each part of its information starts at its column.
     /// Throws std::runtime_error when it does not.
     void check_debug_status_line();
 
@@ -22810,7 +22821,7 @@ class Runtime final : public menu::Host,
     void cycle_selected_primary(bool reverse);
 
     /// Returns the map point a view centred on a unit shows in its middle:
-    /// the ground point it stands on, or in photo mode the place it is drawn.
+    /// the place it is drawn, its row less half its height, as 3.1c centres it.
     ///
     /// @param id the unit
     /// @return the point, or nothing when no such unit is in the match
@@ -22818,9 +22829,8 @@ class Runtime final : public menu::Host,
 
     /// Centres the camera on a unit through the camera setter.
     ///
-    /// Play centres the unit's ground point. Photo mode centres the place the
-    /// unit is drawn: its z less half its height, as project_match_point
-    /// places it.
+    /// The place the unit is drawn stands in the middle: its z less half its
+    /// height, as project_match_point places it.
     ///
     /// @param id unit id; 0 or an empty slot does nothing
     void center_camera_on_unit(uint16_t id);
@@ -26816,9 +26826,10 @@ class Runtime final : public menu::Host,
     // The reclaim click being given was snapped onto a feature: a queued
     // order cancels only within 8 pixels of it.
     bool reclaim_click_snapped_ = false;
-    // A left press on the radar gave its orders, or moved the view, as it
-    // went down: the left release that ends it does nothing.
-    bool radar_left_press_held_ = false;
+    // A left press on the radar gave its orders or moved the view, or one on
+    // the battlefield placed a building, as it went down: the left release
+    // that ends it does nothing.
+    bool left_press_acted_ = false;
     // The SDL button whose press started the running radar scroll; its
     // release ends the scroll.
     uint8_t radar_scroll_button_ = 0;

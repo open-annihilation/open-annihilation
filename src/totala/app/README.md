@@ -3627,7 +3627,8 @@ prompts, Settings › Updates and the headers name one state with one size.
   on the debug keys' line (F11 after the developer passphrase), with
   "[Release]" and "MODE DEBUG INFO ON" or "OFF", which
   `draw_debug_status_line` draws as 3.1c does and the console check
-  checks. `app-frame-pacing` tests the pacing, the fraction, the figures,
+  checks; debug key I also puts two rows of figures in the bottom bar
+  (`draw_debug_information`). `app-frame-pacing` tests the pacing, the fraction, the figures,
   the history over each span, a slow frame kept in its columns until the
   span has passed it, and the grades over a fake clock, among them a frame for each
   tick at 30 a second from any start, each shown whole, and how faster and

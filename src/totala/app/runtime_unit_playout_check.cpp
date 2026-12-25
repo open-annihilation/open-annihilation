@@ -550,13 +550,14 @@ void Runtime::check_unit_playout() {
             draw_frame(pump);
             note_path();
             require(frame_draws_.probe_drawn, "the tracked mirrored runner was not drawn");
+            // The row it is drawn at: its ground row less half its height.
+            const auto drawn_row = (frame_draws_.probe_z - (local_drawn(mirrored).y >> 1)) >> 16;
             require(
                 match_camera_x_ == (frame_draws_.probe_x >> 16) - visible_map_width() / 2 &&
-                    match_camera_z_ == (frame_draws_.probe_z >> 16) - visible_map_height() / 2,
+                    match_camera_z_ == drawn_row - visible_map_height() / 2,
                 "the tracking camera is at " + std::to_string(match_camera_x_) + "," +
                     std::to_string(match_camera_z_) + ", not centred on the mirrored runner at " +
-                    std::to_string(frame_draws_.probe_x >> 16) + "," +
-                    std::to_string(frame_draws_.probe_z >> 16)
+                    std::to_string(frame_draws_.probe_x >> 16) + "," + std::to_string(drawn_row)
             );
         }
 

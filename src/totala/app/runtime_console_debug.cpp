@@ -8,6 +8,7 @@
 #include "match_models.hpp"
 #include "oa/app/match_console.hpp"
 
+#include "oa/base/bytes.hpp"
 #include "oa/base/fnv1a.hpp"
 #include "oa/present/model/model_library.hpp"
 #include "oa/present/model/rgb_bridge.hpp"
@@ -63,6 +64,23 @@ constexpr const char* kDebugLineBuild = "[Release]";
 constexpr const char* kDebugLineMode = "DEBUG";
 constexpr const char* kDebugLineInfoOn = "ON";
 constexpr const char* kDebugLineInfoOff = "OFF";
+// Debug key 'i''s information on the 640x480 screen (draw_debug_information):
+// its lower row stands one COMIX line height and a pixel above the screen's
+// foot and its upper row this much higher, each part from its column, in the
+// bottom bar's light grey.
+constexpr int32_t kDebugInfoRowStep = 16;
+constexpr std::array<int32_t, 4> kDebugInfoColumns{130, 264, 400, 520};
+constexpr uint8_t kDebugInfoColor = 83;
+// The other players whose updates it counts, from the second slot on.
+constexpr std::size_t kDebugInfoPlayers = 3;
+// The page flips it names: the picture is shown whole, never a page still
+// being drawn, and the display can show one at the screen's refresh.
+constexpr int kDebugInfoFlipping = 0;
+constexpr int kDebugInfoCanFlip = 1;
+// Where a unit's standing move and fire orders lie in its flags.
+constexpr uint32_t kMoveOrderShift = 18;
+constexpr uint32_t kFireOrderShift = 20;
+constexpr uint32_t kStandingOrderMask = 3;
 // The debug grid's font, smlfont, which the grid reads on its first draw
 // (start-up keeps its own smlfont, with COMIX, in place of Game.common_fonts).
 constexpr const char* kSmallFontPath = "fonts\\smlfont.FNT";
@@ -318,6 +336,81 @@ void Runtime::draw_debug_status_line() {
     part(kDebugLineModeX, text);
 }
 
+bool Runtime::draw_debug_information() {
+    constexpr auto shown =
+        console::outcome_flag::debug_keys | console::outcome_flag::debug_toggle_i;
+    if (!match_ || (match_->state().game.outcome_flags & shown) != shown)
+        return false;
+    const oa::World& world = match_->state();
+    const oa::Game& game = world.game;
+    const PanelText panel(*this);
+    const oa::formats::fnt::Font& font = message_font();
+    const auto height = static_cast<int32_t>(static_cast<uint8_t>(font.nominal_height));
+    const int32_t lower = oa::ui::display_layout::kSourceHeight - height - 1;
+    const int32_t upper = lower - kDebugInfoRowStep;
+    char text[64];
+    const auto part = [&](std::size_t column, int32_t row) {
+        const auto at = hud_canvas(kDebugInfoColumns[column], row);
+        draw_match_text(&font, at.x, at.y, text, kDebugInfoColor, hud_text_scale());
+    };
+    std::snprintf(
+        text, sizeof text, "PFSTATE %d, PFABLE %d", kDebugInfoFlipping, kDebugInfoCanFlip
+    );
+    part(0, lower);
+    const oa::Unit* unit =
+        game.cursor_unit_id != 0 ? oa::world_unit_at(&world, game.cursor_unit_id) : nullptr;
+    if (unit != nullptr) {
+        const uint32_t flags = unit->flags;
+        std::snprintf(
+            text,
+            sizeof text,
+            "MOVEORD: %d FIREORD: %d",
+            static_cast<int>((flags >> kMoveOrderShift) & kStandingOrderMask),
+            static_cast<int>((flags >> kFireOrderShift) & kStandingOrderMask)
+        );
+        part(1, lower);
+    }
+    std::snprintf(
+        text, sizeof text, "DELTATIME: %d", static_cast<int>(match_timing_.pending_steps)
+    );
+    part(2, lower);
+    std::snprintf(text, sizeof text, "GAMETIME: %d", static_cast<int>(match_->simulation().tick));
+    part(3, lower);
+
+    std::snprintf(
+        text,
+        sizeof text,
+        "X: %d  Y: %d",
+        static_cast<int>(match_camera_x_),
+        static_cast<int>(match_camera_z_)
+    );
+    part(0, upper);
+    std::snprintf(
+        text,
+        sizeof text,
+        "UNITS %d\\%d",
+        static_cast<int>(game.active_unit_count),
+        static_cast<int>(game.hot_unit_count)
+    );
+    part(1, upper);
+    std::array<int, kDebugInfoPlayers> updates{};
+    for (std::size_t other = 0; other < updates.size(); ++other)
+        updates[other] =
+            static_cast<int>(oa::base::bytes::load_le32(game.players[other + 1].update_count));
+    std::snprintf(text, sizeof text, "PACKETS: %d %d %d", updates[0], updates[1], updates[2]);
+    part(2, upper);
+    const int cell_x = game.cursor_cell_x;
+    const int cell_z = game.cursor_cell_z;
+    const auto width = selected_tnt_ ? static_cast<std::size_t>(selected_tnt_->attribute_width) : 0;
+    const auto plots = match_->spatial().map_plots;
+    const auto cell = static_cast<std::size_t>(std::max(cell_z, 0)) * width +
+                      static_cast<std::size_t>(std::max(cell_x, 0));
+    const int cell_height = cell < plots.size() ? plots[cell].height : 0;
+    std::snprintf(text, sizeof text, "XYH: %d %d %d", cell_x, cell_z, cell_height);
+    part(3, upper);
+    return true;
+}
+
 void Runtime::check_debug_status_line() {
     oa::Game& game = match_->state().game;
     const uint16_t kept = game.outcome_flags;
@@ -387,13 +480,38 @@ void Runtime::check_debug_status_line() {
             std::to_string(start.x) + ", " + std::to_string(start.y) + ") to y " +
             std::to_string(line_bottom)
         );
-    // Debug key 'i': the line's mode words alone.
-    const Changed words = changed(info_off, info_on, 0, any_row);
+    // Debug key 'i': the line's mode words, and its information in the
+    // bottom bar.
+    const int bar = oa::ui::display_layout::source_to_canvas(
+                        match_layout_, 0, oa::ui::display_layout::kSourceBottomBarY
+    )
+                        .y;
+    const Changed words = changed(info_off, info_on, 0, bar - 1);
     if (words.pixels == 0 || words.left < mode.x - 1 || words.top < start.y - 1 ||
         words.bottom > line_bottom + 1)
         throw std::runtime_error(
             "console check: debug key 'i' changed " + text(words) +
             ", not the debug keys' line's mode words from x " + std::to_string(mode.x)
+        );
+    // Two rows of text from the first column on, the upper one a row step
+    // above the lower.
+    const auto foot = oa::ui::display_layout::source_to_canvas(
+        match_layout_, kDebugInfoColumns[0], oa::ui::display_layout::kSourceHeight - height - 1
+    );
+    const auto head = oa::ui::display_layout::source_to_canvas(
+        match_layout_,
+        kDebugInfoColumns[0],
+        oa::ui::display_layout::kSourceHeight - height - 1 - kDebugInfoRowStep
+    );
+    const Changed below = changed(info_off, info_on, foot.y, any_row);
+    const Changed above = changed(info_off, info_on, bar, foot.y - 1);
+    if (below.pixels < kTextMinPixels || above.pixels < kTextMinPixels || above.top < head.y - 1 ||
+        above.left < head.x - 1 || below.left < foot.x - 1)
+        throw std::runtime_error(
+            "console check: debug key 'i' drew " + text(above) + " and " + text(below) +
+            " in the bottom bar, not its two rows from (" + std::to_string(head.x) + ", " +
+            std::to_string(head.y) + ") and (" + std::to_string(foot.x) + ", " +
+            std::to_string(foot.y) + ")"
         );
 }
 

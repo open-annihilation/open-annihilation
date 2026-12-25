@@ -187,7 +187,9 @@ bool expire_oldest_message(Game& game) noexcept;
 
 /// Goes to the unit of the oldest unvisited line that names a live unit.
 ///
-/// Marks the line visited and highlighted and centres the camera on the unit.
+/// Marks the line visited and highlighted and centres the camera on the place
+/// the unit is drawn, its row less half its height. 3.1c's key centres the
+/// unit's ground row, which leaves a unit on high ground above the middle.
 ///
 /// @param[in,out] world message log and units
 /// @param hooks camera service

@@ -2092,12 +2092,12 @@ void Runtime::place_tracking_camera() {
     const FixedVec3 shown = shown_unit_position(
         models, world, tracked_match_unit_, tick_fraction(presentation_alpha())
     );
-    // Photo mode centres the place the unit is drawn. Play keeps the ground
-    // point, as 3.1c does.
-    int32_t drawn_z = static_cast<int32_t>(shown.z);
-    if (photo_mode())
-        drawn_z -= static_cast<int32_t>(shown.y) / 2;
-    centre_view_on(static_cast<int32_t>(shown.x), drawn_z);
+    // The place the unit is drawn stands in the middle, as in 3.1c: its row
+    // less half its height.
+    centre_view_on(
+        static_cast<int32_t>(shown.x),
+        static_cast<int32_t>(shown.z) - (static_cast<int32_t>(shown.y) >> 1)
+    );
 }
 
 const oa::formats::gaf::RenderedFrame*

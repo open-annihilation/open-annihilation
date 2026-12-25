@@ -307,8 +307,9 @@ void assign_squad(World& world, int32_t squad, const Hooks& hooks);
 ///
 /// While the squad holds both a `skip` type and an armed unit, its `skip` members are
 /// deselected instead. When that result is already exactly the selection, the camera
-/// moves to the average of those units' map positions and the follow stops. The
-/// average is the signed high words added, then divided by the count. 3.1c leaves
+/// moves to the average of the places those units are drawn and the follow stops.
+/// The average is of whole map pixels, a unit's row being its ground row less
+/// half its height, added and then divided by the count. 3.1c leaves
 /// the camera alone; this is OA's. A press whose squad is not exactly the selection
 /// does not move the camera.
 ///

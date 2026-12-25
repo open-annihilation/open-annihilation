@@ -38,6 +38,7 @@
 #include "renderer_effect_sources.hpp"
 #include "runtime_check_support.hpp"
 #include "runtime_classic_overlay_check.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/present/card_scene/runtime_full.hpp"
 #include "ta_render_profile.hpp"
 #include "oa/app/shell/xrgb_conversion.hpp"
@@ -1157,9 +1158,17 @@ int Runtime::check_render_tiers() {
         }
     if (anchor == 0)
         fail("found no local unit");
+    // The view's middle is the unit's ground row, a little below the unit on
+    // high ground: with the fight itself in the middle, a frame at zoom 4
+    // holds too little of the ground beside it to compare.
     const auto at_zoom = [&](float zoom) {
         match_zoom_ = match_zoom_target_ = zoom;
-        center_camera_on_unit(anchor);
+        const auto& stood = oa::world_unit_at(&match_->state(), anchor)->position;
+        set_camera_position(
+            oa::base::game_math::signed_high_word(stood.x) - visible_map_width() / 2,
+            oa::base::game_math::signed_high_word(stood.z) - visible_map_height() / 2,
+            0
+        );
     };
     const auto cursor = [&]() {
         return Area{

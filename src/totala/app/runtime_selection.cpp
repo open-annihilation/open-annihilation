@@ -5,6 +5,7 @@
 #include "oa/app/runtime.hpp"
 #include "touch_state.hpp"
 #include "oa/data/defs/categories.hpp"
+#include "oa/present/world_renderer/world_camera.hpp"
 #include "oa/sim/match_runtime/construction_orders.hpp"
 #include "oa/sim/selection.hpp"
 #include "oa/sim/simulation_state.hpp"
@@ -573,8 +574,8 @@ void Runtime::select_squad(int squad, bool add, GroupViewMove move) {
     selected_match_unit_ = 0;
     uint16_t first = 0;
     int count = 0;
-    // The group's centre: the average of its selected units' whole map
-    // pixels, divided as integers, as the selection module takes it.
+    // The group's centre: the average of the whole map pixels its selected
+    // units are drawn at, divided as integers, as the selection module takes it.
     int32_t sum_x = 0;
     int32_t sum_z = 0;
     for (auto& slot : match_->world().slots) {
@@ -587,8 +588,8 @@ void Runtime::select_squad(int squad, bool add, GroupViewMove move) {
         if (first == 0)
             first = slot.unit_index;
         ++count;
-        sum_x += static_cast<int16_t>(static_cast<uint32_t>(slot.record.position.x) >> 16);
-        sum_z += static_cast<int16_t>(static_cast<uint32_t>(slot.record.position.z) >> 16);
+        sum_x += oa::present::world_renderer::world_screen_x(slot.record.position);
+        sum_z += oa::present::world_renderer::world_screen_y(slot.record.position);
     }
     if (!any) {
         status_ = "Squad " + std::to_string(squad) + " empty";

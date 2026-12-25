@@ -23,12 +23,14 @@
 #include "engine_settings_state.hpp"
 #include "match_fault.hpp"
 #include "oa/sim/feature_runtime.hpp"
+#include "oa/sim/messages.hpp"
 
 #include <SDL3/SDL.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
@@ -36,6 +38,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -49,7 +52,7 @@ constexpr int kSettleFrames = 240;
 /// Wheel steps from the default zoom out to the farthest and in to the
 /// nearest the follow is checked over.
 constexpr int kWheelSteps = 12;
-/// Map pixels the walking unit is sent, and where the corner unit stands from the map's corner.
+/// Map pixels the walking unit is sent, and where the corner unit is drawn from the map's corner.
 constexpr int32_t kWalkTrip = 400;
 constexpr int32_t kCornerInset = 40;
 /// The unit driven to the map's edge and back, and the map pixels past the
@@ -1415,13 +1418,16 @@ void Runtime::check_tracking_zoom(NavigationGroup group) {
         frame_time_ns_ += kFrameNs;
         move_match_camera();
     };
-    // The camera a tracking camera has: the unit at the battlefield's
-    // centre, wherever it is on the map.
+    // The camera a tracking camera has: the place the unit is drawn, its row
+    // less half its height, at the battlefield's centre, wherever it is on
+    // the map.
     const auto tracking_camera = [&](uint16_t id) {
         const auto* unit = slots[id].unit;
+        const auto drawn_z =
+            static_cast<int32_t>(unit->position[2]) - static_cast<int32_t>(unit->position[1]) / 2;
         return std::array<int32_t, 2>{
             static_cast<int32_t>(unit->position[0] >> 16) - visible_map_width() / 2,
-            static_cast<int32_t>(unit->position[2] >> 16) - visible_map_height() / 2
+            (drawn_z >> 16) - visible_map_height() / 2
         };
     };
     const auto require_tracking = [&](uint16_t id, const std::string& when) {
@@ -1514,6 +1520,37 @@ void Runtime::check_tracking_zoom(NavigationGroup group) {
         fail("the commander did not walk while the zoom changed");
     match_zoom_ = match_zoom_target_ = kDefaultBattlefieldZoom;
 
+    // The keys that jump to a unit show it in the middle too: the next unit,
+    // the next report and the centre key. The unit stands on ground high
+    // enough that a view centred on its ground row would be seen to differ.
+    if (static_cast<int32_t>(walker.position[1] >> 16) < 4)
+        fail("the commander stands on low ground, where a wrong row would not show");
+    const auto jump = [&](std::string_view action) {
+        stop_match_tracking();
+        set_camera_position(0, 0, 0);
+        press_match_action(action);
+    };
+    const auto require_centred = [&](uint16_t id, std::string_view action) {
+        if (id == 0 || view_camera() != tracking_camera(id))
+            fail(std::string(action) + " did not show the unit in the middle");
+    };
+    jump("camera.next-unit");
+    require_centred(match_->state().game.cycle_unit_id, "camera.next-unit");
+    oa::sim::messages::clear_messages(match_->state().game);
+    oa::sim::messages::post_message(
+        match_->state(),
+        "a report",
+        oa::sim::messages::kind_unit_report,
+        commander,
+        oa::sim::messages::sender_none,
+        message_hooks()
+    );
+    jump("camera.next-report");
+    require_centred(commander, "camera.next-report");
+    selected_match_unit_ = commander;
+    jump("camera.centre");
+    require_centred(commander, "camera.centre");
+
     // The settings dialog's ease about the centre keeps the follow, in
     // play and while a menu holds the match.
     begin_match_tracking(commander);
@@ -1526,7 +1563,16 @@ void Runtime::check_tracking_zoom(NavigationGroup group) {
     match_paused_ = false;
 
     // A unit in the map's corner: the camera centres it at every zoom,
-    // past the map's edges, and goes on tracking it.
+    // past the map's edges, and goes on tracking it. It stands far enough
+    // down the map to be drawn on it, however high the ground.
+    const auto corner_height = [&](int32_t z) {
+        return static_cast<int32_t>(match_->map_height(
+            static_cast<uint32_t>(kCornerInset) << 16, static_cast<uint32_t>(z) << 16
+        ));
+    };
+    int32_t corner_z = kCornerInset;
+    while (corner_z < map_height && corner_z - corner_height(corner_z) / 2 < kCornerInset)
+        corner_z += OA_MAP_CELL_PIXELS;
     oa::sim::unit_spawn::Request request;
     request.player = match_local_player_;
     request.type = slots[commander].record.type_index;
@@ -1534,10 +1580,8 @@ void Runtime::check_tracking_zoom(NavigationGroup group) {
     request.state = kGroundOccupancyState;
     request.position = {
         static_cast<uint32_t>(kCornerInset) << 16,
-        static_cast<uint32_t>(match_->map_height(
-            static_cast<uint32_t>(kCornerInset) << 16, static_cast<uint32_t>(kCornerInset) << 16
-        )) << 16,
-        static_cast<uint32_t>(kCornerInset) << 16
+        static_cast<uint32_t>(corner_height(corner_z)) << 16,
+        static_cast<uint32_t>(corner_z) << 16
     };
     auto* corner = match_->create(request);
     if (corner == nullptr || corner->unit == nullptr)

@@ -532,7 +532,8 @@ int main() {
     }
     {
         // A second recall of a squad that is already exactly the selection
-        // centres on the average of the units' map positions and asks the
+        // centres on the average of the places the units are drawn, a row
+        // being a unit's ground row less half its height, and asks the
         // follow to stop. The first recall only selects. A later recall does
         // the same, with no double-press timer. A selection that is not the
         // squad does not move the camera.
@@ -543,8 +544,10 @@ int main() {
         w->units[2].squad = 2;
         w->units[1].position.x = fx(10);
         w->units[2].position.x = fx(13);
-        w->units[1].position.z = fx(40);
-        w->units[2].position.z = fx(50);
+        w->units[1].position.y = fx(20);
+        w->units[2].position.y = fx(30);
+        w->units[1].position.z = fx(50);
+        w->units[2].position.z = fx(65);
         w->units[3].flags |= OA_UNIT_FLAG_SELECTED;
         w->game.follow_unit = 9;
         CHECK(select_squad(*w, 2, false, skip, h));

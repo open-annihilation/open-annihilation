@@ -7,7 +7,7 @@ target_include_directories(oa-sim-messages PUBLIC include)
 target_compile_features(oa-sim-messages PUBLIC cxx_std_20)
 target_link_libraries(oa-sim-messages
   PUBLIC oa-core-types
-  PRIVATE oa-base-text oa-options oa-data-defs)
+  PRIVATE oa-base-geometry oa-base-text oa-options oa-data-defs)
 if(BUILD_TESTING)
   add_executable(oa-sim-messages-test tests/messages_test.cpp)
   target_link_libraries(oa-sim-messages-test PRIVATE oa-sim-messages oa-options)

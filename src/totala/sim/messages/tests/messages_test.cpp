@@ -641,7 +641,8 @@ int main() {
 
     // Reported units: lines are scanned from the
     // oldest; a line needs a unit id, no visited bit (0x10) and a unit with
-    // OA_UNIT_FLAG_LIVE. The camera gets the high words of x and z.
+    // OA_UNIT_FLAG_LIVE. The camera gets the pixel the unit is drawn at: its
+    // column, and its row less half its height.
     World* t = world_create();
     WorldCapacity capacity{8, 1, 0};
     if (t == nullptr || !world_alloc_tables(t, &capacity))
@@ -649,7 +650,9 @@ int main() {
     set_log_options(t->game, 10, 2, filter_session_start, 1);
     t->units[3].flags = OA_UNIT_FLAG_LIVE;
     t->units[3].position = {
-        static_cast<int32_t>(300u << 16) + 0x1234, 0, static_cast<int32_t>(200u << 16)
+        static_cast<int32_t>(300u << 16) + 0x1234,
+        static_cast<int32_t>(80u << 16),
+        static_cast<int32_t>(240u << 16)
     };
     t->units[4].flags = OA_UNIT_FLAG_LIVE;
     t->units[4].position = {

@@ -3465,7 +3465,7 @@ int Runtime::check_installed_face() {
     require_effect_frame("with heat in view");
     // The battlefield the effects pass receives, after heat has moved it.
     // Measured from this frame on the software renderer.
-    if (installed_effect_before_ != 5649610336644691017ULL)
+    if (installed_effect_before_ != 8752958096821317806ULL)
         throw std::runtime_error(
             "installed face: heat did not leave the measured battlefield but " +
             std::to_string(installed_effect_before_)

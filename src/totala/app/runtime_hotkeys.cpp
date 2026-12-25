@@ -14,6 +14,7 @@
 #include "oa/present/game_text.hpp"
 #include "oa/ui/frontend_renderer/game_text.hpp"
 #include "oa/data/defs/layout.hpp"
+#include "oa/present/world_renderer/world_camera.hpp"
 #include "oa/app/hook_call.hpp"
 #include "oa/ui/decoded.hpp"
 #include "engine_settings_state.hpp"
@@ -2097,16 +2098,15 @@ std::optional<GroundPoint> Runtime::unit_view_point(uint16_t id) const {
     const auto* unit = match_->world().slots[id].unit;
     if (unit == nullptr)
         return std::nullopt;
-    GroundPoint point{
+    const FixedVec3 position{
         static_cast<int32_t>(unit->position[0]),
         static_cast<int32_t>(unit->position[1]),
         static_cast<int32_t>(unit->position[2])
     };
-    // Photo mode centres the place the unit is drawn, in whole map pixels.
-    // Play keeps the ground point, as 3.1c does.
-    if (photo_mode())
-        point.z = ((point.z >> 16) - (point.y >> 16) / 2) * 65536;
-    return point;
+    // The place the unit is drawn, in whole map pixels, as 3.1c centres it.
+    return GroundPoint{
+        position.x, position.y, oa::present::world_renderer::world_screen_y(position) * 65536
+    };
 }
 
 void Runtime::center_camera_on_unit(uint16_t id) {

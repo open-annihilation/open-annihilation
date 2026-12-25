@@ -1365,7 +1365,8 @@ const char* Runtime::hovered_gadget_name() const {
 void Runtime::draw_unit_panel() {
     unit_panel_hover_name_.clear();
     unit_panel_hover_description_.clear();
-    if (!match_)
+    // Debug key 'i''s information takes the whole bar.
+    if (!match_ || draw_debug_information())
         return;
     auto& world = match_->state();
     const bool debug_keys =

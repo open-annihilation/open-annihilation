@@ -409,6 +409,7 @@ struct TaCameraTestAccess {
     }
 
     /// The view follows a unit on the map, and an aircraft past its left edge.
+    /// A unit 84 high on row 842 is drawn on row 800, which stands in the middle.
     void run_follow() {
         classic(600, 500);
         const auto& slots = game.match_->world().slots;
@@ -420,17 +421,20 @@ struct TaCameraTestAccess {
             return;
         auto* unit = found->unit;
         const uint32_t column = unit->position[0];
+        const uint32_t height = unit->position[1];
         const uint32_t row = unit->position[2];
         game.match_tracking_ = true;
         game.tracked_match_unit_ = static_cast<uint16_t>(found - slots.begin());
         unit->position[0] = 900U * 65536U;
-        unit->position[2] = 800U * 65536U;
+        unit->position[1] = 84U * 65536U;
+        unit->position[2] = 842U * 65536U;
         game.camera_->follow();
         note("following on the map");
         unit->position[0] = static_cast<uint32_t>(-40 * 65536);
         game.camera_->follow();
         note("following left of the map");
         unit->position[0] = column;
+        unit->position[1] = height;
         unit->position[2] = row;
         game.stop_match_tracking();
     }

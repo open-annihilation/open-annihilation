@@ -368,10 +368,11 @@ void Runtime::handle_sdl_event(SDL_Event& event, bool& running) {
         // A zoom the wheel eases goes on about the pointer as it moves.
         if (match_pointer_known_)
             camera_->move_pointer(x, y);
-        // Only a left press the radar acted on (below) leaves its release
-        // nothing to do; any other left press clears that mark.
+        // Only a left press that acted as it went down (below), on the radar
+        // or to place a building, leaves its release nothing to do; any other
+        // left press clears that mark.
         if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == select_button)
-            radar_left_press_held_ = false;
+            left_press_acted_ = false;
         // An open unit info panel takes a press on it, and the release that
         // ends it, before anything under it; the side column takes none.
         if (unit_info_pointer(event, x, y))
@@ -454,7 +455,7 @@ void Runtime::handle_sdl_event(SDL_Event& event, bool& running) {
             if (press_minimap_view(event.button.button, x, y)) {
                 // A select press the radar took leaves its release nothing to do.
                 if (event.button.button == select_button)
-                    radar_left_press_held_ = true;
+                    left_press_acted_ = true;
                 return;
             }
             // The command button keeps its role over the radar too: in the
@@ -473,8 +474,16 @@ void Runtime::handle_sdl_event(SDL_Event& event, bool& running) {
                 // Any other left press on the radar acts as it goes down, as
                 // 3.1c's does; its release then does nothing.
                 if (radar_contains(x, y)) {
-                    radar_left_press_held_ = true;
+                    left_press_acted_ = true;
                     std::ignore = issue_radar_orders(x, y);
+                    return;
+                }
+                // A building stands where the press went down, as 3.1c places
+                // it: a pointer that slides before the button comes up does
+                // not move it.
+                if (match_command_ == MatchCommand::build && battlefield_contains(x, y)) {
+                    left_press_acted_ = true;
+                    handle_match_left_click(x, y, event.button.clicks);
                     return;
                 }
             }
@@ -495,7 +504,7 @@ void Runtime::handle_sdl_event(SDL_Event& event, bool& running) {
             track_match_drag();
         if (screen_ == Screen::match && event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
             event.button.button == select_button) {
-            if (match_finished_ || std::exchange(radar_left_press_held_, false)) {
+            if (match_finished_ || std::exchange(left_press_acted_, false)) {
                 match_drag_.reset();
                 return;
             }

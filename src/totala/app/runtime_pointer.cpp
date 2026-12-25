@@ -3,13 +3,13 @@
 
 // Pointer tracking, menu activation and match unit picking.
 #include "oa/app/runtime.hpp"
-#include "oa/base/game_math/wrap.hpp"
 #include "ta_camera_adapter.hpp"
 #include "bench_timers.hpp"
 #include "engine_settings_state.hpp"
 #include "match_models.hpp"
 #include "oa/app/far_view.hpp"
 #include "oa/app/hook_call.hpp"
+#include "oa/present/world_renderer/world_camera.hpp"
 #include "oa/sim/spatial_state/spatial.hpp"
 #include "oa/sim/weapon_execution/retaliation.hpp"
 #include "oa/ui/console/game_fields.hpp"
@@ -406,15 +406,10 @@ oa::sim::selection::Hooks Runtime::selection_hooks() {
     };
     hooks.center_camera = [](void* context, const FixedVec3& position, bool) {
         auto& self = *static_cast<Runtime*>(context);
-        using oa::base::game_math::signed_high_word;
-        int32_t row = signed_high_word(position.z);
-        // Photo mode centres the place the unit is drawn. Play keeps the ground
-        // point, as 3.1c does.
-        if (self.photo_mode())
-            row -= signed_high_word(position.y) / 2;
+        // The place the unit is drawn stands in the middle, as in 3.1c.
         self.set_camera_position(
-            signed_high_word(position.x) - self.visible_map_width() / 2,
-            row - self.visible_map_height() / 2,
+            oa::present::world_renderer::world_screen_x(position) - self.visible_map_width() / 2,
+            oa::present::world_renderer::world_screen_y(position) - self.visible_map_height() / 2,
             0
         );
         self.render_match_surface();

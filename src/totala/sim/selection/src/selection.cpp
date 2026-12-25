@@ -3,6 +3,7 @@
 
 #include "oa/sim/selection.hpp"
 #include "oa/base/game_math/wrap.hpp"
+#include "oa/base/geometry/camera.hpp"
 #include "oa/sim/selection_shared.hpp"
 
 #include "oa/sim/simulation_state.hpp"
@@ -93,6 +94,14 @@ struct TaAccess {
     static int32_t map_y(const Unit& unit) noexcept { return signed_high_word(unit.position.y); }
 
     static int32_t map_z(const Unit& unit) noexcept { return signed_high_word(unit.position.z); }
+};
+
+// The same fields, with the row a unit is drawn at, its ground row less half
+// its height, as its place down the map.
+struct TaDrawnAccess : TaAccess {
+    static int32_t map_z(const Unit& unit) noexcept {
+        return base::geometry::view_row(unit.position.y, unit.position.z);
+    }
 };
 
 shared::TypeBits type_bits_of(const TypeMask& mask) noexcept {
@@ -585,14 +594,14 @@ bool select_squad(World& world, int32_t squad, bool add, const TypeMask& skip, c
     const bool skip_types =
         squad_has_type(world, squad, skip) && squad_has_armed_unit(world, squad);
     // A recall of a squad that is already exactly the selection centres the
-    // view on the average of the units' map positions (the signed high words,
+    // view on the average of the places the units are drawn (whole map pixels,
     // divided as integers), however long after the first press, and stops
     // following a unit. 3.1c's recall leaves the camera alone; this is OA's.
     shared::SquadRecall<Unit> recall;
     recall.already = false;
     if (const Player* player = local_player(world)) {
         const UnitSpan span = units_of(world, player);
-        recall = shared::recall_squad<Unit, TaAccess>(
+        recall = shared::recall_squad<Unit, TaDrawnAccess>(
             span.first,
             span.count,
             squad,
