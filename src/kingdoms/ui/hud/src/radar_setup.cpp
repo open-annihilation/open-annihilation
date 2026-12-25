@@ -3,6 +3,7 @@
 
 #include "oa/kingdoms/ui/hud/radar_setup.hpp"
 
+#include "oa/base/bytes.hpp"
 #include "oa/kingdoms/present/core/drawing_lock.hpp"
 #include "oa/kingdoms/present/core/render_core_04.hpp"
 #include "oa/kingdoms/present/core/render_core_14.hpp"
@@ -31,6 +32,29 @@ void resize_panel(Radar& radar, const RadarLoad& load) {
     load.rectangles(load.context, radar);
 }
 } // namespace
+
+void prime_chapter_minimap(std::span<uint8_t> pixels) noexcept {
+    // The small map reuses the chapter picture decoder's workspace. Palette
+    // index zero leaves the destination intact, showing bytes of the four
+    // JPEG colour tables. Rebuild those values in the 32-bit layout, leaving
+    // unrelated storage (including old pointers) clear.
+    constexpr std::size_t table_start = 3956;
+    constexpr int32_t samples = 256, centre = samples / 2;
+    constexpr int shift = 16;
+    constexpr int32_t half = 1 << (shift - 1);
+    constexpr int32_t red_cr = 91881, blue_cb = 116130, green_cr = -46802, green_cb = -22554;
+    constexpr std::size_t stride = samples * sizeof(uint32_t);
+    if (pixels.size() < table_start + 4 * stride)
+        return;
+    auto* out = pixels.data() + table_start;
+    for (int32_t value = -centre; value < centre; ++value, out += sizeof(uint32_t)) {
+        using oa::base::bytes::store_le32;
+        store_le32(out, static_cast<uint32_t>((red_cr * value + half) >> shift));
+        store_le32(out + stride, static_cast<uint32_t>((blue_cb * value + half) >> shift));
+        store_le32(out + 2 * stride, static_cast<uint32_t>(green_cr * value));
+        store_le32(out + 3 * stride, static_cast<uint32_t>(green_cb * value + half));
+    }
+}
 
 void set_radar_expanded(
     const KingdomsGame& game, Radar& radar, uint8_t expanded, const RadarLayout& layout

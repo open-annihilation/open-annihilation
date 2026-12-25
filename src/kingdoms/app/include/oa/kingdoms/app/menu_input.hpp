@@ -342,7 +342,7 @@ class MenuInput {
     /// @param[in,out] root installed InGameDesktop and panel descriptions
     /// @param game live seats and local resource history
     /// @param inspected hovered or single selected unit
-    /// @param playfield whether the pointer is over the battle view
+    /// @param show_feature whether the card can name the feature under the pointer
     /// @param info match resource history service
     /// @param orders selected units and their command menu services
     /// @param playback session device for the command buttons
@@ -351,7 +351,7 @@ class MenuInput {
         oa::formats::gui::Widget& root,
         const KingdomsGame& game,
         const KingdomsUnit* inspected,
-        bool playfield,
+        bool show_feature,
         ui::hud::InfoHooks info,
         const Orders& orders,
         GameSound* playback

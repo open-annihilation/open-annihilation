@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "match_radar.hpp"
+#include "match_setup.hpp"
+#include "match_state.hpp"
 
 #include "oa/base/bytes.hpp"
 #include "oa/test/check.hpp"
@@ -9,6 +11,8 @@
 #include <array>
 #include <bit>
 #include <cstring>
+#include <filesystem>
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -285,6 +289,26 @@ void check_markers(app::MatchRadar& radar) {
     OA_CHECK(std::memcmp(access.pixels(*surface), expected.data(), 4) == 0);
     OA_CHECK(core::release_picture_surface(surface));
 }
+
+/// Samples the campaign's small picture before the terrain is copied onto it.
+void check_campaign_picture() {
+    // The chapter opens Inner Circle with these indices underneath the
+    // transparent samples of the small terrain picture. The radar displays
+    // the first pair one above the other, white over dark, through the fog.
+    oa::AssetStore artwork{std::filesystem::path{"."}};
+    auto state = std::make_unique<app::MatchState>();
+    auto match = std::make_unique<app::match_calls::Setup>(artwork, *state);
+    match->chapter.emplace();
+    app::match_calls::bind_terrain(*match);
+    const auto& load = match->terrain_hooks;
+    const auto map = load.allocate_picture(load.context, "TED GENERATED PIC", 126, 126);
+    const auto* pixels = load.pictures.pixels(*map.picture);
+    OA_CHECK(pixels[4218] == 255);
+    OA_CHECK(pixels[4344] == 213);
+    OA_CHECK(pixels[5676] == 82);
+    OA_CHECK(pixels[6504] == 118);
+    OA_CHECK(pixels[7389] == 147);
+}
 } // namespace
 
 int main() {
@@ -322,6 +346,8 @@ int main() {
     for (const auto& row : radar_scale_cases)
         check_scale(radar, row);
     check_terrain(radar);
+
+    check_campaign_picture();
     check_markers(radar);
     return oa::test::check_exit_status();
 }

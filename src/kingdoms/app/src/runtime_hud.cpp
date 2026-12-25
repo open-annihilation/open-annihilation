@@ -325,6 +325,11 @@ bool refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
     // builder can also disappear between input events, including at defeat.
     if (playfield && setup.presenting)
         pick_battle_pointer(setup);
+    // The bottom bar covers the edge of the field. The ground pick clips
+    // there without making the bar a place where units can receive orders.
+    const bool bar = setup.pointer_received && !playfield && game.mouse_y >= area.y2;
+    if (bar && setup.battle_map)
+        pick_battle_point(setup);
     std::vector<const KingdomsUnit*> selected;
     if (selection.count) {
         visit_selected(setup, [&](const KingdomsUnit& unit) { selected.push_back(&unit); });
@@ -343,7 +348,7 @@ bool refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
         root,
         game,
         inspected,
-        playfield && !covered,
+        !covered && (bar || (playfield && !game.hover_unit)),
         info,
         {selection,
          setup.slots,
@@ -453,10 +458,15 @@ ui::ingame_menus::LeaderBoardHooks leader_board_hooks(Setup& setup) {
     return hooks;
 }
 
-std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPicture* picture) {
-    formats::gui::Widget root{};
-    if (auto problem = prepare_battle_panels(setup, store, root); !problem.empty())
-        return problem;
+std::string draw_battle_panels(
+    Setup& setup, AssetStore& store, const GroundPicture* picture, formats::gui::Widget& root
+) {
+    // A still view, dialog, change of viewing seat or selection made on
+    // the finished view needs the controls of that view.
+    if (root.children.empty()) {
+        if (auto problem = prepare_battle_panels(setup, store, root); !problem.empty())
+            return problem;
+    }
     const auto& game = setup.game;
     auto& frame = setup.software->frame;
     auto& cache = setup.panel_pictures;

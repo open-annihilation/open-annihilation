@@ -642,10 +642,11 @@ std::string check_match(
         (snapshot || (live && picture->renderer() == oa::ui::engine_settings::Renderer::full_3d))) {
         setup->picture = picture;
         setup->visual.damage_bars = picture->show_damage;
-        if (picture->pointer) {
+        const auto& pointer = !picture->pointer && story ? story->book_pointer : picture->pointer;
+        if (pointer) {
             setup->pointer_received = true;
-            game.mouse_x = picture->pointer->first;
-            game.mouse_y = picture->pointer->second;
+            game.mouse_x = pointer->first;
+            game.mouse_y = pointer->second;
         }
     }
     stages.move_info = complete;
@@ -977,6 +978,7 @@ std::string check_match(
         setup->hooks.list_units(setup.get());
         setup->hooks.refresh_desktop(setup.get(), 1, 1);
     }
+    formats::gui::Widget panels{};
     bool brain_done = false;
     if ((ticks || live) && pending.empty() && missing.empty()) {
         BrainMatchSources brains;
@@ -1144,6 +1146,16 @@ std::string check_match(
         // Called inside the frame, so an order never shortens the frame it falls in.
         setup->give_due_orders = [&] {
             const auto played = setup->sampled;
+            // Take the last frame's controls before dispatching its orders.
+            // When called from the input loop, wait for that frame's events.
+            constexpr auto steps = FixedView::ticks_a_picture;
+            const bool pending_input = picture && next_input < picture->input.size() &&
+                                       picture->input[next_input].first == played + 1;
+            if (snapshot && played < ticks && ticks - played <= steps && played % steps == 0 &&
+                !(picture &&
+                  (picture->view_unit || picture->select_visible || picture->drag_start)) &&
+                !pending_input && panel_error.empty())
+                panel_error = prepare_battle_panels(*setup, store, panels);
             if (!setup->order_problem.empty() || !takes_orders(*setup))
                 return;
             if (opening_due && played == 1) {
@@ -1234,7 +1246,7 @@ std::string check_match(
     if (snapshot && completed && !(story && story->victory)) {
         if (picture && picture->view_unit && !setup->focused)
             return "The requested unit is not live at the snapshot tick.";
-        if (auto problem = draw_battle_panels(*setup, store, picture); !problem.empty())
+        if (auto problem = draw_battle_panels(*setup, store, picture, panels); !problem.empty())
             return problem;
         if (!setup->leader_board.news.empty())
             out << std::exchange(setup->leader_board.news, {}) << '\n';

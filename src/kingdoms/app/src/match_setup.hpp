@@ -2469,7 +2469,9 @@ std::string open_aims(Setup& state, AssetStore& store);
 std::string draw_aims(Setup& state, AssetStore& store);
 
 /// Paints the side's panels and active controls over the last battle frame.
-std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPicture* picture);
+std::string draw_battle_panels(
+    Setup& setup, AssetStore& store, const GroundPicture* picture, formats::gui::Widget& root
+);
 
 // Defined in runtime_messages.cpp.
 

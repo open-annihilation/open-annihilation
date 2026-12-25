@@ -1620,6 +1620,10 @@ struct MenuInput::Cards {
         if (widget.kind == formats::gui::Kind::static_widget)
             labels.push_back(ref);
         windows.allocate_frames(w);
+        // A feature may be the first card shown, before any unit has
+        // supplied a portrait for the empty picture control.
+        if (same_name(widget.name.text, "UnitImage"))
+            w.enabled = 0;
         if (!same_name(widget.name.text, "HealthBar") && !same_name(widget.name.text, "ManaBar"))
             return;
         if (w.state_count != OA_KINGDOMS_WINDOW_STATES || widget.frames.empty())
@@ -2623,10 +2627,11 @@ std::string MenuInput::draw_build_menu(
     hooks.release_text = [](void* p, int32_t id) {
         static_cast<Paint*>(p)->windows.helps.at(static_cast<size_t>(id)) = {};
     };
-    hooks.draw_image = [](void* p, int32_t x, int32_t y, int32_t w, int32_t h, int32_t id) {
+    // The button owns the hit rectangle. Its portrait keeps its own size.
+    hooks.draw_image = [](void* p, int32_t x, int32_t y, int32_t, int32_t, int32_t id) {
         auto& target = *static_cast<Paint*>(p);
         const auto& image = target.windows.images.at(static_cast<size_t>(id)).frame;
-        target.problem = draw_picture(target.files, target.cache, image, target.frame, x, y, w, h);
+        target.problem = draw_picture(target.files, target.cache, image, target.frame, x, y, 0, 0);
     };
     hooks.draw_label =
         [](void* p, int32_t font, int32_t x, int32_t y, int32_t w, int32_t h, int32_t id) {
@@ -2940,7 +2945,7 @@ void MenuInput::update_unit_menu(
     oa::formats::gui::Widget& root,
     const KingdomsGame& game,
     const KingdomsUnit* inspected,
-    bool playfield,
+    bool show_feature,
     ui::hud::InfoHooks info,
     const Orders& orders,
     GameSound* playback
@@ -2952,8 +2957,7 @@ void MenuInput::update_unit_menu(
     if (!desktop->cards_)
         desktop->cards_ = std::make_unique<Cards>(orders.files, orders.cache, root);
     auto& cards = *desktop->cards_;
-    const auto* feature =
-        playfield && !game.hover_unit ? ui::hud::info_hover_feature(game, info) : nullptr;
+    const auto* feature = show_feature ? ui::hud::info_hover_feature(game, info) : nullptr;
     if (feature)
         inspected = nullptr;
 

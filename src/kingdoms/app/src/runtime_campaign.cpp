@@ -427,6 +427,7 @@ bool start_chapter(
     if (!saved)
         runtime.pending.push_back(story.orders);
     std::string report;
+    story.book_pointer.emplace(runtime.battle_x, runtime.battle_y);
     const auto error = check_terrain(
         runtime.keyboard,
         *runtime.store,

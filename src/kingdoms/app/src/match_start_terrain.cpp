@@ -38,7 +38,13 @@ void bind_terrain(Setup& setup) {
     terrain.sections = load_sections;
     terrain.pictures = setup.radar_images.access();
     terrain.allocate_picture = [](void* owner, const char* name, uint32_t width, uint32_t height) {
-        return match(owner).radar_images.allocate(name, width, height);
+        auto& active = match(owner);
+        auto plane = active.radar_images.allocate(name, width, height);
+        if (plane.picture && active.chapter && !active.game.minimap) {
+            auto* pixels = active.radar_images.access().pixels(*plane.picture);
+            ui::hud::prime_chapter_minimap({pixels, static_cast<std::size_t>(width) * height});
+        }
+        return plane;
     };
     terrain.missing_service = &setup.load_failure;
     terrain.read = [](void* owner, const char* path) -> std::span<const uint8_t> {

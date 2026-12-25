@@ -330,6 +330,13 @@ std::string step_battle(
         fixed ? battle.display_frames * milliseconds / normal_clock_scale
               : static_cast<uint64_t>(elapsed(nullptr) * milliseconds)
     );
+    // The bar and resource figures describe the start of the frame. The
+    // battlefield underneath them is drawn after its simulation steps.
+    formats::gui::Widget panels{};
+    if (!dialog_open(state)) {
+        if (auto problem = prepare_battle_panels(state, store, panels); !problem.empty())
+            return problem;
+    }
     const bool paused = (game.pause_bit & OA_KINGDOMS_PAUSE_BIT) != 0;
     if (fixed && paused && !state.room) {
         state.hooks.list_units(&state);
@@ -378,7 +385,7 @@ std::string step_battle(
         messages.push_back(battle.report.str());
         battle.report.str({});
     }
-    if (auto problem = draw_battle_panels(state, store, state.picture); !problem.empty())
+    if (auto problem = draw_battle_panels(state, store, state.picture, panels); !problem.empty())
         return problem;
     if (!state.leader_board.news.empty())
         messages.push_back(std::exchange(state.leader_board.news, {}));

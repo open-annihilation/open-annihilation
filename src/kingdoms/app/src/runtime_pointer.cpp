@@ -99,7 +99,11 @@ void update_playfield_pointer(Setup& state) {
     state.pointer_received = true;
     state.game.mouse_x = state.pointer.sample.x;
     state.game.mouse_y = state.pointer.sample.y;
-    state.game.hover_unit = 0;
+    // Moving onto the bar leaves the last field contact lit on the radar.
+    const auto& area = battle_screen_area(state);
+    if (state.game.mouse_y <= area.y2 || state.game.mouse_x < area.x1 ||
+        state.game.mouse_x > area.x2)
+        state.game.hover_unit = 0;
 }
 
 void sample_battle_pointer(Setup& state, int32_t x, int32_t y, bool focused) {

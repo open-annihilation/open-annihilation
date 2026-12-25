@@ -14,6 +14,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <utility>
 
 namespace oa::kingdoms::app {
 
@@ -115,6 +116,8 @@ struct Campaign {
     bool choosing{true};
     ui::screens_campaign::Adventure journal;
     std::optional<bool> victory{};
+    /// Pointer left by the book when the player opens the chapter.
+    std::optional<std::pair<int32_t, int32_t>> book_pointer{};
     /// Last dialog picture, retained while a briefing covers the loaded chapter.
     std::optional<present::surface::Frame> loading_picture{};
     /// Proceed after a defeat has shown the chapter's films for the next load.

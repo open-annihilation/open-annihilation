@@ -7,7 +7,13 @@
 #include "oa/kingdoms/present/core/render_core_07.hpp"
 #include "oa/kingdoms/ui/hud/radar.hpp"
 
+#include <span>
+
 namespace oa::kingdoms::ui::hud {
+
+/// Prepares the indexed plane beneath a chapter's keyed terrain picture.
+/// @param[out] pixels cleared small map before the terrain copy
+void prime_chapter_minimap(std::span<uint8_t> pixels) noexcept;
 
 /// Sizes the frame, active panel, texture tiles and camera marker.
 /// @param game match with nonzero visible map spans
