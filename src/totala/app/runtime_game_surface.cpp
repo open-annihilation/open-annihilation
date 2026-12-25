@@ -51,6 +51,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -62,6 +63,7 @@
 #include <string_view>
 #include <tuple>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace oa::app {
@@ -327,6 +329,89 @@ Runtime::match_button_rect(const layout::MatchLayout& match_layout, bool fit) no
     );
 }
 
+void Runtime::make_room_for_match_button() {
+    if (!match_hud_)
+        return;
+    // The buttons that share the OA Settings button's columns, from the top.
+    std::vector<oa::ui::gui_layout::CommonFields*> column;
+    for (auto& gadget : match_hud_->layout.gadgets) {
+        auto& common = gadget.common;
+        if (common.type == oa::ui::gui_layout::GadgetType::button && common.active != 0 &&
+            common.x < match_button_source_x + match_button_source_width &&
+            common.x + common.width > match_button_source_x)
+            column.push_back(&common);
+    }
+    if (column.empty())
+        return;
+    std::sort(column.begin(), column.end(), [](const auto* first, const auto* second) {
+        return first->y < second->y;
+    });
+    auto& last = *column.back();
+    const int32_t top =
+        match_button_source_y - match_button_frame_over - match_button_frame_under - last.height;
+    if (last.y <= top)
+        return;
+    if (column.size() > 1) {
+        const auto& above = *column[column.size() - 2];
+        if (above.y + above.height + match_button_source_room > top)
+            return;
+    }
+    // The picture's rows round the button, copied to both places before the
+    // button leaves them.
+    auto& picture = match_hud_->background;
+    const int32_t left = std::max(0, last.x - match_button_frame_over);
+    const int32_t right = std::min(
+        static_cast<int32_t>(picture.width), last.x + last.width + match_button_frame_over
+    );
+    const int32_t from = last.y - match_button_frame_over;
+    const int32_t rows = match_button_frame_over + last.height + match_button_frame_under;
+    const int32_t under = match_button_source_y - match_button_frame_over;
+    if (last.height == match_button_source_height && left < right && from >= 0 &&
+        std::max(from, under) + rows <= static_cast<int32_t>(picture.height)) {
+        const auto copy_frame = [&](std::vector<uint8_t>& pixels, std::size_t bytes) {
+            const std::size_t pitch = picture.width * bytes;
+            if (pixels.size() != pitch * picture.height)
+                return;
+            const auto row_at = [&](int32_t row) {
+                return static_cast<std::ptrdiff_t>(
+                    static_cast<std::size_t>(row) * pitch + static_cast<std::size_t>(left) * bytes
+                );
+            };
+            const auto length =
+                static_cast<std::ptrdiff_t>(static_cast<std::size_t>(right - left) * bytes);
+            const std::vector<uint8_t> was = pixels;
+            for (const int32_t to : {top - match_button_frame_over, under})
+                for (int32_t row = 0; row < rows; ++row)
+                    std::copy_n(
+                        was.begin() + row_at(from + row), length, pixels.begin() + row_at(to + row)
+                    );
+        };
+        copy_frame(picture.rgb, 3);
+        copy_frame(picture.indices, 1);
+    }
+    last.y = static_cast<int16_t>(top);
+}
+
+char Runtime::match_button_key() const {
+    if (!match_hud_)
+        return '\0';
+    const auto lower = [](char letter) { return std::tolower(static_cast<unsigned char>(letter)); };
+    const auto& gadgets = match_hud_->layout.gadgets;
+    for (const char letter : artless::room_text(OaLayer::match_button_words())) {
+        // The keys that press a menu's buttons are the Latin letters.
+        if (lower(letter) < 'a' || lower(letter) > 'z')
+            continue;
+        const bool taken = std::any_of(gadgets.begin(), gadgets.end(), [&](const auto& gadget) {
+            const auto* button = std::get_if<oa::ui::gui_layout::ButtonFields>(&gadget.fields);
+            return button != nullptr && gadget.common.active != 0 && button->quick_key != 0 &&
+                   lower(static_cast<char>(button->quick_key)) == lower(letter);
+        });
+        if (!taken)
+            return letter;
+    }
+    return '\0';
+}
+
 MatchButtonFace Runtime::match_button_face(const MatchButtonLook& look) const {
     // In the in-game menu's own art: the game's button plate, the OA stamp
     // that marks a part 3.1c does not have, and the menu's caption font.
@@ -346,6 +431,7 @@ MatchButtonFace Runtime::match_button_face(const MatchButtonLook& look) const {
     button.condition =
         look.pressed ? artless::ButtonCondition::pressed : artless::ButtonCondition::normal;
     button.narrower_font = true;
+    button.quick_key = match_button_key();
     artless::draw_room_button(canvas, art, button);
     artless::draw_room_stamp(canvas, art, stamp, room_stamp_icon());
     MatchButtonFace face;

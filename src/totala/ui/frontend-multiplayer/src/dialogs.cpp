@@ -324,16 +324,8 @@ std::string timeout_count_line(const char* pattern, uint32_t seconds) {
 }
 
 std::vector<std::string> timeout_chat_lines(Game& game, int32_t list_height) {
-    const int32_t rows = list_height / 14;
-    uint32_t at = lobby_chat_head(game);
-    for (int32_t shown = 1; shown < rows - 1 && at != lobby_chat_tail(game); ++shown)
-        at = at == 0 ? kChatLines - 1 : at - 1;
-    std::vector<std::string> lines;
-    for (; at != lobby_chat_head(game); at = (at + 1) % kChatLines)
-        lines.emplace_back(
-            lobby_chat_line(game, at), ::strnlen(lobby_chat_line(game, at), kChatLineBytes)
-        );
-    return lines;
+    // The box keeps its last two rows empty.
+    return lobby_shown_chat(game, list_height / 14 - 2);
 }
 
 bool timeout_open(Lobby& lobby, Panel& panel, uint32_t player_id) noexcept {

@@ -2264,6 +2264,7 @@ void Runtime::show_match_pause_menu() {
         if (!session.menu_button.empty())
             if (const auto button = ui::panel_find(session.panel, session.menu_button); button > 0)
                 match_hud_focus_ = button;
+        make_room_for_match_button();
         // The menu of a shared match holds nothing.
         status_ = (current_extension_state() & extension_state::shared_match) != 0 ? "Options"
                                                                                    : "Game paused";
@@ -4006,6 +4007,14 @@ bool Runtime::press_match_panel_key(const SDL_KeyboardEvent& key) {
         activate_match_hud(index);
         return true;
     }
+    // The letter OA Settings underlines presses it.
+    if (keyboard && ingame_menu_column_shown() && oa_layer_ != nullptr &&
+        oa_layer_->match_button_shown() &&
+        std::tolower(static_cast<unsigned char>(match_button_key())) == typed) {
+        answered_key_ = typed;
+        open_engine_settings_in_match();
+        return true;
+    }
     return false;
 }
 
@@ -4339,8 +4348,12 @@ void Runtime::restart_match() {
                 return;
             if (run.campaign)
                 runtime.restart_campaign_mission();
-            else if (runtime.match_ && !runtime.altitude_sight_blocked_)
+            else if (runtime.match_ && !runtime.altitude_sight_blocked_) {
                 runtime.enter_match_view();
+                // A skirmish started again stands paused until the player
+                // presses Pause, as a loaded game does.
+                runtime.hold_started_battle();
+            }
         });
     };
     // Which way the restart went is not needed: a restart that fails leaves

@@ -5,8 +5,10 @@
 
 #include "oa/netgame/dplay/engine.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 
 namespace oa::netgame::match {
 namespace {
@@ -146,6 +148,17 @@ bool pop_any(PacketLayer* layer, int32_t tick, Packet* out) {
     return false;
 }
 
+/// Makes a record ring split frames with the receiver's settings.
+///
+/// @param[out] records Ring to set.
+/// @param receiver Receiver whose settings it takes.
+void take_receiver_settings(PeerRecords& records, const FrameReceiver& receiver) {
+    records.recorder_records = receiver.recorder_records;
+    records.presence_records = receiver.presence_records;
+    records.wide_records = receiver.wide_records;
+    records.route_batches = receiver.route_batches;
+}
+
 // Parse a frame into its peer's ring. False when the ring was busy and the
 // frame must wait.
 bool unpack(
@@ -163,10 +176,7 @@ bool unpack(
         return true;
     }
     UnpackOutcome outcome{};
-    peer->records.recorder_records = layer->receiver.recorder_records;
-    peer->records.presence_records = layer->receiver.presence_records;
-    peer->records.wide_records = layer->receiver.wide_records;
-    peer->records.route_batches = layer->receiver.route_batches;
+    take_receiver_settings(peer->records, layer->receiver);
     const auto error =
         unpack_frame_records(&peer->records, frame, size, tick, from, to, fresh, &outcome);
     if (error != WireError::ok) {
@@ -247,6 +257,57 @@ bool discard_oversized(PacketLayer* layer, uint32_t needed) {
         layer->transport.receive(layer->transport.context, &from, &to, scratch, &size);
     std::free(scratch);
     return result == transport_result::ok;
+}
+
+// The transport a queue reads through once datagrams are read ahead of it:
+// it sends as before, and receives the kept datagrams first.
+uint32_t send_under(
+    void* context, uint32_t from, uint32_t to, uint32_t flags, const uint8_t* data, uint32_t size
+) {
+    const auto& under = static_cast<TransportAhead*>(context)->under;
+    return under.send != nullptr ? under.send(under.context, from, to, flags, data, size)
+                                 : transport_result::no_connection;
+}
+
+uint32_t
+receive_kept(void* context, uint32_t* from, uint32_t* to, uint8_t* buffer, uint32_t* size) {
+    auto& ahead = *static_cast<TransportAhead*>(context);
+    if (ahead.kept.empty())
+        return ahead.under.receive != nullptr
+                   ? ahead.under.receive(ahead.under.context, from, to, buffer, size)
+                   : transport_result::no_connection;
+    const DatagramAhead& oldest = ahead.kept.front();
+    const auto length = static_cast<uint32_t>(oldest.bytes.size());
+    const uint32_t room = *size;
+    *size = length;
+    if (length > room)
+        return transport_result::buffer_too_small;
+    *from = oldest.from_id;
+    *to = oldest.to_id;
+    std::copy(oldest.bytes.begin(), oldest.bytes.end(), buffer);
+    ahead.kept.pop_front();
+    return transport_result::ok;
+}
+
+// What a datagram is opened with to look at it: a condenser and a ring of its
+// own, so that the queue's sequences and waiting records stay as they are.
+struct Glass {
+    Condenser condenser{};
+    PeerRecords records{};
+    uint8_t frame[sizeof(PacketLayer::rx)]{};
+};
+
+// Gives one kept datagram to the condenser that opens it for a look.
+uint32_t
+look_receive(void* context, uint32_t* from, uint32_t* to, uint8_t* buffer, uint32_t* size) {
+    const auto& datagram = *static_cast<const DatagramAhead*>(context);
+    if (datagram.bytes.size() > *size)
+        return transport_result::buffer_too_small;
+    *from = datagram.from_id;
+    *to = datagram.to_id;
+    *size = static_cast<uint32_t>(datagram.bytes.size());
+    std::copy(datagram.bytes.begin(), datagram.bytes.end(), buffer);
+    return transport_result::ok;
 }
 
 // Every packet handed out is counted by its first byte.
@@ -390,6 +451,71 @@ bool packet_layer_receive(PacketLayer* layer, int32_t tick, Packet* out) noexcep
                     d
                 );
         }
+    }
+}
+
+void packet_layer_read_ahead(
+    PacketLayer* layer, TransportAhead* ahead, void* context, RecordGlance glance
+) noexcept {
+    if (layer == nullptr || ahead == nullptr || glance == nullptr)
+        return;
+    if (layer->transport.context != ahead) {
+        ahead->under = layer->transport;
+        ahead->kept.clear();
+        layer->transport = NetTransport{ahead, send_under, receive_kept};
+    }
+    if (ahead->under.receive == nullptr)
+        return;
+    std::unique_ptr<Glass> glass;
+    while (ahead->kept.size() < datagrams_ahead_limit) {
+        DatagramAhead datagram;
+        datagram.bytes.resize(sizeof layer->rx);
+        auto size = static_cast<uint32_t>(datagram.bytes.size());
+        // One too long to decode stays in the transport, for
+        // packet_layer_receive() to drop.
+        if (ahead->under.receive(
+                ahead->under.context,
+                &datagram.from_id,
+                &datagram.to_id,
+                datagram.bytes.data(),
+                &size
+            ) != transport_result::ok)
+            return;
+        datagram.bytes.resize(size);
+        datagram.bytes.shrink_to_fit();
+        ahead->kept.push_back(std::move(datagram));
+        DatagramAhead& kept = ahead->kept.back();
+        if (kept.from_id == system_message_sender_id)
+            continue;
+        if (!glass)
+            glass = std::make_unique<Glass>();
+        condenser_init(&glass->condenser);
+        uint32_t from = 0;
+        uint32_t to = 0;
+        size = sizeof glass->frame;
+        if (condenser_receive(
+                &glass->condenser,
+                NetTransport{&kept, nullptr, look_receive},
+                nullptr,
+                &from,
+                &to,
+                glass->frame,
+                &size
+            ) != transport_result::ok ||
+            size <= frame_header_bytes)
+            continue;
+        peer_records_reset(&glass->records);
+        take_receiver_settings(glass->records, layer->receiver);
+        glass->records.record_layout = layer->receiver.record_layout;
+        UnpackOutcome outcome{};
+        if (unpack_frame_records(
+                &glass->records, glass->frame, size, 0, from, to, false, &outcome
+            ) != WireError::ok)
+            continue;
+        const uint8_t* record = nullptr;
+        uint16_t length = 0;
+        while (pop_due_record(&glass->records, 0, &record, &length))
+            glance(context, from, record, length);
     }
 }
 

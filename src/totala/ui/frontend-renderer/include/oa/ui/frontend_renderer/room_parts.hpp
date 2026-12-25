@@ -158,6 +158,10 @@ struct RoomButtonLook {
     /// The caption may be drawn in the label font, which is narrower, when
     /// the caption font does not fit; either is then cut with "...".
     bool narrower_font{};
+    /// The key that presses the button: its first appearance in the caption
+    /// is underlined, green, or black while pressed, as the room underlines
+    /// its own buttons' (quick_key_offset); 0 underlines nothing.
+    char quick_key{};
 };
 
 /// Returns a caption as a button draws it in a box of a width: whole in the

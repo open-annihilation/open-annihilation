@@ -883,7 +883,36 @@ void loading_screen_progress() {
     const uint8_t loading[load_progress_rows] = {100, 100, 100, 100, 70, 0};
     net_match_send_load_progress(sender.get(), loading);
     packet_layer_flush(sender_connection.packets, 0, true);
+
+    // While the receiver still builds its world it already sees how far the
+    // others are, and its own players stand at the mean of its own rows.
+    {
+        const uint8_t own[load_progress_rows] = {100, 20, 0, 0, 0, 0};
+        BuildingProgress building{};
+        net_match_read_building_progress(&receiver_connection, receiver_world->game, own, building);
+        CHECK((building == BuildingProgress{}));
+        receiver_connection.in_session = true;
+        net_match_read_building_progress(&receiver_connection, receiver_world->game, own, building);
+        CHECK((building == BuildingProgress{78, 78, 20, 0}));
+        LoadingScreenStatus early{};
+        net_match_building_screen_status(receiver_world->game, building, NetMatchHooks{}, &early);
+        CHECK(early.bar_count == 4 && early.ready == 0);
+        CHECK(early.bars[0].player == &receiver_world->game.players[0]);
+        CHECK(early.bars[0].left == 11 && early.bars[0].right == 11 + 153);
+        CHECK(early.bars[0].filled == 11 + 119 && early.bars[2].filled == 321 + 30);
+        CHECK(early.bars[3].filled == early.bars[3].left);
+        CHECK(std::strcmp(early.text, "Waiting for other players.  0 players ready") == 0);
+        // It only looked: nothing was applied, and nothing was counted.
+        const auto kept = receiver_connection.ahead.kept.size();
+        CHECK(progress(receiver_world, 0) == 0 && kept != 0);
+        net_match_read_building_progress(&receiver_connection, receiver_world->game, own, building);
+        CHECK(receiver_connection.ahead.kept.size() == kept);
+        receiver_connection.in_session = false;
+    }
+
+    // What was read ahead still reaches the match.
     (void)net_match_pump(receiver.get());
+    CHECK(receiver_connection.ahead.kept.empty());
     CHECK(progress(sender_world, 0) == 78 && progress(sender_world, 1) == 78);
     CHECK(progress(sender_world, 2) == 0 && progress(sender_world, 3) == 0);
     CHECK(progress(receiver_world, 0) == 78 && progress(receiver_world, 1) == 78);

@@ -11,6 +11,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -120,6 +121,7 @@ class NativeOfflineServices final : public oa::sim::match_runtime::OfflineServic
         announcement_random_ = {};
         announcement_queue_.reset_cooldowns();
         presented_announcements_.clear();
+        speaker_types_.clear();
         sound_categories_.clear();
         for (std::size_t index = 1; index < types.size(); ++index)
             sound_categories_.emplace(
@@ -152,6 +154,18 @@ class NativeOfflineServices final : public oa::sim::match_runtime::OfflineServic
                 presented_announcements_.push_back(std::move(*event));
         }
         return std::exchange(presented_announcements_, {});
+    }
+
+    /// Returns the type a unit had when it last asked for an announcement.
+    ///
+    /// A notice may be presented after its unit fell, when the unit's slot
+    /// says nothing of it any more.
+    ///
+    /// @param unit unit index
+    /// @return its type index, or 0 for a unit that has not spoken in this match
+    [[nodiscard]] uint16_t speaker_type(uint16_t unit) const {
+        const auto found = speaker_types_.find(unit);
+        return found == speaker_types_.end() ? uint16_t{0} : found->second;
     }
 
     /// Queues a unit's activation or deactivation sound as an announcement.
@@ -347,6 +361,7 @@ class NativeOfflineServices final : public oa::sim::match_runtime::OfflineServic
         // a listener or without.
         if (announcement_hooks_.heard != nullptr)
             announcement_hooks_.heard(announcement_hooks_.context, slot.owner_index, request);
+        speaker_types_[slot.unit_index] = static_cast<uint16_t>(slot.unit->type_index);
         const bool was_full =
             announcement_queue_.size() == oa::audio::game_audio::AnnouncementQueue::capacity;
         const auto result = announcement_queue_.enqueue(request);
@@ -363,6 +378,7 @@ class NativeOfflineServices final : public oa::sim::match_runtime::OfflineServic
     const oa::audio::game_audio::UnitSoundCatalog* announcement_catalog_{};
     oa::sim::match_runtime::Match* match_{};
     oa::audio::game_audio::AnnouncementQueue announcement_queue_;
+    std::map<uint16_t, uint16_t> speaker_types_; ///< the type of each unit that spoke
     oa::audio::game_audio::AnnouncementPresentationGates announcement_gates_{};
     PresentationRandom announcement_random_{};
     std::unordered_map<const oa::sim::simulation_state::UnitType*, std::string> sound_categories_;

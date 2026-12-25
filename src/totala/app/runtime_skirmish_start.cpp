@@ -553,7 +553,7 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
     match_tick_blocked_ = false;
     match_timing_ = {};
     load_progress_.fill(0);
-    begin_loading_screen();
+    begin_loading_screen(bootstrap.multiplayer);
     // A shared game or a replay makes Full's pages and targets now, before
     // the world is built and before the machines wait for each other, and
     // nothing of them afterwards.
@@ -1648,6 +1648,7 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
         seat_chosen_brains();
         seat_shadow_brains();
         match_->finish_load();
+        center_opening_view();
     }
     status_ = "Offline match world prepared for " + selected_map_name_runtime_ + " with " +
               std::to_string(unit_definitions_.size()) + " unit runtimes, " +

@@ -1186,6 +1186,18 @@ void Runtime::draw_sidedata_bar(
         );
 }
 
+bool Runtime::resource_bar_waits(uint8_t viewer) {
+    if (!loaded_economy_ || viewer >= loaded_economy_->next_ticks.size())
+        return false;
+    const auto& game = match_->state().game;
+    // A player who is out of the game has no more passes to wait for.
+    if (game.tick <= loaded_economy_->last_tick &&
+        game.players[viewer].next_economy_tick == loaded_economy_->next_ticks[viewer])
+        return true;
+    loaded_economy_.reset();
+    return false;
+}
+
 void Runtime::draw_resource_readout() {
     const auto viewer = match_view_player();
     if (viewer >= OA_PLAYER_COUNT)
@@ -1209,6 +1221,8 @@ void Runtime::draw_resource_readout() {
     // The readout eases as often a second at any frame rate (take_readout_eases).
     for (uint32_t ease = take_readout_eases(); ease != 0; --ease)
         oa::ui::hud::update_resource_readout(readout, player, game.tick);
+    if (resource_bar_waits(viewer))
+        return;
     // PANELTOP already contains the METAL/ENERGY chrome; SIDEDATA.TDF names the
     // colour block, the fill troughs, the stored and capacity numbers, and
     // the produced and consumed readouts.
@@ -1390,7 +1404,7 @@ void Runtime::draw_unit_panel() {
         );
     };
     // A gadget under the pointer. An order button shows its action's name,
-    // and its description ending with the chord that fires it now. A build
+    // ending with the chord that fires it now. A build
     // button shows its unit's cost line, ending with its cell's chord when
     // that cell's key fires now, and the unit's description. Any other
     // gadget shows nothing.
@@ -1408,17 +1422,11 @@ void Runtime::draw_unit_panel() {
             // An action's words are Open Annihilation's, as the key editor
             // shows them, not the game data's.
             unit_panel_hover_name_ = oa::data::languages::interface_text(entry->words.name);
-            unit_panel_hover_description_ =
-                oa::data::languages::interface_text(entry->words.description);
             if (!chord.empty())
-                unit_panel_hover_description_ = oa::ui::key_editor::fill(
-                    pattern, {{"description", unit_panel_hover_description_}, {"chord", chord}}
+                unit_panel_hover_name_ = oa::ui::key_editor::fill(
+                    pattern, {{"description", unit_panel_hover_name_}, {"chord", chord}}
                 );
             text_at(side_hud_.name, oa::present::encode_game_text(unit_panel_hover_name_, utf8));
-            text_at(
-                side_hud_.description,
-                oa::present::encode_game_text(unit_panel_hover_description_, utf8)
-            );
             return;
         }
         char line[hud::kPanelLineBytes];
@@ -1450,6 +1458,13 @@ void Runtime::draw_unit_panel() {
         }
         return;
     }
+    // The unit and the feature are those the pointer met last on the ground
+    // or the radar. Off them the feature goes, and under an OA screen, or on
+    // the in-game menu, the unit too: neither is what the pointer is on.
+    const bool on_ground =
+        battlefield_contains(pointer_x_, pointer_y_) || radar_contains(pointer_x_, pointer_y_);
+    if (oa_layer().covers_pointer(pointer_x_, pointer_y_) || (pause_menu_shown() && !on_ground))
+        return;
     // The panel's words in the player's language; each is copied or drawn
     // before the next is looked up.
     const hud::Localize localize = [](void* context, const char* text) -> const char* {
@@ -1460,7 +1475,7 @@ void Runtime::draw_unit_panel() {
     const auto cursor = world.game.cursor_unit_id;
     if (cursor == 0) {
         char line[hud::kPanelLineBytes];
-        if (hud::feature_readout(world, debug_keys, localize, this, line, sizeof line))
+        if (on_ground && hud::feature_readout(world, debug_keys, localize, this, line, sizeof line))
             text_at(side_hud_.name, line);
         return;
     }

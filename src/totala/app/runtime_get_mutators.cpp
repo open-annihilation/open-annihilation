@@ -427,13 +427,20 @@ struct Runtime::GetMutatorsScreen final : LayerScreen {
              laid.view.height + 2 * margin},
             &frame
         );
+        // Grayed as the room's other rules are for a guest while the host
+        // plays none: there is nothing to press for. With a set it opens the
+        // list, and its lamp says whether this machine has every one.
+        room::ButtonCondition condition = room::ButtonCondition::normal;
+        if (laid.listed.empty())
+            condition = room::ButtonCondition::disabled;
+        else if (pressed_ == view_control && hovered_ == view_control)
+            condition = room::ButtonCondition::pressed;
         draw_mutators_switch(
             parts,
             art,
             laid.view,
             room::room_lamp_shown(lamp(laid), static_cast<uint64_t>(SDL_GetTicks())),
-            pressed_ == view_control && hovered_ == view_control ? room::ButtonCondition::pressed
-                                                                 : room::ButtonCondition::normal,
+            condition,
             focus_ring_ && focused_ == Held::view
         );
         paint_room_parts(canvas, view_, laid.bounds, parts);
@@ -793,8 +800,8 @@ struct Runtime::GetMutatorsScreen final : LayerScreen {
         );
     }
 
-    /// Places the guest's button where the host's stands over Select Map,
-    /// the part to its left, the ready line beside START and the open card.
+    /// Places the guest's button where the host's stands, GET MUTATORS, the
+    /// bar or the line over View Map or to its left, the ready line beside START and the open card.
     ///
     /// @param placed_on what the screen is placed on
     /// @return the place; not ok when the guest has nothing to show
@@ -910,23 +917,26 @@ struct Runtime::GetMutatorsScreen final : LayerScreen {
             reason_others.push_back(as_place(box));
         }
 
-        // The button stands where the host's stands: over Select Map, its
-        // edges Select Map's, clear of the frames the room's picture paints.
+        // The button stands where the host's stands: left of the Enhanced
+        // Mode switch, or in a room a mod lays out afresh over Select Map.
         const room::SourceRect room_frame{0, 0, placed_on.picture_size.x, placed_on.picture_size.y};
         std::vector<place::PlaceRect> others;
         others.reserve(frames.size());
         for (const room::SourceRect& rect : frames)
             others.push_back({rect.x, rect.y, rect.width, rect.height});
-        const std::optional<place::PlaceRect> over = room_mutators_place(
-            {anchor.x, anchor.y, anchor.width, anchor.height},
-            others,
-            {room_frame.x, room_frame.y, room_frame.width, room_frame.height}
-        );
+        const place::PlaceRect select_map{anchor.x, anchor.y, anchor.width, anchor.height};
+        const place::PlaceRect room_place{
+            room_frame.x, room_frame.y, room_frame.width, room_frame.height
+        };
+        const std::optional<RoomMutatorsPlace> found_place =
+            room_mutators_place(select_map, others, room_place);
+        const bool in_strip = found_place && found_place->in_strip;
         laid.view =
-            over ? room::SourceRect{over->x, over->y, over->width, over->height}
-                 : room::SourceRect{
-                       anchor.x, anchor.y - anchor.height - part_gap, anchor.width, anchor.height
-                   };
+            found_place
+                ? room::SourceRect{found_place->at.x, found_place->at.y, found_place->at.width, found_place->at.height}
+                : room::SourceRect{
+                      anchor.x, anchor.y - anchor.height - part_gap, anchor.width, anchor.height
+                  };
         const room::RoomArt art = room_art();
         // Where that place meets a control, Select Map among them, or the
         // Enhanced Mode switch, or leaves the room, as in a room a mod lays
@@ -941,9 +951,6 @@ struct Runtime::GetMutatorsScreen final : LayerScreen {
         for (const room::SourceRect& rect : frames)
             kept_clear.push_back({rect.x, rect.y, rect.width, rect.height});
         kept_clear.push_back({anchor.x, anchor.y, anchor.width, anchor.height});
-        const place::PlaceRect room_place{
-            room_frame.x, room_frame.y, room_frame.width, room_frame.height
-        };
         const place::PlaceRect wanted_view{
             laid.view.x, laid.view.y, laid.view.width, laid.view.height
         };
@@ -961,8 +968,9 @@ struct Runtime::GetMutatorsScreen final : LayerScreen {
                 laid.view = {nearest->x, nearest->y, nearest->width, nearest->height};
         }
 
-        // GET MUTATORS, the bar or the line to its left, shortened to miss
-        // every control of the room.
+        // GET MUTATORS, the bar or the line, shortened to miss every control
+        // of the room: over View Map, its right edge View Map's, where the
+        // button stands beside the Enhanced Mode switch, else to its left.
         laid.line_shown = !laid.summary && !laid.fetch_button && !laid.bar;
         int32_t wanted = 0;
         if (laid.fetch_button)
@@ -978,8 +986,20 @@ struct Runtime::GetMutatorsScreen final : LayerScreen {
                 summary_line_width
             );
         if (wanted > 0) {
-            const int32_t right = laid.view.x - part_gap;
-            room::SourceRect side{right - wanted, laid.view.y, wanted, laid.view.height};
+            int32_t right = laid.view.x - part_gap;
+            int32_t top = laid.view.y;
+            int32_t rows = laid.view.height;
+            if (in_strip) {
+                right = anchor.x + anchor.width;
+                rows = anchor.height;
+                top = anchor.y - anchor.height - part_gap;
+                if (const std::optional<place::PlaceRect> over =
+                        room_over_map_place(select_map, others, room_place)) {
+                    top = over->y;
+                    rows = over->height;
+                }
+            }
+            room::SourceRect side{right - wanted, top, wanted, rows};
             for (const room::SourceRect& other : frames) {
                 if (!meets(side, other))
                     continue;
@@ -1022,7 +1042,7 @@ struct Runtime::GetMutatorsScreen final : LayerScreen {
                      laid.side.height + 2 * room_focus_margin}
                 )
             );
-        // The guest's buttons stand where the host's stands, over View Map, so
+        // The guest's buttons go with View Map, as the host's does, so
         // Tab reads them just after View Map. Where View Map takes no Tab, the
         // record before them does.
         laid.before = record_before(laid.focusable, leftmost);
@@ -1053,7 +1073,12 @@ struct Runtime::GetMutatorsScreen final : LayerScreen {
                 laid.last = record.index;
             }
         }
-        laid.below = column_below(laid.focusable, anchor_frame_x, laid.view_points);
+        // Up from View Map and Down from the record over it reach the button
+        // only where it stands over View Map.
+        if (in_strip)
+            laid.anchor_index = -1;
+        else
+            laid.below = column_below(laid.focusable, anchor_frame_x, laid.view_points);
         const kit::Metrics& metrics = kit::compact_metrics;
         if (have_start && deciding != nullptr && guest_awaits_mutators(mp::multiplayer_lobby())) {
             place::PlaceRect box = mp::reason_box(

@@ -3,12 +3,12 @@
 
 // --check-mutator-room: Mutators for the host of a battle room hosted alone,
 // at 640x480 and 1280x720. The button is one of the room's own on and off
-// buttons, with no part of the kit, stands over Select Map with its
-// edges, clear of its frame and of the player table's, and meets no control
-// of the room. In a room laid out afresh,
+// buttons, with no part of the kit, stands left of the Enhanced Mode
+// switch, as large as Select Map, with room between it, the title, the switch
+// and the columns' titles, and meets no control of the room. In a room laid out afresh,
 // as Total Mayhem's is, with a button over Select Map where its Random Map
 // stands, it stands at the free place nearest, meeting no control
-// (mutator-room-relaid-<w>x<h>.png), and returns over Select Map once the
+// (mutator-room-relaid-<w>x<h>.png), and returns beside the switch once the
 // controls do. It reads "Mutators", and its text for automation counts the
 // room's list: "Mutators · off", "Mutators · 2 on" with two on, its lamp lit,
 // and "Mutators · 4 on" with four. Y opens the picker on a remembered
@@ -371,8 +371,8 @@ void Runtime::check_mutator_room() {
     guest_absent("after the room opens");
 
     // Places the button on one window and checks it against the room: as
-    // large as Select Map, over it with its left and right edges, centred
-    // between the player rows and Select Map, meeting no control, one of the
+    // large as Select Map, left of the Enhanced Mode switch in the strip
+    // right of the title, with room round it, meeting no control, one of the
     // room's own parts. `button_text` is the button's text for automation:
     // "Mutators · off" or "Mutators · 2 on"; its lamp is lit with mutators on.
     const auto check_window = [&](const CheckWindow& window,
@@ -427,32 +427,28 @@ void Runtime::check_mutator_room() {
             to_window(map_control->x, map_control->y, map_control->width, map_control->height);
         const kit::Rect button_window = window_rect(button);
         const int32_t slack = percent / 50 + 1;
-        require(
-            apart(button_window.x, map_window.x) <= slack &&
-                apart(button_window.x + button_window.width, map_window.x + map_window.width) <=
-                    slack,
-            "the button's edges are not Select Map's (" + std::to_string(button_window.x) + " to " +
-                std::to_string(button_window.x + button_window.width) + ", not " +
-                std::to_string(map_window.x) + " to " +
-                std::to_string(map_window.x + map_window.width) + ")" + on
-        );
-        // The last player row ends at 269 and the picture paints its table's
-        // frame down to 274; Select Map's frame begins 8 rows over it. The
-        // button stands between the frames, rows clear of both.
-        constexpr int32_t kTableFrameEnd = 274;
-        constexpr int32_t kMapFrame = 8;
-        constexpr int32_t kClearRows = 3;
-        const kit::Rect over_strip = to_window(9, kTableFrameEnd, 486, kClearRows);
-        const kit::Rect under_strip = to_window(
-            map_control->x, map_control->y - kMapFrame - kClearRows, map_control->width, kClearRows
+        const kit::Rect switch_window = window_rect(
+            require_named("oa.enhanced-mode", "the Enhanced Mode switch is not shown" + on)
         );
         require(
-            button_window.y >= over_strip.y + over_strip.height - slack,
-            "the button touches the player table's frame" + on
+            apart(button_window.y, switch_window.y) <= slack &&
+                apart(button_window.height, switch_window.height) <= slack &&
+                apart(button_window.width, map_window.width) <= 2 * slack &&
+                apart(button_window.height, map_window.height) <= 2 * slack,
+            "the button is not on the Enhanced Mode switch's row, as large as Select Map" + on
+        );
+        // The title ends at column 212, and the columns' titles start at row 47.
+        const kit::Rect title_end = to_window(212, 0, 16, 1);
+        const kit::Rect headings = to_window(212, 41, 1, 1);
+        require(
+            button_window.x >= title_end.x + title_end.width &&
+                switch_window.x - (button_window.x + button_window.width) >=
+                    to_window(0, 0, 12, 1).width,
+            "the button has no room beside the title or the switch" + on
         );
         require(
-            button_window.y + button_window.height <= under_strip.y + slack,
-            "the button touches Select Map's frame" + on
+            button_window.y + button_window.height <= headings.y,
+            "the button has no room over the columns' titles" + on
         );
         for (const mp::BattleRoomControl& control : room) {
             if (control.width <= 0 || control.height <= 0)
@@ -464,7 +460,7 @@ void Runtime::check_mutator_room() {
             );
         }
         std::cout << "mutator room check: " << size << " shows oa.mutators counting " << button.text
-                  << ", over Select Map with its edges, clear of the painted frames" << std::endl;
+                  << ", left of the Enhanced Mode switch and as large as Select Map" << std::endl;
 
         oa_layer().read_whole_window(true);
         renderer::Surface presented;
@@ -502,7 +498,7 @@ void Runtime::check_mutator_room() {
     // where its Random Map stands, and Select Map under it, which leaves the
     // button no place round Select Map that meets no control. It stands at
     // the free place nearest, meeting no control and inside the window, and
-    // returns over Select Map once the controls do.
+    // returns beside the switch once the controls do.
     {
         struct Moved {
             std::string_view name{}; ///< the control
@@ -590,9 +586,9 @@ void Runtime::check_mutator_room() {
             window_rect(require_named("oa.mutators", "oa.mutators is not shown"));
         require(
             back.x == stood.x && back.y == stood.y && back.width == stood.width,
-            "the button did not return over Select Map once the controls did"
+            "the button did not return beside the switch once the controls did"
         );
-        std::cout << "mutator room check: it returns over Select Map once the controls do"
+        std::cout << "mutator room check: it returns beside the switch once the controls do"
                   << std::endl;
     }
 

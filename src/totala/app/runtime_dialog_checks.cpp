@@ -1709,6 +1709,28 @@ void Runtime::check_match_dialogs() {
         captioned = std::find(lines.begin(), lines.end(), caption) != lines.end();
     }
     require(captioned, "\"" + caption + "\" did not reach the message log");
+    // A unit that falls before its notice is read out is still named by it.
+    {
+        auto& speaker = match_->world().slots[commander];
+        offline_services_.command_speech(
+            speaker,
+            static_cast<uint32_t>(oa::audio::game_audio::UnitAnnouncementCategory::count_0),
+            "Last words of the commander"
+        );
+        auto* const standing = std::exchange(speaker.unit, nullptr);
+        const auto type = std::exchange(speaker.record.type_index, uint16_t{0});
+        for (std::size_t pump = 0; pump < oa::audio::game_audio::AnnouncementQueue::capacity;
+             ++pump)
+            present_unit_announcements();
+        speaker.unit = standing;
+        speaker.record.type_index = type;
+        const auto lines = match_message_lines();
+        const std::string last = name + ": " + translate_ui("Last words of the commander");
+        require(
+            std::find(lines.begin(), lines.end(), last) != lines.end(),
+            "\"" + last + "\" did not reach the message log once its unit had fallen"
+        );
+    }
     // Another player's unit speaks to its own owner only.
     const auto before = match_message_lines().size();
     offline_services_.command_speech(match_->world().slots[enemy], 7, "Transport mission failed");

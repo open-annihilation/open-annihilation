@@ -87,15 +87,45 @@ inline constexpr int32_t setup_label_row = 13;
 /// The frame row of an OA button in that strip.
 inline constexpr int32_t setup_button_row = 26;
 
-/// Places a room's Mutators button over Select Map, with its edges, in the
-/// clear strip between the player table's painted frame and Select Map's,
-/// rows kept clear of both. The host's and a guest's stand here.
+/// The Enhanced Mode label in the strip right of the battle room's title, in
+/// frame pixels: its right edge the player list's.
+inline constexpr oa::ui::frontend_renderer::SourceRect room_strip_label{374, 6, 120, 11};
+/// The Enhanced Mode switch under it, as large as the settings column's
+/// options, clear of the line of the columns' titles.
+inline constexpr oa::ui::frontend_renderer::SourceRect room_strip_switch{374, 19, 120, 20};
+/// The Mutators button left of that switch, on its row and as large.
+inline constexpr oa::ui::frontend_renderer::SourceRect room_strip_mutators{238, 19, 120, 20};
+
+/// Where a battle room's Mutators button stands.
+struct RoomMutatorsPlace {
+    oa::ui::frontend_state::PlaceRect at{}; ///< the button, in frame pixels
+    bool in_strip{}; ///< it stands beside the Enhanced Mode switch, right of the title
+};
+
+/// Places a room's Mutators button. The host's and a guest's stand here. It
+/// stands left of the Enhanced Mode switch in the strip right of the title,
+/// as on the skirmish setup, where no control meets either of the two or the
+/// switch's label; in a room a mod lays out afresh, over Select Map
+/// (room_over_map_place).
 ///
 /// @param select_map Select Map, in frame pixels
 /// @param others the room's other controls, in frame pixels
 /// @param picture the room's picture
-/// @return the button, in frame pixels; nothing where the strip does not hold it
-[[nodiscard]] std::optional<oa::ui::frontend_state::PlaceRect> room_mutators_place(
+/// @return the place; nothing where neither holds the button
+[[nodiscard]] std::optional<RoomMutatorsPlace> room_mutators_place(
+    const oa::ui::frontend_state::PlaceRect& select_map,
+    std::span<const oa::ui::frontend_state::PlaceRect> others,
+    const oa::ui::frontend_state::PlaceRect& picture
+);
+
+/// Places a part over Select Map, with its edges, in the clear strip between
+/// the player table's painted frame and Select Map's, rows kept clear of both.
+///
+/// @param select_map Select Map, in frame pixels
+/// @param others the room's other controls, in frame pixels
+/// @param picture the room's picture
+/// @return the part, in frame pixels; nothing where the strip does not hold it
+[[nodiscard]] std::optional<oa::ui::frontend_state::PlaceRect> room_over_map_place(
     const oa::ui::frontend_state::PlaceRect& select_map,
     std::span<const oa::ui::frontend_state::PlaceRect> others,
     const oa::ui::frontend_state::PlaceRect& picture

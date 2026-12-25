@@ -1596,6 +1596,7 @@ struct NetworkPlay::NetHost {
         );
         state.loading_pace = {};
         state.load_rows = {};
+        state.building_progress = {};
         try {
             build(play, lobby, *host_info, local_slot);
         } catch (const std::exception& error) {
@@ -2003,6 +2004,8 @@ struct NetworkPlay::NetHost {
             runtime.match_camera_x_ = kBattlefieldWidth / 2;
             runtime.match_camera_z_ = kBattlefieldHeight / 2;
             runtime.match_camera_flags_ = 0;
+        } else {
+            runtime.center_opening_view();
         }
         runtime.reset_match_sight(true);
         // The network game is loaded here, before it records and tells the

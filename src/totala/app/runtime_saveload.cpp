@@ -87,6 +87,7 @@ constexpr const char* kGameBuildDate = "Nov 17 1999";
 constexpr const char* kGameBuildTime = "11:45:48";
 
 constexpr std::size_t kSightWordBytes = sizeof(uint16_t);
+constexpr uint32_t kEconomyPassTicks = 30; // a player's economy settles once in so many ticks
 constexpr const char* kHeadlessSaveName = "headless.sav";
 
 /// The campaign's chosen set for a save's loadout.
@@ -1372,12 +1373,35 @@ bool Runtime::start_saved_game(std::string_view dialog_path) {
             return false;
         if (offer_builtin_brain_load(path))
             return false;
-        return load_saved_game(path);
+        return load_paused_game(path);
     } catch (const std::exception& failure) {
         status_ = std::string("Saved game start: ") + failure.what();
         std::cerr << "unsupported operation: " << status_ << '\n';
         return false;
     }
+}
+
+bool Runtime::load_paused_game(const fs::path& path) {
+    if (!load_saved_game(path))
+        return false;
+    hold_started_battle();
+    if (match_) {
+        const auto& game = match_->state().game;
+        auto& economy = loaded_economy_.emplace();
+        economy.last_tick = game.tick + kEconomyPassTicks;
+        for (std::size_t slot = 0; slot < economy.next_ticks.size(); ++slot)
+            economy.next_ticks[slot] = game.players[slot].next_economy_tick;
+    }
+    return true;
+}
+
+void Runtime::hold_started_battle() {
+    if (!match_)
+        return;
+    auto& game = match_->state().game;
+    game.sim_run_flags = static_cast<uint16_t>(game.sim_run_flags | oa::ui::console::kSimRunPaused);
+    match_timing_.flags =
+        static_cast<uint16_t>(match_timing_.flags | oa::ui::console::kSimRunPaused);
 }
 
 int32_t Runtime::scenario_map_kind() const noexcept {
@@ -1966,10 +1990,10 @@ void Runtime::finish_saved_game_start(bool restored_players) {
     oa::World& world = match_->state();
     if (restored_players)
         load_timing(world.game, match_timing_);
-    // A loaded game starts running, whatever the save holds in the pause bit
-    // of Game.sim_run_flags; the file keeps the bit as it was written. Only
-    // the Pause key lifts that bit, and closing the in-game menu does not,
-    // so a game loaded with it set would stay held after its menu closed.
+    // The save's own pause bit never decides whether the loaded game runs;
+    // the file keeps the bit as it was written. A load the player asked for
+    // stands paused afterwards (load_paused_game()), one the command line
+    // asked for runs.
     world.game.sim_run_flags =
         static_cast<uint16_t>(world.game.sim_run_flags & ~oa::ui::console::kSimRunPaused);
     match_timing_.flags =

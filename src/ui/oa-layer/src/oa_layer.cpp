@@ -5484,6 +5484,10 @@ layout::Rect OaLayer::match_safe_area(const layout::MatchLayout& match_layout) n
     return window_placement::match_safe_area(match_layout);
 }
 
+std::string_view OaLayer::match_button_words() {
+    return oa::data::languages::interface_text(kMatchButtonWords);
+}
+
 layout::Rect OaLayer::match_button_rect() const {
     if (game_.match_button_place == nullptr || !game_says(game_.game_menu_shown))
         return {};
@@ -5491,7 +5495,7 @@ layout::Rect OaLayer::match_button_rect() const {
 }
 
 LayerDrawing OaLayer::match_button_drawing(settings::ButtonLook look, bool darkened) const {
-    const std::string_view caption = oa::data::languages::interface_text(kMatchButtonWords);
+    const std::string_view caption = match_button_words();
     const bool pressed = look == settings::ButtonLook::pressed;
     LayerDrawing face;
     // Its pixels, and clear where no part of it is drawn.
@@ -6085,11 +6089,7 @@ void OaLayer::automation_controls(std::vector<AutomationControl>& controls) cons
     const std::string button_name = std::string(automation_prefix) + "button";
     if (seen.match) {
         if (match_button_shown())
-            add_button(
-                button_name,
-                std::string(oa::data::languages::interface_text(kMatchButtonWords)),
-                match_button_rect()
-            );
+            add_button(button_name, std::string(match_button_words()), match_button_rect());
     } else if (game_says(game_.front_buttons_shown)) {
         const FrontButtonPlaces places = front_button_places();
         const auto add_front_button =

@@ -8,10 +8,10 @@ Each game runs as a program of its own through its main loop on the dummy SDL
 drivers, over 127.0.0.1, at a DirectPlay port of the check's own
 (--dplay-port). The host hosts a room (--host) and stays in it. The guest
 joins it (--join) and runs --check-guest-mutators, which checks the guest's
-Mutators button over Select Map with its edges, and, with the room's own
-controls moved where Total Mayhem's and TA Zero's GUIs put them, meeting no
+Mutators button left of the Enhanced Mode switch, both grayed with their
+lamps out, and, with the room's own controls moved where Total Mayhem's and TA Zero's GUIs put them, meeting no
 control of the room nor the Enhanced Mode switch, inside the room, and back
-over Select Map once the controls return. The guest must end with status 0.
+beside the switch once the controls return. The guest must end with status 0.
 Its pictures, guest-mutators-<state>-<w>x<h>.png, are copied to --pictures
 when that is given.
 """

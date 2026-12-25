@@ -25,6 +25,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <tuple>
+#include <utility>
 
 namespace oa::app {
 namespace {
@@ -141,14 +142,23 @@ void Runtime::ensure_loading_screen() {
         oa::present::gaf_frame(oa::present::find_gaf_sequence(loading_gui_, "LIGHTBAR"), 0);
 }
 
-void Runtime::begin_loading_screen() {
+void Runtime::begin_loading_screen(bool shared) {
     load_progress_.fill(0);
     loading_flash_.fill(0);
+    loaded_economy_.reset();
+    loading_map_ = campaign_mission_ ? std::string() : selected_map_name_runtime_;
+    if (!shared)
+        select_game_cursor(kHourglassCursor);
     screen_ = Screen::loading;
     apply_output_mode();
     ensure_loading_screen();
     enter_loading_display();
     pump_loading_screen();
+}
+
+void Runtime::drop_loading_pointer() {
+    if (cursor_index_ == kHourglassCursor)
+        select_game_cursor(kNormalCursor);
 }
 
 void Runtime::set_load_progress(std::size_t row, uint8_t percent) {
@@ -216,6 +226,33 @@ constexpr uint8_t kLoadFlashStep = 2;
 
 } // namespace
 
+void Runtime::draw_loading_map(oa::Surface& target, const oa::present::GafSprites* font) {
+    if (loading_map_.empty())
+        return;
+    const char* label = game_translation("Map");
+    std::string line = std::string(label != nullptr ? label : "Map") + ": ";
+    // The game's word list holds the maps' names in small letters.
+    std::string listed = loading_map_;
+    if (game_language() != nullptr)
+        for (char& letter : listed)
+            if (letter >= 'A' && letter <= 'Z')
+                letter = static_cast<char>(letter - 'A' + 'a');
+    const char* name = game_translation(listed.c_str());
+    line += name != nullptr ? name : loading_map_.c_str();
+    // One and a half lines of the game's message font above the foot.
+    const int32_t rise = int32_t{message_font().nominal_height} * 3 / 2;
+    renderer::draw_gadget_text(
+        &target,
+        font,
+        line.c_str(),
+        (kCanvasWidth - renderer::measure_gadget_text(font, line.c_str())) / 2,
+        kCanvasHeight - rise,
+        renderer::gadget_text_unbounded,
+        0,
+        false
+    );
+}
+
 void Runtime::draw_loading_screen() {
     namespace present = oa::present;
     present::set_active_surface(&display_.offscreen.surface);
@@ -229,6 +266,7 @@ void Runtime::draw_loading_screen() {
         "Textures", "Terrain", "Units", "Animation", "3D Data", "Explosions"
     };
     static constexpr std::array<int32_t, 6> bar_y{0x87, 0xb1, 0xda, 0x106, 0x130, 0x15b};
+    draw_loading_map(target, font);
     for (std::size_t i = 0; i < labels.size(); ++i) {
         if (loading_flash_[i] > 1)
             loading_flash_[i] = static_cast<uint8_t>(loading_flash_[i] - kLoadFlashStep);
@@ -277,6 +315,7 @@ void Runtime::teardown_match() {
     // Leaving photo mode does not join them: the player can leave while a
     // photo is still queued.
     finish_photo_writes();
+    opening_view_waits_ = false;
     // Orders a stepped clock still holds go with the match. The bag is
     // keyed by this runtime, so a later match at the same address starts clear.
     drop_held_play_orders();
@@ -409,6 +448,7 @@ void Runtime::leave_match() {
 }
 
 void Runtime::enter_match_view() {
+    drop_loading_pointer();
     // Mission start sets the session's cheat flag.
     if (match_)
         session_cheats_allowed_ = sim::scenario::session_cheats_allowed(
@@ -446,11 +486,24 @@ void Runtime::enter_match_view() {
     // its save marks.
     adopt_marked_selection();
     apply_match_hud_for_selection();
+    place_opening_view();
     render_match_surface();
     touch_match_started();
     // The megamap's picture is made with the match, so that its first open
     // shows at once.
     prepare_megamap_picture();
+}
+
+void Runtime::place_opening_view() {
+    if (!std::exchange(opening_view_waits_, false) || !match_)
+        return;
+    set_camera_position(
+        match_camera_x_ + (kBattlefieldWidth - visible_map_width()) / 2,
+        match_camera_z_ + (kBattlefieldHeight - visible_map_height()) / 2,
+        match_camera_flags_
+    );
+    const auto held = on_map_camera();
+    set_camera_position(held[0], held[1], match_camera_flags_);
 }
 
 void Runtime::select_local_commander() {

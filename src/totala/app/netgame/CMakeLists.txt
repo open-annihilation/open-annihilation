@@ -528,7 +528,7 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${OA_GAME_DIR}")
     set_tests_properties(native-net-room-enhanced PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
     # A guest's Mutators on two programs: a host's room and a guest that
     # joins it and runs --check-guest-mutators. The guest's button stands
-    # over Select Map in the 3.1c room, and with the room's controls moved
+    # beside the Enhanced Mode switch in the 3.1c room, grayed, and with the room's controls moved
     # where Total Mayhem's and TA Zero's GUIs put them, meets no control nor
     # the Enhanced Mode switch and stays in the room. The guest's pictures
     # stay in native-checks/guest-mutators for review.

@@ -3,8 +3,8 @@
 
 // --check-guest-mutators: a guest's Mutators in the battle room, run by a
 // game that joins a room another game hosts (--join), at 640x480 and
-// 1280x720. Where the room leaves the place over Select Map free, the button
-// stands there with Select Map's edges, as the host's does. With the room's
+// 1280x720. Where the room leaves the strip right of BATTLE ROOM free, the button
+// stands there on the Enhanced Mode switch's row, as the host's does. With the room's
 // own controls moved where Total Mayhem's GUI puts them (Build Restrictions
 // and a narrower Select Map in the strip right of BATTLE ROOM, the map's name
 // under them, Exit under the title), with a button over Select Map where
@@ -13,7 +13,7 @@
 // it), the button meets no control of the room, nor the Enhanced Mode switch
 // or its label, stays in the room and draws its word whole; GET MUTATORS
 // meets none of them either. Once the controls return, the button returns
-// over Select Map. Each state's frame is written as
+// to the strip. Each state's frame is written as
 // guest-mutators-<state>-<w>x<h>.png before the place is checked.
 
 #include "brain_seats_room.hpp"
@@ -208,6 +208,7 @@ void Runtime::check_guest_mutators() {
         oa_layer().read_whole_window(false);
         write_png(fs::path(picture), presented);
         std::cout << "guest mutators check: wrote " << picture << std::endl;
+        return presented;
     };
 
     // The guest joins the host's room; joining waits on the network, so the
@@ -228,17 +229,29 @@ void Runtime::check_guest_mutators() {
     frames(2);
     std::cout << "guest mutators check: joined the host's battle room" << std::endl;
 
-    // Places the button on one window and checks it against the room: over
-    // Select Map with its edges where `over_select_map`; inside the room,
+    // Places the button on one window and checks it against the room: left of
+    // the Enhanced Mode switch where `beside_switch`; inside the room,
     // meeting no control, nor the Enhanced Mode switch or its label, either
     // way, and GET MUTATORS likewise. Writes the state's picture first.
     const auto check_window = [&](const CheckWindow& window,
                                   std::string_view state,
-                                  bool over_select_map) {
+                                  bool beside_switch) {
         const std::string size = set_window(window);
         const std::string on = " on the " + size + " window (" + std::string(state) + ")";
         const AutomationControl button = require_named(kView, "the button is not shown" + on);
-        capture("guest-mutators-" + std::string(state) + "-" + size + ".png");
+        const renderer::Surface presented =
+            capture("guest-mutators-" + std::string(state) + "-" + size + ".png");
+        // The host plays none, and a guest cannot change that: the button is
+        // grayed with its lamps out, as the switch beside it and every rule are.
+        for (const std::string_view grayed : {kView, std::string_view("oa.enhanced-mode")}) {
+            const AutomationControl shown =
+                require_named(grayed, std::string(grayed) + " is not shown" + on);
+            require(
+                mutators_lamp_seen(*this, oa_layer().view(), window_rect(shown), true, presented) ==
+                    renderer::RoomLamp::unlit,
+                std::string(grayed) + " has a lamp lit on a guest" + on
+            );
+        }
         const LayerView placed = oa_layer().view();
         const int32_t percent = std::max(placed.scale_percent, int32_t{100});
         const auto to_window = [&](int32_t x, int32_t y, int32_t width, int32_t height) {
@@ -259,8 +272,16 @@ void Runtime::check_guest_mutators() {
             apart(button_window.x + button_window.width, map_window.x + map_window.width) <=
                 slack &&
             button_window.y + button_window.height <= map_window.y + 1;
+        const AutomationControl enhanced =
+            require_named("oa.enhanced-mode", "the Enhanced Mode switch is not shown" + on);
+        const kit::Rect enhanced_window = window_rect(enhanced);
+        const bool beside = apart(button_window.y, enhanced_window.y) <= slack &&
+                            apart(button_window.height, enhanced_window.height) <= slack &&
+                            apart(button_window.width, enhanced_window.width) <= slack &&
+                            button_window.x + button_window.width < enhanced_window.x;
         require(
-            !over_select_map || over_map, "the button is not over Select Map with its edges" + on
+            !beside_switch || beside,
+            "the button is not left of the Enhanced Mode switch, on its row and as large" + on
         );
         // Away from Select Map the button takes the width its word needs: the
         // word is drawn whole.
@@ -295,7 +316,8 @@ void Runtime::check_guest_mutators() {
             );
         }
         std::cout << "guest mutators check: " << size << " " << state
-                  << (over_select_map ? ": over Select Map with its edges" : ": away from it")
+                  << (beside_switch ? ": left of the Enhanced Mode switch"
+                                    : ": away from its place")
                   << ", in the room, meeting no room control and not the Enhanced Mode switch"
                   << std::endl;
     };
@@ -344,7 +366,7 @@ void Runtime::check_guest_mutators() {
         const kit::Rect back = window_rect(require_named(kView, "the button is not shown"));
         require(
             back.x == stood.x && back.y == stood.y && back.width == stood.width,
-            "the button did not return over Select Map once the controls did (" + as + ")"
+            "the button did not return beside the switch once the controls did (" + as + ")"
         );
     }
     std::cout << "guest mutators check: in rooms laid out as mods lay theirs out the button "

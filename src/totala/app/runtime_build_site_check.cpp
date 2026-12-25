@@ -754,6 +754,28 @@ void Runtime::check_build_site_zooms(uint16_t builder, uint16_t type) {
         match_->stop_orders(builder);
     };
 
+    // The black past the map's edges, farther out than the footprint
+    // reaches: no outline is drawn away from the pointer, and a click there
+    // places nothing.
+    int beyond = 0;
+    const auto try_beyond = [&](const std::string& view, int x, int y) {
+        const auto name = view + " at " + std::to_string(x) + ',' + std::to_string(y);
+        match_command_ = MatchCommand::build;
+        pending_build_type_ = type;
+        send(SDL_EVENT_MOUSE_MOTION, x, y);
+        if (const auto box = drawn_outline())
+            failures.push_back(
+                "the pointer past the map " + name + " draws an outline at " +
+                std::to_string((*box)[0]) + ',' + std::to_string((*box)[1])
+            );
+        send(SDL_EVENT_MOUSE_BUTTON_DOWN, x, y);
+        send(SDL_EVENT_MOUSE_BUTTON_UP, x, y);
+        if (match_->orders(builder).primary != nullptr)
+            failures.push_back("a click past the map " + name + " placed the building");
+        match_->stop_orders(builder);
+        ++beyond;
+    };
+
     // The game's own screen, and a larger window with HUD scaling's chrome
     // twice the size and at the game's size.
     struct Window {
@@ -834,10 +856,23 @@ void Runtime::check_build_site_zooms(uint16_t builder, uint16_t type) {
                     continue;
                 try_pointer(view, x, y, false);
             }
+            // The battlefield's left and top edges, wherever they show the
+            // black past the map.
+            for (const auto& [share_x, share_y] : {std::pair{0.01, 0.5}, std::pair{0.5, 0.01}}) {
+                const auto x = match_layout_.left + static_cast<int>(bf_w * share_x);
+                const auto y = match_layout_.top + static_cast<int>(bf_h * share_y);
+                const auto shown =
+                    map_pixel_drawn_at(live_viewport(match_camera_x_, match_camera_z_), {x, y});
+                const auto reach = std::max(fx, fz) * (OA_MAP_CELL_PIXELS / 2);
+                if (shown && (shown->x < -reach || shown->y < -reach))
+                    try_beyond(view, x, y);
+            }
         }
         report += std::string(report.empty() ? "" : "; ") + size + " at zooms " + zooms;
     }
 
+    if (beyond == 0)
+        failures.push_back("no view showed the black past the map");
     apply_engine_settings(saved_settings);
     match_layout_ = saved_layout;
     match_zoom_ = saved_zoom;
@@ -858,7 +893,8 @@ void Runtime::check_build_site_zooms(uint16_t builder, uint16_t type) {
     }
     std::cout << "build site zoom check: normal cursor's point on the pointer, outline centred "
                  "on it and the click placing there over "
-              << report << "; " << placed << " placed, " << refused << " refused\n";
+              << report << "; " << placed << " placed, " << refused << " refused, and nothing at "
+              << beyond << " places past the map\n";
 }
 
 void Runtime::check_build_site_edges(uint16_t type) {

@@ -1036,7 +1036,7 @@ struct Options {
     // its line, the focus hand-over, the remembered set and the set a start
     // hands on. A scratch preferences file holds the remembered sets.
     bool check_mutator_button = false;
-    // Hosts a battle room alone and requires MUTATORS… above Select Map,
+    // Hosts a battle room alone and requires Mutators beside Enhanced Mode,
     // the remembered multiplayer set, the chat lines, and the button
     // disabled while the room's options are locked.
     bool check_mutator_room = false;
@@ -1051,7 +1051,7 @@ struct Options {
     // each language 3.1c ships with.
     bool check_enhanced_room = false;
     // Joins a battle room another game hosts (--join) and requires the
-    // guest's Mutators button over Select Map, and, with the room's controls
+    // guest's Mutators button beside Enhanced Mode, and, with the room's controls
     // moved where mods' GUIs put them, meeting no control of the room nor the
     // Enhanced Mode switch, at 640x480 and 1280x720.
     bool check_guest_mutators = false;

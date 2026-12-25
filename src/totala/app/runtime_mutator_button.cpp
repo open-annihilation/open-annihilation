@@ -535,12 +535,14 @@ Geometry battle_geometry(
     const kit::Metrics& metrics = kit::compact_metrics;
     const kit::Rect room_frame{0, 0, placed_on.picture_size.x, placed_on.picture_size.y};
     const kit::Rect room = frame_to_points(placed_on, room_frame);
-    // Over Select Map, its edges Select Map's, clear of the frames the room's
-    // picture paints. Where that strip does not hold it, More maps…'s rule at
-    // the button's own size.
-    if (const std::optional<place::PlaceRect> over =
-            room_mutators_place(anchor_frame, other_frames, as_place(room_frame))) {
-        laid.button_points = as_place(frame_to_points(placed_on, as_kit(*over)));
+    // Left of the Enhanced Mode switch, right of the title. In a room a mod
+    // lays out afresh, over Select Map, its edges Select Map's, clear of the
+    // frames the room's picture paints, and where that strip does not hold
+    // it, More maps…'s rule at the button's own size.
+    const std::optional<RoomMutatorsPlace> found_place =
+        room_mutators_place(anchor_frame, other_frames, as_place(room_frame));
+    if (found_place) {
+        laid.button_points = as_place(frame_to_points(placed_on, as_kit(found_place->at)));
     } else {
         place::BlockSizes sizes{
             natural_width(*fonts, art, placed_on, metrics.button_height, caption()),
@@ -565,7 +567,7 @@ Geometry battle_geometry(
         laid.button_points = *nearest;
     laid.button = as_kit(laid.button_points);
     kit::Rect bounds = outset(laid.button, metrics.focus_inset);
-    // The button stands over Select Map, so Tab reads it just after Select
+    // The button goes with Select Map, so Tab reads it just after Select
     // Map and before what follows Select Map in the room's order. Where Select
     // Map takes no Tab, the record before the button's place does.
     laid.before = record_before(laid.focusable, laid.button_points);
@@ -596,7 +598,12 @@ Geometry battle_geometry(
             laid.last = record.index;
         }
     }
-    laid.below = column_below(laid.focusable, anchor_frame.x, laid.button_points);
+    // Up from Select Map and Down from the record over it reach the button
+    // only where it stands over Select Map.
+    if (found_place && found_place->in_strip)
+        laid.anchor_index = -1;
+    else
+        laid.below = column_below(laid.focusable, anchor_frame.x, laid.button_points);
     if (have_start) {
         if (const std::optional<mp::PlayerLack> lack = first_room_lack(runtime)) {
             const place::PlaceRect box =
@@ -827,7 +834,28 @@ Geometry geometry_of(
 
 } // namespace
 
-std::optional<place::PlaceRect> room_mutators_place(
+std::optional<RoomMutatorsPlace> room_mutators_place(
+    const place::PlaceRect& select_map,
+    std::span<const place::PlaceRect> others,
+    const place::PlaceRect& picture
+) {
+    const auto meets = [&](const room::SourceRect& part) {
+        const auto shares = [&](const place::PlaceRect& other) {
+            return part.x < other.x + other.width && other.x < part.x + part.width &&
+                   part.y < other.y + other.height && other.y < part.y + part.height;
+        };
+        return shares(select_map) || std::any_of(others.begin(), others.end(), shares);
+    };
+    const room::SourceRect& strip = room_strip_mutators;
+    if (!meets(strip) && !meets(room_strip_switch) && !meets(room_strip_label))
+        return RoomMutatorsPlace{{strip.x, strip.y, strip.width, strip.height}, true};
+    if (const std::optional<place::PlaceRect> over =
+            room_over_map_place(select_map, others, picture))
+        return RoomMutatorsPlace{*over, false};
+    return std::nullopt;
+}
+
+std::optional<place::PlaceRect> room_over_map_place(
     const place::PlaceRect& select_map,
     std::span<const place::PlaceRect> others,
     const place::PlaceRect& picture

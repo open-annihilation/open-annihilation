@@ -431,7 +431,7 @@ bool Runtime::offer_builtin_brain_load(const std::filesystem::path& path) {
         if (button != load_button)
             return true;
         load_missing_brains_as_builtin_ = true;
-        std::ignore = load_saved_game(stored);
+        std::ignore = load_paused_game(stored);
         return true;
     };
     OaLayer& layer = oa_layer();

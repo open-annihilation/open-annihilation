@@ -93,6 +93,9 @@ struct NetState {
     // The loading screen's rows as the engine last reported them; the load
     // progress records carry their mean.
     std::array<uint8_t, oa::netgame::match::load_progress_rows> load_rows{};
+    // How far each of building_game's players has loaded, as the loading
+    // screen's bars show it until the match runs.
+    oa::netgame::match::BuildingProgress building_progress{};
     uint8_t local_slot{};
     // The pause bit as this machine last saw it: the Pause key's own flips
     // update it as they are sent, so a change seen in a frame came from

@@ -625,6 +625,11 @@ std::optional<PresenceCard> presence_card(
                 counted(lobby, developer.total, "On", "On · 1 override", "On · {count} overrides");
         card.lines.push_back({word(lobby, "Dev mode"), std::move(value), CardTone::plain});
     }
+    // A program on that machine may play for the player. The engine's line
+    // in the room's talk says so too, and the message box leaves it out.
+    if (const uint32_t player_id = slot_player(lobby, slot).player_id;
+        player_id != 0 && lobby.remote_controlled[static_cast<std::size_t>(slot)] == player_id)
+        card.lines.push_back({word(lobby, "Remote control"), word(lobby, "On"), CardTone::amber});
     if (record->map_pack && lobby_host_slot(lobby) == static_cast<uint8_t>(slot))
         card.lines.push_back(
             labelled(word(lobby, "Map"), map_line(lobby, *record->map_pack, pack_state))

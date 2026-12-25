@@ -896,6 +896,13 @@ void check_engine_banner(Driver& d) {
     const std::string developer = "<Host> [Engine: OpenAnnihilation v9.8.7 DEV MODE]";
     d.frame();
     expect(chat_lines(lobby, plain) == 1, "the battle room says the engine's line as it opens");
+    const auto box_is_empty = [] {
+        const auto* output = mp::panel_control(mp::multiplayer_panel(), "OUTPUT");
+        return output != nullptr && output->items.empty();
+    };
+    lobby.game->gui_flags |= 1U;
+    d.frame();
+    expect(box_is_empty(), "the message box leaves the engine's line out");
     expect(chat_records(plain) == 1, "the engine's line goes out as a chat record");
     d.frame();
     d.frame();
@@ -922,6 +929,9 @@ void check_engine_banner(Driver& d) {
         chat_lines(lobby, remoted) == 1 && chat_records(remoted) == 1,
         "the battle room says the line of a game that may be remote-controlled"
     );
+    lobby.game->gui_flags |= 1U;
+    d.frame();
+    expect(box_is_empty(), "the message box leaves that line out too");
     banner_remote_controlled = false;
     d.frame();
     // A battle room entered again says it again, at the chat ring's head.
@@ -4986,6 +4996,20 @@ int main() {
         const auto* output = control("OUTPUT");
         expect(output != nullptr && !output->items.empty(), "the chat line reaches the chat log");
         if (output != nullptr && !output->items.empty()) {
+            // The talk is read, not chosen from: whichever line the list
+            // stands on, none is lit.
+            mp::multiplayer_type(&d.ctx, "again");
+            d.key(0x0d);
+            lobby.game->gui_flags |= 1U;
+            d.frame();
+            auto* talk = mp::panel_control(room_panel, "OUTPUT");
+            expect(talk->items.size() >= 2, "both lines show");
+            const auto first = d.surface.rgb;
+            talk->list_selection = 1;
+            room_panel.dirty = true;
+            d.frame();
+            expect(d.surface.rgb == first, "no line of the talk is lit");
+            talk->list_selection = 0;
             d.pointer_click(output->x + 20, output->y + 5);
             expect(room_panel.focus == output_index, "a press on the chat log focuses it");
             mp::multiplayer_type(&d.ctx, "lost");

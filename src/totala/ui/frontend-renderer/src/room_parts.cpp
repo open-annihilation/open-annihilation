@@ -27,7 +27,8 @@ namespace {
 // Entries of the GUI palette the game's plain parts are drawn in, mapped
 // into the room's palette as the room maps them.
 constexpr uint8_t gui_black = 0;
-constexpr uint8_t gui_light = 17; // the raised bevel's top and left edges
+constexpr uint8_t gui_underline = 2; // a caption's key
+constexpr uint8_t gui_light = 17;    // the raised bevel's top and left edges
 constexpr uint8_t gui_disabled_fill = 19;
 constexpr uint8_t gui_button_fill = 20;
 // A caption shows no wider than its room less this many pixels.
@@ -427,7 +428,8 @@ void draw_caption(
     std::string_view caption,
     SourceRect box,
     bool pressed,
-    bool narrower_font
+    bool narrower_font,
+    char quick_key
 ) {
     const FittedCaption fitted = fitted_caption(art, caption, box.width, narrower_font);
     const formats::fnt::Font* font = font_of(art, fitted.font);
@@ -460,6 +462,15 @@ void draw_caption(
         return;
     }
     draw_fnt_glyphs(canvas.surface, *font, shown, local_x, local_y, art.palette, clip);
+    const std::size_t key = quick_key_offset(shown, quick_key);
+    if (key == std::string_view::npos)
+        return;
+    const std::string_view text = shown;
+    const int32_t left = x + measure_fnt_game_text(*font, text.substr(0, key), false);
+    const int32_t right = left + measure_fnt_game_text(*font, text.substr(key, 1), false) - 1;
+    const Rgb colour = gui_rgb(art, pressed ? gui_black : gui_underline);
+    for (int32_t column = left; column <= right; ++column)
+        put(canvas, column, y + height - 1, colour);
 }
 
 /// The frames of the on and off art, and where its lamps lie.
@@ -921,7 +932,15 @@ void draw_room_button(RoomCanvas& canvas, const RoomArt& art, const RoomButtonLo
         rect.width - look.inset_left - look.inset_right,
         rect.height
     };
-    draw_caption(canvas, art, look.caption, box, pressed, look.narrower_font);
+    draw_caption(
+        canvas,
+        art,
+        look.caption,
+        box,
+        pressed,
+        look.narrower_font,
+        disabled ? '\0' : look.quick_key
+    );
     if (disabled)
         darken_rect(canvas, art, rect);
 }
@@ -1035,7 +1054,15 @@ void draw_room_switch(
         rect.width - look.inset_left - look.inset_right - right_end,
         rect.height
     };
-    draw_caption(canvas, art, look.caption, box, pressed, look.narrower_font);
+    draw_caption(
+        canvas,
+        art,
+        look.caption,
+        box,
+        pressed,
+        look.narrower_font,
+        disabled ? '\0' : look.quick_key
+    );
     if (disabled)
         darken_rect(canvas, art, rect);
 }

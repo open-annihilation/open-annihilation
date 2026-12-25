@@ -776,6 +776,19 @@ void post_shown_chat(Lobby& lobby, const char* line) noexcept {
     lobby_post_chat(lobby, shown);
 }
 
+/// Keeps what an engine's line says of who plays, for the player's card.
+///
+/// @param[in,out] lobby Lobby state.
+/// @param player_id The player the line came from.
+/// @param line The line as it came.
+void note_engine_line(Lobby& lobby, uint32_t player_id, std::string_view line) noexcept {
+    const auto slot = slot_for_player_id(lobby, player_id);
+    if (slot < 0 || !lobby_is_engine_line(line))
+        return;
+    lobby.remote_controlled[static_cast<std::size_t>(slot)] =
+        line.find(" REMOTED") != std::string_view::npos ? player_id : 0;
+}
+
 /// Sends a plain chat line from the local player to everyone and shows it here.
 ///
 /// @param lobby Lobby state.
@@ -2863,6 +2876,23 @@ void lobby_bind_slider(
     panel.dirty = true;
 }
 
+bool lobby_is_engine_line(std::string_view line) noexcept {
+    return line.starts_with('<') && line.find("> [Engine: ") != std::string_view::npos;
+}
+
+std::vector<std::string> lobby_shown_chat(Game& game, int32_t rows) {
+    std::vector<std::string> lines;
+    for (uint32_t at = lobby_chat_tail(game); at != lobby_chat_head(game);
+         at = (at + 1) % kChatLines)
+        if (const auto line = text_view(lobby_chat_line(game, at), kChatLineBytes);
+            !lobby_is_engine_line(line))
+            lines.emplace_back(line);
+    const auto room = static_cast<std::size_t>(std::max(rows, int32_t{0}));
+    if (lines.size() > room)
+        lines.erase(lines.begin(), lines.end() - static_cast<std::ptrdiff_t>(room));
+    return lines;
+}
+
 void lobby_update_status(Lobby& lobby, Panel& panel) noexcept {
     auto& game = *lobby.game;
     const auto local = game.local_player_index;
@@ -2871,22 +2901,7 @@ void lobby_update_status(Lobby& lobby, Panel& panel) noexcept {
     uint32_t lowest_latency = 0xffffffffU;
 
     if (auto* output = panel_control(panel, "OUTPUT")) {
-        uint32_t head = lobby_chat_head(game);
-        const uint32_t tail = lobby_chat_tail(game);
-        if (head < tail)
-            head += kChatLines;
-        const int32_t rows = output->height / (12 + 2);
-        if (rows < static_cast<int32_t>(head - tail)) {
-            auto next = static_cast<uint16_t>(lobby_chat_tail(game) + 1);
-            if (next > kChatLines - 1)
-                next = 0;
-            lobby_chat_tail(game) = next;
-        }
-        std::vector<std::string> lines;
-        for (uint32_t at = lobby_chat_tail(game); at != lobby_chat_head(game);
-             at = (at + 1) % kChatLines)
-            lines.emplace_back(text_view(lobby_chat_line(game, at), kChatLineBytes));
-        panel_set_items(panel, "OUTPUT", std::move(lines));
+        panel_set_items(panel, "OUTPUT", lobby_shown_chat(game, output->height / (12 + 2)));
     }
     lobby_update_option_buttons(lobby, panel);
 
@@ -4717,6 +4732,7 @@ void lobby_say(Lobby& lobby, const Player& speaker, const char* text) noexcept {
         flush(lobby);
         post_shown_chat(lobby, line.c_str());
     }
+    note_engine_line(lobby, speaker.player_id, line);
     recorder_chat_line(lobby, slot_for_player_id(lobby, speaker.player_id), line.c_str());
 }
 
@@ -5177,6 +5193,7 @@ bool lobby_apply_event(Lobby& lobby, const LobbyEvent& event) noexcept {
             post_shown_chat(lobby, netgame::chat_strict_utf8(line).c_str());
         else
             post_shown_chat(lobby, line);
+        note_engine_line(lobby, event.player_id, line);
         recorder_chat_line(lobby, sender, line);
         return true;
     }

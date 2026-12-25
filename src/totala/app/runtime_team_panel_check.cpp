@@ -8,6 +8,7 @@
 #include "oa/data/defs/layout.hpp"
 #include "oa/data/persist/save_sections.hpp"
 #include "oa/sim/match_runtime.hpp"
+#include "oa/ui/frontend/savegame_dialogs.hpp"
 #include "oa/ui/console/game_fields.hpp"
 #include "oa/ui/display_layout.hpp"
 #include "oa/ui/hud/share_panel.hpp"
@@ -327,7 +328,7 @@ void Runtime::check_paused_save() {
         require(false, "could not save: " + status_);
     const auto saved_tick = match_timing_.tick;
 
-    // Loaded over the menu, as LOADGAME loads it, the game runs.
+    // Loaded from the command line, the game runs whatever the save holds.
     if (!load_saved_game(save) || !match_)
         require(false, "could not load the save: " + status_);
     require(match_timing_.tick == saved_tick, "the load did not restore the saved tick");
@@ -338,6 +339,51 @@ void Runtime::check_paused_save() {
     );
     const auto loaded_ticks = ticks_in_one_second();
     require(loaded_ticks > 0, "the loaded game ran " + std::to_string(loaded_ticks) + " ticks");
+
+    // Loaded by the player, from the dialog, the game stands paused, also
+    // when the save was made while it ran; Pause lets it go.
+    const auto held_until_pause = [&](const std::string& what) {
+        require(!match_paused_, what + " opened a menu");
+        require(
+            pause_bit() && (match_timing_.flags & console::kSimRunPaused) != 0,
+            what + " does not stand paused"
+        );
+        const auto held_at = match_timing_.tick;
+        require(ticks_in_one_second() == 0, what + " runs before Pause is pressed");
+        key(SDLK_PAUSE, SDL_SCANCODE_PAUSE);
+        require(!pause_bit(), "Pause did not let " + what + " go");
+        require(
+            ticks_in_one_second() > 0 && match_timing_.tick > held_at,
+            what + " does not run after Pause"
+        );
+    };
+    const std::string dialog_path = "SAVEGAME\\running.sav";
+    const fs::path running_save = game_file_path(dialog_path, ui::frontend::SavePathUse::write);
+    std::error_code folder_error;
+    fs::create_directories(running_save.parent_path(), folder_error);
+    if (!save_match_game(
+            running_save,
+            oa::data::persist::command_line_description,
+            oa::data::persist::command_line_game_id
+        ))
+        require(false, "could not save the running game: " + status_);
+    if (!start_saved_game(dialog_path) || !match_)
+        require(false, "could not load the save from the dialog: " + status_);
+    // A save holds no storage: the resource bar shows no figures until the
+    // economy has settled once.
+    const auto drawn = [&] {
+        renderer::Surface frame;
+        render_match_surface();
+        compose_match_frame(frame);
+        return frame.rgb;
+    };
+    const auto empty_bar = drawn();
+    require(empty_bar == drawn(), "the bar of the loaded game moves before its figures are true");
+    const auto waiting = std::exchange(loaded_economy_, std::nullopt);
+    require(empty_bar != drawn(), "the bar of the loaded game shows figures before they are true");
+    loaded_economy_ = waiting;
+    held_until_pause("the game loaded from the dialog");
+    require(!resource_bar_waits(match_view_player()), "the bar of the loaded game stays empty");
 
     // Pause holds the loaded game and Pause again lets it go.
     key(SDLK_PAUSE, SDL_SCANCODE_PAUSE);
@@ -413,6 +459,13 @@ void Runtime::check_paused_save() {
         );
         for (std::size_t i = 3; i < OA_PLAYER_COUNT; ++i)
             require(match_->state().game.players[i].status == 0, "Restart added a player");
+        require(
+            pause_bit() && (match_timing_.flags & console::kSimRunPaused) != 0 && !match_paused_,
+            "the skirmish started again does not stand paused"
+        );
+        require(ticks_in_one_second() == 0, "the skirmish started again runs at once");
+        key(SDLK_PAUSE, SDL_SCANCODE_PAUSE);
+        require(!pause_bit(), "Pause did not let the skirmish started again go");
         return amounts_shown;
     };
     const bool first_settings = restart("1500", "3000");

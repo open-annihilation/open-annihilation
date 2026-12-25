@@ -60,6 +60,9 @@ struct NetConnection {
     /// The network rules every session of the connection plays by
     /// (net_connection_set_rules).
     WireRules rules{};
+    /// What the loading screen read ahead of the match
+    /// (net_match_read_building_progress).
+    TransportAhead ahead{};
 };
 
 struct SessionLobbyConfig {

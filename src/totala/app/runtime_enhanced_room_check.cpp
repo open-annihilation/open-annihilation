@@ -450,9 +450,9 @@ void Runtime::check_enhanced_room() {
               << std::endl;
 
     // The switch's place in the strip right of BATTLE ROOM and its label's,
-    // in frame pixels.
-    constexpr kit::Rect strip_switch{374, 21, 120, 20};
-    constexpr kit::Rect strip_label{374, 8, 120, 11};
+    // in frame pixels: 8 rows over the columns' titles, which start at row 47.
+    constexpr kit::Rect strip_switch{374, 19, 120, 20};
+    constexpr kit::Rect strip_label{374, 6, 120, 11};
     // Tells whether the room leaves the strip's place free: no control, nor
     // Mutators, meets the switch or its label there.
     const auto strip_free = [&] {
@@ -510,10 +510,11 @@ void Runtime::check_enhanced_room() {
         const bool in_strip = strip_free();
         if (in_strip) {
             // The player rows span frame columns 9 to 495; the strip right of
-            // BATTLE ROOM runs from row 6 to the column headers at row 45.
+            // BATTLE ROOM runs from row 6 to the column headers at row 47,
+            // six rows of which stay clear.
             const kit::Rect rows = to_window(9, 269, 486, 1);
             const kit::Rect strip_top = to_window(214, 6, 1, 1);
-            const kit::Rect headings = to_window(214, 45, 1, 1);
+            const kit::Rect headings = to_window(214, 41, 1, 1);
             require(
                 apart(button_window.x + button_window.width, rows.x + rows.width) <= slack,
                 "the switch's right edge is not the player list's (" +
@@ -800,6 +801,19 @@ void Runtime::check_enhanced_room() {
             "*** Enhanced Mode is off: {player}'s game doesn't have it.", "player", "Visitor"
         );
     };
+    // Requires the reason's rows, where they show, to read `words` and to
+    // leave Mutators clear.
+    const auto require_reason = [&](const std::string& words, const std::string& who) {
+        const std::optional<AutomationControl> reason = named("oa.enhanced-mode.reason");
+        if (!reason)
+            return;
+        require(reason->text == words, "the reason reads " + reason->text + who);
+        const std::optional<AutomationControl> mutators = named("oa.mutators");
+        require(
+            !mutators || !overlaps(window_rect(*reason), window_rect(*mutators)),
+            "the reason meets Mutators" + who
+        );
+    };
     const auto lacks_reason = [&] {
         return filled("{player}'s game doesn't have it.", "player", "Visitor");
     };
@@ -817,18 +831,15 @@ void Runtime::check_enhanced_room() {
         frames(2);
         require_room(0, true, true, " with Visitor seated" + who);
         require_once(lacks_line(), " with Visitor seated" + who);
-        // The reason's rows show left of the switch where they meet no
-        // control, as they do in the strip; the switch names it either way.
+        // The reason's rows show left of the switch only where neither a
+        // control nor Mutators stands; the switch and the line in the room's
+        // talk name it either way.
         const AutomationControl described = require_named(kSwitch, "the switch is not shown");
         require(
             described.description.find(lacks_reason()) != std::string::npos,
             "the switch's description does not name the reason" + who
         );
-        if (strip_free() || named("oa.enhanced-mode.reason")) {
-            const AutomationControl reason =
-                require_named("oa.enhanced-mode.reason", "the reason is not shown" + who);
-            require(reason.text == lacks_reason(), "the reason reads " + reason.text + who);
-        }
+        require_reason(lacks_reason(), who);
         frames(3);
         require(posted(lacks_line(), who) == 1, "the line was posted again" + who);
         if (!open_annihilation) {
@@ -906,11 +917,7 @@ void Runtime::check_enhanced_room() {
                 std::string::npos,
             "the switch's description does not name the lower reason"
         );
-        if (strip_free() || named("oa.enhanced-mode.reason")) {
-            const AutomationControl lower =
-                require_named("oa.enhanced-mode.reason", "the lower reason is not shown");
-            require(lower.text == lower_reason, "the lower reason reads " + lower.text);
-        }
+        require_reason(lower_reason, "");
         for (const CheckWindow& window : kWindows)
             check_window(window, "lower", renderer::RoomLamp::green);
         set_window(kWindows[0]);

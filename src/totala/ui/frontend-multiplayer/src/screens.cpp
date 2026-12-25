@@ -2085,6 +2085,9 @@ void compose_layout(
                 presented.grey = control.item_grey;
             if (control.item_flags.size() == control.items.size())
                 presented.flags = control.item_flags;
+            // The room's talk is read, not chosen from: no line is lit.
+            if (control_name(control) == "OUTPUT")
+                presented.selected.reset();
             lists.push_back(presented);
         }
         layout.gadgets.push_back(std::move(gadget));

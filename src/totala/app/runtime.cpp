@@ -2522,6 +2522,10 @@ int32_t Runtime::frontend_focus() const {
                : -1;
 }
 
+int32_t Runtime::panel_opening_focus() const {
+    return frontend_panel_focus(resources_.layout);
+}
+
 int32_t Runtime::announced_frontend_focus() const {
     if (!frontend_has_keyboard())
         return -1;
@@ -2582,6 +2586,7 @@ void Runtime::move_frontend_tab(bool forward) {
 
 void Runtime::load(Screen screen) {
     begin_screen_change(screen_label(screen));
+    drop_loading_pointer();
     // Leaving to the main menu ends both setups' chosen mutators, before a
     // save waiting to load can start a campaign mission with them.
     if (screen == Screen::main_menu) {
@@ -2591,7 +2596,7 @@ void Runtime::load(Screen screen) {
     if (screen == Screen::main_menu && !pending_save_path_.empty()) {
         const fs::path pending = path_from_utf8(pending_save_path_);
         pending_save_path_.clear();
-        if (load_saved_game(pending))
+        if (load_paused_game(pending))
             return;
     }
     // A pack map's files are mounted for the skirmish setup that chose the

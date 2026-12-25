@@ -1946,9 +1946,42 @@ int main() {
     const auto patch_rendered =
         oa::ui::frontend_renderer::render_screen(setup_screen, {&patch_state, 1});
     CHECK(red_at(patch_rendered, 8, 8) == 77);
-    CHECK(red_at(patch_rendered, 27, 27) == 77);
-    CHECK(red_at(patch_rendered, 28, 8) == 99);
-    CHECK(red_at(patch_rendered, 8, 28) == 99);
+    // The colour covers all of its square but the last column and row.
+    CHECK(red_at(patch_rendered, 26, 26) == 77);
+    CHECK(red_at(patch_rendered, 27, 26) == 99);
+    CHECK(red_at(patch_rendered, 26, 27) == 99);
+
+    // A picture of the screen's own art, such as the skirmish setup's team
+    // icons (38 by 20 in a rectangle 40 wide), keeps its own size.
+    oa::formats::gaf::Sequence icons;
+    icons.name = "ally icons";
+    oa::formats::gaf::Frame icon;
+    icon.width = 4;
+    icon.height = 3;
+    for (uint8_t at = 0; at < 12; ++at)
+        icon.pixels.push_back(static_cast<uint8_t>(60 + at));
+    icon.coverage.assign(12, 1);
+    icons.frames.push_back(icon);
+    setup_screen.sprites.sequences.push_back(icons);
+    setup_screen.layout.gadgets.front().common.name = "Allies1";
+    setup_screen.layout.gadgets.front().common.width = 6;
+    setup_screen.layout.gadgets.front().common.height = 5;
+    const oa::ui::frontend_renderer::ButtonPresentation icon_state{
+        "Allies1",
+        oa::ui::frontend_renderer::ButtonCondition::normal,
+        0,
+        std::nullopt,
+        oa::ui::frontend_renderer::SpriteOverride{
+            oa::ui::frontend_renderer::SpriteArchive::screen, "ally icons"
+        }
+    };
+    const auto icon_rendered =
+        oa::ui::frontend_renderer::render_screen(setup_screen, {&icon_state, 1});
+    for (int row = 0; row < 3; ++row)
+        for (int column = 0; column < 4; ++column)
+            CHECK(red_at(icon_rendered, 8 + column, 8 + row) == 60 + row * 4 + column);
+    CHECK(red_at(icon_rendered, 12, 8) == 99);
+    CHECK(red_at(icon_rendered, 8, 11) == 99);
 
     oa::Image circuit;
     circuit.width = oa::ui::frontend_renderer::menu_spark_width;

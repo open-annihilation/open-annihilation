@@ -59,7 +59,7 @@ struct CardMutator {
 /// One line of the card: a label and its value, both already translated.
 struct PresenceCardLine {
     std::string label{}; ///< "Engine", "Platform", "Mod", "Rules", "Mutators", "Game", "View",
-                         ///< "Dev mode" or "Map"
+                         ///< "Dev mode", "Remote control" or "Map"
     std::string value{}; ///< what the player's presence record says
     CardTone tone{};     ///< the value's colour
 };
@@ -119,6 +119,8 @@ inline constexpr std::size_t presence_card_difference_lines = 3;
 ///   the view; Dev mode: "On", with " · <n> overrides" when it counts any,
 ///   or "Off". A record that leaves out one of these fields leaves out its
 ///   line;
+/// - Remote control: "On", in amber, when the player's engine said that a
+///   program may play for them;
 /// - Map, on the host's card when its record names a map pack: "<name, or
 ///   the key> <version>", then by `pack_state` " ✓ installed" in lime,
 ///   " · another release here" in amber, " · not installed", or nothing

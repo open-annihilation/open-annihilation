@@ -88,7 +88,38 @@ Runtime::build_site_for(uint16_t type, uint8_t facing, oa::sim::ground_orders::P
     };
 }
 
+bool Runtime::past_build_reach(float x, float y) const {
+    if (!selected_tnt_ || pending_build_type_ == 0 || pending_build_type_ >= spawn_types_.size())
+        return false;
+    // The shown map's pixel under the point, unlike the picks' not held to
+    // the map's edges.
+    std::array<int32_t, 2> pixel{};
+    if (live_renderer_active()) {
+        const auto hit = live_ground_hit(x, y);
+        if (!hit)
+            return false;
+        pixel = {(*hit)[0] >> 16, ((*hit)[2] >> 16) - ((*hit)[1] >> 17)};
+    } else {
+        const auto drawn = map_pixel_drawn_at(
+            live_viewport(match_camera_x_, match_camera_z_),
+            {static_cast<int32_t>(x), static_cast<int32_t>(y)}
+        );
+        if (!drawn)
+            return false;
+        pixel = {static_cast<int32_t>(drawn->x), static_cast<int32_t>(drawn->y)};
+    }
+    const auto& type = spawn_types_[pending_build_type_];
+    const int32_t reach =
+        std::max<int32_t>({type.footprint_x, type.footprint_z, 2}) * (OA_MAP_CELL_PIXELS / 2);
+    const auto [map_width, map_height] = shown_map_size();
+    return pixel[0] < -reach || pixel[1] < -reach || pixel[0] >= map_width + reach ||
+           pixel[1] >= map_height + reach;
+}
+
 std::optional<Runtime::PendingBuildSite> Runtime::build_site_under(float x, float y) const {
+    // Beyond the map the box would stand away from the pointer.
+    if (past_build_reach(x, y))
+        return std::nullopt;
     const auto target = build_cursor_point(x, y);
     if (!target)
         return std::nullopt;

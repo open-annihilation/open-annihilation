@@ -14,6 +14,9 @@
 #include "oa/netgame/dplay.hpp"
 #include "oa/netgame/frame.hpp"
 
+#include <deque>
+#include <vector>
+
 namespace oa::netgame::match {
 
 inline constexpr std::size_t channel_count = 11; // slot 0 broadcasts
@@ -60,6 +63,34 @@ struct PacketLayer {
 static_assert(
     sizeof(PacketLayer::rx) >= condenser_decoded_bytes, "the condenser never holds a message back"
 );
+
+/// A datagram taken off the transport before the game was ready for it.
+struct DatagramAhead {
+    uint32_t from_id{};
+    uint32_t to_id{};
+    std::vector<uint8_t> bytes; // as the transport gave it, condenser envelope included
+};
+
+/// Datagrams read ahead of a PacketLayer (packet_layer_read_ahead), which it still receives in order.
+///
+/// Once used, it stands between the queue and the queue's transport, so it
+/// must live as long as the queue reads from it. Neither may be moved.
+struct TransportAhead {
+    NetTransport under{};             // the queue's own transport
+    std::deque<DatagramAhead> kept{}; // oldest first
+};
+
+/// How many datagrams a TransportAhead keeps; more wait in the transport.
+inline constexpr std::size_t datagrams_ahead_limit = 1024;
+
+/// Shown a record of a frame read ahead (packet_layer_read_ahead()).
+///
+/// @param context what the caller of packet_layer_read_ahead() passed
+/// @param from_id transport id of the sender
+/// @param record the record's bytes, type byte first; valid during the call
+/// @param size the record's length in bytes
+using RecordGlance =
+    void (*)(void* context, uint32_t from_id, const uint8_t* record, uint32_t size);
 
 enum class PacketKind : uint8_t { none, system, record };
 
@@ -139,6 +170,21 @@ void packet_layer_flush(PacketLayer* layer, uint32_t now_time, bool force) noexc
 /// @param[out] out The packet; its data stays valid until the next call.
 /// @return False when nothing is deliverable at this tick.
 bool packet_layer_receive(PacketLayer* layer, int32_t tick, Packet* out) noexcept;
+
+/// Takes what has arrived off the transport and shows the records in it, without delivering any.
+///
+/// Every datagram read is kept, and packet_layer_receive() gives it out later
+/// as though it had only then arrived. A frame's records are shown once, as
+/// they stand in the frame: nothing is held back for its sequence or its
+/// tick, and nothing is counted.
+///
+/// @param[in,out] layer Queue whose transport is read.
+/// @param[in,out] ahead Keeps the datagrams; the same one for a queue every time.
+/// @param context Passed to glance.
+/// @param glance Shown every record of every frame read now.
+void packet_layer_read_ahead(
+    PacketLayer* layer, TransportAhead* ahead, void* context, RecordGlance glance
+) noexcept;
 
 /// Forgets a departed peer's queued records and saved frame and releases its unicast channel.
 ///

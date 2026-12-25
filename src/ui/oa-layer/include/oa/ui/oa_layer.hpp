@@ -1489,6 +1489,11 @@ class OaLayer {
     /// @return true while the button shows
     [[nodiscard]] bool match_button_shown() const;
 
+    /// Returns the in-game OA button's words, in the language shown.
+    ///
+    /// @return the words
+    [[nodiscard]] static std::string_view match_button_words();
+
     /// Returns where the in-game OA button stands in the game's in-match
     /// menu (GameSurface::match_button_place).
     ///

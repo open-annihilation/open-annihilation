@@ -620,6 +620,8 @@ void Runtime::place_pending_build(float x, float y) {
     }
     if (const auto site = build_site_under(x, y))
         place_pending_build_at(site->world);
+    else
+        play_match_interface_sound("notoktobuild");
 }
 
 bool Runtime::place_pending_build_on_radar(float x, float y) {

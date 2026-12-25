@@ -1733,7 +1733,8 @@ struct RuntimeExtension {
     /// the connection is serviced and each local or computer player of the
     /// battle room sends a probe and its load progress, the mean of the rows
     /// (net_match_building_frame). The first such frame also sends the host's
-    /// queued start record. Received frames stay queued for the match. Other
+    /// queued start record. Received frames stay queued for the match; the
+    /// other players' progress in them is read ahead for the bars. Other
     /// loads change nothing.
     ///
     /// @param context Extension context (unused).
@@ -1746,6 +1747,12 @@ struct RuntimeExtension {
         if (state == nullptr || state->building_game == nullptr || rows == nullptr)
             return;
         std::copy_n(rows, std::min(row_count, state->load_rows.size()), state->load_rows.begin());
+        oa::netgame::match::net_match_read_building_progress(
+            &state->connection,
+            *state->building_game,
+            state->load_rows.data(),
+            state->building_progress
+        );
         if (!oa::netgame::match::loading_frame_due(
                 &state->loading_pace, oa::netgame::match::net_connection_time(&state->connection)
             ))

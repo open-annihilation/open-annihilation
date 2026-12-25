@@ -489,8 +489,8 @@ with these names:
 | The brain menu, while open | `oa.brain-menu.row.<id>` (`oa.brain-menu.row.built-in` for the built-in player), `oa.brain-menu.level.previous` and `.next` (on the brain the seat plays), `oa.brain-menu.options`, `oa.brain-menu.every-seat`, `oa.brain-menu.get-brains` | a row a list item, its text the brain's name and, after " · ", its level, checked on the brain the seat plays and disabled on one that cannot play here; the arrows, Options… and Get more brains… buttons; Use for every computer seat a toggle, checked while ticked. Options… is listed while the seat's brain has options, and opens the brain picker on that seat. Use for every computer seat is absent for the campaign, and Get more brains… in the battle room |
 | The host's Mutators | `oa.mutators` | button, its text "Mutators · off" or "Mutators · N on", checked while its lamp is green; a press opens the mutator picker |
 | The line beside START while a player lacks a mutator | `oa.mutators.waiting` | label, its text the line |
-| A guest's Mutators, in the battle room | `oa.mutators-view` | button where the host's stands, over Select Map with its edges, its text "Mutators · N on" or "Mutators · off", checked while this machine has built the host's list; a press opens the host's set, read only |
-| A guest's GET MUTATORS, its bar and its line | `oa.get-mutators`, `oa.get-mutators-progress`, `oa.get-mutators-text`, `oa.get-mutators-ready` | listed only while they show, left of the guest's Mutators: the button; a label, its text the percent while a download runs; a label, its text the whole line (the set, or why a mutator cannot be fetched); and the "Ready once … is here" line beside START |
+| A guest's Mutators, in the battle room | `oa.mutators-view` | button where the host's stands, left of the Enhanced Mode switch, its text "Mutators · N on" or "Mutators · off", checked while this machine has built the host's list; a press opens the host's set, read only |
+| A guest's GET MUTATORS, its bar and its line | `oa.get-mutators`, `oa.get-mutators-progress`, `oa.get-mutators-text`, `oa.get-mutators-ready` | listed only while they show, over View Map: the button; a label, its text the percent while a download runs; a label, its text the whole line (the set, or why a mutator cannot be fetched); and the "Ready once … is here" line beside START |
 
 `<slot>` is the row's number in the room, from 0. A seat's text is its
 label, as "Steady Commander · Firm". `<id>` is the brain's id,
@@ -652,9 +652,12 @@ When a list on a multiplayer screen holds more rows than it can show, `controls`
 
 ## In a battle room
 
-Every player in a battle room is told when a game there can be driven: the
+Every machine in a battle room is told when a game there can be driven: the
 engine's line in the room's chat ends with ` REMOTED` while `--fark` is
-on, as it ends with ` DEV MODE` while Developer Mode is:
+on, as it ends with ` DEV MODE` while Developer Mode is. The room's `chat`
+report holds these lines. The message box on the screen leaves them out, and
+the player's card says "Remote control: On" instead; the original game shows
+them as lines of chat:
 
 ```
 [Engine: OpenAnnihilation v0.7.2 REMOTED]

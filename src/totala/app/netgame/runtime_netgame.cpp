@@ -101,11 +101,20 @@ bool NetworkPlay::select_map_named(std::string_view name) {
 
 void NetworkPlay::draw_loading_players(oa::Surface& target, const oa::present::GafSprites* font) {
     namespace nm = oa::netgame::match;
-    const auto* session = loading_net_match();
-    if (session == nullptr)
-        return;
     nm::LoadingScreenStatus status{};
-    nm::net_match_loading_screen_status(session->net.get(), &status);
+    if (net_ && net_->building_game != nullptr) {
+        // The bars stand there from the first picture, before the match
+        // that keeps them runs.
+        nm::NetMatchHooks words{};
+        words.context = this;
+        words.translate_game_text = translate_text;
+        nm::net_match_building_screen_status(
+            *net_->building_game, net_->building_progress, words, &status
+        );
+    } else if (const auto* session = loading_net_match())
+        nm::net_match_loading_screen_status(session->net.get(), &status);
+    else
+        return;
     for (int32_t i = 0; i < status.bar_count; ++i) {
         const auto& bar = status.bars[i];
         oa::Rect32 area{bar.left, nm::loading_bar_top, bar.right, nm::loading_bar_bottom};

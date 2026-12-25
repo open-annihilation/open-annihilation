@@ -123,7 +123,8 @@ std::optional<Runtime::PendingBuildSite> Runtime::snapped_build_site(float x, fl
     const auto& snap = ui_rules().click_snap;
     const auto radius = view_settings_.mex_snap_radius;
     if (!snap.enabled || radius <= 0 || !match_ || pending_build_type_ == 0 ||
-        pending_build_type_ >= offline_type_fields_.size() || snap_override_held())
+        pending_build_type_ >= offline_type_fields_.size() || snap_override_held() ||
+        past_build_reach(x, y))
         return std::nullopt;
     const auto cursor = build_cursor_point(x, y);
     const auto site = cursor ? pending_build_site(*cursor) : std::nullopt;

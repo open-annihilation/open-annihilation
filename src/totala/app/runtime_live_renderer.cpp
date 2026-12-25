@@ -2429,7 +2429,7 @@ void Runtime::draw_live_selection(bool selection_only) {
             !ground ? std::nullopt
             : queue_drag
                 ? build_site_for(build_queue_drag_->type, build_queue_drag_->facing, *ground)
-                : pending_build_site(*ground);
+                : build_site_under(match_pointer_x_, match_pointer_y_);
         if (site) {
             const float x0 = static_cast<float>(site->cell_x * terrain_cell_edge);
             const float z0 = static_cast<float>(site->cell_z * terrain_cell_edge);

@@ -324,7 +324,16 @@ void Runtime::post_unit_report(uint16_t unit, std::string_view text) {
     // The unit's name in the player's language, as its file gives it there,
     // and the caption as gamedata\translate.tdf gives it.
     std::string name;
-    if (match_ && unit != 0 && unit < match_->world().slots.size()) {
+    // A unit that fell since it spoke has left its slot, which another may
+    // have taken: the type it spoke as names it.
+    if (const uint16_t spoken = offline_services_.speaker_type(unit);
+        spoken != 0 && spoken <= unit_definitions_.size()) {
+        const auto& speaker = unit_definitions_[spoken - 1U];
+        name = std::string(
+            oa::data::languages::unit_display_name(speaker.unit_name, speaker.display_name)
+        );
+    }
+    if (name.empty() && match_ && unit != 0 && unit < match_->world().slots.size()) {
         const auto& slot = match_->world().slots[unit];
         if (slot.unit != nullptr)
             if (const auto* def = oa::world_unit_def_of(&match_->state(), &slot.record))

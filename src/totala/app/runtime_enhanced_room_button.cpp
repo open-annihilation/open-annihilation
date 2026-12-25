@@ -8,7 +8,8 @@
 // match and posts one line. The switch is drawn as the room's settings column
 // draws an option, a label "Enhanced Mode" over a switch with the OA stamp
 // reading the room's revision or "Off", in the strip right of BATTLE ROOM,
-// its right edge the player list's. A room a mod lays out afresh may have its
+// its right edge the player list's, clear of the columns' titles under it, and
+// Mutators stands left of it. A room a mod lays out afresh may have its
 // own buttons there, such as Total Mayhem's Random Map, or Select Map in
 // rooms laid out like TA Zero's: the switch and its label then stand at the
 // free place nearest the strip, clear of every control of the room and of
@@ -91,20 +92,13 @@ constexpr kit::ControlId waiting_id = 4;
 /// The card's slot: the switch, the one thing it describes.
 constexpr int32_t card_slot = 0;
 
-/// The label over the switch, in the battle room's frame pixels: as the
-/// settings column labels an option, at the top of the strip right of
-/// BATTLE ROOM (frame columns 214 to 494, rows 6 to 43).
-constexpr room::SourceRect strip_label{374, 8, 120, 11};
-/// The switch, as large as the settings column's, its right edge the
-/// player list's.
-constexpr room::SourceRect strip_switch{374, 21, 120, 20};
 /// The reason's box left of the switch: up to three rows, right-aligned,
 /// nearest the switch at its foot.
-constexpr room::SourceRect strip_reason{222, 8, 144, 35};
+constexpr room::SourceRect strip_reason{222, 6, 144, 35};
 /// The rows from the label's top to the switch's.
-constexpr int32_t label_drop = strip_switch.y - strip_label.y;
+constexpr int32_t label_drop = room_strip_switch.y - room_strip_label.y;
 /// The columns between the reason's box and the switch.
-constexpr int32_t reason_gap = strip_switch.x - (strip_reason.x + strip_reason.width);
+constexpr int32_t reason_gap = room_strip_switch.x - (strip_reason.x + strip_reason.width);
 /// The least gap between the switch or its label and a control, where they
 /// stand away from the strip: as far as the settings column's options
 /// stand apart.
@@ -273,8 +267,8 @@ room::SourceRect marked(const room::SourceRect& rect) noexcept {
 
 /// Where the switch, its label and the reason's box stand, in frame pixels.
 struct SwitchPlace {
-    room::SourceRect frame{strip_switch}; ///< the switch
-    room::SourceRect label{strip_label};  ///< the label over it
+    room::SourceRect frame{room_strip_switch}; ///< the switch
+    room::SourceRect label{room_strip_label};  ///< the label over it
     /// The reason's box; none where it would meet a control.
     std::optional<room::SourceRect> reason{strip_reason};
 };
@@ -306,13 +300,16 @@ bool meets_any(const room::SourceRect& part, std::span<const place::PlaceRect> o
 SwitchPlace
 place_switch(std::span<const place::PlaceRect> controls, oa::ui::display_layout::Point picture) {
     SwitchPlace placed;
-    if (!meets_any(strip_switch, controls) && !meets_any(strip_label, controls)) {
+    if (!meets_any(room_strip_switch, controls) && !meets_any(room_strip_label, controls)) {
         if (meets_any(strip_reason, controls))
             placed.reason.reset();
         return placed;
     }
     const place::PlaceRect wanted{
-        strip_label.x, strip_label.y, strip_switch.width, label_drop + strip_switch.height
+        room_strip_label.x,
+        room_strip_label.y,
+        room_strip_switch.width,
+        label_drop + room_strip_switch.height
     };
     const std::optional<place::PlaceRect> nearest =
         place::place_nearest_free(wanted, controls, {0, 0, picture.x, picture.y}, control_gap);
@@ -321,8 +318,10 @@ place_switch(std::span<const place::PlaceRect> controls, oa::ui::display_layout:
             placed.reason.reset();
         return placed;
     }
-    placed.label = {nearest->x, nearest->y, strip_label.width, strip_label.height};
-    placed.frame = {nearest->x, nearest->y + label_drop, strip_switch.width, strip_switch.height};
+    placed.label = {nearest->x, nearest->y, room_strip_label.width, room_strip_label.height};
+    placed.frame = {
+        nearest->x, nearest->y + label_drop, room_strip_switch.width, room_strip_switch.height
+    };
     const room::SourceRect reason{
         placed.frame.x - reason_gap - strip_reason.width,
         placed.label.y,
@@ -1015,6 +1014,9 @@ struct Runtime::EnhancedRoomScreen final : LayerScreen {
         // Mutators, which is placed first.
         std::vector<place::PlaceRect> kept_clear;
         kept_clear.reserve(controls.size() + 1);
+        std::optional<place::PlaceRect> select_map;
+        std::vector<place::PlaceRect> room_others;
+        room_others.reserve(controls.size());
         place::PlaceRect start_rect{};
         bool have_start = false;
         std::vector<place::PlaceRect> reason_others;
@@ -1022,8 +1024,14 @@ struct Runtime::EnhancedRoomScreen final : LayerScreen {
         const std::string team_name = "TEAMICONS" + std::to_string(local);
         int32_t local_place = -1;
         for (const mp::BattleRoomControl& control : controls) {
-            if (control.width > 0 && control.height > 0)
-                kept_clear.push_back({control.x, control.y, control.width, control.height});
+            if (control.width > 0 && control.height > 0) {
+                const place::PlaceRect at{control.x, control.y, control.width, control.height};
+                kept_clear.push_back(at);
+                if (!select_map && Runtime::tdf_names_equal(control.name, "MAP"))
+                    select_map = at;
+                else
+                    room_others.push_back(at);
+            }
             const kit::Rect points =
                 frame_to_points(placed_on, {control.x, control.y, control.width, control.height});
             if (points.width <= 0 || points.height <= 0)
@@ -1065,6 +1073,15 @@ struct Runtime::EnhancedRoomScreen final : LayerScreen {
         if (const std::optional<oa::ui::display_layout::Rect> mutators =
                 runtime_.room_mutator_button_frame())
             kept_clear.push_back({mutators->x, mutators->y, mutators->width, mutators->height});
+        // A guest's Mutators keeps clear of the switch, so only its place in
+        // the strip, the same on every machine, bars the reason's rows.
+        if (map.joiner && select_map) {
+            const std::optional<RoomMutatorsPlace> beside = room_mutators_place(
+                *select_map, room_others, {0, 0, placed_on.picture_size.x, placed_on.picture_size.y}
+            );
+            if (beside && beside->in_strip)
+                kept_clear.push_back(beside->at);
+        }
         laid.place = switch_place(kept_clear, placed_on.picture_size);
         laid.button = frame_rect_points(placed_on, laid.place.frame);
         laid.label = frame_rect_points(placed_on, laid.place.label);

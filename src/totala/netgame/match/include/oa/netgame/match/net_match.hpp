@@ -499,6 +499,27 @@ void net_match_building_frame(
     NetConnection* connection, const Game& game, const uint8_t rows[load_progress_rows]
 ) noexcept;
 
+/// Each player's load progress while this machine builds the world, 0..100 by slot.
+using BuildingProgress = std::array<uint8_t, OA_PLAYER_COUNT>;
+
+/// Notes how far every player has loaded while this machine builds the world.
+///
+/// The players of this machine take the mean of the rows. The others take
+/// what their load progress records (0x2a) say; those records are only read
+/// ahead (packet_layer_read_ahead) and still reach the match's pump. Does
+/// nothing outside a session.
+///
+/// @param[in,out] connection The battle room's connection.
+/// @param game The battle room's players.
+/// @param rows The six loading-screen category percentages, 0..100 each.
+/// @param[in,out] progress Each player's progress; a player heard nothing from keeps its own.
+void net_match_read_building_progress(
+    NetConnection* connection,
+    const Game& game,
+    const uint8_t rows[load_progress_rows],
+    BuildingProgress& progress
+) noexcept;
+
 /// Sends each local and computer player's load progress, the mean of the rows, as 0x2a to all.
 ///
 /// The mean is also stored as the player's own load progress (Player.load_progress).
@@ -583,6 +604,19 @@ struct LoadingScreenStatus {
 /// @param[out] out Bars for every active player in slot order and the line counting the players ready;
 ///        "Synchronization complete" alone once the barrier passed.
 void net_match_loading_screen_status(const NetMatch* match, LoadingScreenStatus* out) noexcept;
+
+/// Lays out the same bars and line while this machine still builds the world, before the match runs.
+///
+/// @param game The battle room's players.
+/// @param progress Each player's progress (net_match_read_building_progress).
+/// @param hooks Gives the line's texts in the language shown.
+/// @param[out] out Bars for every active player in slot order and the line, with no player ready yet.
+void net_match_building_screen_status(
+    const Game& game,
+    const BuildingProgress& progress,
+    const NetMatchHooks& hooks,
+    LoadingScreenStatus* out
+) noexcept;
 
 /// Ends loading: in-game records are admitted from now on and the timeout baseline restarts.
 ///

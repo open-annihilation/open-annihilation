@@ -3225,13 +3225,13 @@ if(OA_BUILD_PLATFORM)
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software"
         FIXTURES_REQUIRED mutator-button-clean)
       # Mutators for the host of a battle room hosted alone, at 640x480 and
-      # 1280x720: the button reads "Mutators", as large as Select Map and over
-      # it with its edges, its text "Mutators · off", Y opening
+      # 1280x720: the button reads "Mutators", as large as Select Map, left
+      # of the Enhanced Mode switch, its text "Mutators · off", Y opening
       # the remembered multiplayer set, Use these posting the turned-on
       # lines, turning them off posting the off line, the button staying
       # disabled while the room's options are locked, and, in a room laid
       # out as Total Mayhem's is, the button meeting no control and returning
-      # over Select Map once the controls do. A scratch preferences
+      # beside the switch once the controls do. A scratch preferences
       # file holds Gatehouse with Gatehouse Keep. The feed is the mutator
       # picker's. It leaves each size's frame in its folder for review.
       # Each run starts from a clean folder.
@@ -4840,8 +4840,10 @@ if(OA_BUILD_PLATFORM)
         WORKING_DIRECTORY "${oa_unit_page_memory_check_dir}"
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
       # A skirmish paused with the Pause key and saved from the in-game menu
-      # loads running, with its pause bit clear; Pause then holds it and
-      # lets it go again, and so does the in-game menu.
+      # loads running from the command line, with its pause bit clear; loaded
+      # from the dialog, and started again with Restart, it stands paused
+      # until Pause is pressed. Pause then holds it and lets it go again, and
+      # so does the in-game menu.
       set(oa_paused_save_check_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/paused-save")
       file(MAKE_DIRECTORY "${oa_paused_save_check_dir}")
       add_test(NAME native-paused-save COMMAND oa-game --game-dir "${OA_GAME_DIR}"

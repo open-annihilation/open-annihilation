@@ -25,6 +25,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <iostream>
 #include <iterator>
@@ -488,6 +489,34 @@ void Runtime::check_opening_selection(std::string_view context) {
     std::cout << label << "nothing is selected\n";
 }
 
+void Runtime::check_opening_view() {
+    const auto& slots = match_->world().slots;
+    const auto own = std::find_if(slots.begin(), slots.end(), [this](const auto& slot) {
+        return slot.unit != nullptr && slot.unit_index != 0 &&
+               slot.owner_index == match_local_player_;
+    });
+    if (own == slots.end())
+        throw std::runtime_error("opening view check: the player has no unit");
+    const auto [map_width, map_height] = shown_map_size();
+    const auto held = [](int32_t middle, int32_t shown, int32_t map) {
+        return std::clamp(middle - shown / 2, 0, std::max(0, map - shown));
+    };
+    const std::array<int32_t, 2> wanted{
+        held(static_cast<int32_t>(own->record.position.x) >> 16, visible_map_width(), map_width),
+        held(static_cast<int32_t>(own->record.position.z) >> 16, visible_map_height(), map_height)
+    };
+    const auto place = std::to_string(match_camera_x_) + ',' + std::to_string(match_camera_z_);
+    const auto size =
+        std::to_string(match_layout_.width) + 'x' + std::to_string(match_layout_.height);
+    // A pixel for the halves of odd sizes.
+    if (std::abs(match_camera_x_ - wanted[0]) > 1 || std::abs(match_camera_z_ - wanted[1]) > 1)
+        throw std::runtime_error(
+            "opening view check: at " + size + " the view opens at " + place + ", not " +
+            std::to_string(wanted[0]) + ',' + std::to_string(wanted[1])
+        );
+    std::cout << "opening view check: at " << size << " the view opens at " << place << "\n";
+}
+
 void Runtime::check_player_records(std::string_view context) {
     const std::string label(context);
     if (!match_)
@@ -531,9 +560,14 @@ void Runtime::check_player_records(std::string_view context) {
 // leaves out.
 #if OA_SELF_CHECKS
 void Runtime::check_deathmatch_respawn() {
+    // The match opens in a window larger than the game's own screen.
+    const auto own_layout = match_layout_;
+    match_layout_ = lay_out_match(1920, 1080);
     exercise_click(skirmish::resource_name(skirmish::Button::start));
     if (screen_ != Screen::match || !match_)
         throw std::runtime_error("respawn check: Start did not enter a match");
+    check_opening_view();
+    match_layout_ = own_layout;
     check_player_records("skirmish");
     oa::World& world = match_->state();
     const uint8_t local = match_local_player_;

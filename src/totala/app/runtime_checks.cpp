@@ -567,6 +567,54 @@ void Runtime::check_composed_frame() {
     render_match_surface();
 }
 
+void Runtime::check_loading_foot(const fs::path& report_directory) {
+    const auto require = [](bool ok, const std::string& what) {
+        if (!ok)
+            throw std::runtime_error("loading screen check: " + what);
+    };
+    const auto previous_screen = screen_;
+    const std::string previous_map = selected_map_name_runtime_;
+    selected_map_name_runtime_ = "Canal Crossing";
+    begin_loading_screen(false);
+    require(cursor_index_ == kHourglassCursor, "no hourglass for a battle played alone");
+    const auto named = surface_;
+    write_ppm(report_directory / "native-loading-map.ppm", surface_);
+    loading_map_.clear();
+    draw_loading_screen();
+    int32_t left = kCanvasWidth;
+    int32_t right = -1;
+    int32_t top = kCanvasHeight;
+    int32_t bottom = -1;
+    for (int32_t y = 0; y < kCanvasHeight; ++y)
+        for (int32_t x = 0; x < kCanvasWidth; ++x) {
+            const auto at = (static_cast<std::size_t>(y) * kCanvasWidth + x) * 3U;
+            if (std::equal(&named.rgb[at], &named.rgb[at] + 3, &surface_.rgb[at]))
+                continue;
+            left = std::min(left, x);
+            right = std::max(right, x);
+            top = std::min(top, y);
+            bottom = std::max(bottom, y);
+        }
+    const std::string place = std::to_string(left) + ".." + std::to_string(right) + " by " +
+                              std::to_string(top) + ".." + std::to_string(bottom);
+    require(right >= 0, "the map is not named");
+    require(
+        std::abs(left + right + 1 - kCanvasWidth) <= 4 && right - left > 100,
+        "the map's name is not centred: " + place
+    );
+    // Below the players' bars, which end at row 0x1b3, and inside the screen.
+    require(top > 0x1b3 && bottom < kCanvasHeight, "the map's name is not at the foot: " + place);
+    drop_loading_pointer();
+    require(cursor_index_ == kNormalCursor, "the hourglass stays after the load");
+    begin_loading_screen(true);
+    require(cursor_index_ == kNormalCursor, "a shared battle's load turned the arrow away");
+    selected_map_name_runtime_ = previous_map;
+    screen_ = previous_screen;
+    apply_output_mode();
+    std::cout << "loading screen check: the map named at " << place
+              << ", the hourglass for a battle played alone and the arrow for a shared one\n";
+}
+
 void Runtime::check_loading_sink() {
     const auto previous_screen = screen_;
     load_progress_ = {100, 70, 40, 15, 0, 0};
@@ -1368,6 +1416,39 @@ void Runtime::require_game_fonts(std::string_view screen, const std::function<vo
     std::cout << screen << " drew the same with the modern fonts on and off\n";
 }
 
+void Runtime::check_opened_briefing() {
+    const auto fail = [](const std::string& what) {
+        throw std::runtime_error("briefing check: " + what);
+    };
+    const auto& gadgets = resources_.layout.gadgets;
+    const auto* panel = gadgets.empty()
+                            ? nullptr
+                            : std::get_if<oa::ui::gui_layout::PanelFields>(&gadgets.front().fields);
+    if (panel == nullptr || panel->default_focus.empty())
+        fail("MSNBRIEF.GUI names no control for the keyboard focus");
+    const int32_t focus = frontend_focus();
+    if (focus < 0 || !tdf_names_equal(
+                         gadgets[static_cast<std::size_t>(focus)].common.name, panel->default_focus
+                     ))
+        fail("the briefing opens without the focus on " + panel->default_focus);
+    const auto pixel = [&](const char* name, int32_t column, int32_t row) {
+        const auto* gadget = widget(name);
+        if (gadget == nullptr)
+            fail(std::string("MSNBRIEF.GUI has no ") + name);
+        const auto at = (static_cast<std::size_t>(gadget->common.y + row) * surface_.width +
+                         static_cast<std::size_t>(gadget->common.x + column)) *
+                        3U;
+        return surface_.rgb[at] + surface_.rgb[at + 1] + surface_.rgb[at + 2];
+    };
+    // Clear of the lines, which start 80 columns in, on two rows each.
+    if (pixel("SOLARSYSTEM", 100, 5) != 0 || pixel("SOLARSYSTEM", 200, 90) != 0)
+        fail("the space behind the wind and gravity lines is not black");
+    if (pixel("TextRegion", 355, 3) == 0)
+        fail("the text's box lost its picture");
+    std::cout << "briefing check: " << panel->default_focus
+              << " has the focus, and the wind and gravity lines stand on black\n";
+}
+
 void Runtime::check_navigation() {
     const fs::path report_directory = "local/reports";
     fs::create_directories(report_directory);
@@ -1406,6 +1487,7 @@ void Runtime::check_navigation() {
         draw_loading_screen();
         write_ppm(report_directory / "native-loading.ppm", surface_);
         write_display_pcx(report_directory / "native-loading.pcx");
+        check_loading_foot(report_directory);
         // The loading screen and the menus' screens keep the game's own fonts
         // whatever the Language settings say.
         require_game_fonts("navigation check: the loading screen", [this] {
@@ -1440,6 +1522,7 @@ void Runtime::check_navigation() {
         if (screen_ != Screen::match || !match_)
             throw std::runtime_error("navigation check Start did not enter a real match");
         check_opening_selection("skirmish");
+        check_opening_view();
         select_run_commander();
         const auto armcom = oa::sim::unit_spawn::find_type_index(spawn_type_names_, "ARMCOM");
         const auto corcom = oa::sim::unit_spawn::find_type_index(spawn_type_names_, "CORCOM");
@@ -1631,6 +1714,7 @@ void Runtime::check_navigation() {
     write_ppm(report_directory / "native-briefing.ppm", surface_);
     if (screen_ != Screen::briefing)
         throw std::runtime_error("campaign Start did not open MSNBRIEF.GUI");
+    check_opened_briefing();
     start_campaign_mission();
     if (screen_ != Screen::match || !match_ || !campaign_mission_)
         throw std::runtime_error("navigation check campaign Start did not enter the mission");

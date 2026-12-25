@@ -178,7 +178,8 @@ before.
 
 [indexed_picture.hpp](include/oa/ui/frontend_renderer/indexed_picture.hpp)
 draws a map's preview and a player's colour (`draw_picture`): stretched over
-the gadget from one texel in, and short of its last column and row.
+the gadget from one texel in, and short of its last column and row. The
+skirmish setup's colours are drawn so too; its team icons keep their own size.
 
 ## A room's own parts
 

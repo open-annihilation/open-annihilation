@@ -824,9 +824,13 @@ latched the closing key and drew a backdrop.
   system's pointer drives gets the system's arrow. `native-hardware-cursor`
   holds all of this in a window.
 - **The in-game OA Settings button.** The in-game menu has one OA button,
-  under Resume, as wide as it from its left edge (`match_button_rect`, 96
-  by 24 source pixels at (14, 455), placed in the column at its own scale,
-  the phone's layout included). It is drawn in the menu's own art
+  under Resume, as large as it from its left edge (`match_button_rect`, 96
+  by 31 source pixels at (14, 441), placed in the column at its own scale,
+  the phone's layout included). Resume moves up with the frame round it,
+  and this button has the same frame (`make_room_for_match_button`). The
+  first letter of its words no other button answers to, A in English, is
+  underlined and presses it (`match_button_key`). It is drawn in the menu's
+  own art
   (`match_button_face`, through `oa/ui/frontend_renderer/room_parts.hpp`):
   a plate from the menu's BUTTONS0, its ends kept and its middle repeated,
   so a mod's skin carries through, the small OA stamp at its left end and
@@ -1589,11 +1593,14 @@ at once: the map picker is its own screen.
   both sizes, and requires the words whole.
   A FIXTURES_SETUP test (`mutator-button-clean`) clears its folders before
   each run.
-- **The battle room.** The host's battle room shows the same button over
+- **The battle room.** The host's battle room shows the same button in
+  the strip right of the title, left of the Enhanced Mode switch, on its row
+  and as large, as the skirmish setup does (`room_mutators_place`,
+  `room_strip_mutators`). Where a control of the room meets either of the two
+  there, as in a room a mod lays out afresh, it stands over
   Select Map with Select Map's edges, in the strip between the frames the
   room's picture paints round the player rows and round Select Map, 4 frame
-  rows clear of each (`room_mutators_place`, `place_between_frames`), which
-  leaves it 16 rows high. It reads "Mutators"; its text for automation
+  rows clear of each (`room_over_map_place`, `place_between_frames`). It reads "Mutators"; its text for automation
   counts the
   room's list. Where that place meets a control, More maps…'s rule at the
   button's own size (`place_over_anchor`). Where that still meets a
@@ -1655,12 +1662,12 @@ at once: the map picker is its own screen.
   `runtime_mutator_room_check.cpp`) hosts a battle room alone and uses the
   mutator picker's feed and a scratch preferences file holding Gatehouse
   with Gatehouse Keep. At 640x480 and 1280x720 it requires the button as
-  large as Select Map, over it with Select Map's edges and no widening,
+  large as Select Map, left of the Enhanced Mode switch with room round it,
   with no part of the kit. The button reads "Mutators" and meets no control
   of the room. With the room's own controls moved where Total Mayhem's GUI
   puts them, a button over Select Map and Select Map under it, the button
   still meets no control and stays in the room
-  (`mutator-room-relaid-<w>x<h>.png`), and it returns over Select Map once
+  (`mutator-room-relaid-<w>x<h>.png`), and it returns beside the switch once
   the controls do. Its text for automation reads "Mutators · off". Y opens the
   remembered set, Use these stores it in the room, also while the exit
   confirmation covers the room, and the chat reads the turned-on lines,
@@ -1744,7 +1751,8 @@ room holds.
   the room's settings column draws an option: a label "Enhanced Mode" over
   a switch as large as the column's (120 by 20 frame pixels) with the OA
   stamp, reading the room's revision ("Revision 1") or "Off", in the strip
-  right of BATTLE ROOM, its right edge the player list's. A room a mod lays
+  right of BATTLE ROOM, its right edge the player list's, 8 frame rows over
+  the columns' titles, with Mutators left of it. A room a mod lays
   out afresh may have its own buttons there (Total Mayhem's Random Map and
   Build Restrictions, or Select Map in rooms laid out like TA Zero's): the
   switch and its label then stand together at the free place nearest the
@@ -1754,8 +1762,10 @@ room holds.
   again only when the controls move. The player who keeps the room Off
   ("{player}'s game doesn't have it.") or lower ("{player}'s game has no
   later revision.") is named in up to three rows left of it,
-  right-aligned, where those rows meet no control; the switch's card and
-  its description name the player either way. Its lamp is green at a revision, red while
+  right-aligned, where those rows meet neither a control nor Mutators, which
+  stands there in the room as 3.1c lays it out; the line the room's talk gets
+  at the change, the switch's card and its description name the player either
+  way. Its lamp is green at a revision, red while
   Off, blinking red while the host's switch is on and a machine keeps the
   room Off, and dark while a launch locks it. It starts from the host's
   Settings, Off in a Boneyards room (a launch that sets `stock_files`);
@@ -6811,7 +6821,8 @@ Developer Mode is on, and then ` REMOTED` while a program on this machine
 may control the game (`Options::remote_controlled`, read through
 `runtime_options`), which the battle room says as the local player's chat
 line as it is entered and again each time the line changes there, a
-deliberate difference from 3.1c.
+deliberate difference from 3.1c. The message box leaves the engines' lines
+out (`lobby_shown_chat`), and the player's presence card tells what they say.
 The setup blocks OA sends carry no presence: the five bytes after the
 engine signature stay zero, as 0.7 sent them, in the battle room's blocks, a
 computer player's and the match's. OA machines know each other by the
@@ -7034,8 +7045,9 @@ room's chat follow, once a frame). It shows for every guest in the battle
 room. The host's own room leaves it with nothing to draw.
 
 The button is the room's on and off button with the OA stamp, where the
-host's stands: as large as Select Map and over it, its edges Select Map's,
-with no widening, missing every control of the room and GET MAP's
+host's stands: left of the Enhanced Mode switch, and in a room a mod lays out
+afresh as large as Select Map and over it, its edges Select Map's,
+missing every control of the room and GET MAP's
 rectangle while that shows. Where no place over Select Map misses them,
 or that place meets the Enhanced Mode switch or its label
 (`room_enhanced_switch_frames`) or leaves the room, as in Total Mayhem's
@@ -7046,18 +7058,20 @@ host's does away from Select Map, and stands at the free place nearest it
 (`place_nearest_free`); a place that meets nothing is kept. The switch's own place never depends on the guest's button. It
 reads "Mutators". Its text for automation
 is "Mutators · off" while the host plays none, else "Mutators · N on".
-Its lamp is unlit with no set, green while
-this machine has built the host's list, and red while READY waits on a
+With no set it is grayed with its lamps out, as the room's other rules are
+for a guest, and a press does nothing. With a set its lamp is green while
+this machine has built the host's list, and blinks red while READY waits on a
 mutator it lacks. A press, Return or Y opens the picker read-only on the
 host's set: CLOSE leaves the set as it is, and nothing readies the player.
 Resting the pointer on it, or the information key, shows the Mutators card
 ([Mutators](#mutators)), a missing one reading "{name}: not installed".
-To its left, cut short to miss every control of the room and the Enhanced
-Mode switch, stands one
+Over View Map with its right edge View Map's, or to the button's left where
+that stands over View Map, and cut short to miss every control of the room and
+the Enhanced Mode switch, stands one
 part, by the state of the first mutator of the host's list that this
 machine lacks:
 
-| State | To the left | The line (`oa.get-mutators-text`) |
+| State | The part | The line (`oa.get-mutators-text`) |
 |---|---|---|
 | none | nothing | "Mutators:" and the host's list |
 | get | GET MUTATORS, a button in the room's button art | "Mutators:" and the host's list |
@@ -7066,12 +7080,12 @@ machine lacks:
 | gone | the line, in the room's label font | "{name}: not offered." |
 | downloads_off | the line | "{registry}: downloads off.", or "Downloads are off." with no registry |
 
-`waiting_for_catalogue` shows nothing to the left until that catalogue is
+`waiting_for_catalogue` shows no such part until that catalogue is
 read, and a later item is not consulted. A guest that has built the host's
 list shows nothing beside the button, whatever a catalogue says of the
 releases. Pressing GET MUTATORS calls `fetch_host_mutators` and nothing
-else. GET MUTATORS, when it shows, comes first in the row's Tab order, as
-it stands left; the row joins the room's Tab order as the host's button
+else. GET MUTATORS, when it shows, comes first in the row's Tab order, after
+View Map; the row joins the room's Tab order as the host's button
 does, the room's focus marker showing on the part that has the focus.
 While READY is held because a mutator is missing, "Ready once {name} is
 here" sits where the host's START reason sits, in the room's label font.
@@ -7160,8 +7174,9 @@ keys, text, pointer and finger events through SDL's event queue as a
 device's, and quits the game as a player closing its window does. The
 endpoint is served from the frame hook on the main thread, never waiting,
 and changes nothing of the simulation. While `--fark` is on, the battle
-room's engine line ends in ` REMOTED`, so that every player there knows a
-program may control this machine's game.
+room's engine line ends in ` REMOTED`, and this player's card in the room
+says "Remote control: On", so that every player there can know a program may
+control this machine's game.
 [automation/README.md](../../app/automation/README.md) describes the options, the
 protocol and the tests, and [docs/automation.md](../../../docs/automation.md)
 the endpoint for those who write a program that drives the game.

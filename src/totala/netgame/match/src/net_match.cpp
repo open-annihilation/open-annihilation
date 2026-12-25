@@ -18,6 +18,7 @@
 #include <cstring>
 #include <exception>
 #include <initializer_list>
+#include <numeric>
 #include <span>
 #include <string>
 #include <string_view>
@@ -797,11 +798,15 @@ constexpr std::size_t chat_line_read_bytes = 512;
 /// @param m Running match.
 /// @param english The text as the game's translate.tdf keys it.
 /// @return The translation, valid until the next lookup; or the English.
-const char* game_text(const NetMatch* m, const char* english) {
-    const char* translated = m->hooks.translate_game_text != nullptr
-                                 ? m->hooks.translate_game_text(m->hooks.context, english)
+const char* game_text(const NetMatchHooks& hooks, const char* english) {
+    const char* translated = hooks.translate_game_text != nullptr
+                                 ? hooks.translate_game_text(hooks.context, english)
                                  : nullptr;
     return translated != nullptr ? translated : english;
+}
+
+const char* game_text(const NetMatch* m, const char* english) {
+    return game_text(m->hooks, english);
 }
 
 /// Puts a player's name into a translated line where its "%s" stands.
@@ -3161,6 +3166,19 @@ bool loading_frame_due(LoadingPace* pace, uint32_t now) noexcept {
     return true;
 }
 
+namespace {
+
+/// The one figure a player's load progress records carry.
+///
+/// @param rows The six loading-screen category percentages, 0..100 each.
+/// @return Their mean, rounded down.
+uint8_t mean_load_progress(const uint8_t rows[load_progress_rows]) {
+    const int32_t sum = std::accumulate(rows, rows + load_progress_rows, int32_t{});
+    return static_cast<uint8_t>(sum / static_cast<int32_t>(load_progress_rows));
+}
+
+} // namespace
+
 void net_match_building_frame(
     NetConnection* c, const Game& game, const uint8_t rows[load_progress_rows]
 ) noexcept {
@@ -3174,11 +3192,8 @@ void net_match_building_frame(
             queue_to_all(c, game, p.player_id, &probe, 1);
             net_connection_flush(c);
         }
-    int32_t sum = 0;
-    for (std::size_t row = 0; row < load_progress_rows; ++row)
-        sum += rows[row];
     LoadProgressRecord record{};
-    record.percent = static_cast<uint8_t>(sum / static_cast<int32_t>(load_progress_rows));
+    record.percent = mean_load_progress(rows);
     uint8_t bytes[layout_table_length(nullptr, static_cast<uint8_t>(RecordType::load_progress))];
     std::size_t written = 0;
     if (encode_record(record, bytes, sizeof bytes, &written) == WireError::ok)
@@ -3186,6 +3201,42 @@ void net_match_building_frame(
             if (building_here(p))
                 queue_to_all(c, game, p.player_id, bytes, written);
     net_connection_flush(c);
+}
+
+void net_match_read_building_progress(
+    NetConnection* c,
+    const Game& game,
+    const uint8_t rows[load_progress_rows],
+    BuildingProgress& progress
+) noexcept {
+    if (!c->in_session)
+        return;
+    for (std::size_t slot = 0; slot < progress.size(); ++slot)
+        if (building_here(game.players[slot]))
+            progress[slot] = mean_load_progress(rows);
+
+    struct Reading {
+        const Game& game;
+        BuildingProgress& progress;
+    } reading{game, progress};
+
+    packet_layer_read_ahead(
+        c->packets,
+        &c->ahead,
+        &reading,
+        [](void* context, uint32_t from_id, const uint8_t* data, uint32_t size) {
+            LoadProgressRecord record{};
+            if (size == 0 || data[0] != static_cast<uint8_t>(RecordType::load_progress) ||
+                decode_record(data, size, &record) != WireError::ok)
+                return;
+            auto& into = *static_cast<Reading*>(context);
+            for (std::size_t slot = 0; slot < into.progress.size(); ++slot) {
+                const auto& p = into.game.players[slot];
+                if (p.player_id == from_id && is_remote(p))
+                    into.progress[slot] = std::min(record.percent, load_progress_complete);
+            }
+        }
+    );
 }
 
 void net_match_loader_waiting(NetMatch* m) noexcept {
@@ -3317,11 +3368,8 @@ bool net_match_fixed_start_positions(
 }
 
 void net_match_send_load_progress(NetMatch* m, const uint8_t rows[load_progress_rows]) noexcept {
-    int32_t sum = 0;
-    for (std::size_t row = 0; row < load_progress_rows; ++row)
-        sum += rows[row];
     LoadProgressRecord record{};
-    record.percent = static_cast<uint8_t>(sum / static_cast<int32_t>(load_progress_rows));
+    record.percent = mean_load_progress(rows);
     for (int32_t slot = 0; slot < OA_PLAYER_COUNT; ++slot) {
         auto& p = m->world->game.players[slot];
         if (!is_local(p))
@@ -3331,6 +3379,55 @@ void net_match_send_load_progress(NetMatch* m, const uint8_t rows[load_progress_
     }
 }
 
+namespace {
+
+/// Lays out one bar for every active player, and the line that counts the players ready.
+///
+/// @param game The players.
+/// @param progress Each player's load progress, 0..100 by slot.
+/// @param ready How many players have loaded.
+/// @param hooks Gives the line's texts in the language shown.
+/// @param[in,out] out Takes the bars and the line.
+void lay_out_loading_players(
+    const Game& game,
+    const BuildingProgress& progress,
+    int32_t ready,
+    const NetMatchHooks& hooks,
+    LoadingScreenStatus* out
+) {
+    int32_t active = 0;
+    for (const auto& p : game.players)
+        active += slot_active(p) ? 1 : 0;
+    // The local player is always active, so the count is not zero here.
+    const int32_t share = active != 0 ? loading_bars_width / active : 0;
+    const int32_t width = share - loading_bar_gap;
+    int32_t left = loading_bars_left;
+    for (std::size_t slot = 0; slot < progress.size(); ++slot) {
+        const auto& p = game.players[slot];
+        if (!slot_active(p))
+            continue;
+        auto& bar = out->bars[out->bar_count++];
+        bar.player = &p;
+        bar.left = left;
+        bar.right = left + width;
+        bar.filled = left + progress[slot] * width / int32_t{load_progress_complete};
+        left += share;
+    }
+    out->ready = ready;
+    // A translation holds only until the next one: the first is copied.
+    const std::string waiting = game_text(hooks, "Waiting for other players");
+    std::snprintf(
+        out->text,
+        sizeof out->text,
+        "%s.  %i %s",
+        waiting.c_str(),
+        ready,
+        game_text(hooks, ready == 1 ? "player ready" : "players ready")
+    );
+}
+
+} // namespace
+
 void net_match_loading_screen_status(const NetMatch* m, LoadingScreenStatus* out) noexcept {
     *out = LoadingScreenStatus{};
     auto& game = m->world->game;
@@ -3338,40 +3435,26 @@ void net_match_loading_screen_status(const NetMatch* m, LoadingScreenStatus* out
         std::snprintf(out->text, sizeof out->text, "%s", game_text(m, "Synchronization complete"));
         return;
     }
-    int32_t active = 0;
+    BuildingProgress progress{};
+    int32_t ready = 0;
     for (int32_t slot = 0; slot < OA_PLAYER_COUNT; ++slot) {
         auto& p = game.players[slot];
-        if (!slot_active(p))
-            continue;
-        ++active;
-        if (load_progress(p) == load_progress_complete && m->barrier.loaded[slot] != 0)
-            ++out->ready;
+        progress[static_cast<std::size_t>(slot)] = load_progress(p);
+        if (slot_active(p) && load_progress(p) == load_progress_complete &&
+            m->barrier.loaded[slot] != 0)
+            ++ready;
     }
-    // The local player is always active, so the count is not zero here.
-    const int32_t share = active != 0 ? loading_bars_width / active : 0;
-    const int32_t width = share - loading_bar_gap;
-    int32_t left = loading_bars_left;
-    for (int32_t slot = 0; slot < OA_PLAYER_COUNT && active != 0; ++slot) {
-        auto& p = game.players[slot];
-        if (!slot_active(p))
-            continue;
-        auto& bar = out->bars[out->bar_count++];
-        bar.player = &p;
-        bar.left = left;
-        bar.right = left + width;
-        bar.filled = left + load_progress(p) * width / int32_t{load_progress_complete};
-        left += share;
-    }
-    // A translation holds only until the next one: the first is copied.
-    const std::string waiting = game_text(m, "Waiting for other players");
-    std::snprintf(
-        out->text,
-        sizeof out->text,
-        "%s.  %i %s",
-        waiting.c_str(),
-        out->ready,
-        game_text(m, out->ready == 1 ? "player ready" : "players ready")
-    );
+    lay_out_loading_players(game, progress, ready, m->hooks, out);
+}
+
+void net_match_building_screen_status(
+    const Game& game,
+    const BuildingProgress& progress,
+    const NetMatchHooks& hooks,
+    LoadingScreenStatus* out
+) noexcept {
+    *out = LoadingScreenStatus{};
+    lay_out_loading_players(game, progress, 0, hooks, out);
 }
 
 bool pump_admits_record(

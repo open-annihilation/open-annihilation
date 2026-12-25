@@ -841,6 +841,14 @@ class Runtime final : public menu::Host,
     /// @param fixed_by_setup true when the setup itself asked for fixed starts
     void publish_brain_starts(bool fixed_by_setup);
 
+    /// Has the match being loaded open with its start in the middle of the
+    /// window's view.
+    ///
+    /// For a new match, whose start placed the camera for the 640x480 screen's
+    /// battlefield; place_opening_view does it once the view is laid out. A
+    /// saved game keeps the view it was saved with and does not ask.
+    void center_opening_view() noexcept { opening_view_waits_ = true; }
+
     /// Publishes the recorded match's start list for a replay seat
     /// (runtime_campaign.cpp).
     ///
@@ -2525,6 +2533,20 @@ class Runtime final : public menu::Host,
     ///
     /// @param context label of the check, printed with a failure
     void check_opening_selection(std::string_view context);
+
+    /// Checks a new match's opening view against the battlefield laid out: the
+    /// place the local player starts at is in its middle, or as near it as a
+    /// view that shows nothing past the map lets it be.
+    ///
+    /// Throws std::runtime_error naming both views.
+    void check_opening_view();
+
+    /// Checks a mission's briefing as it opens: the button its GUI file names
+    /// has the keyboard focus, and the space behind the wind and gravity lines
+    /// is black while the text's box keeps its picture.
+    ///
+    /// Throws std::runtime_error naming what is wrong.
+    void check_opened_briefing();
 
     /// Starts a two-player skirmish that plays the list chosen for the match.
     ///
@@ -6198,6 +6220,8 @@ class Runtime final : public menu::Host,
     // Cursor table index of cursornormal. The runtime keeps the cursor table
     // itself, in place of its entry in Game.sprite_and_effect_tables.
     static constexpr uint8_t kNormalCursor = 19;
+    // cursorhourglass, the pointer while a battle played alone loads.
+    static constexpr uint8_t kHourglassCursor = 20;
     static constexpr std::array<std::string_view, 22> kCursorNames{
         "",
         "cursorattack",
@@ -10756,11 +10780,11 @@ class Runtime final : public menu::Host,
     void check_enhanced_room();
 
     /// Runs --check-guest-mutators in a game that joined a battle room
-    /// another game hosts: the guest's Mutators over Select Map with its
-    /// edges, and, with the room's own controls moved where Total Mayhem's
+    /// another game hosts: the guest's Mutators left of the Enhanced Mode
+    /// switch, grayed with its lamps out, and, with the room's own controls moved where Total Mayhem's
     /// and TA Zero's GUIs put them, meeting no control of the room nor the
     /// Enhanced Mode switch, inside the room, at 640x480 and 1280x720, and
-    /// back over Select Map once the controls return. Writes
+    /// back beside the switch once the controls return. Writes
     /// guest-mutators-<state>-<w>x<h>.png in the working folder.
     ///
     /// Throws std::runtime_error naming the first step that failed.
@@ -12000,13 +12024,35 @@ class Runtime final : public menu::Host,
     /// column, in source pixels: Resume's left edge.
     static constexpr int32_t match_button_source_x = 14;
     /// The in-game OA Settings button's top row in the in-game menu's
-    /// column, in source pixels: under Resume, clear of its frame.
-    static constexpr int32_t match_button_source_y = 455;
+    /// column, in source pixels: under Resume, which moves up to make room
+    /// (make_room_for_match_button), clear of its frame and of the foot.
+    static constexpr int32_t match_button_source_y = 441;
     /// The in-game OA Settings button's width, in source pixels: Resume's.
     static constexpr int32_t match_button_source_width = 96;
-    /// The in-game OA Settings button's height, in source pixels: what the
-    /// column leaves under Resume.
-    static constexpr int32_t match_button_source_height = 24;
+    /// The in-game OA Settings button's height, in source pixels: that of the
+    /// menu's own buttons.
+    static constexpr int32_t match_button_source_height = 31;
+    /// The rows clear above and below the in-game OA Settings button, in
+    /// source pixels.
+    static constexpr int32_t match_button_source_room = 7;
+    /// The rows and columns of the panel's own frame round Resume, in source
+    /// pixels: over it and beside it, and under it.
+    static constexpr int32_t match_button_frame_over = 6;
+    static constexpr int32_t match_button_frame_under = 5;
+
+    /// Moves the in-game menu's lowest button, Resume, up with the frame the
+    /// panel's picture draws round it, and gives the OA Settings button under
+    /// it the same frame. The two frames touch, as wide apart as the menu's
+    /// other buttons. A menu whose buttons leave no such room keeps its
+    /// places.
+    void make_room_for_match_button();
+
+    /// Returns the key that presses the OA Settings button while the in-game
+    /// menu shows: the first letter of its words that no button of the menu
+    /// answers to.
+    ///
+    /// @return the letter as the words spell it, or 0 without one
+    [[nodiscard]] char match_button_key() const;
 
     /// Returns where the OA Settings button shows on the match's canvas:
     /// under Resume, as wide as it from its left edge (match_button_source_x
@@ -13578,8 +13624,16 @@ class Runtime final : public menu::Host,
     /// produced and consumed rates.
     ///
     /// The readout eases the shown stores toward the player's and re-reads the
-    /// settled rates on the player's display timer.
+    /// settled rates on the player's display timer. A battle the player loaded
+    /// shows no figures until its economy first settles, a second of play at
+    /// most: a save holds no storage, so there is nothing true to show before.
     void draw_resource_readout();
+
+    /// Tells whether a loaded battle's economy has yet to settle for the viewed player.
+    ///
+    /// @param viewer the viewed player's slot
+    /// @return true while the resource bar stays empty
+    bool resource_bar_waits(uint8_t viewer);
 
     /// Draws a unit's energy and metal make and use as of the last economy settlement.
     ///
@@ -13744,12 +13798,23 @@ class Runtime final : public menu::Host,
     std::optional<PendingBuildSite>
     build_site_for(uint16_t type, uint8_t facing, oa::sim::ground_orders::Point world) const;
 
+    /// Tells whether a battlefield screen point shows the black beyond the shown map's edges,
+    /// farther out than the pending building's footprint reaches from its middle.
+    ///
+    /// The ground under such a point is the map's nearest (ground_point_under), where a
+    /// building would stand away from the pointer.
+    ///
+    /// @param x canvas column
+    /// @param y canvas row
+    /// @return true beyond that reach
+    [[nodiscard]] bool past_build_reach(float x, float y) const;
+
     /// Returns the pending building's site under a battlefield screen point: the terrain point the
     /// pointer picks there, tested as the build ghost tests it.
     ///
     /// @param x canvas column
     /// @param y canvas row
-    /// @return the site, or nullopt off the map or without a pending building
+    /// @return the site, or nullopt off the map (past_build_reach) or without a pending building
     std::optional<PendingBuildSite> build_site_under(float x, float y) const;
 
     /// Returns the terrain point the pointer picks at a battlefield screen
@@ -14163,7 +14228,25 @@ class Runtime final : public menu::Host,
     void ensure_loading_screen();
 
     /// Shows the load screen with every category at 0 and pumps its first frame.
-    void begin_loading_screen();
+    ///
+    /// The pointer turns into the hourglass for a battle played on this
+    /// machine alone; a shared one keeps the arrow. Outside a campaign the
+    /// foot of the screen names the map.
+    ///
+    /// @param shared the battle is played over a network
+    void begin_loading_screen(bool shared);
+
+    /// Turns the load screen's hourglass back into the arrow, when it shows.
+    void drop_loading_pointer();
+
+    /// Draws "Map: " and the map's name centred at the foot of the load screen.
+    ///
+    /// Both words are the game's own, in the language shown. Nothing is drawn
+    /// for a campaign's mission.
+    ///
+    /// @param[in,out] target the locked load screen
+    /// @param font the screen's font
+    void draw_loading_map(oa::Surface& target, const oa::present::GafSprites* font);
 
     /// Sets a load screen category's progress and pumps a frame.
     ///
@@ -14956,6 +15039,15 @@ class Runtime final : public menu::Host,
     /// match starts with nothing selected and the side's idle page; a loaded one
     /// with the units its save marks.
     void enter_match_view();
+
+    /// Puts the middle of a new match's opening view where the start placed it.
+    ///
+    /// A start places the camera for the 640x480 screen's battlefield, before
+    /// the window's own is laid out. Once it is, the view keeps that middle and
+    /// is held on the map, as the game's own camera is. Does nothing for a
+    /// match whose start did not ask for it (center_opening_view), such as a
+    /// loaded one.
+    void place_opening_view();
 
     /// Selects the local player's first active unit (the commander).
     void select_local_commander();
@@ -17184,6 +17276,12 @@ class Runtime final : public menu::Host,
     ///
     /// @return the record, or -1 for none
     [[nodiscard]] int32_t frontend_focus() const;
+
+    /// Returns the record a panel just loaded gives the keyboard focus to: the
+    /// one its GUI file names, else the one nearest after its corner.
+    ///
+    /// @return the record, or -1 for none
+    [[nodiscard]] int32_t panel_opening_focus() const;
 
     /// Returns the record the tree reports as focused on the frontend screen.
     ///
@@ -20190,6 +20288,16 @@ class Runtime final : public menu::Host,
     /// are not compared. Throws std::runtime_error on a failure.
     void check_loading_sink();
 
+    /// Checks the loading screen's foot and its pointer.
+    ///
+    /// The map is named in the middle of the foot, under the players' bars;
+    /// the pointer is the hourglass for a battle played alone, the arrow for a
+    /// shared one, and the arrow again after either. Throws
+    /// std::runtime_error on a failure.
+    ///
+    /// @param report_directory directory the picture is written to
+    void check_loading_foot(const fs::path& report_directory);
+
     /// Checks the accelerated presentation over a skirmish, or over the
     /// campaign mission --campaign and --mission name, for game data with no
     /// skirmish map (--check-render-tiers).
@@ -22342,11 +22450,24 @@ class Runtime final : public menu::Host,
     /// the saved controllers, a world without commanders, then the saved
     /// session; a campaign save goes to load_saved_campaign(). The game starts
     /// running, unpaused, whatever pause it was saved with. A file that is not
-    /// a save is shown on the status line.
+    /// a save is shown on the status line. A load the player asked for goes
+    /// through load_paused_game().
     ///
     /// @param path savegame file
     /// @return false when the save cannot be started
     bool load_saved_game(const fs::path& path);
+
+    /// Starts a savegame the player asked for, standing paused.
+    ///
+    /// The battle waits, with PAUSED over it, until the player presses Pause
+    /// or chooses Resume in the menu, so there is time to look round first.
+    ///
+    /// @param path savegame file
+    /// @return false when the save cannot be started
+    bool load_paused_game(const fs::path& path);
+
+    /// Pauses the battle just started, as the Pause key does.
+    void hold_started_battle();
 
     /// Writes the content note in a film's folder, once for that folder.
     ///
@@ -26590,6 +26711,9 @@ class Runtime final : public menu::Host,
     frame_pacing::TickPresentation tick_presentation_{}; ///< the fraction from frame to frame
     frame_pacing::FrameStatsWindow frame_stats_{};       ///< the "+stats" figures
     frame_pacing::FrameDrawCounts frame_draws_{}; ///< what the frame's drawing showed of the units
+    /// A start placed the camera for the 640x480 screen's battlefield, which
+    /// place_opening_view makes the window's.
+    bool opening_view_waits_{};
     /// The debug keys' frame counter (draw_debug_status_line).
     oa::ui::services::FrameRate debug_line_rate_{};
     /// The frame time the resource readout has eased up to; empty before the first.
@@ -27545,6 +27669,16 @@ class Runtime final : public menu::Host,
     // Read only while ui_colors_ready_ is set. Off keeps today's remap.
     uint8_t ui_colors_mode_ = 0;
     std::array<uint8_t, 6> load_progress_{};
+
+    // The economy passes a battle the player loaded began before; none once
+    // the viewed player's has run (resource_bar_waits()).
+    struct LoadedEconomy {
+        std::array<uint32_t, OA_PLAYER_COUNT> next_ticks{}; // each player's next pass
+        uint32_t last_tick{};                               // every pass has run after it
+    };
+
+    std::optional<LoadedEconomy> loaded_economy_;
+    std::string loading_map_; // the name the load screen's foot shows; none in a campaign
     std::array<uint8_t, 6> loading_flash_{};
     MatchCommand match_command_ = MatchCommand::none;
     // Names play_match_interface_sound was given while a check listens.

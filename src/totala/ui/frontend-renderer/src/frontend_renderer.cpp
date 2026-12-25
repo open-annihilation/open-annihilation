@@ -11,6 +11,7 @@
 #include "oa/data/languages/translation.hpp"
 
 #include "oa/ui/frontend_renderer/gadget_draw.hpp"
+#include "oa/ui/frontend_renderer/indexed_picture.hpp"
 #include "oa/ui/frontend_renderer/main_menu_art.hpp"
 #include "oa/ui/frontend_renderer/scroll_bars.hpp"
 #include "oa/ui/gui_input/gadget_panel.hpp"
@@ -354,45 +355,6 @@ void blit(
             std::memcpy(
                 out, colors + static_cast<std::size_t>(source_index) * palette_entry_bytes, 3U
             );
-        }
-    }
-}
-
-// Type-12 image gadgets stretch the GAF frame into the
-// gadget rectangle (32xlogos is 32x32; Color_N is authored 20x20).
-void blit_stretched(
-    Surface& surface,
-    const FramePixels& frame,
-    int dest_x,
-    int dest_y,
-    int dest_w,
-    int dest_h,
-    const PaletteBytes& palette,
-    const uint8_t* light_row = nullptr
-) {
-    if (dest_w <= 0 || dest_h <= 0) {
-        blit(surface, frame, dest_x, dest_y, palette, light_row);
-        return;
-    }
-    const auto pixel_count = static_cast<std::size_t>(frame.width) * frame.height;
-    if (frame.pixels.size() != pixel_count || frame.coverage.size() != pixel_count) {
-        throw std::runtime_error("rendered GAF frame has inconsistent buffers");
-    }
-    if (frame.width == 0 || frame.height == 0)
-        return;
-    for (int row = 0; row < dest_h; ++row) {
-        const auto src_y =
-            static_cast<uint32_t>(row) * frame.height / static_cast<uint32_t>(dest_h);
-        for (int column = 0; column < dest_w; ++column) {
-            const auto src_x =
-                static_cast<uint32_t>(column) * frame.width / static_cast<uint32_t>(dest_w);
-            const auto offset =
-                static_cast<std::size_t>(src_y) * frame.width + static_cast<std::size_t>(src_x);
-            if (offset >= frame.coverage.size() || frame.coverage[offset] == 0)
-                continue;
-            const auto source_index =
-                light_row != nullptr ? light_row[frame.pixels[offset]] : frame.pixels[offset];
-            set_pixel(surface, dest_x + column, dest_y + row, palette_rgb(palette, source_index));
         }
     }
 }
@@ -2126,7 +2088,10 @@ void render_screen_into(
         }
         // A hot surface given an image and frame at run time (the setup rows'
         // colour and allegiance) shows that frame over its rectangle, and
-        // nothing when the art lacks the sequence or the frame.
+        // nothing when the art lacks the sequence or the frame. A player's
+        // colour, kept in the game's shared art, is stretched over the
+        // rectangle; the screen's own art, such as the setup's team icons, is
+        // drawn as large as it is from the rectangle's corner.
         if (gadget.common.type == ui::gui_layout::GadgetType::hot_surface && state != nullptr &&
             state->sprite.has_value() && state->gaf_frame.has_value()) {
             const auto binding = resolve_button_sprite(resources, gadget, state);
@@ -2170,15 +2135,22 @@ void render_screen_into(
                 );
                 continue;
             }
-            blit_stretched(
-                result,
-                *pixels,
-                gadget.common.x,
-                gadget.common.y,
-                gadget.common.width,
-                gadget.common.height,
-                active_palette
-            );
+            const SourceRect rect{
+                gadget.common.x, gadget.common.y, gadget.common.width, gadget.common.height
+            };
+            if (state->sprite->archive == SpriteArchive::global && rect.width > 0 &&
+                rect.height > 0)
+                draw_picture(
+                    result,
+                    active_palette,
+                    {static_cast<int32_t>(pixels->width),
+                     static_cast<int32_t>(pixels->height),
+                     pixels->pixels},
+                    rect,
+                    {0, 0, static_cast<int32_t>(result.width), static_cast<int32_t>(result.height)}
+                );
+            else
+                blit(result, *pixels, rect.x, rect.y, active_palette);
             continue;
         }
         if (gadget.common.type != ui::gui_layout::GadgetType::button)

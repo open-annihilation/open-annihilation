@@ -1854,9 +1854,10 @@ void Runtime::show_mission_briefing() {
     briefing_from_pause_ = false;
     hovered_.reset();
     selected_ = -1;
-    // The focus was a record of the screen before, which Enter and the
-    // gamepad's A would press here.
-    frontend_focus_ = -1;
+    // The panel takes the focus its GUI file names, Narration's button, and
+    // not a record of the screen before. Enter and Escape press the file's
+    // Start and Previous wherever the focus is.
+    frontend_focus_ = panel_opening_focus();
     apply_output_mode();
     play_briefing_narration(state.events.narration, state.events.narration_delay);
     rebuild_surface();
@@ -2122,6 +2123,21 @@ void Runtime::draw_briefing_overlays() {
         blit_frame(
             briefing_art_.planet[frame], gadget->common.x, gadget->common.y, gadget_clip(*gadget)
         );
+    }
+    // The space behind the wind and gravity lines is black, up to the window
+    // frame painted round it.
+    if (const auto* solar = widget("SOLARSYSTEM"); planet_art && solar != nullptr) {
+        const auto clip = gadget_clip(*solar);
+        for (int row = std::max(clip.top, 0); row < std::min(clip.bottom, screen_clip.bottom);
+             ++row)
+            for (int column = std::max(clip.left, 0);
+                 column < std::min(clip.right, screen_clip.right);
+                 ++column) {
+                const auto at = (static_cast<std::size_t>(row) * surface_.width +
+                                 static_cast<std::size_t>(column)) *
+                                3U;
+                std::fill_n(surface_.rgb.begin() + static_cast<std::ptrdiff_t>(at), 3, uint8_t{0});
+            }
     }
     if (planet_art && briefing_art_.window)
         blit_frame(*briefing_art_.window, 0, 0, screen_clip);

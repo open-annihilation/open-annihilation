@@ -41,8 +41,8 @@ away. The panel's own key is **Keys overlay**
 (`ui.keys-overlay`), Primary+/ by default (Cmd+/ on a Mac), and it moves
 in the editor.
 
-Resting the pointer on an order button shows that order's name in the
-bottom panel, and its description ending with its key. A build button's
+Resting the pointer on an order button shows that order's name and its key
+in the bottom panel, such as "Move · M". A build button's
 cost line ends with its cell's key when that cell has one. While you place
 a building that can turn, the hint beside it is made from the rotate key and
 the wheel you have bound, such as "Press /, or Alt+wheel, to rotate".
@@ -185,6 +185,10 @@ them alone.
 **Pause** (`game.pause`) toggles the simulation pause. Its keys are Pause
 and Ctrl+Pause, and they move in the editor. On a Mac, Cmd+P does the same
 during a match, without needing a Pause key.
+
+In Total Annihilation a game you load, and a skirmish you start again with
+Restart, stand paused until you press Pause or choose Resume in the menu, as
+in the original.
 
 **Game menu** (`game.menu`) is F2 and Ctrl+F2, and it moves in the editor.
 F2 opens the game menu; Mac keyboards may require Fn+F2. In a local match,

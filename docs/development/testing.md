@@ -2459,15 +2459,15 @@ built-in player's difficulty. `native-mutator-button`
 (`--check-mutator-button`) and `native-mutator-room`
 (`--check-mutator-room`) check Mutators as one of the room's own on and
 off buttons on the skirmish setup, NEWGAME and the battle room: as large
-as Previous Menu in the strip right of the setup's title, and over Select
-Map with its edges in the battle room, clear of the frames the pictures
+as Previous Menu in the strip right of the setup's title, and left of
+the Enhanced Mode switch in the battle room, clear of the frames the pictures
 paint, reading "Mutators", automation "Mutators · off" and "Mutators · N
 on", the lamp read from each frame (red with none on, green with some on
 and, in the battle room, blinking red while Visitor lacks one), the card
 the pointer shows on it, gone once the picker opens, and, in the battle room, the button disabled
 while the room's options are locked; in a battle room laid out as Total
 Mayhem's is, with a button over Select Map, the button meets no control and
-returns over Select Map once the controls do.
+returns beside the switch once the controls do.
 Among the battle room's steps of
 `native-net-room-mutators` (`tools/check_native_room_mutators.py`), which
 runs a host and a joiner as two programs, the host's button reads
@@ -2511,11 +2511,11 @@ in plays Off. `ui-multiplayer-room-enhanced` tests the room's resolution
 and its lines without a game.
 `native-net-guest-mutators` (`tools/check_native_guest_mutators.py`) runs
 a host and a guest as two programs; the guest runs
-`--check-guest-mutators`, which checks its Mutators button over Select Map
-with Select Map's edges, and, with the room's own controls moved where
+`--check-guest-mutators`, which checks its Mutators button left of the
+Enhanced Mode switch, both grayed with their lamps out, and, with the room's own controls moved where
 Total Mayhem's and TA Zero's GUIs put them, meeting no control of the room
 nor the Enhanced Mode switch, inside the room, at 640x480 and 1280x720, and
-back over Select Map once the controls return. It keeps the guest's
+back beside the switch once the controls return. It keeps the guest's
 `guest-mutators-<state>-<w>x<h>.png` in `native-checks/guest-mutators`.
 `frontend-room-parts` draws the rooms' parts (a plate wider than its art,
 the notch, the OA stamp, a lamp, the bar and a list's rows) against a gray

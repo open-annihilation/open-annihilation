@@ -452,6 +452,48 @@ void the_rules_line_compares_with_the_host() {
     }
 }
 
+// The engine's line that a program may play for the player: the message box
+// leaves it out, and the player's card says it.
+void the_card_says_a_program_may_play() {
+    SampleRoom sample;
+    auto& lobby = *sample.room.lobby;
+    const auto says = [&](const char* text) {
+        ng::ChatRecord record{};
+        std::snprintf(record.text, sizeof record.text, "%s", text);
+        mp::LobbyEvent event{};
+        event.kind = mp::LobbyEventKind::record;
+        event.player_id = kGuestId;
+        std::size_t written = 0;
+        (void)ng::encode_record(record, event.data, sizeof event.data, &written);
+        event.size = static_cast<uint16_t>(written);
+        OA_CHECK(mp::lobby_apply_event(lobby, event));
+    };
+    const auto remote = [&](int32_t slot) {
+        const auto card = mp::presence_card(lobby, slot, {});
+        return card && std::ranges::any_of(card->lines, [](const auto& line) {
+                   return line.label == "Remote control" && line.value == "On" &&
+                          line.tone == mp::CardTone::amber;
+               });
+    };
+    OA_CHECK(!remote(sample.kirby));
+    says("<Kirby> [Engine: OpenAnnihilation v0.9.11 REMOTED]");
+    OA_CHECK(remote(sample.kirby) && !remote(0));
+    says("<Kirby> hello");
+    OA_CHECK(remote(sample.kirby));
+    OA_CHECK(
+        mp::lobby_shown_chat(*sample.room.game, 7) == std::vector<std::string>{"<Kirby> hello"}
+    );
+    says("<Kirby> [Engine: OpenAnnihilation v0.9.11]");
+    OA_CHECK(!remote(sample.kirby));
+    // Only the last lines fit, and a line that names an engine in passing is
+    // what the player said.
+    says("<Kirby> my [Engine: x]");
+    OA_CHECK(
+        mp::lobby_shown_chat(*sample.room.game, 1) ==
+        std::vector<std::string>{"<Kirby> my [Engine: x]"}
+    );
+}
+
 // A development build's version: its label becomes "(development build)".
 void a_development_build_says_so() {
     SampleRoom sample;
@@ -1221,6 +1263,7 @@ int main() {
     the_card_names_the_content();
     the_sample_card_says_what_the_record_says();
     the_rules_line_compares_with_the_host();
+    the_card_says_a_program_may_play();
     a_development_build_says_so();
     a_player_without_a_record_gets_one_line();
     the_platform_line_leaves_out_an_empty_field();

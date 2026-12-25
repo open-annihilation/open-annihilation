@@ -567,6 +567,9 @@ struct Lobby {
     /// the form it reads (lobby_say). Not one of the game's rules: players
     /// with it on and off play together.
     bool unicode_chat{};
+    /// The players, by their id, whose engine's line said that a program may
+    /// play for them (lobby_is_engine_line). Zero: none in that place.
+    std::array<uint32_t, kSlotCount> remote_controlled{};
     /// The presence record this machine sends to the OA players of other
     /// machines, and the ones they sent (PresenceRecords).
     PresenceRecords presence_records{};
@@ -664,6 +667,24 @@ struct FieldRef {
 [[nodiscard]] FieldRef<uint16_t> lobby_chat_tail(Game& game) noexcept;
 /// Returns one line of the 30-line chat ring (Game.chat_lines); the index wraps.
 [[nodiscard]] char* lobby_chat_line(Game& game, std::size_t index) noexcept;
+
+/// Tells whether a line of the room's talk is what an engine says of itself.
+///
+/// Every machine running Open Annihilation sends such a line as it enters
+/// (engine_banner_line). It stays among the room's lines, but the message box
+/// shows only what players say, as in the original game; the player's card
+/// tells what the line says.
+///
+/// @param line the line as it came, "<Name> [Engine: ...]"
+/// @return true for such a line
+[[nodiscard]] bool lobby_is_engine_line(std::string_view line) noexcept;
+
+/// Returns the room's last lines of talk that a message box shows, oldest first.
+///
+/// @param game the game that keeps the lines
+/// @param rows how many rows the box has
+/// @return the lines, without the engines' own
+[[nodiscard]] std::vector<std::string> lobby_shown_chat(Game& game, int32_t rows);
 /// Returns the game name (Game.game_name, 17 bytes).
 [[nodiscard]] char* lobby_game_name(Game& game) noexcept;
 /// Returns the local nickname (Game.nickname, 17 bytes).
