@@ -3,7 +3,7 @@
 
 // Whether a guest can fetch one mutator of the host's list, from the prefix
 // the host sent, the release installed here and what a registry offers.
-#include "oa/ui/frontend_multiplayer/host_mutators.hpp"
+#include "oa/ui/library/room_packages.hpp"
 
 #include <string>
 #include <string_view>

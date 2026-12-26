@@ -28,7 +28,8 @@
 #include "oa/app/content/service.hpp"
 #include "oa/app/content/settings.hpp"
 #include "oa/app/runtime.hpp"
-#include "oa/base/sha256.hpp"
+#include "oa/app/content/room_packages.hpp"
+#include "oa/ui/oa_layer/room_packages.hpp"
 #include "oa/data/catalogue/catalogue.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/data/map_pack/map_name.hpp"
@@ -96,8 +97,6 @@ constexpr int32_t line_gap_rows = 6;
 constexpr int32_t line_room_columns = 388;
 /// A whole bar, in thousandths.
 constexpr int32_t bar_whole = 1000;
-/// The thousandths of a bar a percent takes.
-constexpr int32_t bar_per_percent = 10;
 
 /// Writes a line to standard error, which the log keeps.
 ///
@@ -106,115 +105,10 @@ void log_line(std::string_view line) {
     std::cerr << "open-annihilation: GET MAP: " << line << '\n';
 }
 
-/// Returns a digest as 64 lower-case hex digits.
-///
-/// @param digest the digest
-/// @return the text
-std::string hex_text(const oa::base::sha256::Digest& digest) {
-    const auto hex = oa::base::sha256::to_hex(digest);
-    return std::string(hex.data(), hex.size());
-}
-
-/// Tells whether two ASCII texts are the same, case ignored, as package keys are.
-///
-/// @param first a text
-/// @param second another
-/// @return true when they are the same
-bool same_key(std::string_view first, std::string_view second) noexcept {
-    if (first.size() != second.size())
-        return false;
-    for (std::size_t at = 0; at < first.size(); ++at) {
-        const auto lower = [](char letter) {
-            return letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter - 'A' + 'a') : letter;
-        };
-        if (lower(first[at]) != lower(second[at]))
-            return false;
-    }
-    return true;
-}
-
-/// Tells whether a queue item has ended: done, failed or cancelled.
-///
-/// @param stage where it stands
-/// @return true when it has ended
-bool ended(content::DownloadState stage) noexcept {
-    return stage == content::DownloadState::done || stage == content::DownloadState::failed ||
-           stage == content::DownloadState::cancelled;
-}
-
-/// Tells whether a registry may be used: on, not set aside for a built-in
-/// registry of its id, and allowed by Developer Mode.
-///
-/// @param registry the registry
-/// @return true when it may be used
-bool registry_usable(const content::RegistryView& registry) noexcept {
-    return registry.registry.enabled && !registry.registry.conflicting &&
-           registry.status != content::RegistryStatus::disabled &&
-           registry.status != content::RegistryStatus::needs_developer_mode &&
-           registry.status != content::RegistryStatus::conflicting;
-}
-
-/// Tells whether downloads from a registry are on: its install ID is not
-/// off where the registry needs one (Settings › Downloads).
-///
-/// @param values the preference values
-/// @param registry the registry
-/// @return true when they are on
-bool registry_downloads_on(
-    const std::map<std::string, std::string>& values, const content::RegistryView& registry
-) {
-    if (registry.registry.descriptor.install_id != oa::data::registry::InstallIdUse::required)
-        return true;
-    return content::read_install_id(values, registry.registry.descriptor.id).state !=
-           content::InstallIdState::off;
-}
-
-/// Returns the registry of an id in a snapshot: the one in effect when an
-/// added registry of that id is set aside for a built-in one.
-///
-/// @param snapshot the snapshot
-/// @param id the registry's id
-/// @return the registry; null when the player has none of that id
-const content::RegistryView* registry_of(const content::Snapshot& snapshot, std::string_view id) {
-    for (const content::RegistryView& registry : snapshot.registries)
-        if (registry.registry.descriptor.id == id && !registry.registry.conflicting)
-            return &registry;
-    return nullptr;
-}
-
-/// Returns the catalogue entry of a map pack in a snapshot.
-///
-/// @param snapshot the snapshot
-/// @param host the host's pack, whose registry and id are looked for
-/// @return the entry; null when the catalogues in effect do not list it
-const oa::data::catalogue::Package*
-listed_pack(const content::Snapshot& snapshot, const mp::HostPack& host) {
-    for (const content::Entry& entry : snapshot.entries)
-        if (entry.package != nullptr && entry.registry == host.registry_id &&
-            entry.package->kind == oa::data::catalogue::Kind::oamap &&
-            same_key(entry.package->id, host.id))
-            return entry.package;
-    return nullptr;
-}
-
-/// Returns the map of a catalogue entry that the host plays: the one of the
-/// host's map name, else the one of its stem.
-///
-/// @param package the entry
-/// @param host_map the host's map name
-/// @return the map; null when the entry names neither
-const oa::data::catalogue::MapEntry*
-listed_map(const oa::data::catalogue::Package& package, std::string_view host_map) {
-    const auto split = oa::data::map_pack::split_pack_map_name(host_map);
-    const oa::data::catalogue::MapEntry* by_stem = nullptr;
-    for (const oa::data::catalogue::MapEntry& map : package.maps) {
-        if (map.map == host_map)
-            return &map;
-        if (by_stem == nullptr && split && map.stem == split->stem)
-            by_stem = &map;
-    }
-    return by_stem;
-}
+namespace downloads = oa::app::content::room;
+using downloads::ended;
+using downloads::same_key;
+using downloads::listed_map;
 
 /// A pack's id and release, which GET MAP's state is kept for.
 ///
@@ -388,11 +282,22 @@ struct Runtime::GetMapScreen final : LayerScreen {
         return revision_ != before ? LayerAnswer::redraw : LayerAnswer::none;
     }
 
-    /// Lets every key go on to the battle room.
-    ///
-    /// @return pass
-    LayerAnswer key(kit::Key /*pressed*/, uint32_t /*sdl_key*/) override {
-        return LayerAnswer::pass;
+    /// Marks the button when the guest's turn in the room's order reaches it.
+    void focus(bool focused) {
+        if (focused == interaction_.focus_shown)
+            return;
+        interaction_.focused = focused ? get_map_button_control : kit::no_control;
+        interaction_.focus_shown = focused;
+        interaction_.pointer_hid_ring = false;
+        ++revision_;
+    }
+
+    /// Presses GET MAP when marked. The guest's Mutators row handles Tab.
+    LayerAnswer key(kit::Key pressed, uint32_t /*sdl_key*/) override {
+        if (!interaction_.focus_shown || (pressed != kit::Key::enter && pressed != kit::Key::space))
+            return LayerAnswer::pass;
+        press();
+        return LayerAnswer::redraw;
     }
 
     /// Lets the wheel go on.
@@ -427,36 +332,28 @@ struct Runtime::GetMapScreen final : LayerScreen {
                 get_map_button_control,
                 std::string(get_map_button_name)
             );
+            list.tab_order.push_back(get_map_button_control);
+            if (kit::focus_ring_visible(interaction_))
+                kit::add_focus_ring(list, moved(shown_->button), false);
         }
         if (shown_->bar_shown) {
-            kit::add_progress(list, moved(shown_->button), shown_->bar_done, bar_whole);
-            kit::Control bar;
-            bar.id = get_map_progress_control;
-            bar.rect = moved(shown_->button);
-            bar.enabled = false;
-            bar.focusable = false;
-            bar.name = std::string(get_map_progress_name);
-            bar.kind = kit::ControlKind::area;
-            bar.text = std::to_string(shown_->bar_done / bar_per_percent) + "%";
-            list.controls.push_back(std::move(bar));
+            oa::ui::oa_layer::room::add_progress(
+                list,
+                moved(shown_->button),
+                shown_->bar_done,
+                get_map_progress_control,
+                std::string(get_map_progress_name)
+            );
         }
-        kit::Item words;
-        words.role = kit::Role::text;
-        words.rect = moved(shown_->line_rect);
-        words.text = shown_->drawn;
-        words.font = kit::FontRole::small;
-        words.align = kit::Align::left;
-        words.colour = shown_->colour;
-        list.items.push_back(std::move(words));
-        kit::Control said;
-        said.id = get_map_text_control;
-        said.rect = moved(shown_->line_rect);
-        said.enabled = false;
-        said.focusable = false;
-        said.name = std::string(get_map_text_name);
-        said.kind = kit::ControlKind::area;
-        said.text = shown_->line;
-        list.controls.push_back(std::move(said));
+        oa::ui::oa_layer::room::add_line(
+            list,
+            moved(shown_->line_rect),
+            shown_->line,
+            shown_->drawn,
+            shown_->colour,
+            get_map_text_control,
+            std::string(get_map_text_name)
+        );
         return list;
     }
 
@@ -528,7 +425,11 @@ struct Runtime::GetMapScreen final : LayerScreen {
             return;
         }
         runtime_.get_map_shown_box_ = {
-            shown_->box.x, shown_->box.y, shown_->box.width, shown_->box.height
+            shown_->box.x,
+            shown_->box.y,
+            shown_->box.width,
+            shown_->box.height,
+            shown_->button_shown
         };
     }
 
@@ -608,26 +509,14 @@ struct Runtime::GetMapScreen final : LayerScreen {
         const std::shared_ptr<const content::Snapshot> snapshot = service.snapshot();
         if (snapshot == nullptr)
             return;
-        const content::RegistryView* registry = registry_of(*snapshot, host_.registry_id);
-        if (registry == nullptr)
-            return;
-        offer.registry_known = true;
-        offer.registry_name = registry->registry.descriptor.name;
-        offer.registry_enabled = registry_usable(*registry);
-        offer.downloads_on = !service.content_folder().empty() &&
-                             registry_downloads_on(runtime_.preference_values_, *registry);
-        // A refresh that found nothing has read the catalogue too: it lists nothing.
-        offer.catalogue_loaded =
-            registry->catalogue != nullptr ||
-            (registry->status == content::RegistryStatus::failed && !registry->refreshing);
-        refreshing = registry->refreshing;
-        if (const oa::data::catalogue::Package* listed = listed_pack(*snapshot, host_)) {
-            offer.listed = true;
-            offer.sha256 = hex_text(listed->sha256);
-            offer.pack_name = listed->name;
-            offer.version = listed->version;
-            offer.release = listed->release;
-            offer.bytes = listed->size;
+        if (const auto* listed = downloads::map_offer(
+                *snapshot,
+                host_,
+                runtime_.preference_values_,
+                !service.content_folder().empty(),
+                offer,
+                refreshing
+            )) {
             const std::string read_for = pack_key(host_) + "\n" + std::string(host_map) + "\n" +
                                          std::to_string(snapshot->generation);
             if (read_for != unplayable_for_) {
@@ -818,19 +707,16 @@ struct Runtime::GetMapScreen final : LayerScreen {
     /// the pack's maps from being mounted until the install ends.
     void fetch() {
         const std::string release_key = pack_key(host_);
-        const std::shared_ptr<const content::Snapshot> snapshot =
-            runtime_.content_service().snapshot();
-        const oa::data::catalogue::Package* listed =
-            snapshot != nullptr ? listed_pack(*snapshot, host_) : nullptr;
-        // The catalogue's release must be the host's: the queue checks the
-        // file against the catalogue's SHA-256.
-        if (listed == nullptr || hex_text(listed->sha256) != host_.sha256) {
-            fail(release_key, content::failure_text(content::DownloadFailure::not_offered));
-            return;
-        }
         std::string why;
-        const std::optional<uint64_t> queued = runtime_.queue_download(
-            host_.registry_id, listed->id, content::DownloadReason::offered_in_lobby, &why
+        const auto queued = downloads::fetch_map(
+            host_,
+            runtime_.content_service(),
+            [this](auto registry, auto key, auto& reason) {
+                return runtime_.queue_download(
+                    registry, key, content::DownloadReason::offered_in_lobby, &reason
+                );
+            },
+            why
         );
         if (!queued) {
             fail(release_key, why);
@@ -934,31 +820,22 @@ bool Runtime::ModInstallState::get_map_shows(const Runtime& runtime) {
     return placed.shown.width > 0 && placed.shown.height > 0;
 }
 
+void Runtime::focus_get_map(bool focused) {
+    if (auto* map = dynamic_cast<GetMapScreen*>(oa_layer().find(get_map_screen_name)))
+        map->focus(focused);
+}
+
 Runtime::ShownBox Runtime::get_map_box() const noexcept {
     return get_map_shown_box_;
 }
 
 oa::ui::frontend_multiplayer::LocalPack
 Runtime::local_map_pack(std::string_view id, std::string_view sha256) const {
-    oa::ui::frontend_multiplayer::LocalPack local;
-    for (const PackMap& map : map_packs().maps()) {
-        if (map.id != id)
-            continue;
-        // The release asked for wins over another of the same id.
-        if (local.installed && map.sha256 != sha256)
-            continue;
-        local.installed = true;
-        local.sha256 = map.sha256;
-        local.registry_id = map.registry;
-        local.release = map.release;
-        if (map.sha256 == sha256)
-            break;
-    }
-    return local;
+    return downloads::local_pack(map_packs().maps(), id, sha256);
 }
 
 bool Runtime::registry_fetches(const content::RegistryView& view) const {
-    return registry_usable(view) && registry_downloads_on(preference_values_, view);
+    return downloads::registry_fetches(view, preference_values_);
 }
 
 } // namespace oa::app

@@ -295,51 +295,6 @@ std::vector<std::string> guest_lines_of(std::span<const GuestLack> lacking) {
     return lines;
 }
 
-/// A short phrase for a failure the room can show on one line.
-///
-/// The queue's own sentence is kept for a failure this does not know. The
-/// short phrase is what the interface catalogue translates.
-///
-/// @param problem the queue's sentence, in English
-/// @return the phrase the room shows
-std::string_view short_problem(std::string_view problem) noexcept {
-    if (problem == "the server could not be reached")
-        return "unreachable";
-    if (problem == "the registry refused the download" || problem == "the package was refused")
-        return "refused";
-    if (problem == "the registry no longer offers this release")
-        return "not offered";
-    if (problem == "downloads are off for this registry")
-        return "no downloads";
-    if (problem == "there is not enough free space")
-        return "no space";
-    if (problem == "the download was not the file the catalogue promised")
-        return "wrong file";
-    if (problem == "the server's file is not the size the catalogue promised")
-        return "wrong size";
-    if (problem == "the check expired")
-        return "check expired";
-    if (problem == "the package could not be installed")
-        return "install failed";
-    if (problem == "the download could not be written")
-        return "not written";
-    if (problem == "the server asked for a check the game cannot do")
-        return "cannot check";
-    return problem;
-}
-
-/// The percent a download line shows, kept between 0 and 100.
-///
-/// @param percent the percent asked for
-/// @return the percent shown
-int32_t shown_percent(int32_t percent) noexcept {
-    if (percent < 0)
-        return 0;
-    if (percent > 100)
-        return 100;
-    return percent;
-}
-
 /// The key one lack is posted under: its id, or its name when it has none.
 ///
 /// @param one the lack
@@ -371,10 +326,6 @@ std::vector<std::string> lacking_lines(std::span<const PlayerLack> lacks) {
             "*** {player} does not have {name}.", {{"player", lack.player}, {"name", lack.name}}
         ));
     return lines;
-}
-
-std::string start_reason(const PlayerLack& lack) {
-    return filled("Waiting for {player}: {name}", {{"player", lack.player}, {"name", lack.name}});
 }
 
 frontend_state::PlaceRect reason_box(
@@ -511,70 +462,6 @@ std::vector<std::string> fit_chat_line(
     if (lines.empty())
         return {std::string(line)};
     return lines;
-}
-
-std::string guest_ready_line(std::string_view name) {
-    return filled("Ready once {name} is here", {{"name", name}});
-}
-
-GetMutators get_mutators_state(std::span<const MutatorFetch> states) noexcept {
-    for (const MutatorFetch state : states) {
-        switch (state) {
-        case MutatorFetch::have:
-            continue;
-        case MutatorFetch::get:
-        case MutatorFetch::other_release_get:
-            return GetMutators::get;
-        case MutatorFetch::gone:
-        case MutatorFetch::other_release_gone:
-            return GetMutators::gone;
-        case MutatorFetch::waiting_for_catalogue:
-            return GetMutators::none;
-        case MutatorFetch::downloading:
-            return GetMutators::downloading;
-        case MutatorFetch::failed:
-            return GetMutators::failed;
-        case MutatorFetch::downloads_off:
-            return GetMutators::downloads_off;
-        }
-    }
-    return GetMutators::none;
-}
-
-std::string get_mutators_text(
-    GetMutators state,
-    std::string_view name,
-    int32_t percent,
-    std::string_view problem,
-    std::string_view registry
-) {
-    switch (state) {
-    case GetMutators::none:
-    case GetMutators::get:
-        return {};
-    case GetMutators::downloading:
-        return filled_drop(
-            "Getting {name}: {percent}%",
-            {{"name", name}, {"percent", std::to_string(shown_percent(percent))}}
-        );
-    case GetMutators::failed:
-        return filled_drop(
-            "{name}: {problem}",
-            {{"name", name},
-             {"problem", oa::data::languages::interface_text(short_problem(problem))}}
-        );
-    case GetMutators::gone:
-        return filled_drop("{name}: not offered.", {{"name", name}});
-    case GetMutators::downloads_off:
-        if (registry.empty())
-            return std::string(oa::data::languages::interface_text("Downloads are off."));
-        return filled_drop("{registry}: downloads off.", {{"registry", registry}});
-    }
-    return {};
-}
-
-bool get_mutators_button_shown(GetMutators state) noexcept {
-    return state == GetMutators::get || state == GetMutators::failed;
 }
 
 } // namespace oa::ui::frontend_multiplayer

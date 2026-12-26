@@ -24,6 +24,7 @@
 #include "oa/ui/kit/looks.hpp"
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/kit/layout.hpp"
+#include "oa/ui/oa_layer/setup_pickers.hpp"
 
 #include <cstdint>
 #include <optional>
@@ -325,26 +326,7 @@ void add_brain_menu_controls(
     std::size_t count
 );
 
-/// One mutator the Mutators card names.
-struct MutatorsCardItem {
-    std::string name{}; ///< its name, or its id
-    bool lacking{};     ///< this machine does not have the host's release
-};
-
-/// The most mutators the Mutators card names one by one; past them it
-/// reads "and N more".
-inline constexpr std::size_t mutators_card_rows = 6;
-
-/// The Mutators button's card: a title that counts the mutators on, each by
-/// name in the order they apply (one this machine lacks marked "not
-/// installed"), "and N more" past mutators_card_rows, and a line on what a
-/// press does.
-///
-/// @param items the mutators on, in the order they apply
-/// @param host the player can change the set; otherwise a press reads it
-/// @return the card, its arrow not yet pointed
-[[nodiscard]] oa::ui::kit::HoverCardLook
-mutators_card(std::span<const MutatorsCardItem> items, bool host);
+using oa::ui::oa_layer::mutators_card;
 
 /// The OA mark the room stamps draw: the app icon's visible part, the same
 /// picture the window header and the OA button draw. Empty when that picture

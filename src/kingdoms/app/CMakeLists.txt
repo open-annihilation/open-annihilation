@@ -1255,6 +1255,13 @@ if(BUILD_TESTING)
         set_tests_properties(native-kingdoms-map-packs PROPERTIES TIMEOUT 600 PROCESSORS 2)
         oa_kingdoms_hosting_checks(native-kingdoms-map-packs)
       endif()
+      oa_add_kingdoms_native_check(native-kingdoms-room-missing ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_room_missing.py"
+        $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>)
+      if(TEST native-kingdoms-room-missing)
+        set_tests_properties(native-kingdoms-room-missing PROPERTIES TIMEOUT 360 PROCESSORS 2)
+        oa_kingdoms_hosting_checks(native-kingdoms-room-missing)
+      endif()
       oa_add_kingdoms_native_check(native-kingdoms-library-registry ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_library_registry.py"
         --tool $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>)

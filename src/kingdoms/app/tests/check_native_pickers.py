@@ -207,6 +207,27 @@ def seat_levels(command, folder):
     return ""
 
 
+def room_player(cleanup, native, home, user, size, name, addresses, *options, homes=None):
+    """Open one player's connection and drive the menus up to the room, without pressing Ready."""
+    host_address, guest_address = addresses
+    home.mkdir(parents=True, exist_ok=True)
+    args = ["--game", "kingdoms", "--resolution", size, "--user-folder", str(user), *options]
+    address = guest_address if name == "guest" else host_address
+    if name != "skirmish":
+        steps = lan.live_steps(name == "host")
+        lan.script(home / "join.json", {k: v for k, v in steps.items() if k < 120})
+        args += ["--input-events", str(home / "join.json"), "--frames", str(MANY_FRAMES)]
+    game = fark.automation.Game(
+        native, os.environ["OA_KINGDOMS_GAME_DIR"], home, args, keeps_data=False,
+        variables={"HOME": str(home), **(homes or {}), "OA_KINGDOMS_BIND_ADDRESS": address,
+                   "OA_KINGDOMS_JOIN_ADDRESS": host_address},
+    )
+    cleanup.callback(game.stop)
+    client = fark.connect(game)
+    cleanup.callback(client.close)
+    return fark.Player(client, game)
+
+
 def seat_labels(command, folder):
     """Read the same third row in a skirmish, on the host and on a guest without the brain."""
     for size in ("640x480", "1920x1080"):
@@ -215,25 +236,12 @@ def seat_labels(command, folder):
             def open_room(name):
                 home = folder / size / name
                 install(home / "user", name != "guest")
-                args = ["--game", "kingdoms", "--resolution", size, "--user-folder", str(home / "user")]
-                address = guest_address if name == "guest" else host_address
-                if name != "skirmish":
-                    steps = lan.live_steps(name == "host")
-                    lan.script(home / "join.json", {k: v for k, v in steps.items() if k < 120})
-                    args += ["--input-events", str(home / "join.json"), "--frames", str(MANY_FRAMES)]
-                game = fark.automation.Game(
-                    command[0], os.environ["OA_KINGDOMS_GAME_DIR"], home, args, keeps_data=False,
-                    variables={"HOME": str(home), "OA_KINGDOMS_BIND_ADDRESS": address,
-                               "OA_KINGDOMS_JOIN_ADDRESS": host_address},
-                )
-                cleanup.callback(game.stop)
-                client = fark.connect(game)
-                cleanup.callback(client.close)
-                player = fark.Player(client, game)
+                player = room_player(cleanup, command[0], home, home / "user", size, name,
+                                     (host_address, guest_address))
                 if name == "skirmish":
                     player.reach("mainmenu1")
                     player.click(121, 298)
-                player.until(name + " room", lambda _: "oa.mutators" in fark.listed(client))
+                player.until(name + " room", lambda _: "oa.mutators" in fark.listed(player.client))
                 return player
 
             def ink(player):

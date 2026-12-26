@@ -507,6 +507,8 @@ bool connect_room(
         if (hosting && !pass.empty() && !runtime.lan->password(pass))
             return connection_error(runtime, "The game password is longer than 15 characters.");
         runtime.lan->set_loadout(runtime.profile.get(), runtime.mutators, runtime.mutators_folder);
+        if (!runtime.match_ticks)
+            runtime.oa_screens->offer_room_packages(*runtime.lan);
         runtime.lan->read_drop_rule(runtime.options);
         const auto bind = oa::platform::environment_value("OA_KINGDOMS_BIND_ADDRESS");
         const auto host = oa::platform::environment_value("OA_KINGDOMS_JOIN_ADDRESS");
@@ -791,6 +793,10 @@ bool report_missing_map(Runtime& runtime) {
     else if (lan.info(lan.game().local_seat).host)
         text += " Use Settings > Game Content > Copy again from... to copy the extra maps.";
     runtime.pending.push_back("Kingdoms room message: " + text);
+    // A pack has its own line and action on the open room. Keep the game's
+    // message and its file exchange for a map supplied by the host.
+    if (lan.host_loadout() && oa::data::map_pack::split_pack_map_name(map))
+        return true;
     return compose_menu(runtime) &&
            show_message(runtime, {"ok", std::move(text), runtime.options.language()});
 }

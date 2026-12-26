@@ -8472,16 +8472,7 @@ class Runtime final : public menu::Host,
     /// the multiplayer screens while no match runs releases the layer.
     void follow_room_mutators();
 
-    /// One mutator of the host's list, and whether this machine can fetch that release.
-    struct HostMutatorFetch {
-        oa::ui::frontend_multiplayer::HostMutator mutator;  ///< the host's id, version and prefix
-        oa::ui::frontend_multiplayer::MutatorFetch state{}; ///< what a guest can do about it
-        oa::ui::frontend_multiplayer::MutatorOffer offer;   ///< the registry the decision used
-        uint64_t done{}; ///< bytes of a download still running; 0 when none is
-        /// Why the last try failed, in English as the queue says it. Empty when
-        /// the last try did not fail. The battle room translates it.
-        std::string failure;
-    };
+    using HostMutatorFetch = oa::ui::frontend_multiplayer::HostMutatorFetch;
 
     /// Forgets the host-mutator rows kept for this tick, and begins the next.
     ///
@@ -12462,7 +12453,13 @@ class Runtime final : public menu::Host,
         int32_t y{};      ///< the top edge
         int32_t width{};  ///< the width
         int32_t height{}; ///< the height
+        bool button{};    ///< GET MAP can take a press
     };
+
+    /// Puts the guest's focus on GET MAP or takes it away.
+    ///
+    /// @param focused true on entering the button in the room's order
+    void focus_get_map(bool focused);
 
     /// Returns the rectangle GET MAP is showing, in the layer's points.
     ///

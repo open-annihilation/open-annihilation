@@ -138,14 +138,20 @@ def play(game, root, shelf):
     return command, resume
 
 
-def main(tool, game, root):
-    """Install, update, play, remove and check what is missing."""
+def map_source(tool, root):
+    """Extract the installed map files for the local registry."""
     source = root / "source"
     (source / "maps").mkdir(parents=True)
     package = GAME / "Maps" / PACKAGE
     for ext in ("ota", "tnt", "crt", "txt"):
         subprocess.run([tool, "extract", package, f"kmap/Alchemist Glen.{ext}",
                         source / "maps" / f"{STEM}.{ext}"], check=True)
+    return source
+
+
+def main(tool, game, root):
+    """Install, update, play, remove and check what is missing."""
+    source = map_source(tool, root)
     shelf = Shelf(game, root / "player", None)
     registry = packs.PackRegistry(tool, root / "registry")
     try:

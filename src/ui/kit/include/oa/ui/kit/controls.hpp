@@ -605,6 +605,21 @@ void draw_hover_card(const Canvas& canvas, const Rect& rect, const HoverCardLook
 /// @param look its look
 void add_hover_card(DisplayList& list, const Rect& rect, const HoverCardLook& look);
 
+/// Lists a hover card's rows and block lines as labels, in drawing order.
+///
+/// @param[in,out] list the display list
+/// @param card the card's rectangle, in points
+/// @param look what the card shows
+/// @param prefix the name before the line number, counting from zero
+/// @param first_id the first line's control id
+void add_hover_card_lines(
+    DisplayList& list,
+    Rect card,
+    const HoverCardLook& look,
+    std::string_view prefix,
+    ControlId first_id
+);
+
 /// How long the pointer rests on one control before its hover card shows, in milliseconds.
 inline constexpr uint64_t hover_card_delay_ms = 400;
 

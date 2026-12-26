@@ -41,6 +41,7 @@ class OaLayer;
 
 namespace oa::kingdoms::app {
 
+class LanRoom;
 struct Runtime;
 struct WatchedPlace;
 
@@ -93,6 +94,9 @@ class OaScreens {
 
     /// Lets the layer draw into the window, once the run has opened it.
     void bind_window();
+
+    /// Connects the room to the player's installed packages and registries.
+    void offer_room_packages(LanRoom& room);
 
     /// Lets the pictures the menus' buttons draw go; the next menu reads
     /// them again.

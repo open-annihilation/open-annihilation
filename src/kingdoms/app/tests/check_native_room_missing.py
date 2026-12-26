@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Read the room's Mutators tip and get a host's map pack and mutator from a local registry."""
+
+from contextlib import ExitStack, closing
+from pathlib import Path
+import sys
+import tempfile
+
+from check_native_map_packs import map_source, publish
+from check_native_lan_captures import map_package
+from check_native_library_registry import (
+    BOOKS, GET, MAPS, MUTATOR, MUTATOR_TITLE, REFRESH, Shelf, environment, packs, room_packages)
+from check_native_pickers import room_player
+from check_native_fark import ENTER, TAB, Failure, expect, hits, listed
+import kingdoms_lan as lan
+
+MUTATORS = "oa.mutators"
+TIP = "oa.battleroom.tip.line.0"
+HOME = 74
+
+
+def room_button(host):
+    """Read the card, move away, and reach the same button without the pointer."""
+    point = hits.centre(listed(host.client)[MUTATORS])
+    hits.send(host.client, [hits.at_window("pointer_move", point)], "hover Mutators")
+    try:
+        host.until("Mutators tip", lambda _: listed(host.client).get(TIP, {}).get("text"), seconds=10)
+        tip = listed(host.client)[TIP]["text"]
+    except Failure:
+        tip = ""
+    hits.send(host.client, [hits.at_window("pointer_move", hits.AWAY)], "leave Mutators")
+    for _ in range(len(listed(host.client)) + 2):
+        host.key(TAB)
+        if listed(host.client).get(MUTATORS, {}).get("focused"):
+            break
+    else:
+        raise Failure(f"Tab never focused Mutators. Hover tip: {tip!r}")
+    host.key(ENTER)
+    host.until("mutator picker", lambda _: "oa.mutators.cancel" in listed(host.client))
+    hits.click_named(host.client, "oa.mutators.cancel")
+    expect("Mutators tip", bool(tip), True)
+    print("Tab and Enter opened Mutators. Hover tip:", tip, flush=True)
+
+
+def retry_mutator(host, guest, registry, button):
+    """Withhold the package file until the guest sees the retry question."""
+    waiting = "oa.mutators.waiting"
+    host.until("host waiting", lambda _: listed(host.client).get(waiting, {}).get("text"))
+    expect("guest ready line", bool(listed(guest.client)["oa.get-mutators-ready"]["text"]), True)
+    served = next(name for name in registry.state.fetched if name.endswith(".oamut"))
+    package = registry.served / "v1" / "p" / served
+    away = package.rename(package.with_suffix(".held"))
+    try:
+        hits.click_named(guest.client, button)
+        guest.until("retry question", lambda _: "oa.prompt.retry" in listed(guest.client))
+        controls = listed(guest.client)
+        expect("cancel offered", controls["oa.prompt.cancel"]["enabled"], True)
+        expect("reason for retry", bool(controls["oa.prompt.body"]["text"]), True)
+        print("Guest offered Retry and Cancel. Retrying.", flush=True)
+    finally:
+        away.rename(package)
+    hits.click_named(guest.client, "oa.prompt.retry")
+
+
+def get(guest, button, names, manifest, host=None, registry=None):
+    """Check the guest's actual offer, press it and wait for the release to be installed."""
+    guest.until(button, lambda _: listed(guest.client).get(button, {}).get("enabled"), seconds=12)
+    line = listed(guest.client)[button + "-text"]
+    if not line["visible"] or not any(name.lower() in line["text"].lower() for name in names):
+        raise Failure(f"{button} did not name {names}: {line}")
+    expect(f"{manifest} already installed", manifest.exists(), False)
+    if host:
+        retry_mutator(host, guest, registry, button)
+    else:
+        hits.click_named(guest.client, button)
+    guest.until(f"{button} progress", lambda _: listed(guest.client).get(button + "-progress", {}).get("visible"),
+                seconds=10)
+    guest.until(f"{button} finished", lambda _: manifest.is_file() and button not in listed(guest.client))
+    guest.until("guest in the room", lambda _: MUTATORS in listed(guest.client))
+    print(button, line["text"], "showed progress and installed", manifest.name, flush=True)
+
+
+def check(game, root, user, registry, size, pair, case):
+    """Play each case in a fresh room, so an early departure cannot hide another fault."""
+    folder = root / size / case
+    if case == "stock":
+        command = [game, "--game", "kingdoms", "--skip-intro", "--mute", "--resolution", size]
+        problem, paths = map_package(command, folder, pair)
+        if problem:
+            lan.fail(problem, paths)
+        print("The guest named the missing map and took the file from its host.", flush=True)
+        return
+
+    def homes_for(user):
+        return {key: value for key, value in environment(user.parent).items()
+                if key in ("HOME", "CFFIXED_USER_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME")}
+
+    addresses = lan.addresses(pair)
+    with ExitStack() as cleanup:
+        options = ("--mutator", MUTATOR) if case == "mutator" else ()
+        host = room_player(cleanup, game, folder / "host", user, size, "host", addresses, *options,
+                           homes=homes_for(user))
+        host.until("host room", lambda _: MUTATORS in listed(host.client))
+        # The 4:3 room is centred between the window's side bars.
+        rect = [0, 0, 640, 480] if size == "640x480" else [240, 0, 1440, 1080]
+        expect("host picture", host.client.canvas["rect"], rect)
+        if case == "keys":
+            room_button(host)
+            return
+
+        shelf = Shelf(game, folder / "library", None)
+        registry.add_to(shelf.user)
+        shelf.walk("guest catalogue", BOOKS, REFRESH)
+        guest = room_player(cleanup, game, folder / "guest", shelf.user, size, "guest", addresses,
+                            homes=homes_for(shelf.user))
+        try:
+            if case == "map":
+                guest.until("guest room", lambda _: MUTATORS in listed(guest.client))
+                host.click(140, 434)
+                host.key(HOME)
+                host.click(502, 411)
+                get(guest, "oa.get-map", (MAPS, "Glen", "Ridge Isles"), shelf.user / "Maps" / MAPS / "oamap.yaml")
+            else:
+                get(guest, "oa.get-mutators", (MUTATOR, MUTATOR_TITLE),
+                    shelf.user / "Mutators" / MUTATOR / "oamut.yaml", host, registry)
+
+                def agreed(_):
+                    host.game.take_output()
+                    return "Kingdoms guest loadout agrees" in host.game.lines
+
+                host.until("guest agreement after download", agreed)
+                host.until("waiting line gone", lambda _: "oa.mutators.waiting" not in listed(host.client))
+            expect("guest picture", guest.client.canvas["rect"], rect)
+        except Failure:
+            for player in (host, guest):
+                player.game.take_output()
+                print({k: c["text"] for k, c in listed(player.client).items() if k.startswith("oa.")}, flush=True)
+                useful = [line for line in player.game.lines if " frame " not in line]
+                print("\n".join(useful[-22:]), flush=True)
+            raise
+
+
+def main(tool, game, root):
+    """Install both releases on the host only and use isolated guest folders."""
+    mutator = next(package for package in room_packages(root / "packages") if package[1] == "oamut")
+    with closing(packs.PackRegistry(tool, root / "registry", others=(mutator,))) as registry:
+        publish(registry, map_source(tool, root), 1)
+        host = Shelf(game, root / "host", None)
+        registry.add_to(host.user)
+        for kind, package in (("mutators", MUTATOR), ("maps", MAPS)):
+            host.walk(f"installed {package}", BOOKS, REFRESH, f"library.tab.{kind}",
+                      f"library.row.{packs.REGISTRY}.{package}", GET)
+            expect(f"host installed {package}", (host.user / kind.capitalize() / package).is_dir(), True)
+        failures = []
+        cases = ["keys", "map", "mutator"]
+        if sys.platform != "win32":  # The stock transfer check uses symbolic links.
+            cases.append("stock")
+        for index, size in enumerate(("640x480", "1920x1080")):
+            for pair, case in enumerate(cases, len(cases) * index):
+                print(size, case, flush=True)
+                try:
+                    check(game, root, host.user, registry, size, pair, case)
+                except Failure as error:
+                    failures.append(f"{size} {case}: {error}")
+                    print(failures[-1], flush=True)
+        if failures:
+            sys.exit("\n".join(failures))
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(prefix="oa-kingdoms-room-missing-") as scratch:
+        main(*sys.argv[1:], Path(scratch))

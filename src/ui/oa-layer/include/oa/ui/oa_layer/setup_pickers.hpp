@@ -20,6 +20,8 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <cstddef>
+#include <span>
 
 namespace oa::ui::oa_layer {
 
@@ -35,6 +37,21 @@ inline constexpr std::string_view setup_maps_control = "more-maps";
 inline constexpr std::string_view setup_brain_control = "brain.";
 /// A seat whose button opens the short menu.
 inline constexpr std::string_view setup_seat_control = "brain-seat.";
+
+/// The most mutators the Mutators card names one by one; past them it
+/// reads "and N more".
+inline constexpr std::size_t mutators_card_rows = 6;
+
+/// Makes the Mutators button's card: a title that counts the mutators on, each by
+/// name in the order they apply (one this machine lacks marked "not
+/// installed"), "and N more" past mutators_card_rows, and a line on what a
+/// press does.
+///
+/// @param items the mutators on, in the order they apply
+/// @param host the player can change the set; otherwise a press reads it
+/// @return the card, its arrow not yet pointed
+[[nodiscard]] oa::ui::kit::HoverCardLook
+mutators_card(std::span<const oa::app::MutatorsCardItem> items, bool host);
 
 /// Opens the mutator picker on the layer, over the screen of the game shown.
 ///

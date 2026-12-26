@@ -24,10 +24,12 @@
 #include "oa/app/runtime.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/formats/png.hpp"
+#include "oa/netgame/presence.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/ui/first_run/first_run.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
 #include "oa/ui/frontend_multiplayer/get_map.hpp"
+#include "oa/ui/frontend_multiplayer/lobby.hpp"
 #include "oa/ui/frontend_multiplayer/panel.hpp"
 #include "oa/ui/frontend_multiplayer/screens.hpp"
 #include "oa/ui/kit/layout.hpp"
@@ -36,6 +38,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -372,6 +375,82 @@ void Runtime::check_guest_mutators() {
     std::cout << "guest mutators check: in rooms laid out as mods lay theirs out the button "
                  "meets no control and not the Enhanced Mode switch, and returns"
               << std::endl;
+    // Give the guest a host pack between two network polls. Let the room
+    // disable View Map itself and the layer read the new offer on each step.
+    constexpr CheckWindow missing_windows[] = {{640, 480}, {1920, 1080}};
+    for (const CheckWindow& window : missing_windows) {
+        const std::string size = set_window(window);
+        mp::Lobby& lobby = mp::multiplayer_lobby();
+        const auto host = mp::lobby_host_slot(lobby);
+        require(host != mp::kNoSlot, "the host has no seat");
+        auto* info = mp::slot_info(lobby, host);
+        const auto previous = *info;
+        const auto records = lobby.presence_records;
+        constexpr char pack_map[] = "isle_of_ashes@archipelago";
+        std::memcpy(info->map_name, pack_map, sizeof pack_map);
+        ++info->map_hash;
+        oa::netgame::PresenceRecord record;
+        record.map_pack = oa::netgame::PresenceMapPack{
+            "archipelago", 3, {}, "example-maps", "http://127.0.0.1:1/maps.yaml", "Isles", "1.2"
+        };
+        auto& peer = lobby.presence_records;
+        std::size_t written = 0;
+        require(
+            oa::netgame::encode_presence(
+                record, peer.peer[host], sizeof peer.peer[host], &written
+            ) == oa::netgame::WireError::ok,
+            "the host's pack did not fit its record"
+        );
+        peer.peer_size[host] = static_cast<uint16_t>(written);
+        peer.peer_id[host] = mp::slot_player(lobby, host).player_id;
+        mp::Panel& panel = mp::multiplayer_panel();
+        mp::lobby_update_status(lobby, panel);
+        require(mp::panel_control(panel, "MAP")->grayed, "View Map is still enabled");
+        mp::multiplayer_set_battle_room_focus(mp::panel_find(panel, "MESSAGE"));
+        oa_layer().tick();
+        const auto tap = [&](SDL_Keycode key, SDL_Scancode scan, SDL_Keymod mod) {
+            SDL_Event event{};
+            event.type = SDL_EVENT_KEY_DOWN;
+            event.key.key = key;
+            event.key.scancode = scan;
+            event.key.mod = mod;
+            event.key.down = true;
+            dispatch_event(event, running);
+            event.type = SDL_EVENT_KEY_UP;
+            event.key.down = false;
+            dispatch_event(event, running);
+            require(running, "a key ended the run");
+            oa_layer().tick();
+        };
+        const auto marked = [&](std::string_view name) {
+            return require_named(name, std::string(name) + " is missing at " + size).focus_shown;
+        };
+        const auto limit = mp::multiplayer_battle_room_controls().size();
+        for (std::size_t step = 0; step < limit && !marked("oa.get-map"); ++step)
+            tap(SDLK_TAB, SDL_SCANCODE_TAB, SDL_KMOD_NONE);
+        require(marked("oa.get-map"), "Tab never marked GET MAP at " + size);
+        capture("guest-mutators-get-map-" + size + ".png");
+        tap(SDLK_TAB, SDL_SCANCODE_TAB, SDL_KMOD_NONE);
+        require(marked(kView) && !marked("oa.get-map"), "Tab missed Mutators at " + size);
+        tap(SDLK_TAB, SDL_SCANCODE_TAB, SDL_KMOD_NONE);
+        require(mp::multiplayer_battle_room_focus() > 0, "Tab did not return to the room");
+        tap(SDLK_TAB, SDL_SCANCODE_TAB, SDL_KMOD_SHIFT);
+        require(marked(kView), "Shift+Tab missed Mutators at " + size);
+        tap(SDLK_TAB, SDL_SCANCODE_TAB, SDL_KMOD_SHIFT);
+        require(marked("oa.get-map") && !marked(kView), "Shift+Tab missed GET MAP at " + size);
+        tap(SDLK_RETURN, SDL_SCANCODE_RETURN, SDL_KMOD_NONE);
+        LayerScreen* add = oa_layer().find("add-registry");
+        require(add != nullptr, "Return on GET MAP did not offer Add registry");
+        oa_layer().close(add);
+        *info = previous;
+        lobby.presence_records = records;
+        mp::lobby_update_status(lobby, panel);
+        oa_layer().tick();
+        require(!named("oa.get-map"), "GET MAP stayed once the map returned");
+        std::cout << "guest mutators check: " << size
+                  << " Tab and Shift+Tab reach GET MAP and Mutators, Return offers Add registry"
+                  << std::endl;
+    }
     std::cout << "guest mutators check: passed" << std::endl;
 }
 

@@ -306,15 +306,24 @@ struct LanRoom::Room : MatchState {
                std::ranges::any_of(maps, [&](const auto& item) { return same_name(name, item); });
     }
 
+    std::function<std::optional<wire::PresenceMapPack>(std::string_view)> installed_pack{};
+    bool lacking{};    ///< the last build of the host's list failed
+    bool wrong_pack{}; ///< this guest has another release of the selected pack
+
+    /// A guest must have the selected pack before it can mark itself ready.
+    bool missing_pack() const {
+        if (hosting)
+            return false;
+        const std::string_view name(info[host_seat].map_name);
+        const auto split = oa::data::map_pack::split_pack_map_name(name);
+        return split && (wrong_pack || !installed(name));
+    }
+
     /// Takes back the ready mark of a guest without the map pack the host chose.
     /// No player sends a pack, so the battle could not start on this machine.
     /// @return true when the guest was ready
-    bool unready_without_pack() {
-        if (hosting || !(info[local].session_flags & ready) ||
-            !oa::data::map_pack::split_pack_map_name(info[host_seat].map_name) ||
-            std::ranges::any_of(maps, [&](const auto& item) {
-                return same_name(info[host_seat].map_name, item);
-            }))
+    bool unready_without_packages() {
+        if (hosting || !(info[local].session_flags & ready) || (!lacking && !missing_pack()))
             return false;
         set_own_ready(false);
         if (stage == LanStage::ready)
@@ -1162,6 +1171,24 @@ struct LanRoom::Room : MatchState {
                 field, own_mutators, oa::formats::oamut::ClashMode::replace
             );
         }
+        if (installed_pack && oa::data::map_pack::split_pack_map_name(info[local].map_name)) {
+            if (auto pack = installed_pack(info[local].map_name)) {
+                mut::presence_keep_field(
+                    record,
+                    &wire::PresenceRecord::map_pack,
+                    std::move(*pack),
+                    mut::OversizedField::refused,
+                    [](wire::PresenceMapPack& value) {
+                        value.name.clear();
+                        value.version.clear();
+                        value.descriptor_url.clear();
+                    }
+                );
+                // A long list has priority over the optional map field.
+                if (!mut::presence_accepts(record, mut::OversizedField::refused))
+                    record.map_pack.reset();
+            }
+        }
         return send_agreement(record, to);
     }
 
@@ -1196,10 +1223,25 @@ struct LanRoom::Room : MatchState {
         }
     }
 
+    /// Recheck only when the host changes the map or its record, or the guest installs one.
+    void check_pack() {
+        wrong_pack = false;
+        if (hosting || !installed_pack || !peer_room[host_seat])
+            return;
+        const auto& pack = peer_room[host_seat]->map_pack;
+        const std::string_view name(info[host_seat].map_name);
+        const auto split = oa::data::map_pack::split_pack_map_name(name);
+        if (pack && split && split->id == pack->key) {
+            const auto here = installed_pack(name);
+            wrong_pack = !here || here->sha256 != pack->sha256;
+        }
+    }
+
     /// A guest builds the host's list and answers the host with what it built.
     bool take_host_agreement(const wire::PresenceRecord& host) {
         compare_identity(host, "The host");
         played.clear();
+        lacking = false;
         auto reply = identity_record();
         if (host.mutators) {
             wire::PresenceLoadoutAssembly assembly;
@@ -1222,12 +1264,14 @@ struct LanRoom::Room : MatchState {
                     if (code == 0 || state.index != wire::presence_mutator_index_none)
                         continue;
                     state.index = static_cast<uint8_t>(at);
-                    if (problem.empty())
-                        problem =
-                            (code == 1
-                                 ? "This machine does not have the host's mutator "
-                                 : "This machine has another release of the host's mutator ") +
-                            assembly.mutators[at].id + ".";
+                    lacking = true;
+                    const auto reason =
+                        (code == 1 ? "This machine does not have the host's mutator "
+                                   : "This machine has another release of the host's mutator ") +
+                        assembly.mutators[at].id + ".";
+                    out << reason << '\n';
+                    if (!installed_pack && problem.empty())
+                        problem = reason;
                 }
                 state.phase =
                     build.ok ? mut::RoomMutatorPhase::built : mut::RoomMutatorPhase::lacking;
@@ -1238,8 +1282,14 @@ struct LanRoom::Room : MatchState {
             reply.mutators = mut::presence_state_field(state, mut::PartialList::lacking);
         }
         peer_room[host_seat] = host;
+        check_pack();
+        if (unready_without_packages() && !publish())
+            return false;
         out << "Kingdoms host loadout: " << (host.mod ? host.mod->id : std::string{"no mod"})
-            << ", " << played.size() << " mutators" << (problem.empty() ? ", taken" : ", refused")
+            << ", " << played.size() << " mutators"
+            << (lacking           ? ", waiting"
+                : problem.empty() ? ", taken"
+                                  : ", refused")
             << '\n';
         return send_agreement(reply, game.players[host_seat].directplay_id) && problem.empty();
     }
@@ -1255,7 +1305,7 @@ struct LanRoom::Room : MatchState {
         compare_identity(guest, "The other player");
         if (!own_mutators.empty() && problem.empty()) {
             const auto& field = guest.mutators;
-            if (!field->built) {
+            if (!field->built && !installed_pack) {
                 std::string named = "this game's mutators";
                 if (field->index < own_mutators.size())
                     named = own_mutators[field->index].manifest.id;
@@ -1263,7 +1313,11 @@ struct LanRoom::Room : MatchState {
             }
         }
         peer_room[from] = guest;
-        out << "Kingdoms guest loadout " << (problem.empty() ? "agrees" : "differs") << '\n';
+        out << "Kingdoms guest loadout "
+            << (guest.mutators && !guest.mutators->built ? "waiting"
+                : problem.empty()                        ? "agrees"
+                                                         : "differs")
+            << std::endl;
         return problem.empty();
     }
 
@@ -1341,7 +1395,9 @@ struct LanRoom::Room : MatchState {
             if (!other_person(slot))
                 continue;
             if (engine_seat[slot]) {
-                arrived = arrived && peer_room[slot].has_value();
+                const auto& guest = peer_room[slot];
+                arrived = arrived && guest && answers_last_list(*guest) &&
+                          (!guest->mutators || guest->mutators->built);
                 continue;
             }
             if (oa::data::map_pack::split_pack_map_name(info[local].map_name))
@@ -2703,7 +2759,8 @@ struct LanRoom::Room : MatchState {
         }
         if (!hosting && stage >= LanStage::groups && stage < LanStage::starting &&
             lobby::net_take_host_map(own, host)) {
-            (void)unready_without_pack();
+            check_pack();
+            (void)unready_without_packages();
             records::net_send_player_setup(match);
             if (!flush())
                 return false;
@@ -2796,6 +2853,43 @@ void LanRoom::set_loadout(
     room->profile = profile;
     room->own_mutators.assign(mutators.begin(), mutators.end());
     room->mutators_folder = folder;
+}
+
+void LanRoom::offer_packages(
+    std::function<std::optional<wire::PresenceMapPack>(std::string_view)> pack
+) {
+    room->installed_pack = std::move(pack);
+}
+
+const wire::PresenceRecord* LanRoom::host_loadout() const {
+    const auto& host = room->peer_room[room->host_seat];
+    return !room->hosting && host ? &*host : nullptr;
+}
+
+bool LanRoom::missing_mutators() const {
+    return room->lacking;
+}
+
+bool LanRoom::missing_pack() const {
+    return room->missing_pack();
+}
+
+bool LanRoom::recheck_loadout() {
+    const auto* host = host_loadout();
+    return !host || room->take_host_agreement(*host);
+}
+
+std::pair<std::string, std::string> LanRoom::waiting_for_mutators() const {
+    if (room->hosting)
+        for (uint8_t slot = Room::remote; slot < seat_limit; ++slot) {
+            const auto& guest = room->peer_room[slot];
+            if (!guest || !room->other_person(slot) || !guest->mutators || guest->mutators->built ||
+                guest->mutators->index >= room->own_mutators.size())
+                continue;
+            const auto& manifest = room->own_mutators[guest->mutators->index].manifest;
+            return {player_name(slot), manifest.name.empty() ? manifest.id : manifest.name};
+        }
+    return {};
 }
 
 std::string LanRoom::resend_loadout() {
@@ -3124,8 +3218,9 @@ void LanRoom::bind_map_scripts(std::function<bool(std::string_view)> has_script)
 
 void LanRoom::set_maps(std::span<const std::string> maps) {
     room->maps = maps;
+    room->check_pack();
     // The next poll tells the others.
-    if (room->unready_without_pack())
+    if (room->unready_without_packages())
         room->recoloured = true;
 }
 
@@ -3181,7 +3276,9 @@ std::string LanRoom::choose_map(std::string_view name) {
     if (r.stage == LanStage::ready)
         r.stage = LanStage::seated;
     r.began = sock::host_now_ms(&r.socket);
-    if (!r.advertise_map() || !r.publish())
+    if (!r.advertise_map() || !r.publish() ||
+        (r.installed_pack && oa::data::map_pack::split_pack_map_name(current) &&
+         !r.send_host_agreements()))
         return "Could not send the selected map.";
     return {};
 }
@@ -3446,6 +3543,8 @@ std::string LanRoom::toggle_guest_ready() {
         if (differ && !room->engine_seat[room->host_seat])
             return {};
     }
+    if (room->lacking || room->missing_pack())
+        return {};
     lobby::net_toggle_seat_ready(own);
     // The computer players of a machine are ready when its player is.
     room->set_own_ready(own.session_flags & ready);

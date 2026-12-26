@@ -7,7 +7,7 @@
 
 #include "map_packs.hpp"
 #include "oa/app/content/service.hpp"
-#include "oa/app/package_install/origin.hpp"
+#include "oa/app/content/room_packages.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/netgame/presence.hpp"
 
@@ -106,35 +106,12 @@ oa::ui::frontend_multiplayer::LobbyMapSource pack_map_source(Runtime& runtime) {
         const PackMap* map = runtime.mounted_pack_map();
         if (out == nullptr || map == nullptr)
             return false;
-        std::optional<package_install::Origin> origin;
-        try {
-            origin = package_install::read_origin(map->folder);
-        } catch (const std::exception&) {
-            // A record that cannot be read is no record.
-        }
-        if (!origin || origin->kind != package_install::OriginKind::catalogue || !origin->sha256 ||
-            origin->release < 1 || origin->release > std::numeric_limits<uint32_t>::max())
+        const auto pack = oa::app::content::room::map_record(
+            *map, runtime.content_ ? runtime.content_service().snapshot().get() : nullptr
+        );
+        if (!pack)
             return false;
-        oa::netgame::PresenceMapPack pack;
-        pack.key = map->id;
-        pack.release = static_cast<uint32_t>(origin->release);
-        pack.sha256 = *origin->sha256;
-        pack.registry = origin->registry;
-        // Empty for a built-in registry, one added from a file, and one no
-        // longer in effect.
-        if (runtime.content_) {
-            const std::shared_ptr<const content::Snapshot> snapshot =
-                runtime.content_service().snapshot();
-            if (snapshot != nullptr)
-                for (const content::RegistryView& view : snapshot->registries)
-                    if (view.registry.descriptor.id == pack.registry) {
-                        pack.descriptor_url = view.registry.url;
-                        break;
-                    }
-        }
-        pack.name = map->pack_name;
-        pack.version = map->pack_version;
-        *out = std::move(pack);
+        *out = *pack;
         return true;
     };
     return source;

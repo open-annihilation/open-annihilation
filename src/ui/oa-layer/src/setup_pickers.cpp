@@ -28,6 +28,7 @@
 #include "oa/ui/brain_picker/screen.hpp"
 #include "oa/ui/brain_picker/text.hpp"
 #include "oa/ui/key_bindings/dispatcher.hpp"
+#include "oa/ui/kit/components_more.hpp"
 #include "oa/ui/kit/controls.hpp"
 #include "oa/ui/kit/text.hpp"
 #include "oa/ui/library/prerequisites.hpp"
@@ -36,6 +37,9 @@
 #include "oa/ui/mutator_picker/screen.hpp"
 #include "oa/ui/mutator_picker/text.hpp"
 #include "oa/ui/oa_layer/picker_lists.hpp"
+#include "oa/ui/oa_layer/room_packages.hpp"
+
+#include <SDL3/SDL_timer.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -86,6 +90,15 @@ constexpr std::string_view seat_menu_name = "brain-menu";
 
 /// The words of the Mutators button: the Library's name for them.
 constexpr std::string_view kMutatorsWords = library::words::tab_mutators;
+
+constexpr std::string_view word_card_off = "No mutators on";
+constexpr std::string_view word_card_one = "1 mutator on";
+constexpr std::string_view word_card_count = "{count} mutators on";
+constexpr std::string_view word_card_more = "and {count} more";
+constexpr std::string_view word_card_lacking = "not installed";
+constexpr std::string_view word_card_order = "Applied in this order.";
+constexpr std::string_view word_card_change = "Click to change.";
+constexpr std::string_view word_card_read = "Click to read.";
 
 /// The words of a seat's brain button: the Library's name for them, which
 /// fits beside a room's row where the picker's title does not.
@@ -1946,9 +1959,12 @@ struct SetupButton {
     kit::Rect place{};     ///< where it stands, in the front end's picture's pixels
     std::string control{}; ///< the control's name, for automation
     std::string caption{}; ///< its words
-    bool brain{};          ///< a seat's brain button; otherwise the Mutators button
-    bool drawn{};          ///< the game draws it
-    SetupSeat seat{};      ///< the seat a brain button is for
+    bool offer{};          ///< the setup's download or status
+    bool label{};
+    std::optional<int32_t> progress{};
+    bool brain{};     ///< a seat's brain button; otherwise the Mutators button
+    bool drawn{};     ///< the game draws it
+    SetupSeat seat{}; ///< the seat a brain button is for
 
     /// Tells whether two buttons draw and answer alike.
     ///
@@ -1958,7 +1974,8 @@ struct SetupButton {
         return place.x == other.place.x && place.y == other.place.y &&
                place.width == other.place.width && place.height == other.place.height &&
                control == other.control && caption == other.caption && brain == other.brain &&
-               drawn == other.drawn && seat.slot == other.seat.slot;
+               drawn == other.drawn && seat.slot == other.seat.slot && offer == other.offer &&
+               label == other.label && progress == other.progress;
     }
 };
 
@@ -2009,6 +2026,11 @@ class SetupButtonsScreen final : public LayerScreen {
         bool same = buttons.size() == buttons_.size();
         for (std::size_t index = 0; same && index < buttons.size(); ++index)
             same = buttons[index].same_as(buttons_[index]);
+        if (tip_ && (shown.card_items != shown_.card_items || shown.waiting != shown_.waiting ||
+                     shown.host != shown_.host))
+            ++revision_;
+        if (shown.focused_button != shown_.focused_button)
+            ++revision_;
         shown_ = std::move(shown);
         if (same) {
             for (std::size_t index = 0; index < buttons.size(); ++index)
@@ -2017,6 +2039,8 @@ class SetupButtonsScreen final : public LayerScreen {
         }
         buttons_ = std::move(buttons);
         interaction_ = {};
+        timer_ = {};
+        tip_.reset();
         ++revision_;
     }
 
@@ -2046,7 +2070,7 @@ class SetupButtonsScreen final : public LayerScreen {
 
     [[nodiscard]] bool covers_point(kit::Point at) const override {
         for (const kit::Control& control : display_list().controls)
-            if (kit::contains(control.rect, at))
+            if (control.enabled && kit::contains(control.rect, at))
                 return true;
         return false;
     }
@@ -2105,10 +2129,35 @@ class SetupButtonsScreen final : public LayerScreen {
             const kit::ControlId id = static_cast<kit::ControlId>(index + 1);
             const kit::Rect at = frame_to_points(view_, button.place);
             const kit::Rect place{at.x - bounds.x, at.y - bounds.y, at.width, at.height};
+            if (button.label) {
+                if (button.progress) {
+                    room::add_progress(list, place, *button.progress, id, button.control);
+                } else if (const auto* fonts = layer_.screen_fonts()) {
+                    kit::Item ground;
+                    ground.role = kit::Role::fill;
+                    ground.rect = place;
+                    ground.colour = kit::colour::panel;
+                    list.items.push_back(std::move(ground));
+                    room::add_line(
+                        list,
+                        place,
+                        button.caption,
+                        kit::cut_to_width(
+                            *fonts, kit::FontRole::small, button.caption, place.width
+                        ),
+                        kit::colour::text,
+                        id,
+                        button.control
+                    );
+                }
+                continue;
+            }
             kit::ButtonLook look;
             look.caption = button.caption;
             // The room's Mutators button stands on the panel's own picture.
-            if (!button.brain) {
+            if (button.offer) {
+                look.style = kit::ButtonStyle::accent;
+            } else if (!button.brain) {
                 look.style = kit::ButtonStyle::filled;
                 look.font = kit::FontRole::regular;
                 look.oa_mark = true;
@@ -2119,13 +2168,65 @@ class SetupButtonsScreen final : public LayerScreen {
             // The game's own picture of it stands there; the layer keeps the control.
             if (button.drawn)
                 list.items.pop_back();
+            else if (button.offer && shown_.focused_button == button.control)
+                kit::add_focus_ring(list, place, false);
+        }
+        if (tip_) {
+            auto rect = tip_rect_;
+            rect.x -= bounds.x;
+            rect.y -= bounds.y;
+            kit::add_hover_card(list, rect, *tip_);
+            kit::add_hover_card_lines(
+                list,
+                rect,
+                *tip_,
+                "battleroom.tip.line.",
+                static_cast<kit::ControlId>(buttons_.size() + 1)
+            );
         }
         return list;
     }
 
-    [[nodiscard]] kit::Interaction interaction() const override { return interaction_; }
+    [[nodiscard]] kit::Interaction interaction() const override {
+        // The game walks its own controls and these buttons as one Tab order.
+        auto current = interaction_;
+        if (shown_.buttons_drawn) {
+            current.focused = kit::no_control;
+            for (std::size_t index = 0; index < buttons_.size(); ++index)
+                if (buttons_[index].control == shown_.focused_button)
+                    current.focused = static_cast<kit::ControlId>(index + 1);
+            current.focus_shown = current.focused != kit::no_control;
+            current.pointer_hid_ring = false;
+        }
+        return current;
+    }
 
-    LayerAnswer tick() override { return LayerAnswer::none; }
+    LayerAnswer tick() override {
+        const bool open = tip_.has_value();
+        if (layer_.modal_shown(false))
+            interaction_.hovered = kit::no_control;
+        const auto hovered = interaction_.hovered;
+        const bool over = hovered > 0 && static_cast<std::size_t>(hovered) <= buttons_.size() &&
+                          buttons_[hovered - 1].control == setup_mutators_control;
+        if (kit::hover_card_due(timer_, over ? hovered : kit::no_control, SDL_GetTicks())) {
+            if (const auto* fonts = layer_.screen_fonts()) {
+                tip_ = mutators_card(shown_.card_items, shown_.host);
+                if (!shown_.waiting.empty())
+                    tip_->block.push_back(shown_.waiting);
+                const auto anchor = frame_to_points(view_, shown_.mutators_button);
+                const auto size = kit::hover_card_size(*fonts, *tip_);
+                tip_rect_ = kit::hover_card_rect(anchor, view_.frame.area, size);
+                tip_->arrow = tip_rect_.y > anchor.y ? kit::Side::top : kit::Side::bottom;
+                tip_->arrow_at = anchor.x + anchor.width / 2 - tip_rect_.x;
+            }
+        } else {
+            tip_.reset();
+        }
+        if (open == tip_.has_value())
+            return LayerAnswer::none;
+        ++revision_;
+        return LayerAnswer::redraw;
+    }
 
     [[nodiscard]] uint64_t revision() const override { return revision_; }
 
@@ -2138,8 +2239,8 @@ class SetupButtonsScreen final : public LayerScreen {
     /// @param placed_on the view the buttons are placed on
     /// @return the rectangle; empty without a button
     [[nodiscard]] kit::Rect bounds_of(const LayerView& placed_on) const {
-        kit::Rect bounds{};
-        bool any = false;
+        kit::Rect bounds = tip_ ? tip_rect_ : kit::Rect{};
+        bool any = tip_.has_value();
         for (const SetupButton& button : buttons_) {
             const kit::Rect at = frame_to_points(placed_on, button.place);
             if (at.width <= 0 || at.height <= 0)
@@ -2173,6 +2274,11 @@ class SetupButtonsScreen final : public LayerScreen {
             return;
         }
         const GameSurface game = layer_.game();
+        if (button.offer) {
+            if (!button.label && game.get_room_package)
+                game.get_room_package(game.context, button.control);
+            return;
+        }
         if (button.brain) {
             BrainPickerRequest request;
             request.setup = brain_setup(shown_.kind);
@@ -2214,10 +2320,52 @@ class SetupButtonsScreen final : public LayerScreen {
     SetupShown shown_{};                 ///< the setup the buttons are of
     std::vector<SetupButton> buttons_{}; ///< the buttons, in the order the game gave them
     kit::Interaction interaction_{};     ///< the pointer's hover and press
-    uint64_t revision_{};                ///< counts what changes the drawing
+    kit::HoverTimer timer_{};            ///< how long the pointer has rested on Mutators
+    std::optional<kit::HoverCardLook> tip_{};
+    kit::Rect tip_rect_{};
+    uint64_t revision_{}; ///< counts what changes the drawing
 };
 
 } // namespace
+
+kit::HoverCardLook mutators_card(std::span<const oa::app::MutatorsCardItem> items, bool host) {
+    const auto shown = [](std::string_view english) {
+        return std::string(oa::data::languages::interface_text(english));
+    };
+    kit::HoverCardLook look;
+    look.arrow = kit::Side::none;
+    if (items.empty()) {
+        look.title = shown(word_card_off);
+    } else {
+        look.title = shown(items.size() == 1 ? word_card_one : word_card_count);
+        constexpr std::string_view count_holder = "{count}";
+        if (const std::size_t at = look.title.find(count_holder); at != std::string::npos)
+            look.title.replace(at, count_holder.size(), std::to_string(items.size()));
+    }
+    const std::size_t named = std::min(items.size(), mutators_card_rows);
+    for (std::size_t at = 0; at < named; ++at) {
+        kit::HoverCardRow row;
+        row.label = std::to_string(at + 1);
+        row.value = items[at].name;
+        if (items[at].lacking) {
+            row.value += ": " + shown(word_card_lacking);
+            row.value_colour = kit::colour::lock;
+        }
+        look.rows.push_back(std::move(row));
+    }
+    if (items.size() > named) {
+        kit::HoverCardRow more;
+        more.value = shown(word_card_more);
+        constexpr std::string_view count_holder = "{count}";
+        if (const std::size_t at = more.value.find(count_holder); at != std::string::npos)
+            more.value.replace(at, count_holder.size(), std::to_string(items.size() - named));
+        look.rows.push_back(std::move(more));
+    }
+    if (!items.empty())
+        look.block.push_back(shown(word_card_order));
+    look.block.push_back(shown(host ? word_card_change : word_card_read));
+    return look;
+}
 
 bool open_mutator_picker(OaLayer& layer, MutatorPickerRequest request) {
     if (match_shown(layer))
@@ -2315,6 +2463,16 @@ void keep_setup_pickers(OaLayer& layer) {
             button.caption = std::string(oa::data::languages::interface_text(kBrainWords));
             button.brain = true;
             button.seat = seat;
+            buttons.push_back(std::move(button));
+        }
+        for (const auto& offer : shown.offers) {
+            SetupButton button;
+            button.place = offer.place;
+            button.caption = offer.caption;
+            button.control = offer.control;
+            button.offer = true;
+            button.label = !offer.button;
+            button.progress = offer.progress;
             buttons.push_back(std::move(button));
         }
     }

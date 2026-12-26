@@ -19,6 +19,7 @@
 #include <functional>
 #include <iosfwd>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -231,6 +232,22 @@ class LanRoom {
         const std::filesystem::path& folder,
         std::function<bool()> files_differ = {}
     );
+    /// Lets a guest stay and fetch missing releases. The callback reads the
+    /// selected map's installed origin, if it has one.
+    void offer_packages(
+        std::function<std::optional<oa::netgame::PresenceMapPack>(std::string_view)> pack
+    );
+    /// The room record a guest last received. Null before it arrives or on a host.
+    [[nodiscard]] const oa::netgame::PresenceRecord* host_loadout() const;
+    /// True while the guest cannot build the host's list.
+    [[nodiscard]] bool missing_mutators() const;
+    /// The first guest waiting for a mutator and its name, or two empty strings.
+    [[nodiscard]] std::pair<std::string, std::string> waiting_for_mutators() const;
+    /// Rebuild the host's list after an installation and send the new answer.
+    [[nodiscard]] bool recheck_loadout();
+    /// Whether the selected pack release is absent, including an older local release.
+    [[nodiscard]] bool missing_pack() const;
+
     /// Sends the list `set_loadout` holds now to the guests already seated,
     /// each of whom must build it before the host can start.
     ///

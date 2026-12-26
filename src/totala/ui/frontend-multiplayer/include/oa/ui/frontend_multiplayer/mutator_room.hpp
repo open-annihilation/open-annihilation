@@ -58,23 +58,11 @@ namespace oa::ui::frontend_multiplayer {
     std::string_view line, int32_t width, const std::function<int32_t(std::string_view)>& measure
 );
 
-/// One mutator a seated player does not have.
-struct PlayerLack {
-    std::string player{}; ///< the player's name
-    std::string name{};   ///< the mutator's name
-};
-
 /// One line per lack: "*** {player} does not have {name}."
 ///
 /// @param lacks the lacks, in the order to post
 /// @return the lines
 [[nodiscard]] std::vector<std::string> lacking_lines(std::span<const PlayerLack> lacks);
-
-/// The line beside START: "Waiting for {player}: {name}".
-///
-/// @param lack the player and the mutator
-/// @return the line
-[[nodiscard]] std::string start_reason(const PlayerLack& lack);
 
 /// A small line just before START.
 ///
@@ -148,63 +136,5 @@ struct GuestLack {
 /// @return the lines, in the order they are posted
 [[nodiscard]] std::vector<std::string>
 guest_lack_lines(std::span<const std::string> before, std::span<const GuestLack> lacking);
-
-/// The line in READY's place: "Ready once {name} is here".
-///
-/// @param name the mutator READY is waiting on
-/// @return the line
-[[nodiscard]] std::string guest_ready_line(std::string_view name);
-
-/// What GET MUTATORS shows a guest, from the host's list in the host's order.
-///
-/// The first item that is not already here decides. `waiting_for_catalogue`
-/// decides `none` until that catalogue is read, and a later item is not
-/// consulted. An empty list, or one this machine already has, is `none`.
-enum class GetMutators : uint8_t {
-    none,          ///< no line of its own: the summary names the set
-    get,           ///< the button, and the summary
-    downloading,   ///< the bar, and "Getting {name}: {percent}%"
-    failed,        ///< the button again, and "{name}: {problem}"
-    gone,          ///< "{name}: not offered."
-    downloads_off, ///< "{registry}: downloads off."
-};
-
-/// Decides what GET MUTATORS shows from each item's fetch state.
-///
-/// The first item that is not `have` decides, in the host's order. `get` and
-/// `other_release_get` give `get`. `gone` and `other_release_gone` give
-/// `gone`. `waiting_for_catalogue` gives `none`. `downloading`, `failed` and
-/// `downloads_off` give the state of the same name. An empty list, or one
-/// of `have` only, gives `none`.
-///
-/// @param states each item's fetch state, in the host's order
-/// @return the state
-[[nodiscard]] GetMutators get_mutators_state(std::span<const MutatorFetch> states) noexcept;
-
-/// Returns the line GET MUTATORS shows for a state, in the language shown.
-///
-/// `none` and `get` have no line of their own: the summary names the set.
-/// The percent is kept between 0 and 100. A known failure is a short phrase,
-/// then translated. A registry left empty says that downloads are off.
-///
-/// @param state the state
-/// @param name the mutator the deciding item names
-/// @param percent how much of that download has arrived
-/// @param problem why the last try failed, in English
-/// @param registry the registry the deciding item used, by name or by id
-/// @return the line; empty for none and get
-[[nodiscard]] std::string get_mutators_text(
-    GetMutators state,
-    std::string_view name,
-    int32_t percent,
-    std::string_view problem,
-    std::string_view registry
-);
-
-/// Tells whether GET MUTATORS is on the button row.
-///
-/// @param state the state
-/// @return true for get and failed
-[[nodiscard]] bool get_mutators_button_shown(GetMutators state) noexcept;
 
 } // namespace oa::ui::frontend_multiplayer

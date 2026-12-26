@@ -25,6 +25,7 @@ if(OA_BUILD_PLATFORM)
     src/overlays.cpp
     src/picker_lists.cpp
     src/registry_screen.cpp
+    src/room_packages.cpp
     src/setup_pickers.cpp
     src/window_placement.cpp)
   add_library(oa::ui::oa_layer ALIAS oa-ui-oa-layer)

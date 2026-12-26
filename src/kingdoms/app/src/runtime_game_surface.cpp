@@ -25,6 +25,10 @@
 #include "oa/kingdoms/session/recording/game_file.hpp"
 #include "oa/ui/replay_shelf/share.hpp"
 #include "oa/app/package_install/inbox.hpp"
+#include "oa/app/package_install/oamap.hpp"
+#include "oa/data/map_pack/map_name.hpp"
+#include "oa/app/content/room_packages.hpp"
+#include "oa/ui/mutator_picker/prompts.hpp"
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/app/shell/expansion_entry.hpp"
 #include "oa/app/shell/game_surface.hpp"
@@ -98,6 +102,8 @@ namespace kit = oa::ui::kit;
 namespace layout = oa::ui::display_layout;
 namespace library = oa::ui::library;
 namespace oa_layer = oa::ui::oa_layer;
+namespace packages = oa::app::content::room;
+namespace mp = oa::ui::frontend_multiplayer;
 namespace replay_shelf = oa::ui::replay_shelf;
 using oa::app::GamePlace;
 using oa::app::ScreenInput;
@@ -715,6 +721,28 @@ struct OaScreens::Parts {
 
     // -- What the registries offer the Library
     void start_offers();
+
+    /// One visit to a network room. Downloads continue in the Library on leaving.
+    struct RoomOffers {
+        std::optional<oa::app::MapPacks> maps{};
+        std::optional<mp::HostPack> pack{};
+        mp::GetMap map_state{};
+        uint64_t download{};
+        std::string problem{};
+        std::vector<packages::TrackedFetch> tracks{};
+        std::vector<mp::HostMutatorFetch> rows{};
+        bool asked{};
+        bool retry{};
+        bool adding{};
+        bool refresh_asked{};
+    } room{};
+
+    /// Fills the room's download buttons and the lines explaining readiness.
+    void setup_offers(oa::app::SetupShown& shown);
+    /// Fetches the release behind the named button, checking the current catalogue.
+    void get_room_package(std::string_view control);
+    /// Offers a retry once per failed request, after the layer has laid out the room.
+    void offer_retry();
 
     /// Shares pictures with the registry and mirror questions.
     [[nodiscard]] oa_layer::RegistryHost registry_host();
@@ -1608,7 +1636,15 @@ oa::app::GameSurface OaScreens::Parts::game_surface() {
                 (parts.runtime.opponents && parts.runtime.opponents->current() == "selectgame"));
     };
     game.setup_shown = [](void* context, oa::app::SetupShown& shown) {
-        return room_setup_shown(of(context).runtime, shown);
+        auto& parts = of(context);
+        if (!room_setup_shown(parts.runtime, shown))
+            return false;
+        if (shown.kind == picker::Setup::multiplayer)
+            parts.setup_offers(shown);
+        return true;
+    };
+    game.get_room_package = [](void* context, std::string_view control) {
+        of(context).get_room_package(control);
     };
     game.chosen_mutators = [](void* context) { return picker_mutators(of(context).runtime); };
     game.set_mutators = [](void* context, std::vector<oa::ui::mutator_picker::Chosen> set) {
@@ -2053,6 +2089,8 @@ void OaScreens::Parts::host_library() {
                 return parts.perform(*result);
             if (parts.pictures)
                 parts.pictures->drop_all();
+            if (parts.room.maps)
+                parts.room.maps->refresh();
             refresh_room_maps(parts.runtime);
             return LayerAnswer::none;
         };
@@ -2661,6 +2699,18 @@ void OaScreens::Parts::Installer::changed(
 }
 
 bool OaScreens::Parts::take_in(const install::PackageKind& kind) {
+    if (runtime.in_room && runtime.lan && room.maps) {
+        if (kind.name == "oamap") {
+            room.maps->refresh();
+            refresh_room_maps(runtime);
+            runtime.room_stale = true;
+        }
+        if (kind.name == "oamut" && runtime.lan->missing_mutators()) {
+            if (!runtime.lan->recheck_loadout())
+                fail(runtime, "Could not send the guest's settings.");
+            runtime.room_stale = true;
+        }
+    }
     if (kind.name == "oalang")
         follow_interface_language(runtime);
     // The layout chosen may be the one that has just arrived.
@@ -2744,6 +2794,292 @@ void OaScreens::Parts::start_offers() {
     if (!folder.empty())
         folder /= content::pictures_folder_name;
     pictures = std::make_unique<content::PictureCache>(folder, &pause_pictures);
+}
+
+void OaScreens::offer_room_packages(LanRoom& lan) {
+    auto& parts = *parts_;
+    parts.room = {};
+    parts.room.maps.emplace(
+        packages_folder(parts.runtime) / std::string(install::oamap::maps_folder_name)
+    );
+    lan.offer_packages(
+        [&parts](std::string_view name) -> std::optional<oa::netgame::PresenceMapPack> {
+            const auto* map = parts.room.maps->find(name, true);
+            if (!map)
+                return {};
+            parts.start_offers();
+            return packages::map_record(
+                *map,
+                parts.offers.running() ? parts.offers.session().service().snapshot().get() : nullptr
+            );
+        }
+    );
+}
+
+void OaScreens::Parts::setup_offers(oa::app::SetupShown& shown) {
+    if (!room.maps || runtime.war_room_launch_active)
+        return;
+    auto& lan = *runtime.lan;
+    // The border above chat, the space under the map name, and the gap
+    // between the two shortcuts are clear of the room's own controls.
+    constexpr kit::Rect above{56, 241, 528, 21}, below{176, 440, 288, 23}, header{200, 2, 240, 18};
+    const auto line = [&](kit::Rect place, std::string name, std::string text) {
+        shown.offers.push_back({place, std::move(name), std::move(text)});
+    };
+    const auto offer = [&](kit::Rect place,
+                           const std::string& name,
+                           const std::string& text,
+                           std::string caption,
+                           bool bar,
+                           uint64_t done,
+                           uint64_t total) {
+        constexpr int32_t action_width = 160;
+        if (bar || !caption.empty()) {
+            kit::Rect action{place.x, place.y, action_width, place.height};
+            if (bar) {
+                const int32_t amount =
+                    total ? static_cast<int32_t>(
+                                std::min(done, total) * kit::question_progress_whole / total
+                            )
+                          : 0;
+                shown.offers.push_back({action, name + "-progress", {}, false, amount});
+            } else {
+                shown.offers.push_back({action, name, std::move(caption), true});
+                runtime.setup_stops.push_back(
+                    {"oa." + name, action.x, action.y, action.width, action.height}
+                );
+            }
+            place.x += action.width;
+            place.width -= action.width;
+        }
+        line(place, name + "-text", text);
+    };
+    if (shown.host) {
+        const auto [player, name] = lan.waiting_for_mutators();
+        if (!name.empty()) {
+            shown.waiting = mp::start_reason({player, name});
+            line(above, "mutators.waiting", shown.waiting);
+        }
+        return;
+    }
+    const auto* host = lan.host_loadout();
+    if (!host)
+        return;
+    const bool need_map = lan.missing_pack();
+    const bool need_set = lan.missing_mutators() && host->mutators;
+    if (!need_map) {
+        room.pack.reset();
+        room.adding = false;
+    }
+    if (!need_set) {
+        room.rows.clear();
+        room.tracks.clear();
+        room.retry = false;
+    }
+    if (!need_set && !need_map)
+        return;
+    if (!room.asked) {
+        room.asked = true;
+        start_offers();
+        if (offers.running()) {
+            refresh_offers();
+            read_library();
+        }
+    }
+    const std::string map = lan.host_info().map_name;
+    const auto split = oa::data::map_pack::split_pack_map_name(map);
+    if (need_map &&
+        (!offers.running() || !host->map_pack || !split || host->map_pack->key != split->id)) {
+        line(below, "get-map-text", told_with("*** You do not have {name}.", "{name}", map));
+        room.pack.reset();
+    }
+    if (!offers.running()) {
+        if (need_set && !host->mutators->mutators.empty()) {
+            const auto& name = host->mutators->mutators.front().id;
+            line(header, "get-mutators-ready", mp::guest_ready_line(name));
+            line(
+                above,
+                "get-mutators-text",
+                mp::get_mutators_text(mp::GetMutators::gone, name, 0, {}, {})
+            );
+        }
+        return;
+    }
+    auto& service = offers.session().service();
+    const auto items = offers.session().downloads().view();
+    if (need_map && host->map_pack && split && host->map_pack->key == split->id) {
+        const auto pack = mp::host_pack_of(*host->map_pack);
+        if (!room.pack || pack.id != room.pack->id || pack.sha256 != room.pack->sha256) {
+            room.download = 0;
+            room.problem.clear();
+            room.adding = false;
+        }
+        room.pack = pack;
+        const auto local = packages::local_pack(room.maps->maps(), pack.id, pack.sha256);
+        mp::Offer available;
+        bool refreshing{};
+        const auto snapshot = service.snapshot();
+        if (snapshot) {
+            if (const auto* listed = packages::map_offer(
+                    *snapshot,
+                    pack,
+                    preferences,
+                    !service.content_folder().empty(),
+                    available,
+                    refreshing
+                )) {
+                const auto* entry = packages::listed_map(*listed, map);
+                const auto facts = library_facts();
+                const auto verdict = oa::app::catalogue_map_verdict(
+                    listed->supported_games,
+                    listed->required_expansions,
+                    entry ? std::span<const std::pair<std::string, bool>>(entry->compatible)
+                          : std::span<const std::pair<std::string, bool>>{},
+                    oa::platform::kingdoms().id,
+                    facts.content.enabled,
+                    {},
+                    runtime.profile != nullptr
+                );
+                if (verdict.block != oa::app::MapListBlock::ask_files &&
+                    verdict.block != oa::app::MapListBlock::playable)
+                    available.unplayable = oa::app::map_list_explanation(verdict, "Kingdoms");
+            }
+        }
+        uint64_t done{};
+        bool running{};
+        for (const auto& item : items) {
+            if (item.item == room.download && item.state == content::DownloadState::failed)
+                room.problem = content::failure_reason(item, interface_text);
+            if (!packages::ended(item.state) && item.target.registry == pack.registry_id &&
+                packages::same_key(item.target.key, pack.id)) {
+                running = true;
+                done = item.done;
+            }
+        }
+        room.map_state =
+            mp::get_map_state(map, room.pack, local, available, running, !room.problem.empty());
+        const auto stage = room.map_state;
+        if (room.adding && !layer->find("add-registry")) {
+            room.adding = stage == mp::GetMap::downloading;
+            if (stage == mp::GetMap::get)
+                get_room_package("get-map");
+            else if (
+                room.adding && available.registry_known && !available.catalogue_loaded &&
+                !refreshing && !room.refresh_asked
+            ) {
+                room.refresh_asked = true;
+                service.refresh(content::RefreshReason::check_now, pack.registry_id);
+            }
+        }
+        offer(
+            need_set ? below : above,
+            "get-map",
+            mp::get_map_text(stage, pack, local, available, done, room.problem),
+            mp::get_map_button_shown(stage) ? mp::get_map_caption() : std::string{},
+            stage == mp::GetMap::downloading,
+            done,
+            available.bytes
+        );
+    }
+    if (!need_set)
+        return;
+    room.rows = packages::mutator_rows(
+        host->mutators->mutators,
+        checks.installed.mutators,
+        service,
+        preferences,
+        items,
+        room.tracks,
+        oa::platform::kingdoms().id
+    );
+    std::vector<mp::MutatorFetch> states;
+    const mp::HostMutatorFetch* missing{};
+    for (const auto& row : room.rows) {
+        states.push_back(row.state);
+        const bool lacks = row.state != mp::MutatorFetch::have;
+        shown.card_items.push_back(
+            {row.offer.name.empty() ? row.mutator.id : row.offer.name, lacks}
+        );
+        if (!missing && lacks)
+            missing = &row;
+    }
+    if (!missing)
+        return;
+    const auto& item = *missing;
+    const auto& name = item.offer.name.empty() ? item.mutator.id : item.offer.name;
+    const auto stage = mp::get_mutators_state(states);
+    const int32_t percent =
+        item.offer.bytes
+            ? static_cast<int32_t>(std::min(item.done, item.offer.bytes) * 100 / item.offer.bytes)
+            : 0;
+    auto text = mp::get_mutators_text(stage, name, percent, item.failure, item.offer.registry_name);
+    if (text.empty())
+        text = std::string(interface_text("Mutators:")) + " " + name;
+    line(header, "get-mutators-ready", mp::guest_ready_line(name));
+    offer(
+        above,
+        "get-mutators",
+        text,
+        mp::get_mutators_button_shown(stage) ? std::string(interface_text("GET MUTATORS"))
+                                             : std::string{},
+        stage == mp::GetMutators::downloading,
+        item.done,
+        item.offer.bytes
+    );
+}
+
+void OaScreens::Parts::get_room_package(std::string_view control) {
+    if (!offers.running() || !runtime.room_open())
+        return;
+    const auto queue = [this](auto registry, auto key, auto& why) {
+        return queue_download(registry, key, content::DownloadReason::offered_in_lobby, why);
+    };
+    auto& service = offers.session().service();
+    if (control == "get-mutators" && runtime.lan->missing_mutators()) {
+        room.retry = true;
+        packages::fetch_mutators(
+            room.rows, service, preferences, room.tracks, queue, oa::platform::kingdoms().id
+        );
+    } else if (control == "get-map" && room.pack && runtime.lan->missing_pack()) {
+        if (room.map_state == mp::GetMap::add_registry_first) {
+            room.adding = true;
+            room.refresh_asked = false;
+            oa_layer::open_add_registry(registry_host(), room.pack->registry_url);
+            return;
+        }
+        room.problem.clear();
+        std::string why;
+        if (const auto queued = packages::fetch_map(*room.pack, service, queue, why))
+            room.download = *queued;
+        else
+            room.problem = std::string(interface_text(why));
+    }
+}
+
+void OaScreens::Parts::offer_retry() {
+    if (!room.retry || !runtime.room_open() || layer->modal_shown(false))
+        return;
+    for (const auto& row : room.rows) {
+        if (row.state != mp::MutatorFetch::failed)
+            continue;
+        room.retry = false;
+        picker::GetProgress progress;
+        progress.name = row.offer.name.empty() ? row.mutator.id : row.offer.name;
+        for (const auto& item : room.rows) {
+            if (item.state != mp::MutatorFetch::have)
+                ++progress.total;
+            if (&item == &row)
+                progress.index = progress.total;
+        }
+        progress.problem = interface_text(row.failure);
+        auto asked = picker::get_mutators_question(progress, library_host.model.text);
+        const auto retry = asked.primary_button;
+        show(std::move(asked), "get-mutators", [this, retry](int32_t button) {
+            if (button == retry)
+                get_room_package("get-mutators");
+        });
+        break;
+    }
 }
 
 void OaScreens::Parts::refresh_offers() {
@@ -4413,6 +4749,7 @@ bool OaScreens::update() {
         updates.tick != nullptr && updates.tick(updates.context, parts.update_scene()))
         parts.switching = true;
     parts.layer->tick();
+    parts.offer_retry();
     parts.follow_requests();
     parts.advance_entry();
     parts.tell_missing_language();

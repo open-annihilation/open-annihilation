@@ -23,6 +23,9 @@ void OaScreens::open_menu(const char* menu, oa::ui::kit::Point shift) {
     marks.open(menu, shift);
 }
 
+void OaScreens::offer_room_packages(LanRoom&) {
+}
+
 void OaScreens::bind_window() {
 }
 

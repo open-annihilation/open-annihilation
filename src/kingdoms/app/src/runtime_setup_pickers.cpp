@@ -238,6 +238,17 @@ bool room_setup_shown(Runtime& runtime, oa::app::SetupShown& shown) {
     }
     shown.kind = room == BattleRoom::network ? picker::Setup::multiplayer : picker::Setup::skirmish;
     shown.host = room != BattleRoom::network || hosts(*runtime.lan);
+    if (runtime.pad_focus && runtime.pad_focus->name.starts_with("oa."))
+        shown.focused_button = runtime.pad_focus->name.substr(std::string_view("oa.").size());
+    const auto chosen =
+        room == BattleRoom::network
+            ? runtime.lan->match_mutators()
+            : std::span<const oa::data::mutators::ResolvedMutator>(runtime.mutators);
+    if (room == BattleRoom::network || !runtime.no_mutators)
+        for (const auto& item : chosen)
+            shown.card_items.push_back(
+                {item.manifest.name.empty() ? item.manifest.id : item.manifest.name, false}
+            );
     shown.maps_button = kMapsButton;
     shown.mutators_button = kMutatorsButton;
     shown.buttons_drawn = true;
@@ -374,8 +385,23 @@ std::string draw_room_buttons(Runtime& runtime, Frame& frame) {
 }
 
 std::vector<picker::Chosen> room_mutators(const Runtime& runtime) {
-    if (drawn_room(runtime) == BattleRoom::network)
+    if (drawn_room(runtime) == BattleRoom::network) {
+        if (runtime.lan->missing_mutators()) {
+            // The guest may read the list before the packages are installed.
+            std::vector<picker::Chosen> list;
+            const auto* host = runtime.lan->host_loadout();
+            if (host && host->mutators) {
+                for (const auto& item : host->mutators->mutators) {
+                    auto& choice = list.emplace_back();
+                    choice.id = item.id;
+                    for (const auto& option : item.options)
+                        choice.options.emplace_back(option.key, option.value);
+                }
+            }
+            return list;
+        }
         return layer::chosen_from_resolved(runtime.lan->match_mutators());
+    }
     if (runtime.no_mutators)
         return {};
     return layer::chosen_from_resolved(runtime.mutators);

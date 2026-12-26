@@ -93,7 +93,7 @@ constexpr int32_t bar_whole = 1000;
 constexpr int32_t bar_per_percent = 10;
 
 /// Which button of the row holds the keyboard focus.
-enum class Held : uint8_t { none, view, fetch };
+enum class Held : uint8_t { none, map, view, fetch };
 
 /// Where an arrow looks for the next record.
 enum class Aim : uint8_t { up, down, left, right };
@@ -526,8 +526,7 @@ struct Runtime::GetMutatorsScreen final : LayerScreen {
             }
             pressed_ = kit::no_control;
             if (focused_ != Held::none) {
-                focused_ = Held::none;
-                focus_ring_ = false;
+                set_focus(Held::none);
                 ++revision_;
             }
             return LayerAnswer::pass;
@@ -704,14 +703,10 @@ struct Runtime::GetMutatorsScreen final : LayerScreen {
             ++revision_;
         const Geometry laid = geometry(view_);
         const bool ring_was = focus_ring_;
-        if (focused_ != Held::none && mp::multiplayer_battle_room_focus() > 0) {
-            focused_ = Held::none;
-            focus_ring_ = false;
-        }
-        if (focused_ == Held::fetch && !laid.fetch_button) {
-            focused_ = Held::none;
-            focus_ring_ = false;
-        }
+        if ((focused_ != Held::none && mp::multiplayer_battle_room_focus() > 0) ||
+            (focused_ == Held::fetch && !laid.fetch_button) ||
+            (focused_ == Held::map && !runtime_.get_map_box().button))
+            set_focus(Held::none);
         // Once the row has a place, its first button is focused with the ring
         // hidden, unless the battle room already has the focus. That focus is
         // not taken, and a later clear stays cleared.
@@ -876,6 +871,7 @@ struct Runtime::GetMutatorsScreen final : LayerScreen {
         bool found = false;
         bool have_start = false;
         int32_t anchor_frame_x = 0;
+        int32_t chat_log = -1;
         frames.reserve(controls.size() + 1);
         for (const mp::BattleRoomControl& control : controls) {
             const kit::Rect frame{control.x, control.y, control.width, control.height};
@@ -899,6 +895,8 @@ struct Runtime::GetMutatorsScreen final : LayerScreen {
                 reason_others.push_back(as_place(points));
             }
             if (control.focus_place >= 0) {
+                if (Runtime::tdf_names_equal(control.name, "OUTPUT"))
+                    chat_log = control.index;
                 FocusNote record;
                 record.index = control.index;
                 record.at = as_place(points);
@@ -1042,10 +1040,10 @@ struct Runtime::GetMutatorsScreen final : LayerScreen {
                      laid.side.height + 2 * room_focus_margin}
                 )
             );
-        // The guest's buttons go with View Map, as the host's does, so
-        // Tab reads them just after View Map. Where View Map takes no Tab, the
-        // record before them does.
-        laid.before = record_before(laid.focusable, leftmost);
+        // View Map is grayed when the guest lacks the map. In that case
+        // put the buttons between the chat log and the chat line. The
+        // strip above the seats has no preceding button of its own.
+        laid.before = chat_log > 0 ? chat_log : record_before(laid.focusable, leftmost);
         for (const FocusNote& record : laid.focusable) {
             if (record.index == laid.anchor_index)
                 laid.before = record.index;
@@ -1163,14 +1161,21 @@ struct Runtime::GetMutatorsScreen final : LayerScreen {
         );
     }
 
+    /// Keeps one keyboard focus across the guest's two screens.
+    void set_focus(Held which) {
+        if (which == Held::map || focused_ == Held::map)
+            runtime_.focus_get_map(which == Held::map);
+        focused_ = which;
+        focus_ring_ = which != Held::none;
+    }
+
     /// Takes the focus onto a button and clears the battle room's own.
     ///
     /// @param which the button
     /// @return redraw
     LayerAnswer take_focus(Held which) {
-        focused_ = which;
+        set_focus(which);
         pressed_ = kit::no_control;
-        focus_ring_ = true;
         mp::multiplayer_set_battle_room_focus(mp::kNoControl);
         ++revision_;
         return LayerAnswer::redraw;
@@ -1181,8 +1186,7 @@ struct Runtime::GetMutatorsScreen final : LayerScreen {
     /// @param index the record
     /// @return redraw
     LayerAnswer hand_focus(int32_t index) {
-        focused_ = Held::none;
-        focus_ring_ = false;
+        set_focus(Held::none);
         mp::multiplayer_set_battle_room_focus(index);
         ++revision_;
         return LayerAnswer::redraw;
@@ -1202,7 +1206,8 @@ struct Runtime::GetMutatorsScreen final : LayerScreen {
             open_view();
             return LayerAnswer::none;
         }
-        const Held first = laid.fetch_button ? Held::fetch : Held::view;
+        const Held row = laid.fetch_button ? Held::fetch : Held::view;
+        const Held first = runtime_.get_map_box().button ? Held::map : row;
         const int32_t current = mp::multiplayer_battle_room_focus();
         if (focused_ == Held::none) {
             if (pressed == kit::Key::tab && current == laid.before && laid.before > 0)
@@ -1220,6 +1225,8 @@ struct Runtime::GetMutatorsScreen final : LayerScreen {
         if (!focus_ring_ && pressed != kit::Key::tab && pressed != kit::Key::back_tab)
             return LayerAnswer::pass;
         if (pressed == kit::Key::enter || pressed == kit::Key::space) {
+            if (focused_ == Held::map)
+                return LayerAnswer::pass;
             if (focused_ == Held::fetch && laid.fetch_button)
                 runtime_.fetch_host_mutators();
             else
@@ -1232,6 +1239,8 @@ struct Runtime::GetMutatorsScreen final : LayerScreen {
             return LayerAnswer::none;
         }
         if (pressed == kit::Key::tab) {
+            if (focused_ == Held::map)
+                return take_focus(row);
             if (focused_ == Held::fetch)
                 return take_focus(Held::view);
             const int32_t next = laid.after > 0 ? laid.after : laid.first;
@@ -1240,6 +1249,8 @@ struct Runtime::GetMutatorsScreen final : LayerScreen {
         if (pressed == kit::Key::back_tab) {
             if (focused_ == Held::view && laid.fetch_button)
                 return take_focus(Held::fetch);
+            if (focused_ == row && first == Held::map)
+                return take_focus(Held::map);
             const int32_t next = laid.before > 0 ? laid.before : laid.last;
             return next > 0 ? hand_focus(next) : LayerAnswer::none;
         }

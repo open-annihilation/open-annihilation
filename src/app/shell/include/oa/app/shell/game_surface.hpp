@@ -149,6 +149,24 @@ struct SetupSeat {
     oa::ui::brain_picker::Choice choice{}; ///< who plays it now
 };
 
+/// One mutator the Mutators card names.
+struct MutatorsCardItem {
+    std::string name{}; ///< its name, or its id
+    bool lacking{};     ///< this machine does not have the host's release
+
+    /// Compares what two rows show.
+    friend bool operator==(const MutatorsCardItem&, const MutatorsCardItem&) = default;
+};
+
+/// One action, download bar or message in the setup's picture.
+struct SetupOffer {
+    oa::ui::kit::Rect place{};
+    std::string control{};
+    std::string caption{};
+    bool button{};
+    std::optional<int32_t> progress{}; ///< thousandths
+};
+
 /// The setup a game shows before a match: a skirmish, a network room or a
 /// campaign, where the player chooses mutators and who plays each computer
 /// player.
@@ -171,6 +189,13 @@ struct SetupShown {
     /// medium then hard, in the language shown. All empty when that player
     /// has no levels.
     std::array<std::string, 3> level_names{};
+    /// The button the game's keys rest on, without the layer's prefix.
+    std::string focused_button{};
+    /// The active set, in play order, for the Mutators button's card.
+    std::vector<MutatorsCardItem> card_items{};
+    /// The room's waiting line while a guest lacks a mutator.
+    std::string waiting{};
+    std::vector<SetupOffer> offers{}; ///< room downloads and readiness
 };
 
 /// What the layer asks a game to play. The sound files are the game's.
@@ -398,6 +423,8 @@ struct GameSurface {
     /// false: the layer draws no button of a setup and opens no picker
     /// itself.
     bool (*setup_shown)(void* context, SetupShown& setup){};
+    /// Requests the named download. Null when the game offers none.
+    void (*get_room_package)(void* context, std::string_view control){};
 
     /// Returns the mutators chosen in the setup shown, top first, which the
     /// mutator picker opens on. Null is none.

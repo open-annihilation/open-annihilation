@@ -2686,6 +2686,45 @@ void add_hover_card(DisplayList& list, const Rect& rect, const HoverCardLook& lo
     list.items.push_back(std::move(item));
 }
 
+void add_hover_card_lines(
+    DisplayList& list,
+    Rect card,
+    const HoverCardLook& look,
+    std::string_view prefix,
+    ControlId first_id
+) {
+    // The hover card is drawn with the Compact metrics at every size class.
+    const Metrics& metrics = compact_metrics;
+    const int32_t padding = metrics.hover_card_padding;
+    const int32_t row_height = metrics.small_line;
+    const bool header = look.mark || !look.title.empty() || !look.aside.empty();
+    int32_t row = card.y + padding + (header ? row_height : 0);
+    const int32_t left = card.x + padding;
+    const int32_t width = std::max(card.width - 2 * padding, int32_t{0});
+    int32_t index = 0;
+    const auto add = [&](std::string words) {
+        Control control;
+        control.id = first_id + index;
+        control.rect = {left, row, width, row_height};
+        control.enabled = false;
+        control.focusable = false;
+        control.name = std::string(prefix) + std::to_string(index);
+        control.kind = ControlKind::area;
+        control.text = std::move(words);
+        list.controls.push_back(std::move(control));
+        ++index;
+        row += row_height;
+    };
+    for (const HoverCardRow& entry : look.rows) {
+        if (entry.label.empty())
+            add(entry.value);
+        else
+            add(entry.label + ": " + entry.value);
+    }
+    for (const std::string& text : look.block)
+        add(text);
+}
+
 bool hover_card_due(HoverTimer& timer, ControlId hovered, uint64_t now_ms) noexcept {
     if (hovered == no_control) {
         timer = {};

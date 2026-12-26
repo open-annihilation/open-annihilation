@@ -107,14 +107,6 @@ constexpr std::string_view reason_name = "mutators.waiting";
 constexpr std::string_view word_caption = "Mutators";
 constexpr std::string_view word_off = "Mutators · off";
 constexpr std::string_view word_counted = "Mutators · {count} on";
-constexpr std::string_view word_card_off = "No mutators on";
-constexpr std::string_view word_card_one = "1 mutator on";
-constexpr std::string_view word_card_count = "{count} mutators on";
-constexpr std::string_view word_card_more = "and {count} more";
-constexpr std::string_view word_card_lacking = "not installed";
-constexpr std::string_view word_card_order = "Applied in this order.";
-constexpr std::string_view word_card_change = "Click to change.";
-constexpr std::string_view word_card_read = "Click to read.";
 constexpr kit::ControlId button_id = 1;
 constexpr kit::ControlId reason_id = 2;
 /// The card's slot: the button, the one thing it describes.
@@ -843,42 +835,6 @@ std::optional<place::PlaceRect> room_over_map_place(
     return place::place_between_frames(
         select_map, others, picture, room_frames, room_clear_rows, room_least_rows
     );
-}
-
-kit::HoverCardLook mutators_card(std::span<const MutatorsCardItem> items, bool host) {
-    kit::HoverCardLook look;
-    look.arrow = kit::Side::none;
-    if (items.empty()) {
-        look.title = shown(word_card_off);
-    } else {
-        look.title = shown(items.size() == 1 ? word_card_one : word_card_count);
-        constexpr std::string_view count_holder = "{count}";
-        if (const std::size_t at = look.title.find(count_holder); at != std::string::npos)
-            look.title.replace(at, count_holder.size(), std::to_string(items.size()));
-    }
-    const std::size_t named = std::min(items.size(), mutators_card_rows);
-    for (std::size_t at = 0; at < named; ++at) {
-        kit::HoverCardRow row;
-        row.label = std::to_string(at + 1);
-        row.value = items[at].name;
-        if (items[at].lacking) {
-            row.value += ": " + shown(word_card_lacking);
-            row.value_colour = kit::colour::lock;
-        }
-        look.rows.push_back(std::move(row));
-    }
-    if (items.size() > named) {
-        kit::HoverCardRow more;
-        more.value = shown(word_card_more);
-        constexpr std::string_view count_holder = "{count}";
-        if (const std::size_t at = more.value.find(count_holder); at != std::string::npos)
-            more.value.replace(at, count_holder.size(), std::to_string(items.size() - named));
-        look.rows.push_back(std::move(more));
-    }
-    if (!items.empty())
-        look.block.push_back(shown(word_card_order));
-    look.block.push_back(shown(host ? word_card_change : word_card_read));
-    return look;
 }
 
 const room::RgbaPicture& room_stamp_icon() {
