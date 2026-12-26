@@ -52,10 +52,8 @@ void write_replies(const fs::path& file, std::string_view password) {
     };
     std::string line;
     while (std::getline(recorded, line)) {
-        if (line.starts_with("answer host_game")) {
+        if (line.starts_with("answer host_game"))
             put(line, "joinpass", password);
-            put(line, "Dawn", "abnar's terrace");
-        }
         out << line << '\n';
         if (line.starts_with("dossier ALLEGIANCE"))
             out << "dossier CRUSADES_ALLEGIANCE int 1\n"

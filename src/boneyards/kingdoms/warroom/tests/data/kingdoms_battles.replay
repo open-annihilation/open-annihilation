@@ -1,7 +1,8 @@
 # Rover replies for the Kingdoms War Room battles check. The login names area
 # 7, whose one gathering, number 44, has a battle of each type a battle can
 # have; one is locked. The service names a battle's gathering as its area.
-# Joining the locked one is refused, and hosting is accepted.
+# Joining the locked one is refused, and hosting is accepted, on a map the game
+# has: a host without the map is told so, in a box that covers the room.
 
 delay 1
 progress 4 0 0 0
@@ -49,4 +50,4 @@ then {[Rover<S:command=battle_report><U:area_id=2c><S:game_id=0c0ffee0d15ea500><
 then {[Rover<S:command=battle_report><U:area_id=2c><S:game_id=0c0ffee0d15ea500><U:user_id=48><S:username=Mor><I:kills=3><I:losses=12><S:message=>]}
 then {[Rover<U:area_id=2c><S:command=intel_msg><S:game_id=0c0ffee0d15ea500><S:message=Fog on the northern ridge>]}
 
-answer host_game {[Rover<S:command=launch_game><U:area_id=2c><S:game_id=0c0ffee0d15ea510><S:address=127.0.0.1><S:password=joinpass><S:session=0c0ffee0d15ea510><I:creator=1><I:result=0><S:mission=Dawn>]}
+answer host_game {[Rover<S:command=launch_game><U:area_id=2c><S:game_id=0c0ffee0d15ea510><S:address=127.0.0.1><S:password=joinpass><S:session=0c0ffee0d15ea510><I:creator=1><I:result=0><S:mission=abnar's terrace>]}
