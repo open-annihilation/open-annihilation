@@ -306,7 +306,8 @@ that with its own. A guest without the pack, or with another release of it,
 cannot be ready. A line in the room says which release each player has. GET
 MAP installs the host's when the guest's catalogue lists it, and an update in
 **More maps** does otherwise. When the host updates the pack from **More maps**, the
-guests hear of it at once. When a player of the original game sits before a
+guests hear of it at once. The War Room's battle room has no such line, so a message
+box tells the guest when the host chooses the map and at each press on Ready. When a player of the original game sits before a
 pack's map, the room tells the host to choose another one. The room stays open,
 and Play stays grey until then.
 

@@ -308,9 +308,10 @@ struct LanRoom::Room : MatchState {
 
     std::function<std::optional<wire::PresenceMapPack>(std::string_view)> installed_pack{};
     std::function<bool(const wire::PresenceMapPack&)> has_release{};
-    bool lacking{};    ///< the last build of the host's list failed
-    bool wrong_pack{}; ///< this guest has another release of the selected pack
-    bool repacked{};   ///< the host's pack may have changed: the guests must hear of it
+    bool awaits_mutators{}; ///< a guest without the host's mutators stays to fetch them
+    bool lacking{};         ///< the last build of the host's list failed
+    bool wrong_pack{};      ///< this guest has another release of the selected pack
+    bool repacked{};        ///< the host's pack may have changed: the guests must hear of it
 
     /// A guest must have the selected pack before it can mark itself ready.
     bool missing_pack() const {
@@ -1286,7 +1287,7 @@ struct LanRoom::Room : MatchState {
                                    : "This machine has another release of the host's mutator ") +
                         assembly.mutators[at].id + ".";
                     out << reason << '\n';
-                    if (!installed_pack && problem.empty())
+                    if (!awaits_mutators && problem.empty())
                         problem = reason;
                 }
                 state.phase =
@@ -1321,7 +1322,7 @@ struct LanRoom::Room : MatchState {
         compare_identity(guest, "The other player");
         if (!own_mutators.empty() && problem.empty()) {
             const auto& field = guest.mutators;
-            if (!field->built && !installed_pack) {
+            if (!field->built && !awaits_mutators) {
                 std::string named = "this game's mutators";
                 if (field->index < own_mutators.size())
                     named = own_mutators[field->index].manifest.id;
@@ -2876,10 +2877,12 @@ void LanRoom::set_loadout(
 
 void LanRoom::offer_packages(
     std::function<std::optional<wire::PresenceMapPack>(std::string_view)> pack,
-    std::function<bool(const wire::PresenceMapPack&)> has_release
+    std::function<bool(const wire::PresenceMapPack&)> has_release,
+    bool awaits_mutators
 ) {
     room->installed_pack = std::move(pack);
     room->has_release = std::move(has_release);
+    room->awaits_mutators = awaits_mutators;
 }
 
 const wire::PresenceRecord* LanRoom::host_loadout() const {

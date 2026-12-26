@@ -26,6 +26,10 @@ void OaScreens::open_menu(const char* menu, oa::ui::kit::Point shift) {
 void OaScreens::offer_room_packages(LanRoom&) {
 }
 
+std::string OaScreens::other_pack_release(const LanRoom&) const {
+    return {};
+}
+
 void OaScreens::bind_window() {
 }
 

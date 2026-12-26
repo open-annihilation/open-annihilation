@@ -176,7 +176,8 @@ catalogue, compares 3,000 updates with the same map in the game's own file,
 and plays the map in a room. It checks the previews, a save, both recordings,
 a guest without the pack, a guest with an older release of it, a map that
 needs Iron Plague while it is off, and what removing the pack does to loading.
-`kingdoms-app-map-pack-rooms-data` seats a player of the original game before
+`kingdoms-app-map-pack-rooms-data` tells a War Room battle's guest of the host's other
+release, seats a player of the original game before
 a pack's map, and reads the sentences about map packs in German.
 
 `native-kingdoms-library-expansions`

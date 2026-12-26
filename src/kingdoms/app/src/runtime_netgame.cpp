@@ -723,6 +723,8 @@ bool drive_war_room_launch(Runtime& runtime) {
                    !files.entry_files(files.context, runtime.folder, false).file.empty();
         }
     );
+    if (!runtime.match_ticks)
+        runtime.oa_screens->offer_room_packages(*room);
     room->read_drop_rule(runtime.options);
     if (!list_room_maps(runtime))
         return launch_failed(runtime, "The installed maps could not be listed.");
@@ -780,10 +782,13 @@ static bool show_map_message(Runtime& runtime, std::string text) {
            show_message(runtime, {"ok", std::move(text), runtime.options.language()});
 }
 
-/// What the room tells its host about a map that a guest's game cannot play.
+/// What the room tells its host about a map that a guest's game cannot play, and a guest of
+/// a launched room about another release of the host's pack. Another room's guest reads that
+/// on a line of its own.
 ///
 /// @return the sentence in the player's language, empty when there is nothing to say
-static std::string pack_notice(const LanRoom& lan) {
+static std::string pack_notice(const Runtime& runtime) {
+    const auto& lan = *runtime.lan;
     if (lan.guest_cannot_play_pack())
         return std::string(
             oa::data::languages::interface_text(
@@ -791,21 +796,23 @@ static std::string pack_notice(const LanRoom& lan) {
                 "another map."
             )
         );
+    if (runtime.war_room_launch_active)
+        return runtime.oa_screens->other_pack_release(lan);
     return {};
 }
 
 /// The host's map and what the room says about it, which the player is told once.
-static std::string told_map(const LanRoom& lan) {
-    return std::string(lan.host_info().map_name) + '\n' + pack_notice(lan);
+static std::string told_map(const Runtime& runtime) {
+    return std::string(runtime.lan->host_info().map_name) + '\n' + pack_notice(runtime);
 }
 
 bool report_missing_map(Runtime& runtime) {
     auto& lan = *runtime.lan;
     const std::string map = lan.host_info().map_name;
-    if (map.empty() || told_map(lan) == runtime.room_map)
+    if (map.empty() || told_map(runtime) == runtime.room_map)
         return true;
-    runtime.room_map = told_map(lan);
-    std::string text = pack_notice(lan);
+    runtime.room_map = told_map(runtime);
+    std::string text = pack_notice(runtime);
     // Nobody answers a message in a scripted match.
     if (runtime.match_ticks || (text.empty() && room_map_present(runtime, map)))
         return true;
@@ -844,10 +851,11 @@ namespace {
 
 /// Everything the room's rows show, to tell when they must be drawn anew.
 ///
-/// @param lan the open room
+/// @param runtime the run, with its room open
 /// @return the host's settings, then one line for each player: row, name, side, team, colour
 ///     and ready mark, and last what the room says about the host's map
-std::string room_rows(const LanRoom& lan) {
+std::string room_rows(const Runtime& runtime) {
+    const auto& lan = *runtime.lan;
     constexpr uint8_t ready_flag = 0x20;
     const auto& host = lan.host_info();
     std::string rows = std::to_string(host.unit_modulus_low) + ' ' + std::to_string(host.flags) +
@@ -863,7 +871,7 @@ std::string room_rows(const LanRoom& lan) {
             rows += ' ' + std::to_string(shown);
         rows += '\n';
     }
-    return rows + pack_notice(lan);
+    return rows + pack_notice(runtime);
 }
 
 /// Shows each player's latest round trip in the room's rows.
@@ -1228,7 +1236,7 @@ bool poll_room(Runtime& runtime) {
     // The connection screen gives way to the room at once: nobody has to join first.
     const bool opening = runtime.opponents || !runtime.in_room;
     runtime.room_stale = runtime.room_stale || (settled && before != lan.stage()) ||
-                         runtime.room_rows != room_rows(lan) ||
+                         runtime.room_rows != room_rows(runtime) ||
                          before_map != lan.host_info().map_name;
     // Wait for Options or a message to close before changing the panel beneath it.
     if (runtime.options_dialog || (runtime.requester && runtime.behind_dialog))
@@ -1236,7 +1244,7 @@ bool poll_room(Runtime& runtime) {
     // View Map follows the host even when the guest has no files for the new map.
     // The missing-map message covers the updated viewer until the guest answers.
     if (runtime.skirmish) {
-        if (host || runtime.room_map == told_map(lan))
+        if (host || runtime.room_map == told_map(runtime))
             return false;
         return open_room_map(runtime);
     }
@@ -1246,7 +1254,7 @@ bool poll_room(Runtime& runtime) {
     if (!runtime.room_stale)
         return show_pings(runtime);
     runtime.room_stale = false;
-    runtime.room_rows = room_rows(lan);
+    runtime.room_rows = room_rows(runtime);
     runtime.opponents.reset();
     if (!open_room(runtime) || ((host || settled) && !report_missing_map(runtime)))
         return false;

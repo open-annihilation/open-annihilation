@@ -98,6 +98,13 @@ class OaScreens {
     /// Connects the room to the player's installed packages and registries.
     void offer_room_packages(LanRoom& room);
 
+    /// Tells a guest that it has another release of the host's map pack.
+    ///
+    /// @param room the open room
+    /// @return the sentence in the player's language, empty when the releases are the same
+    ///         or this machine has no release of the pack
+    [[nodiscard]] std::string other_pack_release(const LanRoom& room) const;
+
     /// Lets the pictures the menus' buttons draw go; the next menu reads
     /// them again.
     void release_pictures();

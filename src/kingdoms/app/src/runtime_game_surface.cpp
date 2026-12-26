@@ -2820,8 +2820,21 @@ void OaScreens::offer_room_packages(LanRoom& lan) {
             const auto local =
                 packages::local_pack(parts.room.maps->maps(), wanted.id, wanted.sha256);
             return local.installed && local.sha256 == wanted.sha256;
-        }
+        },
+        // The online battle room has no button for the host's mutators.
+        !parts.runtime.war_room_launch_active
     );
+}
+
+std::string OaScreens::other_pack_release(const LanRoom& lan) const {
+    const auto* host = lan.host_loadout();
+    if (!host || !host->map_pack || !parts_->room.maps || !lan.missing_pack())
+        return {};
+    const auto wanted = mp::host_pack_of(*host->map_pack);
+    const auto local = packages::local_pack(parts_->room.maps->maps(), wanted.id, wanted.sha256);
+    if (!local.installed || local.sha256 == wanted.sha256)
+        return {};
+    return mp::get_map_text(mp::GetMap::other_release_gone, wanted, local, {}, 0, {});
 }
 
 void OaScreens::Parts::setup_offers(oa::app::SetupShown& shown) {

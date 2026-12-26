@@ -349,4 +349,5 @@ another map. The room stays open, and the battle cannot start on that map.
 In Kingdoms' battle room a guest without the host's pack, or with another
 release of it, is told so in a line above the chat and cannot be ready. GET MAP
 beside the line installs the host's release when the guest's catalogue lists
-it. Otherwise refresh and update the pack in More maps.
+it. Otherwise refresh and update the pack in More maps. A battle room opened from
+the War Room has no such line or button: a message box says it instead.

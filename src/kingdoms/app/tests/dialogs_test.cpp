@@ -3,6 +3,7 @@
 
 // The installed message boxes use the same desktop and frame path as the menu.
 #include "input_script.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/base/text.hpp"
 #include "oa/data/languages.hpp"
 #include "oa/data/languages/interface_text.hpp"
@@ -3754,7 +3755,157 @@ class ShownWords {
     oa::data::languages::InterfaceText catalogue_{};
 };
 
+/// Writes the manifest of a pack with one map, and that map's files, which hold nothing.
+/// @param packages the folder that holds the player's packages
+/// @param needs a line of the manifest that names what the map needs, or nothing
+void write_pack(const fs::path& packages, std::string_view needs) {
+    const auto pack = packages / "Maps" / "glens";
+    fs::create_directories(pack / "maps");
+    std::ofstream(pack / "oamap.yaml", std::ios::binary)
+        << "oamap: 1\nid: \"glens\"\nname: \"Glens\"\nversion: \"1.0\"\n"
+           "author: {name: \"Ada\"}\n"
+           "packaging: {revision: 1, date: \"2026-11-01\", packager: \"Ada\"}\n"
+           "supportedGames: [\"kingdoms\"]\n"
+        << needs
+        << "maps:\n  - stem: \"00Glen\"\n    name: \"Glen\"\n    size: \"5x5\"\n"
+           "    players: 2\n    files: [maps/00Glen.ota, maps/00Glen.tnt]\n";
+    for (const char* extension : {"ota", "tnt"})
+        std::ofstream(pack / "maps" / (std::string("00Glen.") + extension)) << ' ';
+}
+
 #if defined(__linux__)
+/// A guest in the War Room's battle room has another release of the host's pack. A box says so
+/// when the host chooses the pack's map and at each press on Ready, which marks nothing until
+/// the host chooses another map.
+void a_launched_guest_with_another_release(const fs::path& folder, const fs::path& scratch) {
+    const auto address = tests::loopback_address;
+    constexpr std::string_view packed = "00Glen@glens", plain = "Varro Passage";
+    const auto user = scratch / "guest";
+    write_pack(user, {});
+    Runtime game;
+    game.folder = folder;
+    game.headless = game.skip_intro = game.cinema.muted = true;
+    game.preferences_file = scratch / "preferences.conf";
+    oa::platform::preferences::save(
+        *game.preferences_file,
+        {{std::string(oa::app::user_folder_preference), fs::absolute(user).string()}}
+    );
+    auto hooks = game.game_hooks();
+    if (!hooks.create(hooks.context) || !game.frame) {
+        OA_CHECK(false);
+        return;
+    }
+    bind_lan(game);
+    fixture::bind_chat_font(game.session, *game.store);
+    fixture::bind_measures(game.session, *game.store);
+    game.computer_names.reset();
+    const auto click = [&](int x, int y) {
+        for (const auto kind : {Kind::move, Kind::press, Kind::release}) {
+            game.cinema.input.push_back({kind, x, y});
+            OA_CHECK(hooks.receive_input(hooks.context));
+        }
+    };
+    click(518, 300);
+    game.room_maps = oa::kingdoms::ui::screens_skirmish::map_names(*game.store, false, nullptr);
+    game.room_maps.emplace_back(packed);
+    const auto maps = game.room_maps;
+    std::ostringstream host_log, guest_log;
+    std::atomic<bool> open{}, leave{};
+    std::atomic<const std::string_view*> chosen{};
+    std::thread hosting([&] {
+        LanRoom host(true, host_log);
+        host.offer_packages(
+            [](std::string_view) {
+                oa::netgame::PresenceMapPack pack;
+                pack.key = "glens";
+                pack.release = 2;
+                pack.sha256.fill(1);
+                pack.registry = "shelf";
+                pack.name = "Glens";
+                return std::optional(pack);
+            },
+            [](const auto&) { return true; },
+            false
+        );
+        OA_CHECK(host.name("Elsin", "Packs") && host.addresses(address(77), ""));
+        auto error = host.connect(maps);
+        open = true;
+        while (error.empty() && !leave) {
+            error = host.poll(true);
+            if (const auto* map = chosen.exchange(nullptr); map && error.empty())
+                error = host.choose_map(*map);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        OA_CHECK(error.empty());
+    });
+    const auto until = [&](auto done) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        while (game.lan && !done() && std::chrono::steady_clock::now() < deadline) {
+            (void)runtime_calls::poll_room(game);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        return game.lan && done();
+    };
+    const auto play_through = [&] {
+        while (!open)
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        game.war_room_launch_active = true;
+        game.lan = std::make_unique<LanRoom>(false, guest_log);
+        auto& guest = *game.lan;
+        game.oa_screens->offer_room_packages(guest);
+        OA_CHECK(guest.name("Kirenna", "Packs") && guest.addresses(address(78), address(77)));
+        std::string error;
+        for (int attempt = 0; attempt < 40 && !guest.selection() && error.empty(); ++attempt)
+            error = guest.search();
+        if (!error.empty() || !guest.selection() || !guest.connect(game.room_maps).empty()) {
+            OA_CHECK(!"the guest did not join");
+            return;
+        }
+        game.headless = false;
+        if (!until([&] { return guest.stage() == LanStage::seated && guest.host_loadout(); })) {
+            OA_CHECK(!"the room did not open");
+            return;
+        }
+        const auto told = [&] {
+            for (const auto& field : game.message_box.root.children)
+                if (field.name.text == "Message")
+                    return field.texts.at(static_cast<size_t>(field.state)).text.text;
+            return std::string{};
+        };
+        const auto marked = [&] {
+            constexpr uint8_t ready_mark = 0x20;
+            return (guest.info(guest.game().local_seat).session_flags & ready_mark) != 0;
+        };
+        const auto press_ready = [&] { click(76, 69); };
+        OA_CHECK(!game.requester);
+        chosen = &packed;
+        // The pack was not installed from a registry, so its own release has no number.
+        const std::string sentence = "You have release ? of Glens; the host plays release 2.";
+        for (int time = 0; time < 2; ++time) {
+            if (!until([&] { return game.requester != nullptr; })) {
+                OA_CHECK(!"the guest was not told");
+                return;
+            }
+            OA_CHECK(told() == sentence && !marked());
+            click(500, 310);
+            OA_CHECK(!game.requester && game.room_open());
+            if (time == 0)
+                press_ready();
+        }
+        chosen = &plain;
+        OA_CHECK(until([&] { return !guest.missing_pack(); }));
+        for (int turn = 0; turn < 50; ++turn) {
+            (void)runtime_calls::poll_room(game);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        press_ready();
+        OA_CHECK(!game.requester && marked());
+    };
+    play_through();
+    leave = true;
+    hosting.join();
+}
+
 /// A host is told, in German, that the player of the original game who sits down cannot play
 /// a map pack. The room stays open, also once that player is ready, until the host chooses
 /// another map. The box spells the sentence as it does the game's own words.
@@ -3903,17 +4054,7 @@ void a_guest_that_plays_no_packs(const fs::path& folder) {
 /// A map that needs Iron Plague stays in both lists while it is off: its row is grey and says
 /// what it needs, in the player's language. Taking it says why it cannot be played.
 void maps_that_need_iron_plague(const fs::path& folder, const fs::path& scratch) {
-    const auto pack = scratch / "packs" / "Maps" / "glens";
-    fs::create_directories(pack / "maps");
-    std::ofstream(pack / "oamap.yaml", std::ios::binary)
-        << "oamap: 1\nid: \"glens\"\nname: \"Glens\"\nversion: \"1.0\"\n"
-           "author: {name: \"Ada\"}\n"
-           "packaging: {revision: 1, date: \"2026-11-01\", packager: \"Ada\"}\n"
-           "supportedGames: [\"kingdoms\"]\nrequiredExpansions: [\"iron-plague\"]\n"
-           "maps:\n  - stem: \"00Glen\"\n    name: \"Glen\"\n    size: \"5x5\"\n"
-           "    players: 2\n    files: [maps/00Glen.ota, maps/00Glen.tnt]\n";
-    for (const char* extension : {"ota", "tnt"})
-        std::ofstream(pack / "maps" / (std::string("00Glen.") + extension)) << ' ';
+    write_pack(scratch / "packs", "requiredExpansions: [\"iron-plague\"]\n");
 
     struct Words {
         const char* language{};
@@ -3998,6 +4139,7 @@ int main(int argc, char** argv) {
         const auto packs = oa::test::make_scratch_directory("kingdoms-dialog-packs");
 #if defined(__linux__)
         a_guest_that_plays_no_packs(folder);
+        a_launched_guest_with_another_release(folder, packs);
 #endif
         maps_that_need_iron_plague(folder, packs);
         fs::remove_all(packs);
