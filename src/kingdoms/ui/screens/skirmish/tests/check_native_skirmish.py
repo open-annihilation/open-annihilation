@@ -89,10 +89,13 @@ def check_computer_names(folder, opened):
 with tempfile.TemporaryDirectory() as scratch:
     root = Path(scratch)
     # Headless setup snapshots are composed before the window pointer.
-    room = solo(root, [[{"kind": "pointer_move", "x": 120, "y": 4}]], [])
+    # The frame is empty between More maps and Mutators, and left of both.
+    room = solo(root, [[{"kind": "pointer_move", "x": 320, "y": 4}]], [])
     moved = solo(root, [[{"kind": "pointer_move", "x": 4, "y": 4}]], [])
     if room != moved:
         raise RuntimeError("The idle room changed when the pointer moved between empty areas")
+    if room == solo(root, [[{"kind": "pointer_move", "x": 120, "y": 4}]], []):
+        raise RuntimeError("More maps did not light under the pointer")
     check_computer_names(root, room)
     # Options on the room opens the installed options dialog. OK returns to the room.
     solo(root, [click(490, 420), click(275, 125), click(269, 201), click(500, 368)],

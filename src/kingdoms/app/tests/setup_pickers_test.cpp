@@ -263,6 +263,95 @@ void the_room_draws_its_buttons(World& world) {
     words::set_interface_language(nullptr, words::english());
 }
 
+/// More maps and Mutators stand in the room's own frame. The carved ends of the plate
+/// under the room's help line close each of them, in every language, and the frame around
+/// them and along its lower edge stays. The one the pointer is on is brighter, and its
+/// words move while it is held.
+void the_plates_stand_in_the_frame(World& world) {
+    auto& runtime = world.runtime;
+    app::Frame room(640, 480);
+    OA_CHECK(
+        app::draw_panel(*runtime.store, runtime.skirmish->panel(), room, runtime.pictures).empty()
+    );
+    constexpr int32_t maps = 56, mutators = 444, top = 2, width = 140, height = 16, end = 15;
+    // Where the ends of the room's own plate stand in its picture.
+    constexpr int32_t plate_left = 195, plate_right = 430, plate_top = 461;
+    const auto sample = [](const app::Frame& frame, int32_t x, int32_t y) {
+        return frame.pixels()[y * frame.stride() + x];
+    };
+    const auto draw = [&] {
+        app::Frame drawn = room;
+        OA_CHECK(calls::draw_room_buttons(runtime, drawn).empty());
+        return drawn;
+    };
+    const auto brightness = [&](const app::Frame& frame, int32_t x, int32_t y) {
+        const auto colour = sample(frame, x, y);
+        return (colour & 31) + ((colour >> 5) & 31) + ((colour >> 10) & 31);
+    };
+    // Compares a button's two ends with those of the room's plate.
+    const auto ends = [&](const app::Frame& drawn, int32_t button) {
+        std::array<int32_t, 2> found{}; // other samples, and how much brighter they are
+        for (int32_t y = 0; y < height; ++y)
+            for (int32_t x = 0; x < 2 * end; ++x) {
+                const int32_t at = button + (x < end ? x : width - 2 * end + x);
+                const int32_t from = x < end ? plate_left + x : plate_right + x - end;
+                found[0] += sample(drawn, at, top + y) != sample(room, from, plate_top + y);
+                found[1] += brightness(drawn, at, top + y) - brightness(room, from, plate_top + y);
+            }
+        return found;
+    };
+    constexpr std::array<int32_t, 2> same{};
+    namespace words = oa::data::languages;
+    words::InterfaceText catalogue;
+    {
+        std::ifstream file(OA_INTERFACE_WORDS, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(file), {}};
+        OA_CHECK(!text.empty() && catalogue.add(text));
+    }
+    for (const std::string_view tag : {"en", "de", "fr", "it", "es"}) {
+        const auto* language = words::find_by_tag(tag);
+        OA_CHECK(language != nullptr);
+        if (language == nullptr)
+            return;
+        words::set_interface_language(&catalogue, *language);
+        const auto drawn = draw();
+        OA_CHECK(ends(drawn, maps) == same && ends(drawn, mutators) == same);
+        int32_t frame_changed = 0;
+        for (int32_t y = 0; y < top + height + 4; ++y)
+            for (int32_t x = 0; x < room.width(); ++x) {
+                const bool inside =
+                    y >= top && y < top + height &&
+                    ((x >= maps && x < maps + width) || (x >= mutators && x < mutators + width));
+                frame_changed += !inside && sample(drawn, x, y) != sample(room, x, y);
+            }
+        OA_CHECK(frame_changed == 0);
+    }
+    words::set_interface_language(nullptr, words::english());
+
+    const auto rest = draw();
+    app::MenuEvent pointer{};
+    const auto point = [&](app::MenuEvent::Kind kind, int32_t x, int32_t y) {
+        pointer.kind = kind;
+        pointer.x = x;
+        pointer.y = y;
+        std::ignore = calls::take_menu_input(runtime, pointer);
+        return draw();
+    };
+    using Kind = app::MenuEvent::Kind;
+    const auto over = point(Kind::move, maps + width / 2, top + height / 2);
+    OA_CHECK(ends(over, maps)[1] > 0 && ends(over, mutators) == same);
+    const auto other = point(Kind::move, mutators + width / 2, top + height / 2);
+    OA_CHECK(ends(other, mutators)[1] > 0 && ends(other, maps) == same);
+    const auto held = point(Kind::press, mutators + width / 2, top + height / 2);
+    OA_CHECK(ends(held, mutators) == ends(other, mutators));
+    OA_CHECK(!std::equal(held.pixels(), held.pixels() + held.pixel_count(), other.pixels()));
+    // Letting go away from the button opens nothing and leaves both as they were.
+    std::ignore = point(Kind::move, 320, 250);
+    const auto left = point(Kind::release, 320, 250);
+    OA_CHECK(!world.find("oa.mutators.use"));
+    OA_CHECK(std::equal(left.pixels(), left.pixels() + left.pixel_count(), rest.pixels()));
+}
+
 /// The installed font supplies the letters of each line, including the three
 /// stops after a long name. Changing level leaves the first line alone.
 void check_seat(World& world, std::string_view level) {
@@ -350,6 +439,7 @@ void a_brain_is_chosen(World& world) {
     OA_CHECK(stands_at(world.find("oa.brain-seat.1"), 2, 83, 60, 21));
     OA_CHECK(!world.find("oa.brain-seat.2"));
     the_room_draws_its_buttons(world);
+    the_plates_stand_in_the_frame(world);
 
     const auto& battle = *runtime.setup_battle;
     world.click("oa.brain-seat.1");

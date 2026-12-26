@@ -505,8 +505,28 @@ void check_drawn_buttons() {
     OA_CHECK(pictures() == 0);
     const auto button = listed(layer, "oa.mutators");
     OA_CHECK(button && button->x == 40 && button->y == 60 && button->width == 120);
+    // The game lights the button the pointer is on, and sees it held.
+    using oa::ui::oa_layer::setup_button_pointed;
+    const auto pointer = [&](ScreenInputKind kind, float x, float y) {
+        ScreenInput input{};
+        input.kind = kind;
+        input.button = kind == ScreenInputKind::pointer_move ? 0 : 1;
+        input.x = x;
+        input.y = y;
+        std::ignore = layer.take_input(input);
+        return setup_button_pointed(layer);
+    };
+    OA_CHECK(setup_button_pointed(layer).control.empty());
+    const auto over = pointer(ScreenInputKind::pointer_move, 100.0F, 72.0F);
+    OA_CHECK(over.control == "mutators" && !over.held);
+    const auto held = pointer(ScreenInputKind::pointer_down, 100.0F, 72.0F);
+    OA_CHECK(held.control == "mutators" && held.held);
+    OA_CHECK(pointer(ScreenInputKind::pointer_move, 5.0F, 5.0F).control.empty());
+    OA_CHECK(pointer(ScreenInputKind::pointer_up, 5.0F, 5.0F).control.empty());
+    OA_CHECK(pointer(ScreenInputKind::pointer_move, 100.0F, 132.0F).control == "brain.2");
     click_at(layer, 100.0F, 72.0F);
     OA_CHECK(layer.find(mutators::screen_name) != nullptr);
+    OA_CHECK(setup_button_pointed(layer).control.empty());
     OA_CHECK(click(layer, "oa.mutators.cancel"));
     click_at(layer, 120.0F, 132.0F);
     OA_CHECK(layer.find(brains::screen_name) != nullptr);

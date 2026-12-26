@@ -37,6 +37,7 @@ struct Question;
 
 namespace oa::ui::oa_layer {
 class OaLayer;
+struct SetupPointed;
 } // namespace oa::ui::oa_layer
 
 namespace oa::kingdoms::app {
@@ -128,6 +129,11 @@ class OaScreens {
     ///
     /// @return true while it does; false in a run without a window
     [[nodiscard]] bool cursor_over_layer() const;
+
+    /// Tells which of the battle room's buttons the pointer is on.
+    ///
+    /// @return the button, named without the layer's prefix; no name when it is on none
+    [[nodiscard]] oa::ui::oa_layer::SetupPointed pointed_setup_button() const;
 
     /// Tells whether the keys overlay lies over the battle.
     ///

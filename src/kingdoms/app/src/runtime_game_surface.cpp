@@ -68,6 +68,7 @@
 #include "oa/ui/oa_layer/library_screen.hpp"
 #include "oa/ui/oa_layer/picker_lists.hpp"
 #include "oa/ui/oa_layer/registry_screen.hpp"
+#include "oa/ui/oa_layer/setup_pickers.hpp"
 #include "oa/ui/replay_shelf/export.hpp"
 #include "oa/ui/replay_shelf/replay_shelf.hpp"
 #include "oa/ui/settings/pages.hpp"
@@ -4008,6 +4009,10 @@ bool OaScreens::over_frame() const {
 bool OaScreens::cursor_over_layer() const {
     return over_frame() &&
            (parts_->covers_frame() || layer_->covers_pointer(parts_->pointer_x, parts_->pointer_y));
+}
+
+oa_layer::SetupPointed OaScreens::pointed_setup_button() const {
+    return oa_layer::setup_button_pointed(*layer_);
 }
 
 bool OaScreens::overlay_shown() const {

@@ -98,7 +98,8 @@ Annihilation, is in [src/totala/app](../../totala/app/README.md#the-oa-layer).
   `open_brain_picker`, which push the two pickers over the game's screen, and
   `keep_setup_pickers`, which `OaLayer::tick` calls to keep a kit button at
   each place `GameSurface::setup_shown` gives. `seat_button_words` cuts a
-  line to a seat's button that a game draws in its own font.
+  line to a seat's button that a game draws in its own font. `setup_button_pointed`
+  tells such a game which button the pointer is on, so that it can light it.
 - `oa/ui/oa_layer/picker_lists.hpp`: the one list builder for each picker,
   `build_mutator_inputs` and `list_picker_brains`, which a game's feed calls
   with a sources record; and the two steps between a picker's set and the

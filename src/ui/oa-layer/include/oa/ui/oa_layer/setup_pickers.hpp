@@ -89,6 +89,19 @@ bool open_brain_picker(OaLayer& layer, oa::app::BrainPickerRequest request);
 /// @param layer the layer
 void keep_setup_pickers(OaLayer& layer);
 
+/// The setup button under the pointer.
+struct SetupPointed {
+    std::string control{}; ///< its name, without the layer's prefix; empty with none
+    bool held{};           ///< it took the press that is still down
+};
+
+/// Tells which setup button the pointer is on, for a game that draws its
+/// buttons itself (SetupShown::buttons_drawn) and lights them.
+///
+/// @param layer the layer
+/// @return the button; no name while a modal screen covers the setup
+[[nodiscard]] SetupPointed setup_button_pointed(const OaLayer& layer);
+
 /// Cuts one line of a seat's button, for a game that draws the button in its
 /// own font. A line too wide for the button ends in three full stops, in
 /// place of the ellipsis the game's font may lack.

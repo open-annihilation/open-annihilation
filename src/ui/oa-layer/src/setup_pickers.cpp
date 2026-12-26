@@ -2044,6 +2044,16 @@ class SetupButtonsScreen final : public LayerScreen {
         ++revision_;
     }
 
+    /// Tells which button the pointer is on (setup_button_pointed).
+    ///
+    /// @return the button; no name when it is on none
+    [[nodiscard]] SetupPointed pointed() const {
+        const auto id = interaction_.hovered;
+        if (id <= kit::no_control || static_cast<std::size_t>(id) > buttons_.size())
+            return {};
+        return {buttons_[static_cast<std::size_t>(id) - 1].control, interaction_.pressed == id};
+    }
+
     [[nodiscard]] std::string_view name() const override { return kButtonsScreen; }
 
     [[nodiscard]] LayerPlacement placement(const LayerView& placed_on) const override {
@@ -2489,6 +2499,12 @@ void keep_setup_pickers(OaLayer& layer) {
         return;
     }
     static_cast<SetupButtonsScreen*>(kept)->set(std::move(shown), std::move(buttons));
+}
+
+SetupPointed setup_button_pointed(const OaLayer& layer) {
+    const LayerScreen* shown = layer.modal_shown(false) ? nullptr : layer.find(kButtonsScreen);
+    return shown == nullptr ? SetupPointed{}
+                            : static_cast<const SetupButtonsScreen*>(shown)->pointed();
 }
 
 void forget_mutator_picker_pictures(OaLayer& layer) {

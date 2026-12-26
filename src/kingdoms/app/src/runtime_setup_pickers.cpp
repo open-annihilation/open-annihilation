@@ -41,6 +41,7 @@ struct SetupPickers {
     std::string default_brain{};           ///< chosen when the room opened
     bool shown{};                          ///< a room showed when it was last asked
     oa::app::BrainPickerFeed brain_feed{}; ///< where the brain picker reads
+    std::optional<Frame> plate{};          ///< the room's own help plate, cut from its picture
 };
 
 namespace {
@@ -50,6 +51,11 @@ constexpr oa::ui::kit::Rect kMapsButton{56, 2, 140, 18};
 /// The Mutators button of a battle room, on the frame over the room's settings, in the
 /// room's pixels.
 constexpr oa::ui::kit::Rect kMutatorsButton{444, 2, 140, 18};
+/// The room's own plate for its help line, in the room's picture: the carved end on
+/// its left, the dark ground, and the carved end on its right.
+constexpr oa::ui::kit::Rect kPlate{195, 461, 250, 16};
+/// The width of each carved end.
+constexpr int32_t kPlateEnd = 15;
 /// The brain button of the first player row, left of the row's name.
 constexpr oa::ui::kit::Rect kBrainButton{2, 61, 60, 21};
 /// From one player row to the next.
@@ -156,6 +162,54 @@ void fill_seats(
     }
 }
 
+/// Brightens a sample by a half, as the game's own lit buttons are brighter ones.
+///
+/// @param sample the sample
+/// @return the brighter sample, still drawn
+uint16_t lit(uint16_t sample) {
+    constexpr int32_t channel_bits = 5, channels = 15, full = 31;
+    int32_t made = sample & ~0x7fff;
+    for (int32_t shift = 0; shift < channels; shift += channel_bits) {
+        const int32_t level = (sample >> shift) & full;
+        made |= std::min(level + (level + 1) / 2, full) << shift;
+    }
+    return static_cast<uint16_t>(made);
+}
+
+/// Fills a button's picture with the plate under the room's help line, whose ends stay
+/// whole while its ground is as long as the button leaves.
+///
+/// @param[in,out] runtime the session, whose room shows
+/// @param[in,out] button the picture, as high as the plate and wider than its two ends
+/// @param bright the pointer is on the button
+/// @return empty, or why the room's picture could not be read
+std::string draw_plate(Runtime& runtime, Frame& button, bool bright) {
+    auto& plate = pickers_of(runtime).plate;
+    if (!plate) {
+        const auto& room = runtime.skirmish ? runtime.skirmish->panel() : runtime.panel_root;
+        formats::gui::Widget picture;
+        picture.x = -kPlate.x;
+        picture.y = -kPlate.y;
+        picture.state = room.state;
+        picture.frames = room.frames;
+        Frame cut(kPlate.width, kPlate.height);
+        if (auto problem = draw_panel(*runtime.store, picture, cut, runtime.pictures);
+            !problem.empty())
+            return problem;
+        plate = std::move(cut);
+    }
+    for (int32_t y = 0; y < button.height(); ++y) {
+        const auto* from = plate->pixels() + y * plate->stride();
+        auto* to = button.pixels() + y * button.stride();
+        for (int32_t x = 0; x < button.width(); ++x) {
+            const int32_t left = button.width() - x;
+            const uint16_t sample = from[left <= kPlateEnd ? kPlate.width - left : x];
+            to[x] = bright ? lit(sample) : sample;
+        }
+    }
+    return {};
+}
+
 /// Lists a room's buttons for the pad and Tab, by the names automation gives
 /// them: More maps, Mutators, then the computer players' in row order.
 ///
@@ -213,6 +267,7 @@ bool room_setup_shown(Runtime& runtime, oa::app::SetupShown& shown) {
     if (room == BattleRoom::none)
         return false;
     if (opened) {
+        pickers.plate.reset();
         pickers.installed = oa::data::brain_library::list_installed(
             packages_folder(runtime) / std::string(oa::data::brain_library::brains_folder_name)
         );
@@ -270,13 +325,16 @@ std::string draw_room_buttons(Runtime& runtime, Frame& frame) {
     using formats::gui::Widget;
     namespace face = ui::gui::toolkit_ops::face;
     namespace words = oa::ui::library::words;
-    constexpr int32_t alignment = 1; // on the left, half-way down
-    constexpr int32_t margin = 6, brain_margin = 3;
+    constexpr int32_t centred = 0, left = 1; // half-way down
+    constexpr int32_t gap = 3, brain_margin = 3;
     constexpr int32_t lamp_size = 13;
     // The dark ground of the room's boxes.
     constexpr int32_t ground_kind = 3, ground_colour[] = {0, 0, 0, 190};
     if (drawn_room(runtime) == BattleRoom::none || runtime.setup_stops.empty())
         return {};
+    const auto pointed = shown_room(runtime) == BattleRoom::none
+                             ? layer::SetupPointed{}
+                             : runtime.oa_screens->pointed_setup_button();
     const auto draw = [&](const pad_menus::Stop& place, const oa::netgame::PresenceBrain* brain) {
         Widget buttons;
         const bool maps = place.name == "oa." + std::string(layer::setup_maps_control);
@@ -289,26 +347,21 @@ std::string draw_room_buttons(Runtime& runtime, Frame& frame) {
                 fill_brush(frame, pixel.x, pixel.y, 1, 1, {ink.r, ink.g, ink.b, opacity});
             }
         }
-        const int32_t inset = brain ? brain_margin : margin;
-        Widget ground;
-        ground.kind = Kind::framed_window;
-        ground.fill_client = 1;
-        ground.x = brain ? 0 : place.x;
-        ground.y = brain ? 0 : place.y;
-        ground.width = place.width;
-        ground.height = place.height;
-        ground.colour.kind = ground_kind;
-        std::ranges::copy(ground_colour, std::begin(ground.colour.component));
         Widget label;
         label.kind = Kind::static_widget;
-        label.x = ground.x + inset;
-        label.y = ground.y;
-        label.width = place.width - 2 * inset;
-        label.height = place.height;
         label.state_count = 1;
         label.font.name.text = "times new roman (100).gaf";
-        buttons.children.push_back(std::move(ground));
         if (brain) {
+            Widget ground;
+            ground.kind = Kind::framed_window;
+            ground.fill_client = 1;
+            ground.width = place.width;
+            ground.height = place.height;
+            ground.colour.kind = ground_kind;
+            std::ranges::copy(ground_colour, std::begin(ground.colour.component));
+            buttons.children.push_back(std::move(ground));
+            label.x = brain_margin;
+            label.width = place.width - 2 * brain_margin;
             // Each line has the button's full width.
             const auto measure = [&](std::string_view text) {
                 return runtime.pictures.text_width(
@@ -323,7 +376,7 @@ std::string draw_room_buttons(Runtime& runtime, Frame& frame) {
                 buttons.children.push_back(label);
                 label.y += label.height;
             };
-            label.height /= 2;
+            label.height = place.height / 2;
             using oa::data::languages::interface_text;
             // Kingdoms has no difficulty, so its own computer player has no level to show.
             if (brain->id.empty()) {
@@ -341,34 +394,51 @@ std::string draw_room_buttons(Runtime& runtime, Frame& frame) {
             present::output::draw_picture(frame, button, place.x, place.y);
             return drawn.problem;
         }
-        if (!maps)
-            label.width -= margin + lamp_size;
+        const bool over = place.name == "oa." + pointed.control;
+        // The plate leaves the frame's upper edge and the two lines along its lower one.
+        Frame button(place.width, kPlate.height);
+        if (auto problem = draw_plate(runtime, button, over); !problem.empty())
+            return problem;
+        // A held button's words and lamp move as the room's own captions do.
+        const int32_t sunk = over && pointed.held ? 1 : 0;
+        // The letters stand low in their line, and some reach below it.
+        constexpr int32_t raised = 1;
+        label.x = kPlateEnd + sunk;
+        label.y = sunk - raised;
+        label.width = place.width - 2 * kPlateEnd;
+        label.height = kPlate.height;
+        if (!maps) {
+            label.x += gap;
+            label.width -= 2 * gap + lamp_size;
+        }
         ui::gui::panel::caption(
             label,
             oa::data::languages::interface_text(maps ? words::more_maps : words::tab_mutators),
-            alignment
+            maps ? centred : left
         );
+        const int32_t lamp_x = label.x + label.width;
         buttons.children.push_back(std::move(label));
-        if (maps)
-            return draw_controls(*runtime.store, buttons, frame, runtime.pictures, runtime.version)
-                .problem;
-        // Lit while the room has a mutator, as a setting's lamp is.
-        Widget lamp;
-        lamp.kind = Kind::check_box;
-        lamp.x = place.x + place.width - margin - lamp_size;
-        lamp.y = place.y + (place.height - lamp_size) / 2;
-        lamp.width = lamp.height = lamp_size;
-        lamp.state = room_mutators(runtime).empty() ? face::unchecked_up : face::checked_up;
-        lamp.state_count = face::check_count;
-        for (int32_t shown = 0; shown < face::check_count; ++shown) {
-            auto& picture = lamp.frames.emplace_back();
-            picture.gaf.text = "scrollbars.gaf";
-            picture.sequence.text = "CheckBox";
-            picture.frame = shown;
+        if (!maps) {
+            // Lit while the room has a mutator, as a setting's lamp is.
+            Widget lamp;
+            lamp.kind = Kind::check_box;
+            lamp.x = lamp_x;
+            lamp.y = (kPlate.height - lamp_size) / 2 + sunk;
+            lamp.width = lamp.height = lamp_size;
+            lamp.state = room_mutators(runtime).empty() ? face::unchecked_up : face::checked_up;
+            lamp.state_count = face::check_count;
+            for (int32_t shown = 0; shown < face::check_count; ++shown) {
+                auto& picture = lamp.frames.emplace_back();
+                picture.gaf.text = "scrollbars.gaf";
+                picture.sequence.text = "CheckBox";
+                picture.frame = shown;
+            }
+            buttons.children.push_back(std::move(lamp));
         }
-        buttons.children.push_back(std::move(lamp));
-        return draw_controls(*runtime.store, buttons, frame, runtime.pictures, runtime.version)
-            .problem;
+        auto drawn =
+            draw_controls(*runtime.store, buttons, button, runtime.pictures, runtime.version);
+        present::output::draw_picture(frame, button, place.x, place.y);
+        return drawn.problem;
     };
     // More maps and Mutators come first in the list. The seats' buttons follow.
     for (const auto& place : std::span(runtime.setup_stops).first(2))
