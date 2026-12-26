@@ -4,6 +4,7 @@
 // The battle rules a launch reply names (kingdoms_launch.hpp).
 #include "oa/boneyards/kingdoms_launch.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <string_view>
 #include <utility>
@@ -41,22 +42,44 @@ struct Reply {
 /// Reads a number the service sent in the given way.
 ///
 /// @tparam Number the type the number was sent as
+/// @tparam Destination the type that holds the result
 /// @param reply the reply
 /// @param key the field's name
 /// @param kind how the number was sent
 /// @param[in,out] value the number; unchanged when the reply has none
 /// @return 1 when the reply has the number, else 0
-template <typename Number>
-uint8_t read_number(const Reply& reply, const char* key, AnswerFieldKind kind, int32_t* value) {
+template <typename Number, typename Destination>
+uint8_t read_number(const Reply& reply, const char* key, AnswerFieldKind kind, Destination* value) {
     const TerritoryAnswerField* field = reply.find(key, kind);
     if (field == nullptr)
         return 0;
     const std::string_view text = field->value;
     Number number{};
-    if (std::from_chars(text.data(), text.data() + text.size(), number).ec != std::errc{})
+    const auto end = text.data() + text.size();
+    const auto parsed = std::from_chars(text.data(), end, number);
+    if (parsed.ec != std::errc{} || parsed.ptr != end)
         return 0;
-    *value = static_cast<int32_t>(number);
+    *value = static_cast<Destination>(number);
     return 1;
+}
+
+/// Reads the War Room limit and remembers which field supplied it for the launch log.
+int32_t read_unit_limit(Reply& reply) {
+    constexpr int32_t default_units = 250;
+    for (const char* key : {"max_units", "maxunits"}) {
+        int32_t units{};
+        if (read_number<int32_t>(reply, key, AnswerFieldKind::signed_number, &units)) {
+            reply.read.unit_limit_source = std::string(key) + " signed_number";
+            return units;
+        }
+        uint32_t wide{};
+        if (read_number<uint32_t>(reply, key, AnswerFieldKind::unsigned_number, &wide)) {
+            reply.read.unit_limit_source = std::string(key) + " unsigned_number";
+            // An oversized unsigned limit must reach the room's upper bound without wrapping.
+            return static_cast<int32_t>(std::min<uint32_t>(wide, INT32_MAX));
+        }
+    }
+    return default_units;
 }
 
 /// Returns a text's characters, empty for none.
@@ -78,9 +101,12 @@ LaunchSetup read_launch_setup(const LaunchReport& launch, const LaunchPlayer& pl
         );
     };
     hooks.read_wide = [](void* context, oa_ref32, const char* key, int32_t* value) {
-        return read_number<uint32_t>(
-            Reply::from(context), key, AnswerFieldKind::unsigned_number, value
-        );
+        auto& answer = Reply::from(context);
+        if (std::string_view(key) == "max_units") {
+            *value = read_unit_limit(answer);
+            return uint8_t{1};
+        }
+        return read_number<uint32_t>(answer, key, AnswerFieldKind::unsigned_number, value);
     };
     hooks.read_text = [](void* context, oa_ref32, const char* key, const char** text) -> uint8_t {
         const TerritoryAnswerField* field = Reply::from(context).find(key, AnswerFieldKind::text);

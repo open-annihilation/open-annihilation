@@ -80,7 +80,7 @@ void the_rules_live_with_their_battle() {
     const auto& live = *oa::kingdoms::netgame::launch::net_get_online_launch_block();
     oa::boneyards::TerritoryAnswer fields{};
     fields.fields = {
-        {"max_units", "250", oa::boneyards::AnswerFieldKind::unsigned_number},
+        {"max_units", "500", oa::boneyards::AnswerFieldKind::unsigned_number},
         {"tournament", "1", oa::boneyards::AnswerFieldKind::signed_number}
     };
     LaunchReport first = reply(true, 0);
@@ -88,16 +88,52 @@ void the_rules_live_with_their_battle() {
     OA_CHECK(note_launch(first, nullptr, {"oa_host", true, false}));
     OA_CHECK(live.from_service == 0);
     const auto plan = take_launch();
-    OA_CHECK(plan && plan->setup.max_units == 250 && plan->setup.game_kind == 1);
-    OA_CHECK(live.from_service == 1 && live.max_units == 250 && live.tournament == 1);
+    OA_CHECK(plan && plan->setup.max_units == 500 && plan->setup.game_kind == 1);
+    OA_CHECK(live.from_service == 1 && live.max_units == 500 && live.tournament == 1);
 
     OA_CHECK(note_launch(reply(true, 0), nullptr, {"oa_host"}));
-    OA_CHECK(live.max_units == 250 && live.tournament == 1);
+    OA_CHECK(live.max_units == 500 && live.tournament == 1);
     finish_launch();
     OA_CHECK(live.from_service == 0 && live.max_units == 0 && live.tournament == 0);
     OA_CHECK(take_launch().has_value());
-    OA_CHECK(live.max_units == 200 && live.tournament == 0 && live.game_kind == 0);
+    OA_CHECK(live.max_units == 250 && live.tournament == 0 && live.game_kind == 0);
     finish_launch();
+}
+
+/// Both players take the same limit, even when the reply names both keys.
+void the_service_sets_the_limit() {
+    using Kind = oa::boneyards::AnswerFieldKind;
+    const auto check = [](const oa::boneyards::TerritoryAnswer& fields, int32_t expected) {
+        for (bool host : {true, false}) {
+            LaunchReport launch = reply(host, 0);
+            launch.fields = &fields;
+            OA_CHECK(note_launch(launch, nullptr, {host ? "oa_host" : "oa_joiner"}));
+            const auto plan = take_launch();
+            OA_CHECK(plan && plan->hosting == host && plan->setup.max_units == expected);
+            const auto& live = *oa::kingdoms::netgame::launch::net_get_online_launch_block();
+            OA_CHECK(live.from_service == 1 && live.max_units == expected);
+            finish_launch();
+            OA_CHECK(live.from_service == 0 && live.max_units == 0);
+        }
+    };
+    oa::boneyards::TerritoryAnswer fields{};
+    check(fields, 250);
+    fields.fields = {{"maxunits", "250", Kind::signed_number}};
+    check(fields, 250);
+    fields.fields = {{"maxunits", "150", Kind::signed_number}};
+    check(fields, 150);
+    fields.fields = {{"maxunits", "500", Kind::unsigned_number}};
+    check(fields, 500);
+    fields.fields.push_back({"max_units", "200", Kind::signed_number});
+    check(fields, 200);
+    fields.fields = {
+        {"max_units", "150", Kind::unsigned_number}, {"maxunits", "250", Kind::signed_number}
+    };
+    check(fields, 150);
+    fields.fields = {{"max_units", "500", Kind::text}, {"maxunits", "150", Kind::signed_number}};
+    check(fields, 150);
+    fields.fields = {{"maxunits", "150x", Kind::signed_number}};
+    check(fields, 250);
 }
 
 /// A battle with the fifth race launches only where The Iron Plague is
@@ -125,6 +161,7 @@ void the_fifth_race_needs_its_expansion() {
 int main() {
     a_route_belongs_to_its_battle();
     the_rules_live_with_their_battle();
+    the_service_sets_the_limit();
     the_fifth_race_needs_its_expansion();
 
     // A refused reply launches nothing.

@@ -3082,7 +3082,8 @@ void check_recorded_replies() {
         OA_CHECK(setup.ready == c.ready_after);
         OA_CHECK(setup.player_limit == c.player_limit_after);
         OA_CHECK(setup.lock_options == c.lock_options_after);
-        OA_CHECK(setup.max_units == c.max_units_after);
+        // A War Room launch supplies 250 when the reply omits the limit.
+        OA_CHECK(setup.max_units == (!refused && !sent.wide ? 250 : c.max_units_after));
         OA_CHECK(setup.on_death == c.on_death_after);
         OA_CHECK(setup.line_of_sight == c.line_of_sight_after);
         OA_CHECK(setup.cheats == c.cheats_after);
@@ -3135,15 +3136,14 @@ void check_a_territory_battle() {
     OA_CHECK(std::string(setup.player_name) == "oa_host");
 }
 
-/// A number sent the other way is not the key the game reads, and a refused
-/// reply and one without fields name no rule of their own.
+/// Only the unit limit accepts either kind of number. A refused battle has no rules.
 void check_what_a_reply_lacks() {
     TerritoryAnswer reply{};
-    number(reply, "max_units", 250);
+    number(reply, "max_units", 500);
     wide(reply, "tournament", 1);
     reply.fields.push_back({"lockOptions", "1", AnswerFieldKind::text});
     LaunchSetup got = read(reply, true);
-    OA_CHECK(got.launches && got.setup.max_units == 200);
+    OA_CHECK(got.launches && got.setup.max_units == 500);
     OA_CHECK(got.setup.tournament == 0 && got.setup.lock_options == 0);
 
     LaunchReport refused{};
@@ -3152,7 +3152,7 @@ void check_what_a_reply_lacks() {
     OA_CHECK(!got.launches && got.setup.from_service == 0);
     OA_CHECK(got.notice == "Wrong password for game");
     got = read_launch_setup(LaunchReport{}, {});
-    OA_CHECK(got.launches && got.setup.max_units == 200 && got.setup.watching == 2);
+    OA_CHECK(got.launches && got.setup.max_units == 250 && got.setup.watching == 2);
 }
 
 } // namespace

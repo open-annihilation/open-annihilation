@@ -20,6 +20,9 @@ winner's last click once the scores are on screen.
   neither side sends a final score report.
 - plain: the same over plain TCP/IP, with two launches in one run, and no
   final score report from either launch.
+- unsigned, missing, low, high and both: the service sets a different limit,
+  omits it, goes below or above the room's range, or sends both spellings.
+  The room, the loaded match and the host's report must agree.
 - live: an overlay launch the players start themselves. The host sends a
   chat line, the guest presses Ready, the host presses Play, and both
   leave the battle by the battle menu's Exit, then Main Menu. Each stands in
@@ -195,7 +198,7 @@ PLAYER_INFO = re.compile(
     rf"<U:dpid=([0-9a-f]+)><S:game_id={GAME_ID}><S:name=(\w+)><I:team=0>\]\}}"
 )
 PLAYERS_TOLD = [PLAYERS[role][0] for role in ("host", "join")]
-PLAIN_SETTINGS = SETTINGS % (HALL, 200, 0, 1)
+PLAIN_SETTINGS = SETTINGS % (HALL, 250, 0, 1)
 CRUSADES_SETTINGS = SETTINGS % (TERRITORY_HALL, 250, 1, 1)
 LEAVE_FRAME = 600
 # Frame 600 comes ten seconds in at the player's pace. A search that held
@@ -611,9 +614,10 @@ def asked_for(role, text, crusades=False, launches=1, players=2):
     }
 
 
-def play_ticks(args, pair, overlay, launches):
-    """Launches in one run, each played to tick 300."""
-    rules = ROOM_RULES % (200, 0, 0)
+def play_ticks(args, pair, overlay, launches, limit="<I:maxunits=250>", units=250):
+    """Check both rooms, the loaded matches and the host's report through tick 300."""
+    rules = ROOM_RULES % (units, 0, 0)
+    settings = SETTINGS % (HALL, units, 0, 1)
     relay = overlay_check.Relay(args.relay) if overlay else None
     sides = []
     try:
@@ -621,9 +625,14 @@ def play_ticks(args, pair, overlay, launches):
             # The player comes back to the people of the gathering.
             again = {SECOND_FRAME: click(*BATTLES)} | ask_steps(role, SECOND_FRAME + ANSWER)
             steps = again if launches > 1 else None
+            # Give the two players different local ceilings.
+            prefs = native_offline.ensure(Path(args.work) / pair / role / "preferences.conf")
+            with prefs.open("a", encoding="utf-8") as stream:
+                ceiling = 150 if role == "host" else 100
+                stream.write(f'"open-annihilation.unit-limit" "{ceiling}"\n')
             sides.append(start_side(
                 args, pair, role, relay, 300, SECOND_FRAMES if launches > 1 else 3000, steps,
-                launches=launches,
+                launches=launches, changes=(("<I:maxunits=250>", limit),),
             ))
         deadline = time.monotonic() + args.timeout
         results = [(side, *side.wait(deadline)) for side in sides]
@@ -634,6 +643,8 @@ def play_ticks(args, pair, overlay, launches):
             relay.stop()
     ok = relay_forwards_ok(relay) if overlay else True
     for side, code, text in results:
+        played = re.findall(r"^Kingdoms battle rules .* units (\d+)$", text, re.M)
+        print(f"{pair} {side.role}: units in play {played}", flush=True)
         checks = {
             "exit 0": code == 0,
             "online battle room": text.count(BATTLE_ROOM) >= launches,
@@ -643,9 +654,10 @@ def play_ticks(args, pair, overlay, launches):
             "the launch's map": ROOM_MAP in text,
             "no score report": not score_lines(text),
             "the launch's rules": text.count(rules) == launches,
+            "units in play": played == [str(units)] * launches,
             "the battles left": left_battles(text, launches),
         } | asked_for(side.role, text, launches=launches)
-        checks["the battle's start"] = told_of_start(side.role, text, PLAIN_SETTINGS, launches)
+        checks["the battle's start"] = told_of_start(side.role, text, settings, launches)
         if side.role == "join":
             checks["the host's game"] = re.search(SESSION % MAP, text, re.M) is not None
         if overlay:
@@ -1232,6 +1244,13 @@ PLAYS = {
     "gone": play_gone, "emptied": play_emptied, "rehost": play_rehost,
     "crusades": play_crusades, "locked": play_locked, "hostgone": play_hostgone,
     "gathering": play_gathering,
+    "unsigned": lambda args: play_ticks(args, "unsigned", False, 1, "<U:maxunits=12c>", 300),
+    "missing": lambda args: play_ticks(args, "missing", False, 1, "", 250),
+    "low": lambda args: play_ticks(args, "low", False, 1, "<I:maxunits=1>", 20),
+    "high": lambda args: play_ticks(args, "high", False, 1, "<U:max_units=3e8>", 500),
+    "both": lambda args: play_ticks(
+        args, "both", False, 1, "<I:maxunits=250><U:max_units=c8>", 200
+    ),
     "four": play_four,  # last, because it also takes the addresses of the pair after it
 }  # fmt: skip
 PAIRS = list(PLAYS)

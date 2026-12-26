@@ -48,11 +48,14 @@ struct LaunchSetup {
     oa::kingdoms::ui::frontend::FrontendMissionSetup setup{};
     std::string notice{}; ///< why the reply launches nothing, or the text's key
     bool launches{};      ///< true when the battle can be played
+    /// The key and number kind for the log, empty for the War Room default.
+    std::string unit_limit_source{};
 };
 
 /// Reads the battle rules a launch reply names.
 ///
-/// A rule the reply does not name has the game's own default: 200 units, a
+/// The War Room accepts either kind of number for max_units, then maxunits.
+/// Without a limit it allows 250 units per player. Other defaults include a
 /// monarch's death that does not end the battle, and set starting places.
 /// Watchers are then allowed, except in the Darien Crusades.
 ///

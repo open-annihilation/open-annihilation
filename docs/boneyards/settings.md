@@ -80,6 +80,16 @@ a number between 1 and 40". The constants are
 
 ## Unit limit
 
+In Kingdoms, the War Room and the Darien Crusades use the unit limit
+the service sends for the battle. The host and every guest play with
+the same limit, even if their own settings are lower. The room holds
+positive limits to 20 through 500 units per player. If the service
+omits the limit, the unmodified game uses 250. This leaves the player's
+skirmish and LAN choices and the limits in campaign missions and saved
+games unchanged.
+
+The Profile setting below applies to Total Annihilation.
+
 | | |
 |---|---|
 | File | preferences file, section `Boneyards`, and the engine's unit-limit preference |

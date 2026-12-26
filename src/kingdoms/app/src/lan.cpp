@@ -757,6 +757,9 @@ struct LanRoom::Room : MatchState {
     /// a player of it keeps to that maximum. A computer player plays on the machine that
     /// seated it, whose own player is asked.
     int32_t unit_ceiling() const {
+        // Seating a guest must not lower the agreed limit to the host's local preference.
+        if (launched)
+            return most_launched_units;
         const int32_t offered = settings_unit_ceiling();
         for (uint8_t slot = 0; slot < seat_limit; ++slot)
             if (other_person(slot) && !engine_seat[slot])
@@ -3118,6 +3121,9 @@ std::string LanRoom::choose_units(int32_t units) {
     auto& r = *room;
     if (!may_choose_rules() || !r.rows_open())
         return "Only the host can set the unit limit before play.";
+    // Even when the host can change other options, the service sets this one.
+    if (r.launched)
+        return {};
     r.info[r.local].unit_modulus_low =
         static_cast<uint16_t>(ui::frontend::room_units(units, r.unit_ceiling()));
     if (!r.publish())

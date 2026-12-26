@@ -20,9 +20,11 @@ no overlay takes the plain path and installs nothing.
 The reply also names the battle's rules: the units a player may have, a
 monarch's death, sight, mapping, cheats, start places, watching, a
 tournament, locked options, and the player's kingdom and team.
-`read_launch_setup` reads them with the game's own reader and gives each one
-the reply leaves out the game's default, which in the Darien Crusades turns
-watching off. `take_launch` makes them the network game's live settings, and
+`read_launch_setup` accepts a signed or unsigned unit limit under `max_units`
+or `maxunits`, in that order. Without either number the War Room allows
+250 units per player. Other missing rules keep the game's defaults, which
+turn watching off in the Darien Crusades.
+`take_launch` makes the rules the network game's live settings, and
 `finish_launch` clears those. The battle room takes them before it opens. A
 battle for the fifth race is refused where The Iron Plague is not installed,
 and the War Room tells the player so.
@@ -55,8 +57,11 @@ Target `oa-boneyards-kingdoms-launch`, header
   the list and gives its password. They meet in the online battle room,
   play to tick 300 through the local relay and return to the War Room;
   neither side may report a direct packet and the relay must forward data
-  frames from both overlays. That match has no result, so neither side sends
-  a final score report. In every pair the host reports the battle's settings and
+  frames from both overlays. With different local limits, both players must
+  load the same number of units per seat as the host reports, including
+  replies with both spellings, neither, or a limit outside the room's range.
+  Matches stopped at tick 300 have no result, so neither side sends a final
+  score report. In every pair the host reports the battle's settings and
   players once. Further pairs play over plain TCP/IP; start a
   battle themselves, with a chat line, Ready and Play, and leave it with
   Escape; stay in the room while the guest is not ready; leave the War Room
