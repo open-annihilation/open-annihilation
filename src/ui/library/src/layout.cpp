@@ -2794,6 +2794,8 @@ std::vector<FilterPill> replay_filters(const Library& library) {
             const auto filter = static_cast<CorePrimeFilter>(index);
             // My battles is the signed-in player's list. Unsigned-in cards
             // do not grow a fifth filter.
+            if (filter == CorePrimeFilter::planet && library.inputs.replays.kingdoms_sharing)
+                continue;
             if (filter == CorePrimeFilter::mine && !library.inputs.replays.core_signed_in)
                 continue;
             pills.push_back(
@@ -9525,21 +9527,28 @@ void place_replay_account(Building& building, const ReplayAccount& account, cons
     );
 }
 
-/// Appends the sentence under the source switch when this system cannot sign
-/// in. It is the line where Sign in would be, on either list.
+/// Appends the account status under the source switch on either list.
 ///
 /// @param[in,out] building the layout
 /// @param x the line's left
 /// @param y the line's top
 /// @param width the line's width
 /// @param gap the rows under it
-/// @return the points it takes, the gap included; 0 when signing in can use TLS
+/// @return the points it takes, the gap included; 0 when there is no message
 int32_t
 add_replay_secure_line(Building& building, int32_t x, int32_t y, int32_t width, int32_t gap) {
     const Library& library = *building.library;
-    if (library.inputs.replays.core_sign_in_secure)
+    const ReplayInputs& inputs = library.inputs.replays;
+    const bool account = inputs.core_sign_in_secure;
+    if (account && (!inputs.kingdoms_sharing || !inputs.core_account_changed))
         return 0;
-    const std::string sentence(shown(library.text, words::sign_in_needs_secure));
+    std::string sentence;
+    if (!account)
+        sentence = shown(library.text, words::sign_in_needs_secure);
+    else if (inputs.core_signed_in)
+        sentence = filled(library.text, words::signed_in_as, {{"handle", inputs.core_handle}});
+    else
+        sentence = shown(library.text, words::signed_out);
     const std::vector<std::string> lines =
         wrapped(building, kit::FontRole::small, sentence, width, most_note_lines);
     const int32_t line_h = building.metrics->small_line;
@@ -9560,9 +9569,9 @@ add_replay_secure_line(Building& building, int32_t x, int32_t y, int32_t width, 
     }
     add_label(
         building.top,
-        controls::replay_sign_in_secure,
+        account ? controls::replay_account_note : controls::replay_sign_in_secure,
         {x, y, width, block},
-        unique_name(building, named("replays.sign-in.secure")),
+        unique_name(building, named(account ? "replays.account" : "replays.sign-in.secure")),
         sentence,
         {},
         -1
@@ -12784,7 +12793,9 @@ void add_share(Building& building, const Window& window) {
     if (!dialog.open)
         return;
     const TextHooks& text = library.text;
-    QuestionFrame frame = place_question(building, window, shown(text, words::share_title), 4);
+    const bool disclosure = library.inputs.replays.kingdoms_sharing;
+    const int32_t rows = disclosure ? 7 : 4;
+    QuestionFrame frame = place_question(building, window, shown(text, words::share_title), rows);
     kit::TextField title;
     title.text = dialog.title;
     title.caret = std::min(dialog.title_caret, dialog.title.size());
@@ -12823,29 +12834,67 @@ void add_share(Building& building, const Window& window) {
         !dialog.busy
     );
     frame.cursor += frame.control + frame.gap;
-    const std::string share_note =
-        dialog.busy ? std::string(shown(text, words::share_busy)) : dialog.note;
-    if (!share_note.empty()) {
-        add_text(
-            building,
-            kit::FontRole::small,
-            cut(building, kit::FontRole::small, share_note, frame.inner),
-            {frame.left, frame.cursor, frame.inner, frame.control},
-            kit::Align::left,
-            kit::colour::text,
-            {}
-        );
+    const int32_t button_y = frame.dialog.y + frame.dialog.height - frame.pad - frame.control;
+    const int32_t line_height = building.metrics->small_line;
+    const auto paragraph = [&](kit::ControlId id, std::string name, std::string sentence) {
+        const int32_t top = frame.cursor;
+        const int32_t room = button_y - frame.gap - top;
+        const auto count = static_cast<std::size_t>(std::max(room / line_height, int32_t{1}));
+        for (const auto& line :
+             wrapped(building, kit::FontRole::small, sentence, frame.inner, count)) {
+            add_text(
+                building,
+                kit::FontRole::small,
+                line,
+                {frame.left, frame.cursor, frame.inner, line_height},
+                kit::Align::left,
+                kit::colour::text,
+                {}
+            );
+            frame.cursor += line_height;
+        }
         add_label(
             building.overlay,
-            controls::share_note,
-            {frame.left, frame.cursor, frame.inner, frame.control},
-            unique_name(building, named("share.note")),
-            share_note,
+            id,
+            {frame.left, top, frame.inner, frame.cursor - top},
+            unique_name(building, named(std::move(name))),
+            std::move(sentence),
             {},
             -1
         );
+        frame.cursor += frame.gap;
+    };
+    if (disclosure)
+        paragraph(
+            controls::share_privacy, "share.privacy", std::string(shown(text, words::share_privacy))
+        );
+    const std::string share_note =
+        dialog.busy ? std::string(shown(text, words::share_busy)) : dialog.note;
+    if (!share_note.empty()) {
+        if (disclosure) {
+            paragraph(controls::share_note, "share.note", share_note);
+        } else {
+            const kit::Rect box{frame.left, frame.cursor, frame.inner, frame.control};
+            add_text(
+                building,
+                kit::FontRole::small,
+                cut(building, kit::FontRole::small, share_note, frame.inner),
+                box,
+                kit::Align::left,
+                kit::colour::text,
+                {}
+            );
+            add_label(
+                building.overlay,
+                controls::share_note,
+                box,
+                unique_name(building, named("share.note")),
+                share_note,
+                {},
+                -1
+            );
+        }
     }
-    const int32_t button_y = frame.dialog.y + frame.dialog.height - frame.pad - frame.control;
     const std::string submit_caption(shown(text, words::share_confirm));
     const std::string cancel_caption(shown(text, words::action_cancel));
     const int32_t submit_width =
@@ -12870,7 +12919,7 @@ void add_share(Building& building, const Window& window) {
         {frame.left + frame.inner - submit_width, button_y, submit_width, frame.control},
         submit_caption,
         true,
-        share_can_submit(dialog)
+        library.inputs.replays.share_available && share_can_submit(dialog)
     );
     const std::size_t before = building.list.controls.size();
     kit::ButtonLook shade_look;

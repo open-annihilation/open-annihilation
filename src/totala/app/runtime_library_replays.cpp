@@ -3454,11 +3454,11 @@ void Runtime::LibraryHost::select_kept_replay() {
         if (signed_handle().empty()) {
             library::open_sign_in(model);
             if (model.sign_in.open)
-                share_after_sign_in = path;
+                sharing.share_after_sign_in = path;
             else
-                share_after_sign_in.reset();
+                sharing.share_after_sign_in.reset();
         } else {
-            share_after_sign_in.reset();
+            sharing.share_after_sign_in.reset();
             const library::ReplayRow* row = library::find_replay(model, path);
             const std::string title = row == nullptr ? std::string{} : row->replay.map;
             library::open_share_question(model, path, title);
@@ -3555,7 +3555,7 @@ void Runtime::LibraryHost::fill_replay_inputs(Runtime& runtime, library::Inputs&
         shown.fetch_path = replays->pending_get->path;
         shown.fetch_sentence = replays->fetch_sentence;
     }
-    publish_core_prime(shown);
+    replay_feed.publish(shown);
     publish_account(shown);
 }
 
@@ -4289,7 +4289,7 @@ bool Runtime::LibraryHost::replay_action(Runtime& runtime, const library::Screen
             return false;
         }
         if (model.replays.source == library::ReplaySource::core_prime) {
-            start_core_download(runtime, result.replay, true);
+            replay_feed.download(replay_access(runtime), result.replay, true);
             return false;
         }
         const library::ReplayRow* row = library::find_replay(model, result.replay);
@@ -4383,12 +4383,7 @@ bool Runtime::LibraryHost::replay_action(Runtime& runtime, const library::Screen
     case library::Action::download_replay:
         if (model.replays.source != library::ReplaySource::core_prime)
             return false;
-        if (model.inputs.replays.core_download_waiting &&
-            model.inputs.replays.core_download_id == result.replay) {
-            cancel_core_download();
-            return false;
-        }
-        start_core_download(runtime, result.replay, false);
+        replay_feed.download(replay_access(runtime), result.replay, false);
         return false;
     case library::Action::browse_core_prime:
         library::set_replay_source(model, library::ReplaySource::core_prime);

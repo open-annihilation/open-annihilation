@@ -6,13 +6,13 @@
 # Replays section is given, Keep, Delete and Export, for whichever game is running.
 # It hangs off the OA layer's Library host, so it is built where that is.
 if(OA_BUILD_PLATFORM)
-  add_library(oa-ui-replay-shelf src/export.cpp src/replay_shelf.cpp)
+  add_library(oa-ui-replay-shelf src/export.cpp src/replay_shelf.cpp src/share.cpp)
   add_library(oa::ui::replay_shelf ALIAS oa-ui-replay-shelf)
   target_include_directories(oa-ui-replay-shelf PUBLIC include)
   target_compile_features(oa-ui-replay-shelf PUBLIC cxx_std_20)
   target_link_libraries(oa-ui-replay-shelf
     PUBLIC oa-data-replays oa-ui-library oa-ui-oa-layer oa-base-threads
-    PRIVATE oa-base-text oa-data-languages oa-platform-game-installs oa-platform-shims
+    PRIVATE oa-netgame-http oa-base-text oa-data-languages oa-platform-game-installs oa-platform-shims
       oa-ui-folder-chooser SDL3::SDL3)
 
   if(BUILD_TESTING)

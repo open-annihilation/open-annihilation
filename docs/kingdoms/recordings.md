@@ -55,6 +55,28 @@ replay file…**. A relay log is exported as the `.tkd` it becomes.
 asks, then moves the file to the system's trash. Kingdoms never removes a
 recording by itself.
 
+## Sharing on Core Prime
+
+Under **Library** › **Replays**, choose **On Core Prime** to find a Kingdoms
+recording. **Download** checks its size and SHA-256 and saves the shared
+`.tkd` under **Recordings** › **Core Prime**. **Watch** gets it if needed
+and starts playback. Install the map first, including any map that was sent
+in the room. If Core Prime offers only Total Annihilation recordings, the
+list says so and Share stays off.
+
+To share, **Sign in**, choose a `.tkd` **On this computer**, then press
+**Share on Core Prime…**. Choose **Public** to list the recording or
+**Unlisted** to leave it out of the list. Anyone with the link can watch
+and download it either way. The file includes chat, even messages to allies
+only, and the names of everyone in the room, including spectators and people
+who left before the battle. The game sends your file to Core Prime, which
+removes private connection messages, network addresses, the room password,
+key presses and maps sent in the room before anyone can download it.
+Your own file stays unchanged.
+
+Only a player in the battle can ask for a replay to be taken down.
+Spectators and people who left before it began can write to Core Prime.
+
 ## Core Prime's relay logs
 
 Put a log (`.cgr1`) in the Recordings folder. It is listed as "Core Prime: game N,

@@ -6,6 +6,7 @@
 
 #include "oa/data/replays/feed.hpp"
 
+#include "oa/base/sha256.hpp"
 #include "oa/formats/json.hpp"
 #include "oa/formats/oademo/oademo.hpp"
 
@@ -139,7 +140,8 @@ bool blank(std::string_view text) noexcept {
     return true;
 }
 
-FeedPlayer read_player(const json::Json& object) {
+/// Reads one player, leaving out the fixed team and scores of a Kingdoms recording.
+FeedPlayer read_player(const json::Json& object, ReplayGame requested) {
     FeedPlayer player;
     player.name = text_or_empty(object, "name");
     player.side = text_or_empty(object, "side");
@@ -147,6 +149,8 @@ FeedPlayer read_player(const json::Json& object) {
         if (*colour >= 0 && *colour <= 2147483647)
             player.colour = static_cast<int32_t>(*colour);
     }
+    if (requested == ReplayGame::kingdoms)
+        return player;
     if (const std::optional<int64_t> team = whole_of(object, "team")) {
         if (*team >= 0 && *team <= 2147483647)
             player.team = static_cast<int32_t>(*team);
@@ -214,13 +218,17 @@ void read_needs(const json::Json& object, oademo::Manifest& manifest) {
     }
 }
 
-/// Fills one entry from an object. A bad id leaves the id empty.
-bool read_entry(const json::Json& object, FeedEntry& entry) {
+/// Reads one entry for the requested game, checking the file a Kingdoms download needs.
+bool read_entry(const json::Json& object, FeedEntry& entry, ReplayGame requested) {
     entry.id = text_or_empty(object, "id");
     if (!replay_id_ok(entry.id)) {
         entry.id.clear();
         return false;
     }
+    const json::Json* game = object.find("game");
+    const bool kingdoms = requested == ReplayGame::kingdoms;
+    if (kingdoms != (game != nullptr && text_or_empty(*game, "name") == "kingdoms"))
+        return false;
     if (const std::optional<int64_t> revision = whole_of(object, "revision"))
         entry.revision = *revision;
     entry.title = text_or_empty(object, "title");
@@ -233,8 +241,7 @@ bool read_entry(const json::Json& object, FeedEntry& entry) {
         if (*length > 0)
             entry.length_ms = static_cast<uint64_t>(*length);
     }
-    if (const json::Json* game = object.find("game");
-        game != nullptr && game->type() == json::JsonType::object) {
+    if (game != nullptr && game->type() == json::JsonType::object) {
         entry.game_kind = text_or_empty(*game, "kind");
         entry.game_id = text_or_empty(*game, "game_id");
         entry.planet = text_or_empty(*game, "planet");
@@ -247,11 +254,12 @@ bool read_entry(const json::Json& object, FeedEntry& entry) {
         players != nullptr && players->type() == json::JsonType::array) {
         for (const json::Json& element : players->elements()) {
             if (element.type() == json::JsonType::object)
-                entry.players.push_back(read_player(element));
+                entry.players.push_back(read_player(element, requested));
         }
     }
     entry.mod = read_mod(object.find("mod"));
-    entry.engine_needs = text_or_empty(object, "engine_needs");
+    if (!kingdoms)
+        entry.engine_needs = text_or_empty(object, "engine_needs");
     entry.uploader = text_or_empty(object, "uploader");
     if (const std::optional<int64_t> downloads = whole_of(object, "downloads")) {
         if (*downloads > 0)
@@ -259,11 +267,21 @@ bool read_entry(const json::Json& object, FeedEntry& entry) {
     }
     if (const json::Json* files = object.find("files");
         files != nullptr && files->type() == json::JsonType::object) {
-        entry.oademo = read_file(files->find("oademo"));
-        entry.tad = read_file(files->find("tad"));
+        if (kingdoms) {
+            entry.tkd = read_file(files->find("tkd"));
+        } else {
+            entry.oademo = read_file(files->find("oademo"));
+            entry.tad = read_file(files->find("tad"));
+        }
     }
 
+    const FeedFile& file = kingdoms ? entry.tkd : entry.oademo;
+    if (kingdoms &&
+        (entry.revision <= 0 || file.size == 0 || !base::sha256::parse_hex(file.sha256)))
+        return false;
+
     Replay& replay = entry.replay;
+    replay.file = kingdoms ? FileKind::reader : FileKind::oademo;
     replay.map = entry.map_name;
     replay.kind = entry.game_kind;
     replay.planet = entry.planet;
@@ -271,8 +289,8 @@ bool read_entry(const json::Json& object, FeedEntry& entry) {
     replay.length_ms = entry.length_ms;
     replay.recorded = entry.recorded;
     replay.engine_needs = entry.engine_needs;
-    replay.sha256 = entry.oademo.sha256;
-    replay.size = entry.oademo.size;
+    replay.sha256 = file.sha256;
+    replay.size = file.size;
     if (entry.mod) {
         replay.mod_id = entry.mod->id;
         replay.mod_name = entry.mod->name;
@@ -290,6 +308,11 @@ bool read_entry(const json::Json& object, FeedEntry& entry) {
     }
 
     entry.needs_present = object.find("needs") != nullptr;
+    if (kingdoms) {
+        // The game checks the recording itself when Watch opens it.
+        replay.needs_read = true;
+        return true;
+    }
     oademo::Manifest manifest;
     manifest.engine.needs = entry.engine_needs;
     read_needs(object, manifest);
@@ -333,7 +356,7 @@ bool replay_id_ok(std::string_view id) noexcept {
     return true;
 }
 
-FeedPageResult parse_replay_page(std::string_view text) {
+FeedPageResult parse_replay_page(std::string_view text, ReplayGame game) {
     FeedPageResult result;
     if (blank(text))
         return result;
@@ -349,6 +372,10 @@ FeedPageResult parse_replay_page(std::string_view text) {
     const std::optional<int64_t> marker = whole_of(*root, "replays");
     if (!marker || *marker != 1)
         return result;
+    if (game == ReplayGame::kingdoms && text_or_empty(*root, "game") != "kingdoms") {
+        result.status = FeedStatus::unavailable;
+        return result;
+    }
     result.status = FeedStatus::page;
     if (const std::optional<int64_t> total = whole_of(*root, "total"))
         result.page.total = *total;
@@ -360,14 +387,14 @@ FeedPageResult parse_replay_page(std::string_view text) {
         if (element.type() != json::JsonType::object)
             continue;
         FeedEntry entry;
-        if (!read_entry(element, entry))
+        if (!read_entry(element, entry, game))
             continue;
         result.page.items.push_back(std::move(entry));
     }
     return result;
 }
 
-FeedEntryResult parse_replay_entry(std::string_view text) {
+FeedEntryResult parse_replay_entry(std::string_view text, ReplayGame game) {
     FeedEntryResult result;
     if (blank(text))
         return result;
@@ -387,7 +414,8 @@ FeedEntryResult parse_replay_entry(std::string_view text) {
         result.status = FeedStatus::refused;
         return result;
     }
-    if (!read_entry(*root, result.entry)) {
+    if (!read_entry(*root, result.entry, game)) {
+        result.entry = {};
         result.status = FeedStatus::refused;
         return result;
     }
@@ -417,21 +445,25 @@ std::string feed_query_text(const FeedQuery& query) {
     return text;
 }
 
-std::string feed_list_url(std::string_view origin, const FeedQuery& query) {
+std::string feed_list_url(std::string_view origin, const FeedQuery& query, ReplayGame game) {
     std::string url(trimmed_origin(origin));
     url += replay_feed_path;
     url.push_back('?');
+    if (game == ReplayGame::kingdoms)
+        url += "game=kingdoms&";
     url += feed_query_text(query);
     return url;
 }
 
-std::string feed_entry_url(std::string_view origin, std::string_view id) {
+std::string feed_entry_url(std::string_view origin, std::string_view id, ReplayGame game) {
     if (!replay_id_ok(id))
         return {};
     std::string url(trimmed_origin(origin));
     url += replay_feed_path;
     url.push_back('/');
     url += id;
+    if (game == ReplayGame::kingdoms)
+        url += "?game=kingdoms";
     return url;
 }
 

@@ -9,8 +9,7 @@ rows the Replays section shows. The files themselves are read by
 [`oa::data::replays`](../../data/replays/README.md); the section's model is
 [`oa::ui::library`](../library/README.md).
 
-The module does not ask which game is running. A game fills a `Source` for
-each call:
+A game fills a `Source` for each call that reads its folder.
 
 - `recordings`: the folder its replays are in. Empty when the player has no
   folder; nothing is then saved.
@@ -53,6 +52,15 @@ each call:
 - `store_watched_place(host, source, path, tick, finished)` keeps where a
   Watch was left, or clears it when the replay had ended.
 - `path_below(recordings, file)` is a file's path as the rows name it.
+
+## Sharing
+
+`Sharing` in `share.hpp` keeps the session for one run and runs the sign-in
+and upload worker. The Library host supplies a `ShareSource` for each press.
+Total Annihilation prepares an archive. Kingdoms checks the file and sends
+its bytes unchanged for [Core Prime to clean](../../../docs/kingdoms/recordings.md#sharing-on-core-prime).
+Both use the [content service](../../app/content/README.md) for the list
+and download keys.
 
 ## Export
 

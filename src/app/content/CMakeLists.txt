@@ -38,6 +38,15 @@ target_link_libraries(oa-app-content
 set_property(SOURCE src/updates.cpp src/download_api.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
 
+# The Library uses the package key API to download recordings.
+if(OA_BUILD_PLATFORM)
+  add_library(oa-app-content-replays src/replay_feed.cpp)
+  add_library(oa::app::content_replays ALIAS oa-app-content-replays)
+  target_link_libraries(oa-app-content-replays
+    PUBLIC oa-app-content oa-ui-replay-shelf oa-ui-oa-layer oa-data-replays oa-ui-library
+    PRIVATE oa-netgame-http oa-platform-shims oa-base-sha256 oa-base-text oa-base-threads oa-formats-url)
+endif()
+
 if(BUILD_TESTING)
   # The Library's offline check serves the same signed listing as Game files.
   add_library(oa-app-content-demo-fixture INTERFACE)

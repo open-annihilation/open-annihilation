@@ -19,7 +19,11 @@
 #include "oa/app/content/library.hpp"
 #include "oa/app/content/offers.hpp"
 #include "oa/app/content/pictures.hpp"
+#include "oa/app/content/replay_feed.hpp"
 #include "oa/app/content/settings.hpp"
+#include "oa/formats/url.hpp"
+#include "oa/kingdoms/session/recording/game_file.hpp"
+#include "oa/ui/replay_shelf/share.hpp"
 #include "oa/app/package_install/inbox.hpp"
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/app/shell/expansion_entry.hpp"
@@ -107,16 +111,16 @@ constexpr auto pending_entry = "open-annihilation.kingdoms.expansion.enter-once"
 constexpr auto switched_folder = "open-annihilation.kingdoms.expansion.switched-folder";
 constexpr auto switched_name = "open-annihilation.kingdoms.expansion.switched-name";
 
-/// Says what the Replays section offers of this game's recordings.
-///
-/// Core Prime's service takes and lists Total Annihilation's replays alone, so
-/// its sign-in, Share and list are left out.
-///
-/// @param[in,out] shown the section's inputs
-void offer_recordings(library::ReplayInputs& shown) {
-    shown.resume_offered = true;
-    shown.export_offered = true;
-    shown.core_prime_offered = false;
+/// Accepts a local replay service for unattended runs. No other address
+/// can replace Core Prime for a player's password.
+std::string local_replay_service() {
+    const auto address = oa::platform::environment_value("OA_REPLAY_API");
+    if (address) {
+        const auto url = oa::formats::url::parse_http_url(*address);
+        if (url && url->host == "127.0.0.1" && url->target == "/")
+            return oa::formats::url::url_text(*url);
+    }
+    return {};
 }
 
 /// Tells whether the run is one of the game's own checks or a recording,
@@ -463,6 +467,10 @@ struct OaScreens::Parts {
     prefs::Values stored_preferences{};
     settings::KingdomsPages pages{};
     oa_layer::LibraryHost library_host{};
+    content::ReplayFeed replay_feed{library_host};
+    replay_shelf::Sharing sharing{};
+    const std::string replay_service{local_replay_service()};
+    std::string watch_id{}; ///< the online card for a pending Watch
     PackageChecks checks{};
     oa::app::MutatorPickerFeed mutator_feed{};
     // The service joins its worker before the cache and its flags go away.
@@ -737,6 +745,10 @@ struct OaScreens::Parts {
     // -- The Library's recordings
     [[nodiscard]] std::filesystem::path recordings_root() const;
     [[nodiscard]] replay_shelf::Source recordings();
+    /// Supplies the download service and the pending Watch for this frame.
+    [[nodiscard]] content::ReplayAccess replay_access();
+    /// Fills the online list and account alongside the folder's rows.
+    void offer_recordings(library::ReplayInputs& shown);
     [[nodiscard]] replay_shelf::ExportGame exporting();
     void step_export();
     void show_recordings();
@@ -2793,20 +2805,22 @@ void OaScreens::Parts::pump_offers() {
         read_library();
 }
 
+/// Uses the same installation id for packages and recordings.
+static std::optional<std::string> install_id(std::string_view registry) {
+    const auto request = game_switch::current_request();
+    if (request.profile == nullptr)
+        return std::nullopt;
+    auto values = prefs::load(*request.profile);
+    bool changed = false;
+    auto id = content::ensure_install_id(values, registry, changed);
+    if (changed)
+        prefs::save(*request.profile, values);
+    return id;
+}
+
 std::optional<uint64_t> OaScreens::Parts::queue_download(
     std::string_view source, std::string_view key, content::DownloadReason reason, std::string& why
 ) {
-    const auto install_id = [](std::string_view registry) -> std::optional<std::string> {
-        const auto request = game_switch::current_request();
-        if (request.profile == nullptr)
-            return std::nullopt;
-        auto values = prefs::load(*request.profile);
-        bool changed = false;
-        auto id = content::ensure_install_id(values, registry, changed);
-        if (changed)
-            prefs::save(*request.profile, values);
-        return id;
-    };
     return offers.session().queue(source, key, reason, install_id, &why);
 }
 
@@ -2987,6 +3001,48 @@ std::filesystem::path OaScreens::Parts::recordings_root() const {
     return runtime.user_folder.empty()
                ? std::filesystem::path{}
                : runtime.user_folder / std::string(oa::app::recordings_folder_name);
+}
+
+content::ReplayAccess OaScreens::Parts::replay_access() {
+    content::ReplayAccess source;
+    source.game = oa::data::replays::ReplayGame::kingdoms;
+    source.origin = replay_service;
+    source.recordings = recordings_root();
+    source.language = oa::data::languages::interface_language().tag;
+    source.open = layer->find(oa_layer::library_screen_name) != nullptr;
+    source.snapshot = [this] {
+        return offers.running() ? offers.session().service().snapshot() : nullptr;
+    };
+    source.install = install_id;
+    source.scan = [this] { scan_recordings(); };
+    source.recognised = oa::kingdoms::session::recording::game_file::recognised;
+    source.watch =
+        [this](
+            const std::string& relative, const fs::path&, const oa::data::replays::Replay& replay
+        ) {
+            watch_id = replay.path;
+            watch_asked = relative;
+            watch_asked_from.reset();
+        };
+    return source;
+}
+
+void OaScreens::Parts::offer_recordings(library::ReplayInputs& shown) {
+    shown.resume_offered = true;
+    shown.export_offered = true;
+    shown.kingdoms_sharing = true;
+    shown.core_prime_offered = !replay_service.empty() || !quiet_entry(runtime);
+    if (shown.core_prime_offered) {
+        sharing.publish_account(shown);
+        replay_feed.publish(shown);
+        for (auto& row : shown.core_rows) {
+            if (const auto found = map_pictures.find(row.replay.map); found != map_pictures.end())
+                row.picture = found->second;
+        }
+    } else {
+        shown.share_available = false;
+        shown.core_sign_in_offered = false;
+    }
 }
 
 replay_shelf::Source OaScreens::Parts::recordings() {
@@ -3193,8 +3249,35 @@ bool OaScreens::Parts::act_on_recordings(const library::ScreenResult& result) {
     if (replay_shelf::act_on_export(library_host, recordings(), exporting(), result))
         return true;
     switch (*result.action) {
+    case library::Action::browse_core_prime:
+        library::set_replay_source(library_host.model, library::ReplaySource::core_prime);
+        ++library_host.model_revision;
+        return true;
+    case library::Action::sign_in:
+    case library::Action::submit_sign_in:
+    case library::Action::sign_out:
+    case library::Action::share_replay:
+    case library::Action::submit_share:
+    case library::Action::open_shared_replay:
+    case library::Action::cancel_sign_in:
+    case library::Action::cancel_share: {
+        const auto source = replay_access();
+        const auto id = sharing.take_share_action(
+            library_host, result, {source.game, source.origin, source.recordings, source.recognised}
+        );
+        if (!id.empty())
+            replay_feed.open(source, id);
+        return true;
+    }
+    case library::Action::download_replay:
+        replay_feed.download(replay_access(), result.replay, false);
+        return true;
     case library::Action::watch_replay:
     case library::Action::watch_from:
+        if (library_host.model.replays.source == library::ReplaySource::core_prime) {
+            replay_feed.download(replay_access(), result.replay, true);
+            return true;
+        }
         // The battle starts once the layer has finished with this press.
         watch_asked = result.replay;
         watch_asked_from =
@@ -3263,11 +3346,12 @@ void OaScreens::Parts::left_recording(
 
 void OaScreens::Parts::watch(const std::string& path, std::optional<uint32_t> from) {
     auto& model = library_host.model;
-    const auto* row = library::find_replay(model, path);
+    const std::string id = std::exchange(watch_id, {});
+    const auto* row = library::find_replay(model, id.empty() ? path : id);
     const auto file = replay_shelf::replay_file(recordings_root(), path);
-    if (row == nullptr || !file)
+    if ((row == nullptr && id.empty()) || !file)
         return;
-    watched_kept = row->replay.kept;
+    watched_kept = row && row->replay.kept;
     std::string problem = watch_recording(runtime, *file, from);
     if (problem.empty()) {
         // Nothing of the Library stays over the battle.
@@ -3276,7 +3360,7 @@ void OaScreens::Parts::watch(const std::string& path, std::optional<uint32_t> fr
         return;
     }
     runtime.pending.push_back(problem);
-    library::refuse_replay(model, path, std::move(problem));
+    library::refuse_replay(model, id.empty() ? path : id, std::move(problem));
     ++library_host.model_revision;
 }
 
@@ -4308,6 +4392,11 @@ bool OaScreens::update() {
         (void)parts.pump_recordings();
     if (library_shown || !parts.replay_source.empty())
         parts.take_recording();
+    if (parts.library_host.model.inputs.replays.core_prime_offered &&
+        (library_shown || parts.replay_feed.core_prime)) {
+        parts.sharing.pump_core_share(parts.library_host);
+        parts.replay_feed.pump(parts.replay_access());
+    }
     parts.step_export();
     parts.pump_files();
     parts.pump_offers();

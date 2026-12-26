@@ -31,13 +31,22 @@ inline constexpr int32_t replay_page_most = 100;
 /// How many characters follow `r_` in a replay id.
 inline constexpr std::size_t replay_id_body = 22;
 
+/// Which game the Library asks Core Prime to list.
+enum class ReplayGame : uint8_t { totala, kingdoms };
+
+/// What the player sees when the service lists Total Annihilation alone.
+inline constexpr std::string_view kingdoms_replays_unavailable =
+    "Core Prime does not offer Kingdoms replays yet.";
+
 /// What a feed answer was.
 enum class FeedStatus : uint8_t {
     page,       ///< a list page
     entry,      ///< one replay
     error,      ///< an error object
     unreadable, ///< empty, damaged, or `replays` other than 1
-    refused,    ///< an id that is not `r_` and 22 base64url characters
+    refused,    ///< a bad id or a replay without a file for this game
+    /// The service answered with a list for another game.
+    unavailable,
 };
 
 /// One player, as the feed lists them.
@@ -86,6 +95,7 @@ struct FeedEntry {
     int64_t downloads{};               ///< how many times it has been downloaded
     FeedFile oademo{};                 ///< the `.oademo`
     FeedFile tad{};                    ///< the `.tad`; the game does not download it
+    FeedFile tkd{};                    ///< the Kingdoms recording
     bool needs_present{};              ///< the answer included `needs`
     /// The same replay as the Library compares content for. Filled from the
     /// entry, and from `needs` when the answer included them.
@@ -107,7 +117,7 @@ struct FeedFailure {
 
 /// A list answer.
 struct FeedPageResult {
-    FeedStatus status{FeedStatus::unreadable}; ///< page, error or unreadable
+    FeedStatus status{FeedStatus::unreadable}; ///< page, error, unreadable or unavailable
     FeedPage page{};                           ///< set for a page
     FeedFailure failure{};                     ///< set for an error
 };
@@ -150,8 +160,10 @@ struct FeedQuery {
 /// with `error` and no `replays` is an error.
 ///
 /// @param text the body
-/// @return the page, the error, or unreadable
-[[nodiscard]] FeedPageResult parse_replay_page(std::string_view text);
+/// @param game the game requested, which a Kingdoms list must name
+/// @return the page, an error, unreadable or unavailable
+[[nodiscard]] FeedPageResult
+parse_replay_page(std::string_view text, ReplayGame game = ReplayGame::totala);
 
 /// Reads one replay's answer.
 ///
@@ -160,8 +172,10 @@ struct FeedQuery {
 /// object, and a body without an id are unreadable.
 ///
 /// @param text the body
+/// @param game the game requested, which a Kingdoms entry must name and supply a file for
 /// @return the entry, the error, unreadable, or refused
-[[nodiscard]] FeedEntryResult parse_replay_entry(std::string_view text);
+[[nodiscard]] FeedEntryResult
+parse_replay_entry(std::string_view text, ReplayGame game = ReplayGame::totala);
 
 /// Writes the list's query, without a leading `?`.
 ///
@@ -180,14 +194,19 @@ struct FeedQuery {
 ///
 /// @param origin the origin, with its scheme
 /// @param query what the list asks for
+/// @param game the game requested, left off the address for Total Annihilation
 /// @return the address
-[[nodiscard]] std::string feed_list_url(std::string_view origin, const FeedQuery& query);
+[[nodiscard]] std::string feed_list_url(
+    std::string_view origin, const FeedQuery& query, ReplayGame game = ReplayGame::totala
+);
 
 /// Joins an origin and one replay's path.
 ///
 /// @param origin the origin, with its scheme
 /// @param id the replay's id
+/// @param game the game requested, left off the address for Total Annihilation
 /// @return the address, or empty when the id is not accepted
-[[nodiscard]] std::string feed_entry_url(std::string_view origin, std::string_view id);
+[[nodiscard]] std::string
+feed_entry_url(std::string_view origin, std::string_view id, ReplayGame game = ReplayGame::totala);
 
 } // namespace oa::data::replays

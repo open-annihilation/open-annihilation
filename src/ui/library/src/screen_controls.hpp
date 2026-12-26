@@ -62,6 +62,8 @@ inline constexpr kit::ControlId replay_source_core = 20000002;
 /// The line under the source switch when this system cannot sign in.
 /// It takes no press.
 inline constexpr kit::ControlId replay_sign_in_secure = 20000003;
+/// The signed-in account or the result of signing out.
+inline constexpr kit::ControlId replay_account_note = 20000004;
 /// Core Prime's Latest filter; Longest, Most downloaded and By planet follow.
 inline constexpr kit::ControlId first_core_filter = 21000000;
 /// The All chip or nav entry; New, Installed and Updates follow in Filter's order.
@@ -371,6 +373,8 @@ inline constexpr kit::ControlId share_submit = 23000005;
 inline constexpr kit::ControlId share_cancel = 23000006;
 /// The sentence under the fields.
 inline constexpr kit::ControlId share_note = 23000007;
+/// What is kept in the recording and what is removed.
+inline constexpr kit::ControlId share_privacy = 23000008;
 
 /// Tells whether a control is one of the sign-in question's.
 ///
@@ -385,7 +389,7 @@ inline constexpr kit::ControlId share_note = 23000007;
 /// @param id the control
 /// @return true for the question or the shade behind it
 [[nodiscard]] inline bool share_control(kit::ControlId id) noexcept {
-    return id >= share_blocker && id <= share_note;
+    return id >= share_blocker && id <= share_privacy;
 }
 
 /// Tells whether a control is one of Export's.

@@ -773,6 +773,12 @@ struct ReplayInputs {
     /// The switch over the list offers Core Prime's replays, and the empty
     /// section offers Browse Core Prime. Off, the section is this computer's.
     bool core_prime_offered{true};
+    /// Share the .tkd on disk, with Core Prime's privacy notice.
+    bool kingdoms_sharing{};
+    /// Off while waiting for Core Prime to confirm this game's list.
+    bool share_available{true};
+    /// The player signed in or out this run.
+    bool core_account_changed{};
     /// How many days a recorded replay is kept, from the day it was recorded.
     /// 30 unless the player's setting says 90 or a year. Ignored while
     /// `keep_forever`.

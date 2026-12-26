@@ -5,6 +5,8 @@
 // fetches, and nothing keeps a password or a session token.
 #pragma once
 
+#include "oa/data/replays/feed.hpp"
+
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -157,15 +159,21 @@ enum class ShareTransport : uint8_t {
 /// Maps a share's status and body onto the sentence the player sees.
 ///
 /// A 201 keeps the entry's id. A 409 keeps the id the body names. A 401
-/// forgets the token and asks to sign in. A 422 and an unknown code show
-/// the body's message. A 429 adds when to try again when `retry_after` is set.
+/// forgets the token and asks to sign in. A refused Kingdoms version
+/// distinguishes a later recording from an older service. A 429 adds
+/// when to try again when `retry_after` is set.
 ///
 /// @param status the HTTP status
 /// @param body the response body
 /// @param retry_after the `Retry-After` seconds, when the header named a number
+/// @param game the game whose recording was sent
 /// @return the sentence and the replay it names
-[[nodiscard]] ShareAnswer
-interpret_share(int status, std::string_view body, std::optional<int64_t> retry_after);
+[[nodiscard]] ShareAnswer interpret_share(
+    int status,
+    std::string_view body,
+    std::optional<int64_t> retry_after,
+    ReplayGame game = ReplayGame::totala
+);
 
 /// Tells whether a title may be sent.
 ///

@@ -125,7 +125,7 @@ if(OA_BUILD_PLATFORM)
     oa-platform-display-modes-sdl oa-platform-render-probe oa-app-automation-device-events oa-app-automation-endpoint oa-platform-screen-reader
     oa-app-shell-window-surface oa-app-shell-screen oa-app-shell-game-window oa-app-shell-acceleration oa-ui-paint oa-ui-kit
     oa-app-shell-capture oa-app-shell-hardware-cursor oa-app-shell-game-surface oa-app-shell-settings-services oa-app-shell-window-services
-    oa-app-shell-package-session oa-ui-oa-layer oa-ui-library oa-ui-replay-shelf oa-ui-display-layout oa-ui-touch-hud SDL3::SDL3)
+    oa-app-shell-package-session oa-ui-oa-layer oa-ui-library oa-ui-replay-shelf oa-app-content-replays oa-ui-display-layout oa-ui-touch-hud SDL3::SDL3)
 endif()
 target_compile_features(oa-kingdoms-app PUBLIC cxx_std_20)
 target_compile_definitions(oa-kingdoms-app PRIVATE "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
@@ -1261,6 +1261,13 @@ if(BUILD_TESTING)
       if(TEST native-kingdoms-library-registry)
         set_tests_properties(native-kingdoms-library-registry PROPERTIES TIMEOUT 600 PROCESSORS 4)
       endif()
+    endif()
+    # One player shares a recording, the other downloads it and watches the battle.
+    oa_add_kingdoms_native_check(native-kingdoms-replays-core-prime ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_shared_recordings.py"
+      $<TARGET_FILE:oa-game>)
+    if(TEST native-kingdoms-replays-core-prime)
+      set_tests_properties(native-kingdoms-replays-core-prime PROPERTIES TIMEOUT 300)
     endif()
     # Updates in Settings, with a signed feed served on this machine: the
     # release found by itself, and Never, which says so and asks for nothing.

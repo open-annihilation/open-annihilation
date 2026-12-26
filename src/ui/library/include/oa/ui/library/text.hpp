@@ -1373,6 +1373,16 @@ inline constexpr std::string_view share_no_answer = oa::data::replays::share_not
 inline constexpr std::string_view sign_in_busy = "Signing in…";
 /// The share question while the upload is in flight.
 inline constexpr std::string_view share_busy = "Sharing…";
+inline constexpr std::string_view share_cancelled = "Sharing cancelled.";
+inline constexpr std::string_view sign_in_cancelled = "Sign-in cancelled.";
+inline constexpr std::string_view signed_in_as = "Signed in to Core Prime as {handle}.";
+inline constexpr std::string_view signed_out = "Signed out of Core Prime.";
+/// The player sees this before sending a recording for Core Prime to clean.
+inline constexpr std::string_view share_privacy =
+    "Everyone can watch and download what you share. Chat, even allies-only chat, stays in the "
+    "recording. Everyone in the room is named, including watchers and those who left before the "
+    "battle. Core Prime removes private connection messages, network addresses, the room password "
+    "and the keys you pressed.";
 
 } // namespace words
 

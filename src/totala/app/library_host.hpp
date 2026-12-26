@@ -18,7 +18,9 @@
 #include "oa/app/content/mod_checks.hpp"
 #include "oa/app/content/offers.hpp"
 #include "oa/app/content/pictures.hpp"
+#include "oa/app/content/replay_feed.hpp"
 #include "oa/app/content/service.hpp"
+#include "oa/ui/replay_shelf/share.hpp"
 #include "oa/app/content/updates.hpp"
 #include "oa/app/mod_summary.hpp"
 #include "oa/app/runtime.hpp"
@@ -102,15 +104,6 @@ struct MapPreviewState;
 /// needs. Defined in runtime_library_replays.cpp.
 struct ReplayWork;
 
-/// Core Prime's replay list: the pages kept for a minute, and the worker
-/// that reads the feed and downloads one `.oademo`. Defined in
-/// runtime_library_core_prime.cpp.
-struct CorePrimeShelf;
-
-/// A Core Prime sign-in and the shares it sends. Defined in
-/// runtime_library_share.cpp. The session token stays here for this run.
-struct CoreShareShelf;
-
 /// Finds what the Replays section draws cut short, for the checks that read
 /// text a layout shortens before the kit can see it: a filter, a menu item or
 /// field, a button or a fact's label that is not drawn whole, and any text of
@@ -139,17 +132,6 @@ std::vector<std::string> replay_texts_cut(
 ///
 /// @param work the work; null frees nothing
 void destroy_replay_work(ReplayWork* work) noexcept;
-
-/// Stops Core Prime's worker, joining it, and frees the shelf.
-///
-/// @param shelf the shelf; null frees nothing
-void destroy_core_prime_shelf(CorePrimeShelf* shelf) noexcept;
-
-/// Stops the sign-in and share worker, joining it, wipes any password or
-/// token still queued, and frees the shelf.
-///
-/// @param shelf the shelf; null frees nothing
-void destroy_core_share_shelf(CoreShareShelf* shelf) noexcept;
 
 /// Where the Library's inputs come from, and where its downloads go. The
 /// runtime fills it from the content service, the Library's worker and the
@@ -382,16 +364,8 @@ struct Runtime::LibraryHost {
     std::unique_ptr<ReplayWork, void (*)(ReplayWork*) noexcept> replays{
         nullptr, destroy_replay_work
     };
-    /// Core Prime's list and its download. Made at its first use
-    /// (core_prime_shelf). The type lives in runtime_library_core_prime.cpp.
-    std::unique_ptr<CorePrimeShelf, void (*)(CorePrimeShelf*) noexcept> core_prime{
-        nullptr, destroy_core_prime_shelf
-    };
-    /// Sign-in and share. Made at the first sign-in or share. The type lives
-    /// in runtime_library_share.cpp.
-    std::unique_ptr<CoreShareShelf, void (*)(CoreShareShelf*) noexcept> core_share{
-        nullptr, destroy_core_share_shelf
-    };
+    content::ReplayFeed replay_feed{screen};
+    oa::ui::replay_shelf::Sharing sharing{};
     std::vector<KeptUpdate> kept_updates{};  ///< the updates queued from the Library
     std::vector<uint64_t> installed_items{}; ///< the queue's items seen installed
     /// The installed-data reading a finished queue item was first listed
@@ -484,11 +458,6 @@ struct Runtime::LibraryHost {
     bool kept_replay_page{};
     /// The share question opens once kept_replay is selected.
     bool share_kept_replay{};
-    /// A share chosen while signed out. Sign-in success opens that recording's
-    /// share question. Closing the sign-in, signing out, or a plain Sign in
-    /// forgets it. close_sign_in itself does not: success closes the question
-    /// and then opens the share.
-    std::optional<std::string> share_after_sign_in{};
 
     /// Selects kept_replay once Recordings has been read, at the scroll the
     /// return kept, and forgets it then. Until that row is listed, it stays.
@@ -534,10 +503,11 @@ struct Runtime::LibraryHost {
     /// @return true while the jump has not been asked for
     [[nodiscard]] bool replay_jump_waiting(const Runtime& runtime);
 
-    /// Returns Core Prime's list, made at its first use.
+    /// Supplies Total Annihilation's package checks and Watch to the list.
     ///
-    /// @return the shelf
-    CorePrimeShelf& core_prime_shelf();
+    /// @param runtime the running game
+    /// @return the callbacks for one press or frame
+    [[nodiscard]] content::ReplayAccess replay_access(Runtime& runtime);
 
     /// Takes what Core Prime's worker has read since the last call, asks for
     /// the next page when the list is scrolled to its end, and the selected
@@ -545,19 +515,6 @@ struct Runtime::LibraryHost {
     ///
     /// @param runtime the runtime
     void pump_core_prime(Runtime& runtime);
-
-    /// Asks the feed whether Core Prime lists the battle selected on this
-    /// computer, and clears that question when the selection is not one.
-    ///
-    /// @param runtime the runtime
-    /// @param shelf Core Prime's list
-    /// @param[in,out] changed set when the card's claim changes
-    void sync_battle(Runtime& runtime, CorePrimeShelf& shelf, bool& changed);
-
-    /// Returns the sign-in shelf, made at its first use.
-    ///
-    /// @return the shelf
-    CoreShareShelf& core_share_shelf();
 
     /// Takes a finished sign-in or share and sends the next one. Called on
     /// the main thread, including while the Core Prime list is not showing.
@@ -594,12 +551,6 @@ struct Runtime::LibraryHost {
     /// @param runtime the runtime
     /// @param id the replay's id
     void open_core_replay(Runtime& runtime, const std::string& id);
-
-    /// Copies Core Prime's list into the Replays inputs. It leaves the rows
-    /// from this computer, and a Get that is in flight, as they are.
-    ///
-    /// @param[out] inputs the Replays inputs
-    void publish_core_prime(oa::ui::library::ReplayInputs& inputs);
 
     /// What one replay still needs, compared once for the catalogue now held.
     ///
@@ -638,21 +589,6 @@ struct Runtime::LibraryHost {
         const oa::data::replays::Replay& replay,
         std::optional<uint32_t> from
     );
-
-    /// Downloads one replay from Core Prime into Recordings, and watches it
-    /// when `watch` is set. A download already running for another replay
-    /// stays running, and this one waits behind it. A second press for the
-    /// replay that is running watches it when the file arrives. Watch of a
-    /// replay already saved here plays its file at once, waiting for nothing.
-    ///
-    /// @param runtime the runtime
-    /// @param id the replay's id
-    /// @param watch true when the file should be watched once it is saved
-    void start_core_download(Runtime& runtime, const std::string& id, bool watch);
-
-    /// Stops the check or the Retry-After the current file is waiting on.
-    /// A file queued behind it still runs.
-    void cancel_core_download();
 
     /// Asks the Replays section's worker to read the Recordings folder
     /// again. Files the index already holds unchanged are not opened. The

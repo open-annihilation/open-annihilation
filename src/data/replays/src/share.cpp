@@ -222,13 +222,17 @@ LoginAnswer parse_login_answer(std::string_view body) {
     return answer;
 }
 
-ShareAnswer interpret_share(int status, std::string_view body, std::optional<int64_t> retry_after) {
+ShareAnswer interpret_share(
+    int status, std::string_view body, std::optional<int64_t> retry_after, ReplayGame game
+) {
     ShareAnswer answer;
     answer.status = status;
     if (status == 201) {
-        const FeedEntryResult entry = parse_replay_entry(body);
+        const FeedEntryResult entry = parse_replay_entry(body, game);
         if (entry.status != FeedStatus::entry) {
             answer.outcome = ShareOutcome::unreadable;
+            if (game == ReplayGame::kingdoms)
+                answer.sentence = share_not_answered;
             return answer;
         }
         answer.outcome = ShareOutcome::shared;
@@ -268,14 +272,19 @@ ShareAnswer interpret_share(int status, std::string_view body, std::optional<int
     }
     if (status == 422 && error.error == "invalid_replay") {
         answer.outcome = ShareOutcome::refused;
-        answer.sentence = error.message;
-        if (!error.reason.empty())
-            answer.code = error.reason;
+        if (game == ReplayGame::kingdoms && error.reason == "later_version")
+            answer.sentence =
+                "This recording cannot be shared yet. Core Prime does not know its version.";
+        else if (game == ReplayGame::kingdoms && error.reason == "not_oademo")
+            answer.sentence = kingdoms_replays_unavailable;
+        else
+            answer.sentence = error.message;
         return answer;
     }
-    if (status == 429 && error.error == "rate_limited") {
+    const bool busy = game == ReplayGame::kingdoms && error.error == "busy";
+    if (status == 429 && (error.error == "rate_limited" || busy)) {
         answer.outcome = ShareOutcome::refused;
-        answer.sentence = std::string(shared_for_today);
+        answer.sentence = busy ? error.message : std::string(shared_for_today);
         answer.retry_after = retry_after;
         add_retry(answer.sentence, retry_after);
         return answer;

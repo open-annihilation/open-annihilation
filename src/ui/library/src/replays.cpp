@@ -1561,6 +1561,15 @@ std::vector<ReplayButton> replay_buttons(const Library& library) {
     // Open on a listed battle needs no account. Share waits until the player
     // is signed in. Sign in and Sign out sit beside the source switch.
     const ReplayInputs& share_inputs = library.inputs.replays;
+    if (!share_inputs.share_available)
+        return buttons;
+    if (share_inputs.kingdoms_sharing) {
+        // A relay log must first be saved as a recording.
+        static const replays_data::ReplayReader recordings{.endings = {".tkd"}};
+        if (!replays_data::listed_kind_of(row->replay.path, &recordings) ||
+            replays_data::damaged(row->replay))
+            return buttons;
+    }
     const bool battle =
         share_inputs.core_battle && share_inputs.core_listing_path == row->replay.path;
     if (battle && share_inputs.core_listing == CoreListing::asking)

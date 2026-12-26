@@ -381,15 +381,17 @@ writes there](replays.md#recording-a-game)). Every network game you play is
 kept there unless the setting `open-annihilation.replays.record` says `off`.
 In Kingdoms the tab lists [Kingdoms' own recordings](kingdoms/recordings.md),
 with **Watch**, **Watch from**, **Export…**, **Keep**, **Delete replay** and
-**Open folder**. What follows about Core Prime and about packages a replay
-needs is Total Annihilation's.
+**Open folder**. Both games list and share their own recordings on Core Prime.
+The package checks below apply to Total Annihilation. Kingdoms checks the
+map and mod when you watch.
 
 **On Core Prime.** A switch on the first row of either list chooses **On this
 computer** or **On Core Prime**. On Core Prime the filters are **Latest**,
-**Longest**, **Popular** and **By planet**. The planet menu lists every planet
+**Longest** and **Popular**. Total Annihilation also offers **By planet**.
+The planet menu lists every planet
 the pages loaded this run have named, and the chosen one stays checked. The
 list is paged as it scrolls, and the pages stay while that list is showing.
-While you are signed in, **My battles** is a fifth filter and lists your own.
+While you are signed in, **My battles** is another filter and lists your own.
 
 **Sign in**, beside **On this computer** and **On Core Prime**, asks for your
 Core Prime handle and password. A forgotten password is reset at
@@ -398,17 +400,26 @@ beside that same switch, and leaving the game, forget it, and it is never
 written down. A system without a secure connection does not offer sign in.
 It says so on that row, and a password is never sent in the clear. **Share
 on Core Prime…** sends that replay. The question proposes the Library's title
-and offers **Public** or **Unlisted**. The file keeps the chat and holds no network
-address. A file over 64 MiB is refused before anything is sent. When the
+and offers **Public** or **Unlisted**. An unlisted recording stays out of
+the list. Anyone with its link can watch and download it.
+
+[Kingdoms recordings](kingdoms/recordings.md#sharing-on-core-prime) include
+chat, even lines sent only to allies, and the names of everyone in the room,
+including watchers and anyone who left before the battle. Core Prime removes
+private connection messages, network addresses, the room password and your
+key presses from the shared copy. If Core Prime has no Kingdoms service yet,
+the page says so and leaves out Share.
+
+Both games keep chat in the shared copy and leave out network addresses. A file over 64 MiB is refused before anything is sent. When the
 share is accepted the card says **Shared on Core Prime** and offers **Open
-on Core Prime**. A battle Core Prime already lists says **On Core Prime**
+on Core Prime**. In Total Annihilation a battle Core Prime already lists says **On Core Prime**
 and offers **Open on Core Prime** whether or not you are signed in. Opening
 a public replay needs no account. **Share my own recording** waits until you
 are signed in, so one of that battle's players can replace the replay Core
 Prime published. Share… after a battle does the same: Sign in first when you
 are signed out, then the share question for that recording.
 
-**Download** saves the `.oademo` into `Recordings/Core Prime`. The file takes
+**Download** saves the `.oademo` or Kingdoms `.tkd` into `Recordings/Core Prime`. The file takes
 the map's name, then that name with the time it was recorded, then the
 replay's id, and the card says **Downloaded**, at the next start too while
 the file is there. **Watch** saves it and then plays it, or plays the saved
@@ -420,7 +431,7 @@ another replay's **Download** or **Watch** waits its turn, its button reading
 **Getting the replay…**. Each filter shows its count once its list has been
 read, and **By planet** the chosen planet's. The empty
 list on this computer offers **Browse Core Prime's replays**, which opens
-that list. A battle's planet and sector come from the feed, and so does each
+that list. In Total Annihilation a battle's planet and sector come from the feed, and so does each
 player's result and number of units destroyed, which the card names: Core
 Prime's list has no losses, and its rows need no **Reading…**. The game does
 not download a `.tad`.
@@ -643,8 +654,7 @@ a `.oademo` or a `.tad` file. iOS and Android have no such button. A filter,
 a kind or a search that shows nothing says so, and a search that matches
 nothing does not offer the button. In Kingdoms the words are "until you
 delete them.", since it removes no recording by itself, and the button asks
-for a `.tkd` file. Kingdoms has no replays on Core Prime, so its section has
-one list and no switch over it.
+for a `.tkd` file.
 
 **Opened from outside.** A `.oademo` or a `.tad` you double-click, choose
 with Open With, drop on the window, name on its own on the command line, or
