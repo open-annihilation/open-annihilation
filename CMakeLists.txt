@@ -2118,6 +2118,12 @@ if(OA_BUILD_PLATFORM)
           "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_still_view.py"
           $<TARGET_FILE:oa-game> "${OA_GAME_DIR}")
         set_tests_properties(native-live-still-view PROPERTIES TIMEOUT 600 PROCESSORS 12)
+        # What the player looks at stays in view when a turned view is moved
+        # while its zoom still eases.
+        add_test(NAME native-live-moving-view COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_moving_view.py"
+          $<TARGET_FILE:oa-game> "${OA_GAME_DIR}")
+        set_tests_properties(native-live-moving-view PROPERTIES TIMEOUT 300 PROCESSORS 2)
       endif()
       add_test(NAME native-renderer-proof COMMAND oa-game --game-dir "${OA_GAME_DIR}"
         --check-renderer-proof --snapshot "${CMAKE_CURRENT_BINARY_DIR}/native-checks/renderer-proof"

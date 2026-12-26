@@ -804,6 +804,170 @@ void check_a_turned_view_at_rest_meets_new_limits() {
     }
 }
 
+/// What a player does with the view while its zoom still eases.
+enum class Act : uint8_t { turn, tilt, scroll, zoom };
+
+/// A battle whose view is moved frame by frame, each move measured on the picture.
+struct EasingView {
+    SmallGame facts{.map = {8000, 6000}};
+    CameraAdapter adapter{facts.adapter()};
+    BattleCamera camera{adapter};
+    CameraFrame frame{};
+    bool classic_noted{}; ///< the game tells of the classic frames it draws too
+
+    /// The picture the view would give now, turned or not.
+    struct Picture {
+        renderer_live_camera::View view{};
+        renderer_live_camera::Matrix through{};
+    };
+
+    [[nodiscard]] Picture picture() {
+        const auto& state = camera.state();
+        const auto place = camera.view_place();
+        const float column = static_cast<float>(place[0]) + 400.0F / camera.zoom();
+        const float row = static_cast<float>(place[1]) + 300.0F / camera.zoom();
+        const float height =
+            state.pivot_held
+                ? state.view.focus_y
+                : adapter.height_at(
+                      adapter.context, static_cast<int32_t>(column), static_cast<int32_t>(row)
+                  );
+        Picture shown{{column, height, row + height / 2.0F, 400.0F, 300.0F, camera.zoom()}, {}};
+        OA_CHECK(renderer_live_camera::projection(camera.pose(), shown.view, shown.through));
+        return shown;
+    }
+
+    /// How far the ground one picture shows at a point lies from another point in the next.
+    static float apart(
+        const Picture& before,
+        std::array<float, 2> at,
+        const Picture& after,
+        std::array<float, 2> to
+    ) {
+        float x{};
+        float z{};
+        const float y = before.view.focus_y;
+        OA_CHECK(renderer_live_camera::world_at_height(before.through, at[0], at[1], y, x, z));
+        const auto& by = after.through;
+        return std::hypot(
+            by[0] * x + by[1] * y + by[2] * z + by[3] - to[0],
+            by[4] * x + by[5] * y + by[6] * z + by[7] - to[1]
+        );
+    }
+
+    void draw() {
+        draw_turned(camera, adapter);
+        if (classic_noted && !camera.turned()) {
+            const auto shown = picture();
+            camera.note_drawn(shown.view, shown.through);
+        }
+    }
+
+    void ease() {
+        frame.time_ns += 33'333'333;
+        camera.ease_zoom(frame);
+    }
+
+    void turn_the_wheel(float steps, std::array<float, 2> at) {
+        ui::key_bindings::InputEvent wheel;
+        wheel.kind = ui::key_bindings::InputKind::wheel;
+        const CameraPointer pointer{.x = at[0], .y = at[1], .wheel = steps};
+        OA_CHECK(camera.take_drag(&wheel, pointer) || camera.take_wheel(wheel, pointer));
+    }
+};
+
+/// Turned, tilted, scrolled or zoomed again while the zoom still eases, the view stays where the
+/// player looks: a turn keeps the ground in the middle, a scroll moves it as far as asked, and
+/// the zoom keeps the ground under the pointer. A turned view drawn elsewhere before does not
+/// bring the view back there, and a jump on the small map is not lost.
+void check_moves_while_the_zoom_eases() {
+    namespace choices = ui::engine_settings;
+    constexpr std::array<float, 2> middle{400.0F, 300.0F};
+    constexpr float near = 2.0F; // frame pixels
+    const auto play = [&](EasingView& game, std::array<float, 2> pointer, Act act, bool jumps) {
+        auto& camera = game.camera;
+        camera.start_battle();
+        camera.use_renderer({.turned_drawable = true, .furthest_zoom = 0.5F});
+        // An earlier look round in another part of the map, put straight again.
+        camera.set_position(900, 700, 0);
+        camera.turn_by(30.0F, -12.0F);
+        game.draw();
+        OA_CHECK(camera.take_action("camera.classic-view", nullptr));
+        game.draw();
+        camera.set_position(5000, 3500, 0);
+        game.draw();
+        game.turn_the_wheel(6.0F, pointer);
+        for (int eased = 0; eased < 2; ++eased) {
+            game.ease();
+            game.draw();
+        }
+        if (act == Act::zoom || act == Act::scroll) {
+            camera.turn_by(70.0F, -10.0F);
+            game.ease();
+            game.draw();
+        }
+        if (act == Act::zoom)
+            game.turn_the_wheel(3.0F, pointer);
+        if (jumps) {
+            camera.move_from_minimap(2500, 4200, 0);
+            OA_CHECK(camera.view_place() == (std::array<double, 2>{2500.0, 4200.0}));
+        }
+        float furthest = 0.0F;
+        int eased = 0;
+        for (int step = 0; step < 6; ++step) {
+            const auto before = game.picture();
+            auto to = middle;
+            if (act == Act::turn)
+                camera.turn_by(9.0F, 0.0F);
+            else if (act == Act::tilt)
+                camera.turn_by(0.0F, -3.0F);
+            else if (act == Act::scroll) {
+                camera.scroll_by(30.0, -20.0);
+                to = {middle[0] - 30.0F, middle[1] + 20.0F};
+            }
+            const auto moved = game.picture();
+            furthest = std::max(furthest, EasingView::apart(before, middle, moved, to));
+            const float zoom = camera.zoom();
+            game.ease();
+            eased += camera.zoom() != zoom ? 1 : 0;
+            furthest =
+                std::max(furthest, EasingView::apart(moved, pointer, game.picture(), pointer));
+            game.draw();
+        }
+        // A wheel turned over a turned view zooms at once unless the whole map can show.
+        OA_CHECK(
+            eased == 6 || (act == Act::zoom &&
+                           camera.state().settings.max_zoom_out != choices::ZoomOutLimit::whole_map)
+        );
+        return furthest;
+    };
+    for (const auto limit : {choices::ZoomOutLimit::automatic, choices::ZoomOutLimit::whole_map})
+        for (const bool classic_noted : {false, true})
+            for (const std::array<float, 2> pointer : {middle, std::array{650.0F, 130.0F}})
+                for (const Act act : {Act::turn, Act::tilt, Act::scroll, Act::zoom})
+                    for (const bool jumps : {false, true}) {
+                        EasingView game;
+                        game.classic_noted = classic_noted;
+                        choices::EngineSettings settings;
+                        settings.max_zoom_out = limit;
+                        settings.view_past_map_edge = choices::ViewPastMapEdge::off;
+                        game.camera.configure(settings);
+                        const float furthest = play(game, pointer, act, jumps);
+                        OA_CHECK(furthest < near);
+                        if (!(furthest < near))
+                            std::printf(
+                                "whole map %d, classic frames told %d, pointer %.0f, act %d, jump "
+                                "%d: %.1f pixels\n",
+                                limit == choices::ZoomOutLimit::whole_map,
+                                classic_noted,
+                                static_cast<double>(pointer[0]),
+                                static_cast<int>(act),
+                                jumps,
+                                static_cast<double>(furthest)
+                            );
+                    }
+}
+
 void check_stock_chords() {
     SmallGame game;
     BattleCamera camera(game.adapter());
@@ -887,6 +1051,7 @@ int main() {
     oa::app::check_reset_takes_the_drawn_ground();
     oa::app::check_a_turned_whole_map_holds_still();
     oa::app::check_a_turned_view_at_rest_meets_new_limits();
+    oa::app::check_moves_while_the_zoom_eases();
     oa::app::check_stock_chords();
     oa::app::check_role_presses();
     return oa::test::check_exit_status();

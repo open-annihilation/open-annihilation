@@ -293,6 +293,131 @@ int Runtime::check_still_view(std::string_view map) {
     return moving == 0 ? 0 : 1;
 }
 
+int Runtime::check_moving_view(std::string_view map) {
+    namespace choices = oa::ui::engine_settings;
+    enum class Act : uint8_t { turn, tilt, scroll, zoom };
+    constexpr std::array<std::pair<Act, std::string_view>, 4> acts{
+        {{Act::turn, "turn"}, {Act::tilt, "tilt"}, {Act::scroll, "scroll"}, {Act::zoom, "zoom"}}
+    };
+    constexpr uint64_t frame_ns = 33'333'333;
+    constexpr int pictures = 8;
+    constexpr float most_astray = 4.0F; // frame pixels
+    // The small map's pixels are this many map pixels at the most, and the
+    // zoom's first frame about a point aside goes a little on.
+    constexpr double near_the_jump = 200.0;
+    constexpr std::array<float, 2> scrolled{24.0F, -16.0F};
+    start_turned_match(map);
+    match_layout_ = lay_out_match(640, 480);
+    const auto [map_width, map_height] = shown_map_size();
+    const std::array middle{
+        static_cast<float>(match_layout_.battlefield_width()) / 2.0F,
+        static_cast<float>(match_layout_.battlefield_height()) / 2.0F
+    };
+    const auto frame = [&] {
+        frame_time_ns_ += frame_ns;
+        move_match_camera();
+        render_match_surface();
+    };
+    int runs = 0;
+    int stray = 0;
+    // One run: how far any picture's ground strays from where it should be.
+    const auto play = [&](std::string_view name,
+                          Act act,
+                          choices::ZoomOutLimit limit,
+                          std::array<float, 2> pointer,
+                          bool jumps) {
+        const auto turn_wheel = [&](float notches) {
+            oa::ui::key_bindings::InputEvent wheel;
+            wheel.kind = oa::ui::key_bindings::InputKind::wheel;
+            const CameraPointer at{
+                .x = static_cast<float>(match_layout_.left) + pointer[0],
+                .y = static_cast<float>(match_layout_.top) + pointer[1],
+                .wheel = notches
+            };
+            tell_camera();
+            return camera_->take_drag(&wheel, at) || camera_->take_wheel(wheel, at);
+        };
+        std::ignore = turn_live_camera(0.0F, 0.0F);
+        match_zoom_ = match_zoom_target_ = 1.0F;
+        place_match_view(map_width / 3.0, map_height / 3.0);
+        frame();
+        bool drawn = turn_wheel(6.0F);
+        frame();
+        camera_->turn_by(100.0F, -10.0F);
+        frame();
+        if (jumps) {
+            center_camera_on_radar_point(
+                static_cast<float>(radar_picture_.x) +
+                    static_cast<float>(radar_picture_.width) / 2.0F,
+                static_cast<float>(radar_picture_.y) +
+                    static_cast<float>(radar_picture_.height) / 2.0F
+            );
+            frame();
+            const auto place = match_view_place();
+            const auto zoom = static_cast<double>(match_zoom());
+            drawn = drawn && std::hypot(
+                                 place[0] + middle[0] / zoom - map_width / 2.0,
+                                 place[1] + middle[1] / zoom - map_height / 2.0
+                             ) < near_the_jump;
+        }
+        float furthest = 0.0F;
+        for (int picture = 0; picture < pictures; ++picture) {
+            const auto before = camera_->state().view;
+            const float zoom = match_zoom();
+            // Where the ground in the middle goes before the zoom.
+            auto to = middle;
+            if (act == Act::turn) {
+                camera_->turn_by(3.0F, 0.0F);
+            } else if (act == Act::tilt) {
+                camera_->turn_by(0.0F, -1.0F);
+            } else if (act == Act::scroll) {
+                scroll_match_view_by(scrolled[0], scrolled[1]);
+                to = {middle[0] - scrolled[0], middle[1] - scrolled[1]};
+            } else {
+                camera_->turn_by(3.0F, 0.0F);
+                if (picture == 1)
+                    drawn = turn_wheel(3.0F) && drawn;
+            }
+            frame();
+            drawn = drawn && live_renderer_active() && !live_renderer_failed() &&
+                    (picture > 0 || match_zoom() != zoom);
+            const auto through = live_ground_projection().value_or(renderer_live_camera::Matrix{});
+            const auto shown = [&](std::size_t row) {
+                return through[row] * before.focus_x + through[row + 1] * before.focus_y +
+                       through[row + 2] * before.focus_z + through[row + 3];
+            };
+            const float scale = match_zoom() / zoom;
+            furthest = std::max(
+                furthest,
+                std::hypot(
+                    shown(0) - pointer[0] - (to[0] - pointer[0]) * scale,
+                    shown(4) - pointer[1] - (to[1] - pointer[1]) * scale
+                )
+            );
+        }
+        const bool kept = drawn && furthest <= most_astray;
+        ++runs;
+        stray += kept ? 0 : 1;
+        std::cout << "moving view: " << name << ", zoom out to "
+                  << (limit == choices::ZoomOutLimit::whole_map ? "the whole map, "
+                                                                : "the usual limit, ")
+                  << (jumps ? "after a jump, " : "without a jump, ") << "pointer " << pointer[0]
+                  << ',' << pointer[1] << ": " << furthest << " pixels astray"
+                  << (drawn ? "" : ", not drawn as asked") << (kept ? "" : ", not kept") << '\n';
+    };
+    for (const auto limit : {choices::ZoomOutLimit::automatic, choices::ZoomOutLimit::whole_map}) {
+        auto chosen = engine_settings();
+        chosen.max_zoom_out = limit;
+        apply_engine_settings(chosen);
+        for (const auto& [act, name] : acts)
+            for (const auto& pointer : {middle, std::array{middle[0] + 170.0F, middle[1] - 110.0F}})
+                for (const bool jumps : {false, true})
+                    play(name, act, limit, pointer, jumps);
+    }
+    std::cout << "moving view: " << map << ", " << runs << " runs, " << stray << " astray\n";
+    return stray == 0 ? 0 : 1;
+}
+
 int Runtime::check_full_turn(std::string_view map) {
     const auto require = [&map](bool met, const std::string& what) {
         if (!met)

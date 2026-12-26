@@ -12188,6 +12188,14 @@ class Runtime final : public menu::Host,
     /// @param map the map's name
     /// @return zero when every view at rest held still
     int check_still_view(std::string_view map);
+    /// One windowless match on a map whose turned view is moved while its
+    /// zoom still eases: turned, tilted, scrolled and zoomed again, with a
+    /// jump on the small map and without one. It prints how far the ground
+    /// the player looks at strays from picture to picture.
+    ///
+    /// @param map the map's name
+    /// @return zero when it stayed where the zoom and the scroll take it
+    int check_moving_view(std::string_view map);
     /// Starts the windowless skirmish the turned view's checks look at: two
     /// seats, the whole map seen, up to the whole map's zoom.
     ///

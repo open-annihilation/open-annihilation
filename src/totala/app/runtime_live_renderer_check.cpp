@@ -130,6 +130,11 @@ int Runtime::check_live_renderer() {
     const auto still_view = oa::platform::environment_value("OA_STILL_VIEW");
     if (still_view.has_value() && !still_view->empty())
         return check_still_view(*still_view);
+    // OA_MOVING_VIEW names a map to turn, tilt, scroll and zoom over while a
+    // zoom still eases.
+    const auto moving_view = oa::platform::environment_value("OA_MOVING_VIEW");
+    if (moving_view.has_value() && !moving_view->empty())
+        return check_moving_view(*moving_view);
     // OA_MOD_PACKS=draws or none runs the mod's graphics packs match.
     const auto mod_packs = oa::platform::environment_value("OA_MOD_PACKS");
     if (mod_packs.has_value() && !mod_packs->empty())

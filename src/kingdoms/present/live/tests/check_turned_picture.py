@@ -59,7 +59,7 @@ ZOOM_TICKS = 245
 # Per Mare Per Terras, seed 7: two standing stones, a lodestone and two more
 # features east of the king. The view from above ends west of all five.
 # The stones follow the terrain height at their feet in the turned view.
-REACH = (404, 160, 84, 120, "d2e5c54082a7d3d36fa1883a83081f94dc1f4ae3d5ab6ea538dbab01d840f4ab")
+REACH = (404, 160, 84, 120, "ce8c69e00c960c18890148ce01a4717d773bc0708cd02bb25ce458b606e3772b")
 
 # Mithril Run, seed 7, turned by 30 and tilted 30 down: the bush, and the two
 # stones with the fire between them, south of the king.

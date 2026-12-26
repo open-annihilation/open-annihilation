@@ -1086,8 +1086,14 @@ void BattleCamera::zoom_view(float zoom, double focus_x, double focus_y, double 
         remember_view(x, z);
         return;
     }
-    if (whole && shows_turn()) {
-        place_turned_zoom(zoom, state_->zoom_focus.x, state_->zoom_focus.y);
+    // A turned picture shows other ground under the focus than the classic
+    // one does there. A follow keeps its own point in the middle.
+    if (shows_turn() && !scripted() && !followed()) {
+        place_turned_zoom(
+            zoom,
+            static_cast<float>(before.area.left + focus_x),
+            static_cast<float>(before.area.top + focus_y)
+        );
         return;
     }
     // The exact map point under the focus, which stays under it.
@@ -1572,11 +1578,11 @@ void BattleCamera::zoom_turned(const keys::InputEvent& event, const CameraPointe
 void BattleCamera::place_turned_zoom(float zoom, float x, float y) {
     State& now = *state_;
     const auto anchor = pick(x, y);
-    const float anchor_height =
-        anchor ? static_cast<float>(anchor->y) / kPointScale : now.view.focus_y;
     const CameraArea area = adapter_.play_area(adapter_.context);
-    const bool was_drawn = now.drawn;
-    live::View view = was_drawn ? now.view : undrawn_view(view_place());
+    // From where the view lies now. The turned view last drawn can be from
+    // before a jump, a scroll or a pan, or from an earlier turn elsewhere.
+    live::View view = undrawn_view(view_place());
+    const float anchor_height = anchor ? static_cast<float>(anchor->y) / kPointScale : view.focus_y;
     if (!live::zoom_about(
             now.pose,
             view,
@@ -1593,17 +1599,18 @@ void BattleCamera::place_turned_zoom(float zoom, float x, float y) {
     // centre the wider view left past them back inside, which is a frame
     // the card can draw, and the next pan widens from that held place.
     const float lifted = view.focus_z - view.focus_y * kHeightLift;
-    // The frame last drawn holds the shake, which the place never does.
-    const auto shaken = was_drawn ? shake() : std::array<int32_t, 2>{};
     const auto to = held_turned_place(
-        static_cast<double>(view.focus_x - half_width) - shaken[0],
-        static_cast<double>(lifted - half_height) - shaken[1]
+        static_cast<double>(view.focus_x - half_width), static_cast<double>(lifted - half_height)
     );
     put_exact(to[0], to[1]);
     const auto placed = view_place();
     remember_view(placed[0], placed[1]);
-    if (was_drawn) {
-        now.view = view;
+    if (now.drawn) {
+        // The next frame is drawn from there, with the shake.
+        const auto shaken = shake();
+        now.view = undrawn_view(placed);
+        now.view.focus_x += static_cast<float>(shaken[0]);
+        now.view.focus_z += static_cast<float>(shaken[1]);
         now.drawn = live::projection(now.pose, now.view, now.projection);
     }
 }

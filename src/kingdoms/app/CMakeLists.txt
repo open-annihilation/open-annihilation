@@ -1974,6 +1974,13 @@ Ticks run: 3000 of 3000.
         set_tests_properties(native-kingdoms-still-view-${renderer} PROPERTIES TIMEOUT 600 PROCESSORS 8)
       endif()
     endforeach()
+    # What the player looks at stays in view when the view is moved while its zoom still eases.
+    oa_add_kingdoms_native_check(native-kingdoms-moving-view ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_moving_view.py"
+      $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    if(TEST native-kingdoms-moving-view)
+      set_tests_properties(native-kingdoms-moving-view PROPERTIES TIMEOUT 600 PROCESSORS 8)
+    endif()
     # Escape takes back an order, then the selection, then opens the menu.
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-escape ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_key_families.py" --escape

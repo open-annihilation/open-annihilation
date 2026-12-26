@@ -35,7 +35,9 @@ every renderer (Software, Hardware 2D and Full 3D):
 - **Zoom.** The wheel and the zoom keys, eased by its logarithm about the
   pointer or the battlefield's centre, within *Maximum zoom in* and *Maximum
   zoom out*; as many notches back return the zoom exactly. A turned view zooms
-  about the ground under the pointer at once.
+  about the ground under the pointer at once. A zoom still easing when the view is
+  turned, tilted, scrolled or sent elsewhere goes on from where the view then lies,
+  and never from the picture last drawn.
 - **Orbit.** The orbit drag turns and tilts the view within the camera's range
   (*Unlock camera* widens it); the pan drag moves the turned view along the
   ground; *Invert 3D camera rotation*, *Invert 3D camera pan* and *Invert
