@@ -1281,6 +1281,22 @@ if(BUILD_TESTING)
     if(TEST native-kingdoms-replays-core-prime)
       set_tests_properties(native-kingdoms-replays-core-prime PROPERTIES TIMEOUT 300)
     endif()
+    # A battle's recording shared as unlisted by one account and fetched by another,
+    # with a stand-in for Core Prime. The same steps run on the live service when
+    # OA_REPLAY_LIVE asks for them, and skip otherwise.
+    set(live_recording "${CMAKE_CURRENT_SOURCE_DIR}/tests/live/check_native_recording_round_trip.py")
+    oa_add_kingdoms_native_check(native-kingdoms-replays-round-trip ${Python3_EXECUTABLE}
+      "${live_recording}" --rehearse --game $<TARGET_FILE:oa-game>
+      --work "${oa_kingdoms_checks}/replays-round-trip")
+    oa_add_kingdoms_native_check(native-kingdoms-replays-live ${Python3_EXECUTABLE}
+      "${live_recording}" --game $<TARGET_FILE:oa-game>
+      --work "${oa_kingdoms_checks}/replays-live")
+    if(TEST native-kingdoms-replays-live)
+      set_tests_properties(native-kingdoms-replays-round-trip PROPERTIES TIMEOUT 300)
+      set_tests_properties(native-kingdoms-replays-live PROPERTIES TIMEOUT 4500 SKIP_RETURN_CODE 77
+        RESOURCE_LOCK kingdoms-live-accounts)
+      oa_kingdoms_hosting_checks(native-kingdoms-replays-round-trip native-kingdoms-replays-live)
+    endif()
     # Updates in Settings, with a signed feed served on this machine: the
     # release found by itself, and Never, which says so and asks for nothing.
     oa_add_kingdoms_native_check(native-kingdoms-updates ${Python3_EXECUTABLE}

@@ -548,6 +548,8 @@ void drop_entry(CorePrimeShelf& shelf, std::string_view id) {
         }
         cache.items = std::move(kept);
     }
+    if (shelf.insert_entry && shelf.insert_entry->id == id)
+        shelf.insert_entry.reset();
 }
 
 bool queued(const CorePrimeShelf& shelf, const CorePrimeShelf::Ask& ask) {
@@ -1688,6 +1690,8 @@ void CorePrimeHost::apply_done(
             }
             if (!held)
                 cache.items.insert(cache.items.begin(), *shelf.insert_entry);
+            if (shelf.select_after.empty())
+                shelf.insert_entry.reset();
         }
         return;
     }
@@ -2423,7 +2427,9 @@ void ReplayFeed::pump(const ReplayAccess& source) {
             library::set_replay_source(model, library::ReplaySource::core_prime);
             library::select_replay(model, shelf.select_after);
             shelf.select_after.clear();
-            shelf.insert_entry.reset();
+            // The list on its way replaces the rows and may leave this one out.
+            if (!shown->loading && !shown->refresh)
+                shelf.insert_entry.reset();
             changed = true;
         }
     }
