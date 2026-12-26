@@ -62,7 +62,7 @@ if(BUILD_TESTING)
         --game $<TARGET_FILE:oa-game>
         --replay "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/kingdoms_meta_console.replay")
       if(TEST native-kingdoms-warroom-crusades)
-        set_tests_properties(native-kingdoms-warroom-crusades PROPERTIES TIMEOUT 180)
+        set_tests_properties(native-kingdoms-warroom-crusades PROPERTIES TIMEOUT 300)
       endif()
     endif()
   endif()

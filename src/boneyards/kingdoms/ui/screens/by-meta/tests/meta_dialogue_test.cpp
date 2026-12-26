@@ -737,7 +737,7 @@ void check_begun_anew(const oa::AssetStore& files) {
 
     // A warning's box, or the leave box, is answered first.
     stage.meta.set_notice("Already logged in", true, true);
-    stage.run_under(1);
+    stage.run(1);
     OA_CHECK(stage.meta.take_notice().text == "Already logged in");
     stage.run_under(3);
     OA_CHECK(stage.meta.screen() == "bymetaconsole");

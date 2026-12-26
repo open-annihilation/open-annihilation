@@ -895,6 +895,7 @@ shown::DialogueNotice MetaConsole::take_notice() {
     shown::DialogueNotice notice;
     notice.text = s.notices.front();
     s.notices.pop_front();
+    s.in_front = false; // the box it opens stands over the map
     return notice;
 }
 
