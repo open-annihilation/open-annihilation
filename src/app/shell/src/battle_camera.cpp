@@ -469,14 +469,18 @@ std::array<double, 2> BattleCamera::settled_turn(const std::array<double, 2>& fr
     State::Settling& last = state_->settling;
     const live::State& pose = state_->pose;
     const double move = std::hypot(to[0] - from[0], to[1] - from[1]);
+    const double share = edge_share();
+    const CameraArea area = viewport().area;
+    const std::array<int32_t, 2> field{area.width, area.height};
     const bool rests = last.held && last.x == from[0] && last.z == from[1] &&
                        last.zoom == state_->zoom && last.pose.yaw_degrees == pose.yaw_degrees &&
-                       last.pose.pitch_degrees == pose.pitch_degrees;
+                       last.pose.pitch_degrees == pose.pitch_degrees && last.share == share &&
+                       last.field == field;
     // Rough ground can show other ground in the middle after every move. The
     // picture has the last word over the heights, and either only comes nearer.
     if (rests && (last.drawn != by_picture ? last.drawn : move > last.move / 2.0))
         return from;
-    last = {true, by_picture, to[0], to[1], move, state_->zoom, pose};
+    last = {true, by_picture, to[0], to[1], move, state_->zoom, pose, share, field};
     return to;
 }
 

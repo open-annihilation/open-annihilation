@@ -137,8 +137,8 @@ struct BattleCamera::State {
     double pulled_z{};       ///< the row the turn pulled the view to
 
     /// How the turned view last came within its limits. While it stays where
-    /// that left it, each further move is at most half the one before, so that
-    /// a view on any ground comes to rest.
+    /// that left it, under the same limits, each further move is at most half
+    /// the one before, so that a view on any ground comes to rest.
     struct Settling {
         bool held{};                        ///< the view has been moved so
         bool drawn{};                       ///< by the ground the picture drew, not by the heights
@@ -147,6 +147,8 @@ struct BattleCamera::State {
         double move{};                      ///< how far it was moved, in map pixels
         float zoom{};                       ///< the zoom then
         renderer_live_camera::State pose{}; ///< the turn and the tilt then
+        double share{};                     ///< the share let past the map's edge then
+        std::array<int32_t, 2> field{};     ///< the battlefield's size then
     };
 
     Settling settling{};

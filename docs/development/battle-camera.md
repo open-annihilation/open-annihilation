@@ -46,7 +46,8 @@ every renderer (Software, Hardware 2D and Full 3D):
   and on uneven ground. That ground comes from the last picture, and only while
   the picture shows the view's present place. A view that rests is pulled again
   only by half as far as the last time or less, so it comes to a stop on any
-  ground.
+  ground. Other limits, from a battlefield of another size or another choice of
+  *View past the map's edge*, pull it as far as they need.
 - **Classic reset.** *Reset view* (`camera.classic-view`) returns to the exact
   classic projection and keeps the ground in the middle of the view there, within
   this zoom's limits, whatever turned, tilted, zoomed or scrolled the view before;

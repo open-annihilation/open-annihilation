@@ -771,6 +771,39 @@ void check_a_turned_whole_map_holds_still() {
                     }
 }
 
+/// A turned view at rest at the map's right edge comes back within the limits
+/// of a wider battlefield, however little it was last moved.
+void check_a_turned_view_at_rest_meets_new_limits() {
+    namespace choices = ui::engine_settings;
+    constexpr std::array<std::array<float, 2>, 3> looks{{{35, -20}, {90, -30}, {20, 15}}};
+    for (const auto& look : looks) {
+        HillyGame game;
+        game.facts.map = {3552, 3456};
+        BattleCamera camera(game.adapter());
+        choices::EngineSettings settings;
+        settings.unlocked_camera = true;
+        settings.view_past_map_edge = choices::ViewPastMapEdge::off;
+        camera.configure(settings);
+        camera.start_battle();
+        camera.use_renderer({.turned_drawable = true, .furthest_zoom = 0.5F});
+        camera.turn_by(look[0], look[1]);
+        const auto rest = [&] {
+            for (int frame = 0; frame < 30; ++frame) {
+                game.aim(camera);
+                game.pictured = camera.state().projection;
+            }
+        };
+        rest();
+        camera.place_as_given(3552.0 - 800.0 + 30.0, 1200.0);
+        rest();
+        game.facts.area.width = 1600;
+        rest();
+        const auto middle = HillyGame::hit(&game, 800.0F, 300.0F);
+        // The ridges leave the last step undecided by less than their width.
+        OA_CHECK(middle && middle->x / 65536.0 < 3552.0 - 800.0 + 64.0);
+    }
+}
+
 void check_stock_chords() {
     SmallGame game;
     BattleCamera camera(game.adapter());
@@ -853,6 +886,7 @@ int main() {
     oa::app::check_the_view_told_again();
     oa::app::check_reset_takes_the_drawn_ground();
     oa::app::check_a_turned_whole_map_holds_still();
+    oa::app::check_a_turned_view_at_rest_meets_new_limits();
     oa::app::check_stock_chords();
     oa::app::check_role_presses();
     return oa::test::check_exit_status();
