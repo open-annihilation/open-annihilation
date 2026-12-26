@@ -352,7 +352,7 @@ latched the closing key and drew a backdrop.
   host's callbacks, then `show_when_free` it, or `push` it when the screen
   under it asked. The saves notice, the mod warning and the found folder's
   notice are made by `UserFolderState::show_notice`, and the installs'
-  prompts by `ModInstallState::show`.
+  prompts by `ModInstallState::show_prompt`.
 - **The work dialog.** `WorkScreen`, named `work`, holds a
   `kit::WorkDialog`: a title and one line as given, no buttons, its
   spinner turning with the time it has shown. It shows over one screen of
@@ -5652,13 +5652,14 @@ in place, and how what a stop leaves is settled). The runtime's part:
   (`oa/app/package_install/handoff.hpp`) and ends; the running copy looks there
   once a second, in the background too, and brings its window forward.
 - **At the main menu** (`runtime_mod_install.cpp`,
-  `Runtime::tell_mod_installs`): once the menu has settled for two frames,
+  `Runtime::tell_mod_installs`, which chooses the package; the install itself is
+  `PackageSession` in `oa/app/shell/package_session.hpp`, as in Kingdoms): once the menu has settled for two frames,
   with no dialog, notice or settings dialog over it, the next package is
   read, by the kind its extension names; a plan that asks nothing unpacks at
   once, and the others show their
   question in a `Prompt` (`oa/ui/engine_settings/prompt.hpp`) over the
   darkened menu, a question screen of the OA layer
-  (`ModInstallState::show`, `QuestionScreen`) that waits for the layer to be
+  (`ModInstallState::show_prompt`, `QuestionScreen`) that waits for the layer to be
   free; the same screen then shows the progress and what came of it, and
   another screen replacing the main menu sets a question aside and ends a
   telling. The unpacking runs steps of a 256 KiB budget,

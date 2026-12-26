@@ -249,7 +249,7 @@ void Runtime::library_entry_action(library::Action action, const library::EntryI
             if (!roll_back_mod_folder(row.folder, refusal)) {
                 status_ = refusal;
                 library_log("ROLL BACK: " + refusal);
-                mod_install_state().tell_roll_back_refusal(*this);
+                mod_install_state().tell_roll_back_refusal();
             }
         }
         if (library_) {

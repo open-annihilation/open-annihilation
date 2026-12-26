@@ -285,6 +285,18 @@ if(OA_BUILD_PLATFORM)
   target_compile_features(oa-app-shell-input PUBLIC cxx_std_20)
   target_link_libraries(oa-app-shell-input PRIVATE SDL3::SDL3 oa-platform-shims oa-options)
 
+  # The install of a package the player opened, from its question to what came
+  # of it, which both games host. It is no part of oa-app-shell, whose callers
+  # do not all bring oa-app-content.
+  add_library(oa-app-shell-package-session src/package_session.cpp)
+  add_library(oa::app::shell_package_session ALIAS oa-app-shell-package-session)
+  target_include_directories(oa-app-shell-package-session PUBLIC include)
+  target_compile_features(oa-app-shell-package-session PUBLIC cxx_std_20)
+  target_link_libraries(oa-app-shell-package-session
+    PUBLIC oa-app-package-install oa-app-shell-user-folder oa-ui-engine-settings
+    PRIVATE oa-app-content oa-app-mod-profile oa-app-shell-input oa-base-threads
+      oa-platform-shims SDL3::SDL3 oa-options)
+
   # Showing a folder in the system's file manager. Kept apart from the
   # user-folder library so SDL does not follow that library to the mod
   # installer.

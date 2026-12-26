@@ -125,7 +125,7 @@ if(OA_BUILD_PLATFORM)
     oa-platform-display-modes-sdl oa-platform-render-probe oa-app-automation-device-events oa-app-automation-endpoint oa-platform-screen-reader
     oa-app-shell-window-surface oa-app-shell-screen oa-app-shell-game-window oa-app-shell-acceleration oa-ui-paint oa-ui-kit
     oa-app-shell-capture oa-app-shell-hardware-cursor oa-app-shell-game-surface oa-app-shell-settings-services oa-app-shell-window-services
-    oa-ui-oa-layer oa-ui-library oa-ui-replay-shelf oa-ui-display-layout oa-ui-touch-hud SDL3::SDL3)
+    oa-app-shell-package-session oa-ui-oa-layer oa-ui-library oa-ui-replay-shelf oa-ui-display-layout oa-ui-touch-hud SDL3::SDL3)
 endif()
 target_compile_features(oa-kingdoms-app PUBLIC cxx_std_20)
 target_compile_definitions(oa-kingdoms-app PRIVATE "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")

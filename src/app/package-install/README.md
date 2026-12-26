@@ -14,9 +14,12 @@ A language pack installs into `Languages/<tag>`, by the tag its
 and is copied by `install_oaexp`, which writes the table's files and a
 `.oa-content` record. A mutator installs into `Mutators/<id>`. A brain
 installs into `Brains/<id>`. A key layout installs into `Keys/<id>`. A
-graphics pack installs into `Graphics/<id>`. The module has no SDL: the game's runtime
-shows what it asks
-and answers (`src/totala/app/runtime_mod_install.cpp`,
+graphics pack installs into `Graphics/<id>`. The module has no SDL. The order of an
+install, from the file the player opened to what came of it, is `PackageSession`
+(`oa/app/shell/package_session.hpp`), which both games use. Each game's
+`PackageHost` shows the prompts and says what a change means to its run
+(`Runtime::ModInstallState` in `src/totala/app/runtime_mod_install.cpp`,
+`Installer` in `src/kingdoms/app/src/runtime_game_surface.cpp`; see
 "Mod packages" in [src/totala/app](../../totala/app/README.md#mod-packages-oamod) and
 "Map packs" in [src/totala/app](../../totala/app/README.md#map-packs-oamap)).
 
@@ -135,9 +138,11 @@ A new kind is wired in five places, and nowhere in the generic files:
   staged files need a check of their own).
 - Its line in `add_library` in this module's `CMakeLists.txt`.
 - Its entry in `kKinds` in `src/kinds.cpp`.
-- Its branch in each function of `src/totala/app/runtime_package_kinds.cpp`.
+- Its branch in each function of `src/totala/app/runtime_package_kinds.cpp`,
+  and in Kingdoms' `Installer` where the kind needs one.
   `package_options` is where the runtime hands the hooks their `context`,
-  and `package_changed` is where the app takes in what a change put in place.
+  and `package_changed` is where the app takes in what a change put in place;
+  Kingdoms' are `options_for` and `changed`.
 - Its test `app-package-install-<kind>`.
 
 An expansion is the exception to the generic unpack. Its `plan` refuses

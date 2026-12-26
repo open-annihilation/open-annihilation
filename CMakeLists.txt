@@ -1706,7 +1706,7 @@ set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-
   oa-app-shell-input oa-ui-paint oa-ui-kit
   oa-ui-oa-layer
   oa-ui-touch-gestures oa-ui-touch-hud oa-app-game-files oa-ui-game-files oa-app-kingdoms-files
-  oa-app-package-install
+  oa-app-package-install oa-app-shell-package-session
   oa-app-map-packs
   oa-data-mutator-library
   oa-data-key-library
@@ -7464,7 +7464,7 @@ if(BUILD_TESTING AND IS_DIRECTORY "${OA_KINGDOMS_GAME_DIR}" AND TARGET oa-game A
     if(TEST native-kingdoms-console-chat)
       set_tests_properties(native-kingdoms-console-chat PROPERTIES TIMEOUT 600 RUN_SERIAL TRUE)
     endif()
-    foreach(when startup running)
+    foreach(when startup running played language)
       oa_add_kingdoms_native_check(native-kingdoms-open-${when} ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_open_files.py"
         $<TARGET_FILE:oa-game> ${when})
