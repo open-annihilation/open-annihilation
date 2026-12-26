@@ -98,7 +98,9 @@ def select_row(player, device, package=None):
         elif LIBRARY + "details" in listed(player.client):
             hits.click_named(player.client, LIBRARY + "details")
         return
-    focus(player, LIBRARY + "list", device, ("right", "down", "down"))
+    # The Replays tab has one more row above its list, On this computer and On Core Prime.
+    rows = ("down", "down") if package else ("down", "down", "down")
+    focus(player, LIBRARY + "list", device, ("right", *rows))
     if package:
         name = LIBRARY + "row." + package
         if not listed(player.client)[name]["checked"]:
