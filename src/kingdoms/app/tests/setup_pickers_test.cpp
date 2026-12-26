@@ -23,6 +23,7 @@
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
 #include "oa/ui/brain_picker/screen.hpp"
+#include "oa/ui/library/text.hpp"
 #include "oa/ui/mutator_picker/screen.hpp"
 #include "oa/ui/oa_layer.hpp"
 #include "oa/ui/pad_controls.hpp"
@@ -43,6 +44,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace oa::kingdoms::app {
@@ -263,10 +265,55 @@ void the_room_draws_its_buttons(World& world) {
     words::set_interface_language(nullptr, words::english());
 }
 
+/// Tells whether words stand whole in a part of a picture: every sample of theirs, drawn
+/// alone with room on all sides, is there at one place.
+bool stands_whole(
+    app::Runtime& runtime,
+    const app::Frame& drawn,
+    const oa::ui::kit::Rect& part,
+    std::string_view text
+) {
+    constexpr int32_t width = 640, height = 48, margin = 16, left = 1;
+    app::Frame alone(width, height);
+    const auto clear = alone.pixels()[0];
+    oa::formats::gui::Widget words;
+    auto& label = words.children.emplace_back();
+    label.kind = oa::formats::gui::Kind::static_widget;
+    label.x = label.y = margin;
+    label.width = width - 2 * margin;
+    label.height = height - 2 * margin;
+    label.state_count = 1;
+    label.font.name.text = "times new roman (100).gaf";
+    oa::kingdoms::ui::gui::panel::caption(label, text, left);
+    OA_CHECK(app::draw_controls(*runtime.store, words, alone, runtime.pictures).problem.empty());
+
+    struct Letter {
+        int32_t x{}, y{};
+        uint16_t sample{};
+    };
+
+    std::vector<Letter> letters;
+    for (int32_t y = 0; y < height; ++y)
+        for (int32_t x = 0; x < width; ++x)
+            if (const auto sample = alone.pixels()[y * alone.stride() + x]; sample != clear)
+                letters.push_back({x, y, sample});
+    OA_CHECK(letters.size() > 60);
+    for (int32_t down = part.y - height; down < part.y + part.height; ++down)
+        for (int32_t across = part.x - width; across < part.x + part.width; ++across)
+            if (std::ranges::all_of(letters, [&](const Letter& letter) {
+                    const int32_t x = letter.x + across, y = letter.y + down;
+                    return x >= part.x && x < part.x + part.width && y >= part.y &&
+                           y < part.y + part.height &&
+                           drawn.pixels()[y * drawn.stride() + x] == letter.sample;
+                }))
+                return true;
+    return false;
+}
+
 /// More maps and Mutators stand in the room's own frame. The carved ends of the plate
-/// under the room's help line close each of them, in every language, and the frame around
-/// them and along its lower edge stays. The one the pointer is on is brighter, and its
-/// words move while it is held.
+/// under the room's help line close each of them, in every language, with no word cut, and
+/// the frame around them and along its lower edge stays. The one the pointer is on is
+/// brighter, and its words move while it is held.
 void the_plates_stand_in_the_frame(World& world) {
     auto& runtime = world.runtime;
     app::Frame room(640, 480);
@@ -316,6 +363,15 @@ void the_plates_stand_in_the_frame(World& world) {
         words::set_interface_language(&catalogue, *language);
         const auto drawn = draw();
         OA_CHECK(ends(drawn, maps) == same && ends(drawn, mutators) == same);
+        for (const auto& [button, text] :
+             {std::pair{maps, oa::ui::library::words::more_maps},
+              std::pair{mutators, oa::ui::library::words::tab_mutators}})
+            OA_CHECK(stands_whole(
+                runtime,
+                drawn,
+                {button + end, top, width - 2 * end, height},
+                words::interface_text(text)
+            ));
         int32_t frame_changed = 0;
         for (int32_t y = 0; y < top + height + 4; ++y)
             for (int32_t x = 0; x < room.width(); ++x) {
@@ -536,7 +592,30 @@ void keys_reach_the_buttons(World& world) {
         constexpr int32_t centre = 514;
         return drawn.pixels()[centre] != 0 || drawn.pixels()[drawn.stride() + centre] != 0;
     };
+    // The ring is as far below the plate as above it.
+    const auto ring_fits = [&](int32_t centre) {
+        constexpr int32_t plate_top = 2, plate_bottom = 18;
+        app::Frame drawn(640, 480);
+        std::fill_n(drawn.pixels(), drawn.pixel_count(), uint16_t{});
+        OA_CHECK(calls::draw_room_buttons(runtime, drawn).empty());
+        const auto lit = [&](int32_t y) {
+            return drawn.pixels()[y * drawn.stride() + centre] != 0;
+        };
+        int32_t above = 0, below = 0;
+        while (above < plate_top && !lit(plate_top - 1 - above))
+            ++above;
+        while (below < plate_top && !lit(plate_bottom + below))
+            ++below;
+        return above < plate_top && above == below;
+    };
+    constexpr int32_t maps_centre = 126, mutators_centre = 514;
     OA_CHECK(ring_shown());
+    OA_CHECK(ring_fits(mutators_centre));
+    world.press(Kind::pad, oa::ui::pad_controls::gamepad_left_shoulder);
+    OA_CHECK(focus() == "oa.more-maps");
+    OA_CHECK(ring_fits(maps_centre));
+    world.press(Kind::key, app::menu_keys::tab);
+    OA_CHECK(focus() == "oa.mutators");
     world.press(Kind::key, app::menu_keys::tab);
     OA_CHECK(!ring_shown());
     OA_CHECK(focus() == "oa.brain-seat.1");

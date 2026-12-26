@@ -341,8 +341,11 @@ std::string draw_room_buttons(Runtime& runtime, Frame& frame) {
         if (runtime.pad_focus && runtime.pad_focus->name == place.name &&
             shown_room(runtime) != BattleRoom::none && !runtime.oa_screens->modal()) {
             const oa::ui::kit::Colour ink = oa::ui::kit::colour::focus;
+            // More maps and Mutators are as high as their plate, less than the place they
+            // take a press in.
+            const int32_t height = brain ? place.height : kPlate.height;
             for (const auto& pixel :
-                 layer::family_ring_pixels(place.x, place.y, place.width, place.height, 100)) {
+                 layer::family_ring_pixels(place.x, place.y, place.width, height, 100)) {
                 const int32_t opacity = std::min<int32_t>(pixel.coverage, 255);
                 fill_brush(frame, pixel.x, pixel.y, 1, 1, {ink.r, ink.g, ink.b, opacity});
             }
