@@ -91,7 +91,8 @@ namespace records = netgame::records;
 namespace transport = netgame::transport;
 
 constexpr auto layout = records::kingdoms_record_layout();
-constexpr uint32_t wait_ms = 30000;
+constexpr uint32_t wait_ms = 30000; // the longest wait for a step of the open room
+constexpr uint32_t second_ms = 1000;
 // An update goes out once. A step on fixed steps that still lacks one after this
 // long takes it as lost and plays on, as a live match does at once.
 constexpr uint32_t lost_update_ms = 1000;
@@ -373,6 +374,8 @@ struct LanRoom::Room : MatchState {
     std::filesystem::path mutators_folder{};
     std::string problem{};
     uint32_t began{};
+    /// When a frame last came from each player, from the start of loading on.
+    std::array<uint32_t, seat_limit> heard{};
     uint32_t load_stamp{};
     std::chrono::duration<double> next_load_pass{};
     std::optional<uint32_t> room_pinged{}; ///< when the open room last measured the way
@@ -1511,7 +1514,8 @@ struct LanRoom::Room : MatchState {
                     room.poll_stall();
                 return;
             }
-            if (room.expired())
+            // Loading looks for a silent player itself, once it has read all that came.
+            if (room.stage < LanStage::starting && room.expired())
                 room.failed = true;
         };
         hooks.drop = [](void* ctx, uint32_t id) {
@@ -1616,16 +1620,34 @@ struct LanRoom::Room : MatchState {
         return !failed;
     }
 
-    /// Sends the next block of each file another player is waiting for. A
-    /// player being sent a map is not late.
+    /// Sends the next block of each file another player is waiting for.
     void serve_files() {
         if (!records::net_any_file_slot_pending(files.slots))
             return;
         records::net_service_pending_file_slots(files);
-        began = sock::host_now_ms(&socket);
     }
 
     bool expired() { return sock::host_now_ms(&socket) - began >= wait_ms; }
+
+    /// Counts every player's silence from now, as loading starts.
+    void hear_everyone() { heard.fill(sock::host_now_ms(&socket)); }
+
+    /// Tells whether another player has gone while the match loads. One who loads slowly
+    /// goes on sending, however long it takes. One who sends nothing gets as long as a
+    /// silent player does in play: the game's timeout and the countdown after it. This
+    /// machine may itself have been too busy to read, so nobody is silent before
+    /// everything that came has been read.
+    bool fell_silent() const {
+        if (!wire_empty)
+            return false;
+        const auto now = sock::host_now_ms(&socket);
+        const auto longest =
+            static_cast<uint32_t>(drop_timeout_secs + control::stall_grace_seconds) * second_ms;
+        for (uint8_t slot = 0; slot < seat_limit; ++slot)
+            if (other_person(slot) && now - heard[slot] >= longest)
+                return true;
+        return false;
+    }
 
     /// Scaled display clock (30 ticks per second) shared by pings, samples and stall checks.
     uint32_t scaled_clock() const {
@@ -2471,6 +2493,8 @@ struct LanRoom::Room : MatchState {
         }
         if (own_player(connection.recv_from) || was_unseated(connection.recv_from))
             return true;
+        if (const auto slot = seat_of(connection.recv_from); slot != seat_limit)
+            heard[slot] = sock::host_now_ms(&socket);
         if (recorder)
             recorder->received(game.sim_tick, connection.recv_from, connection.recv_to, arrived);
         // Seat any player who has arrived before reading records about them.
@@ -3754,7 +3778,7 @@ std::string LanRoom::start_loading() {
     // The percentages are still clear. The bound clock is already a step
     // behind, so this pass sends 0% before the start and entering settings.
     r.sample_load_clock();
-    r.began = sock::host_now_ms(&r.socket);
+    r.hear_everyone();
     // This machine's computer players start and enter with it.
     const auto each_own = [&r](auto change) {
         for (uint8_t slot = 0; slot < seat_limit; ++slot)
@@ -3786,7 +3810,8 @@ std::string LanRoom::start_loading() {
     };
     while (!entered()) {
         // A guest who still settles the room asks for the group of the last player.
-        if (r.expired() || !r.receive() || !r.flush())
+        r.sample_load_clock();
+        if (!r.receive() || !r.flush() || r.fell_silent())
             return "The other Kingdoms player did not start loading.";
     }
     r.stage = LanStage::catalogue;
@@ -3828,7 +3853,6 @@ std::string LanRoom::exchange_names(const data::defs_units::UnitTable& units) {
             owner.failed = true;
     };
     records::net_start_unit_names(exchange);
-    r.began = sock::host_now_ms(&r.socket);
     // Every other player has acknowledged this machine's whole list.
     const auto acknowledged = [&r, &exchange] {
         for (uint8_t slot = Room::remote; slot < seat_limit; ++slot)
@@ -3838,8 +3862,8 @@ std::string LanRoom::exchange_names(const data::defs_units::UnitTable& units) {
     };
     bool finished = false;
     while (!finished || !records::net_unit_names_ready(exchange)) {
-        if (r.expired())
-            return "Timed out waiting for the peer's unit catalogue.";
+        // A player who waits goes on telling the others that it is there.
+        r.sample_load_clock();
         if (!finished && (exchange.list.zero < count || acknowledged())) {
             records::net_send_unit_name_list(exchange);
             finished = acknowledged();
@@ -3847,6 +3871,8 @@ std::string LanRoom::exchange_names(const data::defs_units::UnitTable& units) {
         r.serve_files();
         if (!r.flush() || !r.receive() || !r.flush())
             return "Failed to exchange the selected unit names.";
+        if (r.fell_silent())
+            return "Timed out waiting for the peer's unit catalogue.";
     }
     for (uint8_t slot = Room::remote; slot < seat_limit; ++slot) {
         if (!r.other_person(slot))
@@ -3870,20 +3896,13 @@ std::string LanRoom::fetch_map() {
     if (!records::net_alloc_file_request_slot(r.files, path, r.game.players[r.host_seat]))
         return "Could not ask the host for the map.";
     r.out << "Kingdoms asked the host for " << path << '\n';
-    r.began = sock::host_now_ms(&r.socket);
-    auto seen = records::net_lowest_file_slot_progress(r.files.slots);
     while (records::net_any_file_slot_pending(r.files.slots)) {
-        if (r.expired())
-            return "Timed out waiting for the host's map.";
         r.sample_load_clock();
         if (!r.flush() || !r.receive())
             return "The host did not send the map.";
-        const auto percent = records::net_lowest_file_slot_progress(r.files.slots);
-        r.game.start_percent = percent;
-        // The host is waited for only while nothing arrives.
-        if (percent != seen)
-            r.began = sock::host_now_ms(&r.socket);
-        seen = percent;
+        if (r.fell_silent())
+            return "Timed out waiting for the host's map.";
+        r.game.start_percent = records::net_lowest_file_slot_progress(r.files.slots);
     }
     records::net_destroy_file_transfer_slots(r.files.slots);
     r.out << "Kingdoms received " << path << '\n';
@@ -3925,18 +3944,18 @@ std::string LanRoom::exchange_units(
                     return "Could not send this machine's unit data.";
             }
         }
-        r.began = sock::host_now_ms(&r.socket);
         const auto arrived = [&r, &engines] {
             return std::ranges::all_of(engines, [&r](uint8_t slot) {
                 return r.peer_data_count[slot] == r.peer_data[slot].size();
             });
         };
         while (!arrived()) {
-            if (r.expired())
-                return "Timed out waiting for the other player's unit data.";
+            r.sample_load_clock();
             r.serve_files();
             if (!r.flush() || !r.receive())
                 return "Failed to exchange the unit data.";
+            if (r.fell_silent())
+                return "Timed out waiting for the other player's unit data.";
         }
         for (const auto slot : engines) {
             for (std::size_t kind = 0; kind < own.size(); ++kind) {
@@ -4077,7 +4096,6 @@ bool LanRoom::poll_load(void* owner, uint32_t (*send)(void*)) {
             if (watching(slot))
                 g.roster_ack[slot] = 0;
         r.stage = LanStage::loading;
-        r.began = sock::host_now_ms(&r.socket);
     }
     // Mission work can continue until the next pass. Only the final wait
     // for acknowledgements sleeps, and a map transfer always gets service.
@@ -4095,7 +4113,7 @@ bool LanRoom::poll_load(void* owner, uint32_t (*send)(void*)) {
             std::this_thread::sleep_for(remaining);
         }
     }
-    if (r.expired() || !r.take_frame()) {
+    if (!r.take_frame()) {
         r.failed = true;
         return false;
     }
@@ -4122,6 +4140,10 @@ bool LanRoom::poll_load(void* owner, uint32_t (*send)(void*)) {
         }
         records::net_send_unit_name_list(r.names);
         r.serve_files();
+    }
+    if (r.fell_silent()) {
+        r.failed = true;
+        return false;
     }
     if (!r.flush())
         return false;
@@ -4379,9 +4401,8 @@ std::string LanRoom::exchange_commanders(
         r.stage = LanStage::placed;
     r.construction = &build;
     r.bind_completions();
-    r.began = sock::host_now_ms(&r.socket);
     while (stage() != LanStage::placed) {
-        if (r.expired() || !r.flush() || !r.receive()) {
+        if (!r.flush() || !r.receive() || r.fell_silent()) {
             r.construction = nullptr;
             return "The peer's commander could not be placed.";
         }
@@ -4541,6 +4562,7 @@ void LoadProbe::arm(LanRoom& room, uint32_t local, uint32_t remote) {
     // Opening the room starts the wait. The probe does not open a socket, so
     // the same clock starts here. A dispatch otherwise treats the room as expired.
     r.began = sock::host_now_ms(&r.socket);
+    r.hear_everyone();
     // The socket open installs this identity. The probe does not open a socket.
     oa::netgame::WireRules rules{};
     if (netgame::session::fill_wire_rules(rules))
@@ -4570,6 +4592,21 @@ void LoadProbe::arm(LanRoom& room, uint32_t local, uint32_t remote) {
         ++r.game.player_count;
     }
     r.send_setup();
+}
+
+void LoadProbe::hold_clock(LanRoom& room, uint32_t& now_ms) {
+    auto& socket = room.room->socket;
+    now_ms = std::max(now_ms, sock::host_now_ms(&socket));
+    auto& clock = socket.config.clock;
+    clock.context = &now_ms;
+    clock.now_ms = [](void* now) { return *static_cast<const uint32_t*>(now); };
+}
+
+void LoadProbe::release_clock(LanRoom& room) {
+    auto& socket = room.room->socket;
+    const auto held = sock::host_now_ms(&socket);
+    socket.config.clock = {};
+    socket.clock_origin += static_cast<int64_t>(sock::host_now_ms(&socket)) - held;
 }
 
 void LoadProbe::reach(LanRoom& room, LanStage stage) {

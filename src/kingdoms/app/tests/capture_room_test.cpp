@@ -11,6 +11,7 @@
 
 #include "capture_records.hpp"
 #include "lan.hpp"
+#include "load_announcement.hpp"
 
 #include "oa/kingdoms/media/video/display.hpp"
 #include "oa/kingdoms/netgame/lobby/battle_room.hpp"
@@ -670,21 +671,7 @@ void play_guest(const Filed& filed) {
 namespace app = oa::kingdoms::app;
 namespace video = oa::kingdoms::media::video;
 
-uint32_t send_loaded(void* owner) {
-    auto& room = *static_cast<app::LanRoom*>(owner);
-    uint32_t seed = 1;
-    const records::RosterHooks hooks{
-        .context = owner,
-        .player_info = [](void* context, oa_ref32 ref) -> const KingdomsPlayerInfo& {
-            return app::LoadProbe::info(
-                *static_cast<app::LanRoom*>(context), static_cast<uint8_t>(ref - 1)
-            );
-        }
-    };
-    return records::net_send_loaded_and_roster(
-        app::LoadProbe::delivery(room), app::LoadProbe::roster(room), seed, hooks
-    );
-}
+using app::tests::send_loaded;
 
 struct ClockBox {
     double seconds{};

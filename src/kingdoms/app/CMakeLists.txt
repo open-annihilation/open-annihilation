@@ -420,11 +420,12 @@ if(BUILD_TESTING)
   add_test(NAME kingdoms-app-lan-control-data COMMAND oa-kingdoms-app-lan-control-test)
   add_test(NAME kingdoms-app-lan-battle-data COMMAND oa-kingdoms-app-lan-control-test --live)
   add_test(NAME kingdoms-app-lan-fixed-data COMMAND oa-kingdoms-app-lan-control-test --fixed)
+  add_test(NAME kingdoms-app-lan-loading COMMAND oa-kingdoms-app-lan-control-test --loading)
   oa_kingdoms_game_data_tests(kingdoms-app-lan-control-data kingdoms-app-lan-battle-data
     kingdoms-app-lan-fixed-data)
   oa_kingdoms_corpus_tests(kingdoms-app-lan-control-data)
   set_tests_properties(kingdoms-app-lan-control-data kingdoms-app-lan-battle-data
-    kingdoms-app-lan-fixed-data PROPERTIES TIMEOUT 180)
+    kingdoms-app-lan-fixed-data kingdoms-app-lan-loading PROPERTIES TIMEOUT 180)
   add_executable(oa-kingdoms-app-match-radar-test tests/match_radar_test.cpp)
   target_include_directories(oa-kingdoms-app-match-radar-test PRIVATE src
     $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)

@@ -8,12 +8,16 @@
 // - real-socket loopback sessions: 3-room stall countdown and reason-6 drop,
 //   3-room peer socket close via DirectPlay destroy-player and host handover,
 //   2-room 0x2E map download onto disk, and 2-room 0x23 integrity notice
+// - rooms of two and three that load on a clock the check moves: a slow player is waited
+//   for, one who has gone is noticed at the limit, and one who leaves at once
 // - a 2-room session in which one datagram's updates are applied over several ticks
 // - a live 2-room battle of the installed game: the slowing-down line, the Reject window
 //   where the original program draws it, and play under the result.
 
 #include "game_sound.hpp"
 #include "lan.hpp"
+#include "load_announcement.hpp"
+#include "load_clock.hpp"
 #include "loopback_address.hpp"
 #include "match_keys.hpp"
 #include "match_state.hpp"
@@ -63,6 +67,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <memory>
 #include <optional>
 #include <random>
@@ -1731,6 +1736,209 @@ void test_loopback_map_download_over_wire() {
     std::puts("loopback: host left during loading, guest notified and wait ended");
 }
 
+/// The rooms of one battle while it loads, over real sockets, on a clock that only the check moves.
+class LoadingBattle {
+  public:
+
+    /// Settles the battle room and takes every machine to its first loading pass.
+    LoadingBattle(std::size_t count, int ip_base) {
+        constexpr std::array<const char*, 3> names{"Host", "Bea", "Cy"};
+        const auto title = "Loading" + std::to_string(ip_base);
+        if (!settle_loopback_rooms(nodes, std::span(names).first(count), title.c_str(), ip_base))
+            return;
+        for (auto& node : nodes) {
+            auto& display = *displays.emplace_back(std::make_unique<Display>());
+            const video::ClockHooks hooks{.context = &clock, .seconds = read_clock};
+            video::video_set_time_scale(display.tables, 30, display.timers, hooks);
+            app::LoadProbe::hold_clock(*node->room, now_ms);
+            node->room->bind_load_clock(display.tables, hooks);
+            app::LoadProbe::prepare_mission(*node->room);
+        }
+        if (!nodes[0]->room->start_host())
+            return;
+        std::vector<std::thread> starting;
+        for (auto& node : nodes)
+            starting.emplace_back([&node] {
+                const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+                while (node->room->stage() < app::LanStage::starting && node->error.empty() &&
+                       std::chrono::steady_clock::now() < limit)
+                    node->error = node->room->poll(false);
+                if (node->error.empty())
+                    node->error = node->room->start_loading();
+            });
+        for (auto& thread : starting)
+            thread.join();
+        for (auto& node : nodes) {
+            auto& room = *node->room;
+            if (!node->error.empty())
+                return;
+            app::LoadProbe::reach(room, app::LanStage::agreed);
+            auto& game = app::LoadProbe::game(room);
+            game.match_phase = 1;
+            app::begin_load(game, &app::LoadProbe::info(room, 0), app::LoadProbe::roster(room), 0);
+        }
+        opened = true;
+    }
+
+    ~LoadingBattle() {
+        for (auto& node : nodes)
+            app::LoadProbe::release_clock(*node->room);
+    }
+
+    LoadingBattle(const LoadingBattle&) = delete;
+    LoadingBattle& operator=(const LoadingBattle&) = delete;
+
+    app::LanRoom& room(std::size_t machine) { return *nodes[machine]->room; }
+
+    /// The machine's player gives up the match.
+    void leave(std::size_t machine) {
+        app::LoadProbe::release_clock(room(machine));
+        room(machine).leave();
+    }
+
+    std::string said(std::size_t machine) const { return nodes[machine]->log.str(); }
+
+    /// The machine has done its own part and enters the final wait for the others.
+    void finish(std::size_t machine) {
+        app::LoadProbe::game(room(machine)).loaded_gate |= OA_KINGDOMS_LOADED_GATE_BIT;
+    }
+
+    /// Lets time pass, with a loading pass each second on every machine named. The others
+    /// are in one long step of their own, or have gone.
+    /// @return false as soon as a machine gives up its wait
+    bool pass(int seconds, const std::vector<std::size_t>& machines) {
+        for (int second = 0; second < seconds; ++second) {
+            now_ms += 1000;
+            clock.seconds += 1.0;
+            for (const auto machine : machines)
+                if (room(machine).stage() != app::LanStage::loaded &&
+                    !room(machine).poll_load(&room(machine), app::tests::send_loaded))
+                    return false;
+        }
+        return true;
+    }
+
+    bool everyone_loaded() const {
+        return std::ranges::all_of(nodes, [](const auto& node) {
+            return node->room->stage() == app::LanStage::loaded;
+        });
+    }
+
+    bool opened{};
+
+  private:
+
+    struct Display {
+        video::DisplayTables tables{};
+        video::Countdowns timers{};
+    };
+
+    uint32_t now_ms{};
+    ClockBox clock{};
+    std::vector<std::unique_ptr<Display>> displays{};
+    std::vector<std::unique_ptr<LoopbackNode>> nodes{};
+};
+
+/// A machine that needs longer to load than a silent player gets is waited for, as long as it
+/// sends, and so is one that is silent for a whole minute in one step. All enter the battle.
+/// @return what went wrong, empty when nothing did
+std::string wait_for_slow_loader(std::size_t count, std::size_t slow, int ip_base) {
+    LoadingBattle battle(count, ip_base);
+    if (!battle.opened)
+        return "the rooms did not start loading";
+    // The slow machine itself waits only 50 s for a silent player. After its long step it
+    // must read what the others sent meanwhile before it counts their silence.
+    oa::kingdoms::platform::Options options{};
+    options.set_dword("GameOptions", "MultiTimeOutSecs", 30);
+    battle.room(slow).read_drop_rule(options);
+    std::vector<std::size_t> everyone, others;
+    for (std::size_t machine = 0; machine < count; ++machine) {
+        everyone.push_back(machine);
+        if (machine == slow)
+            continue;
+        others.push_back(machine);
+        battle.finish(machine);
+    }
+    if (!battle.pass(95, everyone))
+        return "a player who still loads and sends was given up";
+    if (!battle.pass(60, others))
+        return "a player busy in one long step was given up";
+    if (!battle.pass(3, everyone))
+        return "the match did not go on after the long step";
+    if (battle.everyone_loaded())
+        return "the match began without the slow player";
+    battle.finish(slow);
+    for (int second = 0; second < 30 && !battle.everyone_loaded(); ++second)
+        if (!battle.pass(1, everyone))
+            return "the last wait failed";
+    if (!battle.everyone_loaded())
+        return "the battle did not begin";
+    for (const auto machine : everyone)
+        if (!battle.room(machine).close_load_screen())
+            return "a player did not enter the battle";
+    return {};
+}
+
+/// A player who has gone without a word is noticed 80 s after the last one, as in play, and one
+/// who leaves at once, by a machine that still loads as by one in the final wait.
+/// @return what went wrong, empty when nothing did
+std::string notice_lost_loader(std::size_t lost, bool final_wait, bool leaves, int ip_base) {
+    LoadingBattle battle(2, ip_base);
+    if (!battle.opened)
+        return "the rooms did not start loading";
+    const std::size_t left = 1 - lost;
+    if (final_wait)
+        battle.finish(left);
+    if (!battle.pass(3, {lost, left}))
+        return "the match did not load";
+    if (leaves) {
+        battle.leave(lost);
+        if (battle.pass(10, {left}))
+            return "a player who left was still waited for";
+    } else {
+        // The last frame may be read a second after it was sent.
+        if (!battle.pass(78, {left}))
+            return "a silent player was given up too soon";
+        if (battle.pass(3, {left}))
+            return "a player who has gone was still waited for";
+    }
+    if (battle.room(left).close_load_screen())
+        return "the battle began without the other player";
+    if (battle.said(left).find("The other Kingdoms player left the game.") == std::string::npos)
+        return "nobody was told that the other player has gone";
+    return {};
+}
+
+/// Each battle has rooms and a clock of its own, so they all load side by side.
+void test_loading_waits() {
+    std::vector<std::pair<std::string, std::future<std::string>>> battles;
+    int ip_base = 150;
+    for (const auto& [count, slow] : {std::pair{2, 0}, {2, 1}, {3, 0}, {3, 2}}) {
+        battles.emplace_back(
+            std::to_string(count) + " players, slow " + std::to_string(slow),
+            std::async(std::launch::async, wait_for_slow_loader, count, slow, ip_base)
+        );
+        ip_base += count;
+    }
+    for (const int lost : {0, 1})
+        for (const bool final_wait : {false, true})
+            for (const bool leaves : {false, true}) {
+                battles.emplace_back(
+                    std::string(lost ? "guest" : "host") + (leaves ? " leaves" : " is lost") +
+                        (final_wait ? " in the final wait" : " during loading"),
+                    std::async(
+                        std::launch::async, notice_lost_loader, lost, final_wait, leaves, ip_base
+                    )
+                );
+                ip_base += 2;
+            }
+    for (auto& [name, battle] : battles) {
+        const auto problem = battle.get();
+        std::printf("loading, %s: %s\n", name.c_str(), problem.empty() ? "ok" : problem.c_str());
+        OA_CHECK(problem.empty());
+    }
+}
+
 /// A machine whose last loading records are held up on the stream already gets the other
 /// player's datagrams of play. They wait, in order, until this machine's match begins.
 void test_play_that_overtakes_the_loading(
@@ -2707,6 +2915,10 @@ int main(int argc, char** argv) {
         return play_live_guest(argv[2], argv[3], true);
     if (argc > 1 && std::string_view(argv[1]) == "--fixed") {
         test_fixed_match_hears_the_last_update();
+        return oa::test::check_exit_status();
+    }
+    if (argc > 1 && std::string_view(argv[1]) == "--loading") {
+        test_loading_waits();
         return oa::test::check_exit_status();
     }
     if (argc > 1 && std::string_view(argv[1]) == "--live") {

@@ -644,6 +644,13 @@ class LoadProbe {
     /// @param local this machine's player id
     /// @param remote the other machine's player id
     static void arm(LanRoom& room, uint32_t local, uint32_t remote);
+    /// Has the room's waits read a clock that only the check moves. Rooms can share one.
+    /// @param[in,out] now_ms the clock in milliseconds, moved on to the room's own time
+    ///        when it is behind; it must outlive the hold
+    static void hold_clock(LanRoom& room, uint32_t& now_ms);
+    /// Lets the room's clock run again from where it was held. A closing room needs it, as it
+    /// waits a moment for what it sent to be read.
+    static void release_clock(LanRoom& room);
     /// Moves the room to a stage the loader can enter.
     static void reach(LanRoom& room, LanStage stage);
     /// Marks the other seat as having started to load.
