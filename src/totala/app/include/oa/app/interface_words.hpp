@@ -670,6 +670,8 @@ inline constexpr std::string_view interface_words[] = {
     "Your game files differ from Kingdoms', so this battle cannot start. Leave it and repair "
     "them in Settings.",
     "Checking for a newer Open Annihilation…",
+    "Fetching the Boneyards… {percent}%",
+    "The package could not be installed.",
     "The Boneyards plays Kingdoms without mods. Switch {mod} off and enter the Boneyards?",
     "{file} in {folder} is not one of Total Annihilation's files, so the Boneyards cannot be "
     "entered. Remove it to enter.",

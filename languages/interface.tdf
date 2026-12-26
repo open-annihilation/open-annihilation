@@ -4957,6 +4957,14 @@
 	it=Elementi;
 	}
 
+[Fetching the Boneyards… {percent}%]
+	{
+	de=Die Boneyards werden geholt… {percent} %;
+	fr=Récupération des Boneyards… {percent} %;
+	es=Obteniendo los Boneyards… {percent}%;
+	it=Recupero dei Boneyards… {percent}%;
+	}
+
 [File type registration]
 	{
 	de=Dateitypregistrierung;
@@ -13843,6 +13851,14 @@
 	fr=Le pack n'a pas été installé : {reason};
 	es=El paquete no se instaló: {reason};
 	it=Il pacchetto non è stato installato: {reason};
+	}
+
+[The package could not be installed.]
+	{
+	de=Das Paket konnte nicht installiert werden.;
+	fr=Le paquet n'a pas pu être installé.;
+	es=El paquete no se pudo instalar.;
+	it=Il pacchetto non si è potuto installare.;
 	}
 
 [The package holds {name}, outside the files a brain may hold.]
