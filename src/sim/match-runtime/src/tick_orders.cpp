@@ -5,6 +5,7 @@
 #include "enhanced_state.hpp"
 
 #include "oa/data/enhanced_mode.hpp"
+#include "oa/data/mission_types.hpp"
 #include "oa/sim/ai.hpp"
 #include "oa/sim/match_runtime/construction_orders.hpp"
 
@@ -900,13 +901,19 @@ bool Match::commit_attack_orders(
 ) {
     auto& unit = units_.at(source.identity);
     for (const auto& request : requests) {
-        if (request.kind != attack_chase_kind && request.kind != attack_no_move_kind &&
-            request.kind != attack_special_kind && request.kind != 26 &&
+        if (request.kind != attack_chase_kind && request.kind != attack_kamikaze_kind &&
+            request.kind != attack_no_move_kind && request.kind != attack_special_kind &&
+            request.kind != sim::ground_orders::move_ground_kind &&
             request.kind != sim::ground_orders::vtol_move_kind &&
             request.kind != air_to_ground_kind && request.kind != air_to_air_kind &&
             request.kind != air_strike_kind && request.kind != air_to_ground_hover_kind &&
             request.kind != suppress_kind && request.kind != vtol_seek_attack_kind) {
-            fault_.note("attack request descriptor");
+            fault_.note(
+                "attack request descriptor",
+                request.kind < mission_kind_count
+                    ? data::mission_types::registered_names()[request.kind]
+                    : std::string_view{}
+            );
             return false;
         }
         auto entry = std::make_unique<RuntimeOrder>();
@@ -916,9 +923,12 @@ bool Match::commit_attack_orders(
         entry->order.kind = request.kind;
         entry->order.wake_tick = 0xffffffffu;
         entry->order.issue_tick = state().game.tick;
+        // A move's and a kamikaze's flags are their own; every other attack takes Attack_Chase's.
+        const bool own_flags = request.kind == sim::ground_orders::move_ground_kind ||
+                               request.kind == sim::ground_orders::vtol_move_kind ||
+                               request.kind == attack_kamikaze_kind;
         const uint32_t flags =
-            (request.kind == 26 || request.kind == sim::ground_orders::vtol_move_kind) ? 0x402u
-                                                                                       : 0x280u;
+            mission_descriptor_table[own_flags ? request.kind : attack_chase_kind];
         entry->order.preserve_flags = static_cast<uint8_t>(flags);
         entry->extra.command_flags = static_cast<uint8_t>(flags >> 8);
         entry->order.flags = static_cast<uint8_t>(flags >> 16);

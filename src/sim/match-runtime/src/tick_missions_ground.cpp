@@ -621,7 +621,7 @@ bool TickHost::dispatch_ground_mission(
     case attack_chase_kind:
         handler = &GroundMissions::attack_chase;
         break;
-    case ground::attack_kamikaze_kind:
+    case attack_kamikaze_kind:
         handler = &GroundMissions::attack_kamikaze;
         break;
     case attack_no_move_kind:
