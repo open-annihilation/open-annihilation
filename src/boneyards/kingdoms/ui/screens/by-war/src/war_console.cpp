@@ -221,9 +221,8 @@ struct RowMenu {
 
 /// What the player asked for in the Crusades that needs a side.
 struct Errand {
-    bool hosts{};                          ///< a battle; otherwise the gathering below
-    Room gathering{};                      ///< the list can be without it
-    std::optional<std::string> password{}; ///< what the player typed for the gathering
+    /// The battle to join; empty when the player hosts one.
+    std::optional<kingdoms_ui_screens_by_battles::BattleToJoin> joins{};
 };
 
 /// A list's rows and the number that changes with them.
@@ -390,6 +389,13 @@ struct WarConsole::State {
                           static_cast<State*>(user)->go_to(room, password);
                       }}
         );
+        battles->set_join_allowed(
+            [](void* context, const kingdoms_ui_screens_by_battles::BattleToJoin& battle) {
+                State& s = *static_cast<WarConsole*>(context)->state_;
+                return !s.open || s.has_side({battle});
+            },
+            owner
+        );
         say(crusades ? kCrusadesWelcome : kWelcome, LineStyle::system);
         if (!std::exchange(awaiting_dossier, false)) {
             request_areas();
@@ -471,16 +477,10 @@ struct WarConsole::State {
             return;
         const Room* listed = tree.find(chosen.area, chosen.id);
         const Room& room = listed != nullptr ? *listed : chosen;
-        if (!has_side({false, room, typed_password(password)}))
-            return;
         if (room.password && password == nullptr)
             gatherings->ask_password(room);
         else
             enter(room, false, password);
-    }
-
-    static std::optional<std::string> typed_password(const char* password) {
-        return password != nullptr ? std::optional<std::string>(password) : std::nullopt;
     }
 
     // ---- The player's side in the Crusades ----
@@ -546,16 +546,18 @@ struct WarConsole::State {
         const std::optional<Errand> wanted = std::exchange(errand, std::nullopt);
         if (!wanted)
             return;
-        if (wanted->hosts) {
+        if (wanted->joins) {
+            if (has_side(*wanted))
+                battles->join(*wanted->joins);
+        } else {
             // Hosting starts from the console, and reads nothing on it.
             Widget panel;
             host(panel);
-        } else
-            go_to(wanted->gathering, wanted->password ? wanted->password->c_str() : nullptr);
+        }
     }
 
     void host(Widget& panel) {
-        if (has_side({true}))
+        if (has_side({}))
             battles->press(panel, kHostButton);
     }
 

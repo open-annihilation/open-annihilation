@@ -242,9 +242,10 @@ struct HouseDialogues::State {
     Reading reading{};
     bool waits{}; ///< the player has yet to answer a house
     bool may_create{};
-    int32_t side{};
+    int32_t side{}; ///< 0 for a player who has chosen none
     std::optional<profiles::Standing> standing{};
     bool standing_changed{};
+    profiles::ProfileDialogues* profile_dialogues{}; ///< ask the player for a side
 
     std::optional<Invitation> invitation{};
     bool answering{}; ///< the dialogue for players in no house asks for the answer
@@ -333,7 +334,7 @@ struct HouseDialogues::State {
         standing_changed = true;
         may_create = read.rank > kCreatorRank;
         waits = *read.house == kPendingTeam;
-        side = read.side == kHonour ? kHonour : kTerror;
+        side = read.side;
         if (!waits)
             invitation.reset();
         else if (const HouseInvitation named = profile_invitation(reply); named.house_id != 0)
@@ -398,12 +399,13 @@ struct HouseDialogues::State {
 
     /// Opens a house's console and asks for everything on it.
     void open_console(uint32_t house_id, int32_t side) {
+        const bool honour = side == kHonour;
         open.clear();
         house = {};
         house.id = house_id;
         house.loading = true;
-        house.fields["ladder_subid"] = std::to_string(side);
-        open.push_back(side == kHonour ? kHonourConsole : kTerrorConsole);
+        house.fields["ladder_subid"] = std::to_string(honour ? kHonour : kTerror);
+        open.push_back(honour ? kHonourConsole : kTerrorConsole);
         show_page(Page::overview);
         service->house_info_req(service->user, "core_info", house_id);
         service->house_info_req(service->user, "overview", house_id);
@@ -835,7 +837,7 @@ struct HouseDialogues::State {
             return;
         // The chat rooms are the War Room this dialogue lies over.
         if (is_chosen(panel, "CreateH"))
-            open_crest();
+            found_house();
         else if (answering) {
             if (is_chosen(panel, "ChatRoom"))
                 answer(MemberAction::accept);
@@ -848,6 +850,30 @@ struct HouseDialogues::State {
     }
 
     // ---- The crest of a new house ----
+
+    /// Goes on to the crest of a new house. The house is of its founder's side,
+    /// so a player without one is asked for it first. The original game asks
+    /// nothing here and founds a house of terror for them.
+    void found_house() {
+        if (side != 0) {
+            open_crest();
+            return;
+        }
+        if (profile_dialogues == nullptr || !standing)
+            return;
+        (void)profile_dialogues->choose_side(
+            *standing,
+            [](void* context, int32_t chosen_side) {
+                State& s = *static_cast<State*>(context);
+                s.side = chosen_side;
+                if (s.standing)
+                    s.standing->side = chosen_side;
+                s.standing_changed = true;
+                s.open_crest();
+            },
+            this
+        );
+    }
 
     /// Opens the dialogue for a new house with nothing chosen in it.
     void open_crest() {
@@ -1247,6 +1273,10 @@ void HouseDialogues::set_font_folder(std::string folder) {
 
 void HouseDialogues::set_crests(const kingdoms_crusades::CrestPictures* pictures) {
     state_->crests = pictures;
+}
+
+void HouseDialogues::set_profiles(profiles::ProfileDialogues* dialogues) {
+    state_->profile_dialogues = dialogues;
 }
 
 void HouseDialogues::bind(const BoneyardsService* service) {

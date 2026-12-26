@@ -612,6 +612,15 @@ struct Service {
                 );
                 return ServiceResult{};
             };
+        // A battle's dialogue asks for its intel; no check here needs the answer.
+        t.get_battle = [](void*, uint32_t, const char*) { return ServiceResult{}; };
+        t.join_game = [](void* user, uint32_t area, const char* game, const char* password) {
+            of(user).calls.push_back(
+                "battle " + std::to_string(area) + " " + game +
+                (password != nullptr ? std::string(" by ") + password : "")
+            );
+            return ServiceResult{};
+        };
         t.leave_room = [](void* user, uint32_t area, uint32_t room) {
             of(user).calls.push_back("leave " + std::to_string(area) + " " + std::to_string(room));
             return ServiceResult{};
@@ -1406,7 +1415,8 @@ inline constexpr PersonMenuCall person_menu_calls[] = {
 constexpr const char* kCrusadesConsole = "bymetawarconsole";
 constexpr const char* kInviteMenu = "rc4line";
 constexpr const char* kSides = "byeditaffiliationdialogue";
-constexpr const char* kPassword = "oa_by_gathering_password";
+constexpr const char* kForming = "bybattleformingdialogue";
+constexpr const char* kBattlePassword = "oa_by_battle_password";
 constexpr uint32_t kKirenna = 7;
 
 /// The Crusades' war room over a service of the test's own. The player is in
@@ -1436,8 +1446,7 @@ struct Crusade {
         open(crusades);
         console.area_listed(1, "Halls");
         console.room_listed(false, {1, 11, "Great Hall", 2}, false);
-        console.room_listed(false, locked_gathering(), false);
-        // The gathering the player lands in asks for no side.
+        // No gathering asks for a side.
         service.calls.clear();
         console.room_listed(false, {1, 12, "Anvil", 3}, true);
         OA_CHECK(calls() == Rows{"join 1 12 Anvil"});
@@ -1453,12 +1462,6 @@ struct Crusade {
         record.user_id = 1;
         console.set_crusades(crusades);
         console.open(table, record, profiles, battles, gatherings, houses);
-    }
-
-    static oa::boneyards::kingdoms_ui_screens_by_gatherings::Gathering locked_gathering() {
-        oa::boneyards::kingdoms_ui_screens_by_gatherings::Gathering vault{1, 13, "Vault", 1};
-        vault.password = true;
-        return vault;
     }
 
     /// The requests since the last call.
@@ -1487,13 +1490,26 @@ struct Crusade {
         stage.step(2);
     }
 
-    /// Presses a row of the gatherings. A row of the people is pressed first, so
-    /// that two presses in a row are never a double click.
-    void press_room(int32_t row) {
-        stage.click("People");
-        stage.click(stage.row("PeopleList", 2));
-        stage.click("Gatherings");
-        stage.click(stage.row("ChatRoomList", row));
+    /// Opens a forming battle of the gathering, as a search finds it, and presses its Okay.
+    ///
+    /// @param password the battle's password; null for a battle without one
+    void ask_to_join(const char* password) {
+        const bool locked = password != nullptr;
+        oa::boneyards::GameLocateReport battle{};
+        battle.area_id = 12;
+        std::snprintf(battle.game_id, sizeof battle.game_id, "%s", locked ? "ga2" : "ga1");
+        std::snprintf(battle.name, sizeof battle.name, "%s", locked ? "Vault" : "Open Field");
+        battle.forming = true;
+        battle.pass_required = locked;
+        battles.view(battle, false);
+        stage.step(2);
+        OA_CHECK(stage.on(kForming));
+        stage.click("Okay");
+        if (password == nullptr)
+            return;
+        OA_CHECK(stage.on(kBattlePassword));
+        stage.screens.type(password);
+        stage.click("Ok");
     }
 
     /// Opens the menu of Kirenna, who comes first in the list.
@@ -1580,24 +1596,14 @@ const SideErrand kSideErrands[] = {
      },
      "bymetabattlehostdialogue",
      {}},
-    {"gathering",
-     [](Crusade& war) { war.press_room(2); },
+    {"battle", [](Crusade& war) { war.ask_to_join(nullptr); }, kCrusadesConsole, {"battle 12 ga1"}},
+    {"locked battle",
+     [](Crusade& war) { war.ask_to_join("oak"); },
      kCrusadesConsole,
-     {"leave 1 12", "leave battles 12", "join 1 11 Great Hall"}},
-    {"locked gathering", [](Crusade& war) { war.press_room(3); }, kPassword, {}},
-    {"password typed",
-     [](Crusade& war) {
-         war.gatherings.ask_password(Crusade::locked_gathering());
-         war.stage.step(1);
-         OA_CHECK(war.stage.on(kPassword));
-         war.stage.screens.type("oak");
-         war.stage.click("Ok");
-     },
-     kCrusadesConsole,
-     {"leave 1 12", "leave battles 12", "join 1 13 Vault by oak"}},
+     {"battle 12 ga2 by oak"}},
 };
 
-/// A battle to host and a gathering to enter wait for the player's side.
+/// A battle to host and one to join wait for the player's side.
 void check_sides(oa::AssetStore& store) {
     const std::vector<std::pair<std::string, std::string>> honour{{"CRUSADES_ALLEGIANCE", "1"}};
     const std::vector<std::pair<std::string, std::string>> none{{"TEAM_ID", "0"}};
@@ -1654,8 +1660,18 @@ void check_sides(oa::AssetStore& store) {
     }
 
     Crusade open_to_all(store, false);
+    open_to_all.ask_to_join(nullptr);
+    OA_CHECK(open_to_all.stage.on(kConsole) && open_to_all.calls() == Rows{"battle 12 ga1"});
     kSideErrands[0].ask(open_to_all);
     OA_CHECK(open_to_all.stage.on("bybattlehostdialogue") && open_to_all.calls().empty());
+
+    // A gathering is entered without a side.
+    Crusade war(store);
+    war.answer(none);
+    war.stage.click("Gatherings");
+    war.stage.click(war.stage.row("ChatRoomList", 2));
+    OA_CHECK(war.stage.on(kCrusadesConsole));
+    OA_CHECK(war.calls() == (Rows{"leave 1 12", "leave battles 12", "join 1 11 Great Hall"}));
 }
 
 /// An answer to a console closed since, or opened as the War Room's, does nothing.

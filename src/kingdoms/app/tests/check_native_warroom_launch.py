@@ -56,9 +56,12 @@ winner's last click once the scores are on screen.
   kingdom passes over the two that are refused. In the battle a press on the
   menu's Control does nothing, and the host leaves by Exit. The running game
   greys Control in every battle, so this does not tell a tournament apart.
-- four: a territory's battle of four. The host waits until all four have met
-  in the room, and each plays to tick 300 under the launch's rules with no
-  direct packet, over a relay that carries all four.
+- four: a territory's battle of four, two of honour and two of terror, whose
+  launches name the team and the kingdoms of each side as the service does. The
+  host waits until all four have met in the room, and each plays to tick 300
+  under the launch's rules with no direct packet, over a relay that carries all
+  four. Before the first update the two of a side are allied and nobody else
+  is, and all four end with the same units.
 
 In every pair the battle is asked for, launched and reported in the gathering
 the player is in, not in its area. Of a battle that starts, the host tells the
@@ -484,7 +487,7 @@ def start_side(
         if role == "join":
             text += f"said 1 {HALL} 11 <Eg91>hello\n"
     replay.write_text(text, encoding="utf-8")
-    choices = [FOUR_PLAYERS] if changes == FOUR else []
+    choices = [FOUR_PLAYERS] if pair == "four" else []
     steps = entry_steps(role, PLAYERS[role][0], PASSWORD, crusades, choices) | (steps or {})
     return Side(
         args, role, folder, replay, binds[number], ticks, frames, steps, headless, give_orders, seed
@@ -677,6 +680,24 @@ FOUR = (
     ("<I:playerlimit=2>", f"<I:playerlimit={len(ROLES)}>"),
     ("adamantine gate", MAP_OF_FOUR),
 )
+# The side each of the four fights for, and what the service adds to the launch
+# of that side: a letter for the side, its team, and the kingdoms of both sides.
+SIDES_OF_FOUR = {"host": "H", "join": "T", "third": "H", "fourth": "T"}
+TEAMS = {"H": 1, "T": 2}
+FOUR_KINGDOMS = "<S:map_races_allowed=HAHVHZTTTVTZ>"
+OWN_TEAM_LINE = re.compile(r"^Kingdoms room own team (\d+)$", re.M)
+ALLIED = re.compile(r"^(\w+) is allied with (\w+)$", re.M)
+UNIT_DIGEST = re.compile(r"^Unit digest ([0-9a-f]+ of \d+ units at tick 300)\.$", re.M)
+
+
+def four_changes(role):
+    """What the launch of one of the four says that the recorded one does not."""
+    side = SIDES_OF_FOUR[role]
+    recorded = "A" if role == "host" else "C"
+    return (*FOUR, (f"<S:allegiance={recorded}><I:team=0>",
+                    f"<S:allegiance={side}><I:team={TEAMS[side]}>{FOUR_KINGDOMS}"))
+
+
 # The host's room stays open for as many frames as the last player takes to reach it.
 FOUR_FRAMES = 12000
 
@@ -689,7 +710,7 @@ def play_four(args):
         for role in ROLES:
             sides.append(start_side(
                 args, "four", role, relay, 300, frames=FOUR_FRAMES, crusades=True,
-                changes=FOUR,
+                changes=four_changes(role),
             ))
         deadline = time.monotonic() + args.timeout
         results = [(side, *side.wait(deadline)) for side in sides]
@@ -698,6 +719,13 @@ def play_four(args):
             side.stop()
         relay.stop()
     ok = relay_forwards_ok(relay, len(ROLES))
+    # Each player and the one other of the same side, by name.
+    allies = sorted(
+        (PLAYERS[one][0], PLAYERS[other][0]) for one in ROLES for other in ROLES
+        if one != other and SIDES_OF_FOUR[one] == SIDES_OF_FOUR[other]
+    )
+    digests = [UNIT_DIGEST.findall(text) for _side, _code, text in results]
+    print(f"four: {digests}", flush=True)
     for side, code, text in results:
         # A room says its players and its rules again as each player arrives;
         # the battle is played under the last.
@@ -708,6 +736,12 @@ def play_four(args):
             "tick 300": len(TICKS.findall(text)) == 1,
             "four in the room": rooms[-1:] == [(MAP_OF_FOUR, str(len(ROLES)))],
             "the launch's rules": rules[-1:] == [CRUSADES_ROOM_RULES],
+            # The room counts its teams from 0.
+            "the launch's team": OWN_TEAM_LINE.findall(text)[-1:]
+            == [str(TEAMS[SIDES_OF_FOUR[side.role]] - 1)],
+            "allied with its own side only": sorted(ALLIED.findall(text)) == allies,
+            "the same units as the others": len(digests[0]) == 1
+            and all(found == digests[0] for found in digests),
             "no direct packets": no_direct_packets(text),
             "no score report": not score_lines(text),
         } | entered_in_order(side.role, text) | asked_for(side.role, text, True, players=len(ROLES))

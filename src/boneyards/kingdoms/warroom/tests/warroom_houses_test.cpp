@@ -9,6 +9,7 @@
 #include "oa/boneyards/kingdoms_crusades.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_houses.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_profile/profile_page.hpp"
+#include "oa/boneyards/kingdoms_warroom/front_dialogue.hpp"
 #include "oa/boneyards/rover_replay.hpp"
 #include "oa/boneyards/screens/profile.hpp"
 #include "oa/boneyards/war_room_stage.hpp"
@@ -41,6 +42,7 @@ using oa::boneyards::BoneyardsService;
 using oa::boneyards::HouseReply;
 using oa::boneyards::kingdoms_ui_screens_by_houses::HouseDialogues;
 using oa::boneyards::kingdoms_ui_screens_by_nni::ContentsKind;
+using oa::boneyards::kingdoms_warroom::FrontDialogue;
 
 constexpr const char* kLeader = OA_KINGDOMS_WARROOM_TEST_DATA "/house_leader.replay";
 constexpr const char* kMember = OA_KINGDOMS_WARROOM_TEST_DATA "/house_terror.replay";
@@ -479,10 +481,12 @@ struct Lone {
     Rows sent{}; ///< the house requests made since the last check
     std::deque<HouseReply> replies{};
     HouseDialogues dialogues{};
+    profiles::ProfileDialogues sides{}; ///< asks for a side, over the houses
+    FrontDialogue front{sides, dialogues};
     Stage stage;
 
     explicit Lone(oa::AssetStore& files, const crusades::CrestPictures* crests = nullptr)
-        : stage(files, dialogues, [this](uint32_t) {
+        : stage(files, front, [this](uint32_t) {
               for (; !replies.empty(); replies.pop_front())
                   dialogues.take(replies.front());
           }) {
@@ -512,6 +516,9 @@ struct Lone {
                 std::string("create ") + name + ", " + hex(crest) + ", side " + std::to_string(side)
             );
         };
+        service.set_affiliation = [](void* user, int32_t side) {
+            return note(user, "side " + std::to_string(side));
+        };
         service.set_house_info = [](void* user,
                                     uint32_t house_id,
                                     const char* orders,
@@ -525,6 +532,9 @@ struct Lone {
             );
         };
         dialogues.set_crests(crests);
+        dialogues.set_profiles(&sides);
+        sides.bind(&service);
+        sides.set_player(1);
         dialogues.set_font_folder(
             oa::platform::path_to_utf8(oa::platform::text_font::bundled_font_directory())
         );
@@ -895,6 +905,64 @@ void check_creation(oa::AssetStore& files, const crusades::CrestPictures& crests
     lone.check_sent({});
 }
 
+/// A founder who has chosen no side is asked for one, and the house is of it.
+void check_founder_without_a_side(oa::AssetStore& files, const crusades::CrestPictures& crests) {
+    constexpr std::string_view asks = "byeditaffiliationdialogue";
+    const auto take_side = [](Lone& lone, const char* result) {
+        HouseReply reply{};
+        std::snprintf(reply.command, sizeof reply.command, "set_affiliation_conf");
+        std::snprintf(reply.fields[0].key, sizeof reply.fields[0].key, "result");
+        std::snprintf(reply.fields[0].value, sizeof reply.fields[0].value, "%s", result);
+        reply.field_count = 1;
+        lone.sides.take(reply);
+        lone.stage.step(2);
+    };
+    for (const int32_t side : {1, 2}) {
+        Lone lone(files, &crests);
+        auto& stage = lone.stage;
+        const auto ask = [&](std::size_t request) {
+            OA_CHECK(lone.dialogues.enter());
+            lone.answer(
+                request, {{"TEAM_ID", "0"}, {"CRUSADES_ALLEGIANCE", "0"}, {"CRUSADES_RANK", "4"}}
+            );
+            OA_CHECK(stage.on(kOutside));
+            (void)lone.dialogues.takes_standing();
+            stage.click("Ok");
+            OA_CHECK(stage.on(asks));
+        };
+        // Without a choice there is no house.
+        ask(0);
+        stage.click("Cancel");
+        OA_CHECK(stage.on("byupdateconsole") && !lone.dialogues.takes_standing());
+        lone.check_sent({});
+        ask(1);
+        stage.click(side == 1 ? "Honor" : "Terror");
+        stage.click("Ok");
+        const std::string asked = "side " + std::to_string(side);
+        lone.check_sent({asked});
+        // Nor is there one while the server refuses the side.
+        take_side(lone, "1");
+        lone.check_told("Affiliation could not be changed.\nTry again later.");
+        stage.step(1);
+        OA_CHECK(stage.on("byupdateconsole") && !lone.dialogues.takes_standing());
+        ask(2);
+        stage.click(side == 1 ? "Honor" : "Terror");
+        stage.click("Ok");
+        lone.check_sent({asked});
+        take_side(lone, "0");
+        lone.check_told("Affiliation changed successfully.");
+        stage.step(1);
+        OA_CHECK(stage.on(kCrest));
+        const auto standing = lone.dialogues.takes_standing();
+        OA_CHECK(standing && standing->side == side);
+        stage.click("Next");
+        stage.screens.type("Iron Oath");
+        stage.step(1);
+        stage.click("OK");
+        lone.check_sent({"create Iron Oath, 1101101, " + asked});
+    }
+}
+
 /// The texts of a new house, the ways back from them, and its console.
 void check_new_texts(oa::AssetStore& files, const crusades::CrestPictures& crests) {
     Lone lone(files, &crests);
@@ -1190,6 +1258,7 @@ void check_founder(oa::AssetStore& files, const crusades::CrestPictures& crests)
     OA_CHECK(lone.dialogues.enter());
     Profile profile = invited_profile("7", "Order of Lions");
     profile[1].second = "4";
+    profile.emplace_back("CRUSADES_ALLEGIANCE", "2");
     lone.answer_own(profile);
     OA_CHECK(
         stage.text("Message") == "You have been invited to join the house Order of Lions. Creating "
@@ -1377,6 +1446,7 @@ int main() {
     check_crest(store, war.crests);
     check_found_crest(store, war.crests);
     check_creation(store, war.crests);
+    check_founder_without_a_side(store, war.crests);
     check_new_texts(store, war.crests);
     check_orders(store);
     check_invited_online(store, war.crests);

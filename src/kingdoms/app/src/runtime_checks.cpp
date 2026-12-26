@@ -398,6 +398,13 @@ report_network_starts(Setup& setup, std::span<const NetworkSeat> seats, std::ost
             << ", definition " << row.definition << " #" << row.type << ", max health "
             << row.max_health << '\n';
     }
+    for (const auto& row : seats) {
+        const auto& player = setup.game.players[row.index];
+        for (const auto& other : seats)
+            if (other.index != row.index && player.allied[other.index] != 0)
+                out << player.name << " is allied with " << setup.game.players[other.index].name
+                    << '\n';
+    }
     return {};
 }
 

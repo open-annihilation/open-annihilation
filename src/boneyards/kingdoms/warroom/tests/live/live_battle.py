@@ -252,17 +252,12 @@ def take_side(player):
         player.click(*launch.TOLD_OK)
 
 
-def open_dialogue(player, name):
-    """Waits for a dialogue of the battles, and takes a side when that is asked first."""
-    time.sleep(1)
-    take_side(player)
-    player.reach(name)
-
-
 def ask_battle(host, joiner, crusades):
-    """Hosts a locked battle and joins it."""
+    """Hosts a locked battle and joins it; each takes a side when that is asked first."""
     host.click(*launch.HOST)
-    open_dialogue(host, "bymetabattlehostdialogue" if crusades else "bybattlehostdialogue")
+    time.sleep(1)
+    take_side(host)
+    host.reach("bymetabattlehostdialogue" if crusades else "bybattlehostdialogue")
     write(host, launch.BATTLE_NAME)
     host.client.ask("input", events=type_keys("\t"))
     write(host, launch.PASSWORD)
@@ -270,11 +265,13 @@ def ask_battle(host, joiner, crusades):
     if not host.game.wait_for(launch.HOSTED, time.monotonic() + LAUNCH_ANSWER):
         raise Failure("the service did not launch the host's battle in %d s" % LAUNCH_ANSWER)
     joiner.client.ask("input", events=click(*launch.FIRST_BATTLE) * 2)
-    open_dialogue(joiner, "bybattleformingdialogue")
+    joiner.reach("bybattleformingdialogue")
     joiner.click(*launch.OKAY)
     joiner.reach("oa_by_battle_password")
     write(joiner, launch.PASSWORD)
     joiner.click(*launch.PASSWORD_OK)
+    time.sleep(1)
+    take_side(joiner)
     joiner.reach("bybattlemenumulti")
     if session(read_log(joiner.game)) != session(read_log(host.game)):
         raise Failure("the first battle listed was not the host's")

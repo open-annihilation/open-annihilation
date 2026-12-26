@@ -584,8 +584,11 @@ struct LanRoom::Room : MatchState {
     /// Seats this machine's player, who has a row before anybody else is in the
     /// room. A host also has a colour from then on.
     bool seat_local() {
+        // Seating a player clears their team, and a launch has already named this one's.
+        const auto team = sim::core::phases::info_alliance_mark(info[local]).mark;
         if (!seat_player(local, local_id, records::setup_seat_rules.status_local))
             return false;
+        sim::core::phases::info_alliance_mark(info[local]).mark = team;
         colour_host();
         return true;
     }

@@ -35,7 +35,8 @@ Target `oa-boneyards-kingdoms-ui-screens-by-battles`, header
 - The battles window is the Battles tab of the War Room console. A second click
   on a row opens the battle: the forming dialogue, or the battle in progress.
   Okay in the forming dialogue joins, and asks for the password of a locked
-  battle first. The password is shown as asterisks.
+  battle first. The password is shown as asterisks. The console can hold a join
+  back until the player has a [side](../by-war/README.md).
 - The battles are those of the gathering the player is in. The service takes
   the gathering's number where its requests have an area. Entering another
   gathering leaves the old one's battles and asks for the new one's.

@@ -209,6 +209,8 @@ struct BattleDialogues::State {
     bool asks_password{};
     /// The password was asked for without the forming battle's dialogue.
     bool joins_directly{};
+    JoinAllowed join_allowed{};
+    void* join_context{};
     by_profile::PageFields fields{};
     by_profile::ProfilePage page{kFormingPage};
 
@@ -308,15 +310,22 @@ struct BattleDialogues::State {
         screens::battle_list_close_panel(&list, BattlePanel::host);
     }
 
+    void send_join(const BattleToJoin& wanted) {
+        service.join_game(
+            service.user,
+            wanted.area,
+            wanted.id.c_str(),
+            wanted.password.empty() ? nullptr : wanted.password.c_str()
+        );
+    }
+
     /// Asks to join the forming battle and closes its dialogue.
     void join(const std::string& password) {
-        if (const BattleEntry* entry = battle())
-            service.join_game(
-                service.user,
-                entry->area_id,
-                entry->game_id,
-                password.empty() ? nullptr : password.c_str()
-            );
+        if (const BattleEntry* entry = battle()) {
+            const BattleToJoin wanted{entry->area_id, entry->game_id, password};
+            if (join_allowed == nullptr || join_allowed(join_context, wanted))
+                send_join(wanted);
+        }
         screens::battle_list_close_panel(&list, BattlePanel::join);
     }
 
@@ -493,6 +502,16 @@ void BattleDialogues::view(const GameLocateReport& battle, bool joins) {
     s.joins_directly = joins && s.list.join_visible;
     if (s.joins_directly)
         s.join_or_ask();
+}
+
+void BattleDialogues::set_join_allowed(JoinAllowed allowed, void* context) {
+    state_->join_allowed = allowed;
+    state_->join_context = context;
+}
+
+void BattleDialogues::join(const BattleToJoin& battle) {
+    if (state_->open)
+        state_->send_join(battle);
 }
 
 std::size_t BattleDialogues::listed() const {

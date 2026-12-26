@@ -338,6 +338,7 @@ bool WarRoomSession::open(std::string* error) {
     houses_.set_font_folder(fonts);
     contents_.set_font_folder(fonts);
     houses_.set_crests(&territories_.crests);
+    houses_.set_profiles(&profiles_);
     profiles_.bind(&service_);
     houses_.bind(&service_);
     movies_.bind(&service_);

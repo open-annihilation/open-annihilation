@@ -53,6 +53,12 @@ class HouseDialogues final : public oa::kingdoms::ui::screens_multiplayer::WarRo
     /// @param pictures the pictures, which must outlive the screens; may be null
     void set_crests(const kingdoms_crusades::CrestPictures* pictures);
 
+    /// Names the dialogues that ask a player without a side for one before they
+    /// create a house. Without any such a player cannot create one.
+    ///
+    /// @param dialogues the dialogues, which must outlive the screens; may be null
+    void set_profiles(kingdoms_ui_screens_by_profile::ProfileDialogues* dialogues);
+
     /// Binds the service the screens ask, and closes any screen open.
     ///
     /// @param service the open session's service; null when the session ends

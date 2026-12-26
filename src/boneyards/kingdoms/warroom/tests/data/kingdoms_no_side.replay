@@ -1,6 +1,7 @@
 # SYNTHETIC: made-up Rover replies for the choice of a side in the Crusades.
 # A player who has chosen no side goes to the Crusades' war room and hosts a
-# battle there. The server refuses the first side asked for and takes the next.
+# battle there, or joins the locked one listed. The server refuses the first
+# side asked for and takes the next. It then refuses the battle's password.
 delay 1
 progress 4 0 0 0
 progress 7 0 0 0
@@ -31,3 +32,10 @@ crusades_reply {[Rover<S:command=metagame_overview>]}
 
 answer set_affiliation {[Rover<S:command=set_affiliation_conf><I:result=1>]}
 answer set_affiliation {[Rover<S:command=set_affiliation_conf><I:result=0>]}
+
+answer enter_battles {[Rover<S:command=battles_entered><U:area_id=b><I:result=0>]}
+answer enter_battles {[Rover<S:command=battles_entered><U:area_id=1f><I:result=0>]}
+then {[Rover<S:command=battle_info><U:area_id=1f><S:game_id=0c0ffee0d15ea504><S:name=Dawn Clash><I:type=4><I:forming=1><I:players=2>]}
+answer get_battle {[Rover<S:command=battle_intel><U:area_id=1f><S:game_id=0c0ffee0d15ea504><U:user_id=47><S:username=Vex><I:password=1><S:mission=Dawn><I:skill=2><I:players=2><I:on_death=2><I:result=0>]}
+then {[Rover<S:command=battle_report><U:area_id=1f><S:game_id=0c0ffee0d15ea504><U:user_id=47><S:username=Vex><S:message=>]}
+answer join_game {[Rover<S:command=launch_game><U:area_id=1f><S:game_id=0c0ffee0d15ea504><S:address=><S:password=><I:result=5>]}

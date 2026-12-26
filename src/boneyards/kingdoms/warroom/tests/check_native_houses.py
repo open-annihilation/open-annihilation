@@ -11,15 +11,17 @@ and another with a key, boots one from the menu, and rejects everyone who
 waits. The page beside the list must change with the member chosen. From the
 war room the same player invites a person in no house, and one in a house has no
 line for it. Another replay logs in a player who has chosen no side: hosting a
-battle asks for one first, and goes on once the server has taken it. A third
-logs in a player in no house, who makes a crest with its sliders and shields,
-creates a house of honour and writes its texts.
+battle and joining one each ask for one first, and go on once the server has
+taken it. A third logs in a player in no house, who makes a crest with its
+sliders and shields, creates a house of honour and writes its texts. The same
+player without a side is asked for one before the crest.
 """
 
 import argparse
 import os
 from pathlib import Path
 import sys
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[5] / "src/kingdoms/app/tests"))
 from battle_steps import check, click, key, secondary  # noqa: E402
@@ -64,6 +66,8 @@ IN_NO_HOUSE = (500, 184)
 # Its battles and their Host button, and the choice of a side: terror, and Ok.
 BATTLES = click(530, 110)
 HOST = click(510, 368)
+# The first battle listed, its dialogue's Okay and its password's Ok.
+FIRST_BATTLE, JOIN_OK, PASSWORD_OK = click(460, 149), click(503, 376), click(400, 291)
 TERROR = click(389, 241)
 SIDE_OK = click(400, 291)
 
@@ -140,12 +144,37 @@ def check_invitation(command, extra):
     )
 
 
+def side_request(side):
+    """What the game prints for a side the server received."""
+    return (f"War Room: house request received {{[UserManager<I:affiliation={side}>"
+            "<S:command=set_affiliation>]}.")
+
+
+def check_joining(command, extra):
+    """A player with no side who joins a locked battle chooses one, and types the password once."""
+    war_room, sides = "Multiplayer screen bymetawarconsole", "Multiplayer screen byeditaffiliationdialogue"
+    join = [FIRST_BATTLE * 2, *WAIT, JOIN_OK, None, text("oak"), None, PASSWORD_OK, *WAIT]
+    asked = ["Multiplayer screen bybattleformingdialogue", "Multiplayer screen oa_by_battle_password",
+             sides]
+    check(
+        command, NAME,
+        [*ENTER_WAR_ROOM, BATTLES, *WAIT, *join, SIDE_OK, *WAIT, ENTER, *WAIT,
+         *join, TERROR, None, SIDE_OK, *WAIT, ENTER, *WAIT],
+        None,
+        extra=extra,
+        ordered=[
+            war_room, *asked, side_request(1), "Affiliation could not be changed.",
+            war_room, *asked, side_request(2), "Affiliation changed successfully.",
+            "Wrong password for game",
+        ],
+        timeout=90,
+    )
+
+
 def check_side(command, extra):
     """A player with no side who hosts a battle chooses one first."""
     sides = "Multiplayer screen byeditaffiliationdialogue"
-    refused, taken = (
-        f"War Room: house request received {{[UserManager<I:affiliation={side}>"
-        "<S:command=set_affiliation>]}." for side in (1, 2))
+    refused, taken = side_request(1), side_request(2)
     check(
         command, NAME,
         [*ENTER_WAR_ROOM, BATTLES, *WAIT, HOST, *WAIT, SIDE_OK, *WAIT, ENTER, *WAIT,
@@ -165,6 +194,35 @@ def check_side(command, extra):
         ],
         timeout=90,
     )
+
+
+def check_founding(command, replay):
+    """A player in no house and with no side chooses one, and the new house is of it."""
+    side, taken = "profile 1 CRUSADES_ALLEGIANCE int 1\n", "<S:command=set_affiliation_conf><I:result=0>"
+    recorded = Path(replay).read_text(encoding="utf-8")
+    if recorded.count(side) != 1:
+        sys.exit(f"{NAME}: {replay} does not name the player's side once")
+    outside, sides, crest = (f"Multiplayer screen {name}" for name in (
+        "byhousenonmember", "byeditaffiliationdialogue", "byhcrestdialogue"))
+    with tempfile.TemporaryDirectory() as folder:
+        no_side = Path(folder) / "no_side.replay"
+        no_side.write_text(
+            recorded.replace(side, side.replace("int 1", "int 0"))
+            + f"answer set_affiliation {{[Rover{taken}]}}\n", encoding="utf-8")
+        check(
+            command, NAME,
+            [*ENTER_HOUSE, CREATE, *WAIT, ESCAPE, *WAIT, HOUSES, *WAIT, CREATE, *WAIT, SIDE_OK, *WAIT, ENTER, *WAIT,
+             text("Iron Oath"), None, *drag(ICON_THUMB, ICON_PLACE), CREST_OK, *WAIT],
+            None,
+            extra=["--boneyards-replay", no_side],
+            ordered=[
+                outside, sides, "Multiplayer screen bymetawarconsole", outside, sides,
+                side_request(1),
+                "Affiliation changed successfully.", crest,
+                "<S:allegiance=H><S:command=create_house>",
+            ],
+            timeout=90,
+        )
 
 
 def check_creation(command, extra):
@@ -275,6 +333,8 @@ def main():
 
     check_invitation(command, extra)
     check_side(command, ["--boneyards-replay", args.no_side])
+    check_joining(command, ["--boneyards-replay", args.no_side])
+    check_founding(command, args.create)
     check_creation(command, ["--boneyards-replay", args.create])
 
     # The list as each page shows it, then with a member chosen and the next by a key.

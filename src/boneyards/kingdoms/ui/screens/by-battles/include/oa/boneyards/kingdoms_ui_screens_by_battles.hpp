@@ -195,6 +195,17 @@ struct PictureSet {
 /// @return the pictures
 [[nodiscard]] PictureSet rank_pictures(bool crusades);
 
+/// A forming battle the player asks to join.
+struct BattleToJoin {
+    uint32_t area{};        ///< the number the service lists the battle under
+    std::string id{};       ///< the battle's id
+    std::string password{}; ///< what the player typed; empty for an open battle
+};
+
+/// Tells whether a battle may be asked for now. When it answers false the
+/// caller goes on with BattleDialogues::join() later, or not at all.
+using JoinAllowed = bool (*)(void* context, const BattleToJoin& battle);
+
 /// The battles window of one War Room session and the dialogues over it.
 ///
 /// The service's answers arrive through its pump on the thread that calls
@@ -256,6 +267,17 @@ class BattleDialogues final : public oa::kingdoms::ui::screens_multiplayer::WarR
     /// @param battle the search's answer
     /// @param joins true to join it at once, or to ask for its password; false to show it
     void view(const GameLocateReport& battle, bool joins);
+
+    /// Names who is asked before the player joins a battle.
+    ///
+    /// @param allowed asked as the forming battle's dialogue closes; null asks nobody
+    /// @param context passed to `allowed`, and kept until the next call
+    void set_join_allowed(JoinAllowed allowed, void* context);
+
+    /// Asks the service to join a battle.
+    ///
+    /// @param battle the battle, as `JoinAllowed` was told it
+    void join(const BattleToJoin& battle);
 
     /// Counts the battles the window lists.
     ///

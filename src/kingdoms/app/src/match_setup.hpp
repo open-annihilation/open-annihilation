@@ -2642,6 +2642,7 @@ bool issue_network_attack(Setup& state, uint32_t slot, std::ostream& out);
 /// Reports where each network player starts: the start the host assigned
 /// to that player, which every machine received while the match loaded.
 /// The map's starts are in the marker table, one for each start number.
+/// Then it names each player's allies, before the battle's first update.
 std::string
 report_network_starts(Setup& setup, std::span<const NetworkSeat> seats, std::ostream& out);
 

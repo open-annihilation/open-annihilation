@@ -80,4 +80,6 @@ Target `oa-boneyards-kingdoms-launch`, header
   names the gathering. One has a locked room, where the host's presses change
   neither the map nor the team and pass over two refused kingdoms, and where
   the battle menu's Control, grey in every battle, does nothing. One has four
-  players, who all play to tick 300 over one relay.
+  players, two of each side, whose launches name the side's team and kingdoms.
+  They play to tick 300 over one relay. Before the first update the two of a
+  side are allied and nobody else is, and all four end with the same units.

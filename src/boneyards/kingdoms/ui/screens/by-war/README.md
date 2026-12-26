@@ -16,7 +16,7 @@ Target `oa-boneyards-kingdoms-ui-screens-by-war`, header `oa/boneyards/kingdoms_
 - A right click on a person opens a menu: the profile, which [its own dialogue](../by-profile/README.md) shows over the console, the whisper lock and mute. In the Crusades a member of a house also finds a line that invites a person in no house into it. The question names the person, and the invitation goes out on Ok. `+whisper`, `+page`, `+sortpeoplebyname`, `+sortpeoplebyrank` and `+sortpeoplebytime` are typed. The other commands are those of the shared [chat console](../../../../screens/README.md).
 - Over the lists stands the gathering's name in lower case after "War Room: ".
 - In the Crusades the console lists the territories' chat areas alone and enters the one it is opened for. A person's picture is that of their rank in the Crusades, ten to a side; a person without a rank has one of the War Room's. By rank, each side counts from its own first picture.
-- In the Crusades hosting a battle and going to a gathering need a side. A player without one [chooses it](../by-profile/README.md) first and goes on once the server has taken it, with the password they had typed. A player whose profile has not come yet is not asked: it is asked for again, and they go on when it says they have a side. The gathering the player lands in needs none.
+- In the Crusades hosting a battle and joining one need a side. A player without one [chooses it](../by-profile/README.md) first and goes on once the server has taken it, with the password they had typed. A player whose profile has not come yet is not asked: it is asked for again, and they go on when it says they have a side. Going to a gathering needs none.
 - Whispers are blue, the game's own lines grey and the staff's green. The Crusades show nobody as staff.
 - A notice opens the shared box with OK alone, over a console that goes on showing the chat. A page opens a box of its own. With Reply to Page ticked, OK opens the page dialog addressed to its sender. The horn under the people list opens the same dialog for a page by name.
 - Chat, names and pages take any language the menu's fonts hold.
@@ -35,7 +35,7 @@ The console says what each screen holds and what its controls do. The multiplaye
 ## Tests
 
 - `boneyards-kingdoms-chat-text`: lines and the gathering list by themselves.
-- `kingdoms-boneyards-war-console-data`: the console on the multiplayer screens, driven by two Rover recordings through the pointer and the keys. It reads what was sent back from the recording and presses every control. The menu of a person follows recorded cases, and a battle and a gathering wait for the player's side.
+- `kingdoms-boneyards-war-console-data`: the console on the multiplayer screens, driven by two Rover recordings through the pointer and the keys. It reads what was sent back from the recording and presses every control. The menu of a person follows recorded cases, and a battle to host and one to join wait for the player's side.
 - `native-kingdoms-war-console`: the same recording in the game.
 
 ## Known limitations

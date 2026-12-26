@@ -15,7 +15,7 @@ Target `oa-boneyards-kingdoms-ui-screens-by-houses`, header `oa/boneyards/kingdo
 - For the leader the button under the list boots the member chosen on Members. On Pending it rejects everyone who waits, after a question, with one request for each.
 - On Overview the leader's button opens two dialogues for the house's texts: its creed and orders of the day, then its description and how to reach it. Ok sends what the first holds and goes on to the second, and the console asks for the texts again.
 - A player of the fourth rank or above in no house can create one. The crest dialogue has a slider for the icon, its colour, the shield and the shield's two colours, and shows five shields. A press on a shield brings it to the middle, and the two arrows beside them move one step. A locked part stays, and its slider is grey. Find Closest Match asks the server for a default crest and clears the locks. Ok can be pressed once the house has a name, and the player is told when the name or the crest is taken.
-- The new house is of the player's own side. Its two dialogues of texts follow, where Cancel goes back a dialogue, and then its console opens.
+- The new house is of the player's own side. A player who has chosen none is [asked for it](../by-profile/README.md) before the crest opens, and Cancel leaves them without a house. The installed game asks nothing and founds a house of terror. Its two dialogues of texts follow, where Cancel goes back a dialogue, and then its console opens.
 - War Room goes back to the Crusades' war room, the map button to the map of Darien, and the way out leaves the War Room.
 
 ## Parts
@@ -30,6 +30,7 @@ The screens ask the shared service through `house_info_req`, `set_house_member_i
 
 - `boneyards-kingdoms-ui-screens-by-houses`: the member list against recorded answers, and the words of each action.
 - `boneyards-kingdoms-ui-screens-by-houses-crest`: the crest's number and the five shields against recorded cases.
+- `kingdoms-warroom-houses-data` and `native-kingdoms-houses`: among the rest, a founder without a side is asked for one first, and founds nothing after Cancel or a refusal.
 - `native-kingdoms-crest-arrows`: in the running game the arrows of a crest slider go on from the other end, and a locked slider stays grey and does not move.
 - The screens themselves are tested with [the War Room session](../../../warroom/README.md).
 
