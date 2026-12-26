@@ -72,7 +72,7 @@ POST there for that check, at most once an hour and never waiting for it,
 with the game's own HTTP client and user agent:
 
 ```json
-{"version":"0.8.12","platform":"macos-universal","channel":"stable","install_id":"","trigger":"automatic"}
+{"version":"0.9.13","platform":"macos-universal","channel":"stable","install_id":"","trigger":"automatic","game":"ta"}
 ```
 
 `platform` is the package id `choose` uses, `trigger` is `manual` for
@@ -80,7 +80,10 @@ Check now and `automatic` otherwise, and `install_id` is the named
 registry's install ID, empty while that registry's install ID is off or
 none has been made ([What is sent](../updates.md#what-is-sent)). The
 engine names no address and no registry of its own: both come only from
-the signed feed. The body holds exactly those five members; `version` is
+the signed feed. `game` is optional and for reference only: the game that
+was open, `ta` or `tak`, left out when none was. Copies before 0.9.13 never
+send it, and Kingdoms sends no report before 0.9.13. The body holds no
+other member; `version` is
 `MAJOR.MINOR.PATCH` with no label, because a build whose version has a
 label never reports, and neither does a build whose package id is not
 one of the release packages', such as iOS (`reported_platforms`). A run

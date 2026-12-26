@@ -229,7 +229,9 @@ at the start and shows the notice over the main menu
 [tests/check_native_changed_files.py](tests/check_native_changed_files.py)), as does everything of a new
 release: the question and the pill at the main menu, Updates, the download, the
 install and the way back (`game_switch::UpdateHooks`; `native-kingdoms-updates`,
-[tests/check_native_updates.py](tests/check_native_updates.py), and
+[tests/check_native_updates.py](tests/check_native_updates.py),
+`native-kingdoms-update-report`,
+[tests/check_native_update_report.py](tests/check_native_update_report.py), and
 `native-kingdoms-update-install`,
 [tests/check_native_update_install.py](tests/check_native_update_install.py)), and the Classic look writes in the
 menus' own two fonts (`src/classic_fonts.hpp`), centred by the rows of a letter

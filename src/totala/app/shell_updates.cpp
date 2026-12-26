@@ -61,6 +61,8 @@ class ShellUpdates::Game final : public UpdateGame {
         return oa::data::languages::interface_language().tag;
     }
 
+    [[nodiscard]] std::string_view reported_name() const override { return "tak"; }
+
     [[nodiscard]] OaLayer& layer() override { return *shell_.scene_.layer; }
 
     [[nodiscard]] oa::ui::oa_layer::GameScreen main_menu() const override {
@@ -174,11 +176,7 @@ bool ShellUpdates::tick(const game_switch::UpdateScene& scene) {
         static_cast<void>(read());
     if (scene_.at_menu)
         record_.read_stored(*options_, values_);
-    if (record_.take_snapshot())
-        if (const std::optional<int64_t> finished = record_.finished_at())
-            game_->keep([&finished](prefs::Values& values) {
-                update::write_checked(values, *finished);
-            });
+    flow_.follow_check();
     flow_.tick();
     const update::CheckPlace place = player_place(scene_.in_match, scene_.at_menu);
     if (!entry_result_ && record_.automatic_due(values_, place))

@@ -37,6 +37,10 @@ the player asks. There is one ID per registry. It is sent only on the key
 request, and only when that registry's `install-id` is `required`. Direct
 registries never send one.
 
+The report of a check for a new release is not part of this API. It carries
+the ID of the registry the engine feed names and, optionally, the game that
+was open ([What a feed holds](../development/engine-feed.md#what-a-feed-holds)).
+
 The player can reset the ID, which replaces it, or turn it off. While it is
 off, OA does not download from a registry that requires one, and it does not
 send a request.

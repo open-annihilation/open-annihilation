@@ -49,7 +49,8 @@ folder. The main thread reads snapshots. Nothing here installs a package.
   that number.
 - `read_pinged`, `write_pinged` and `ping_due` keep the report's hour.
   `ping_body` is the report's JSON: the version, the package id, the
-  channel, the install ID and the trigger, `manual` for an asked check.
+  channel, the install ID, the trigger, `manual` for an asked check, and
+  the game that was open, `ta` or `tak`, left out when none was.
   `local_address` is `localhost` or a 127 address, where an unattended run
   or a test feed reports. `build_reports` is true only for a build with no
   version label whose package id is one of `reported_platforms`. `Pinger` posts one report on a worker thread

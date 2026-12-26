@@ -1306,6 +1306,24 @@ if(BUILD_TESTING)
     if(TEST native-kingdoms-updates)
       set_tests_properties(native-kingdoms-updates PROPERTIES TIMEOUT 240)
     endif()
+    # The report of a check, to a server on this machine: Kingdoms' own, one
+    # the server refuses, none at Never, and with both games installed the
+    # game each report names after a switch without leaving the program.
+    if(TARGET oa-tool)
+      set(report_check "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_update_report.py")
+      oa_add_kingdoms_native_check(native-kingdoms-update-report ${Python3_EXECUTABLE}
+        "${report_check}" --tool $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>)
+      if(TEST native-kingdoms-update-report)
+        set_tests_properties(native-kingdoms-update-report PROPERTIES TIMEOUT 240 SKIP_RETURN_CODE 77)
+        if(IS_DIRECTORY "${OA_GAME_DIR}")
+          add_test(NAME native-games-update-report COMMAND ${Python3_EXECUTABLE}
+            "${report_check}" --tool $<TARGET_FILE:oa-tool> --totala-dir "${OA_GAME_DIR}"
+            $<TARGET_FILE:oa-game>)
+          set_tests_properties(native-games-update-report PROPERTIES TIMEOUT 240 SKIP_RETURN_CODE 77
+            ENVIRONMENT "OA_GAME_DIR=${OA_GAME_DIR};OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
+        endif()
+      endif()
+    endif()
     # A release downloaded with a pause, installed by oa-update into a plain
     # folder, Kingdoms started again, and the kept version put back.
     if(TARGET oa-tool AND TARGET oa-update AND OA_SELF_UPDATE AND CMAKE_SYSTEM_NAME STREQUAL "Linux")

@@ -16,6 +16,7 @@
 #include "oa/app/app.hpp"
 #include "oa/app/update/centre.hpp"
 #include "oa/app/update/check.hpp"
+#include "oa/app/update/ping.hpp"
 #include "oa/app/update/receipt.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
@@ -109,6 +110,12 @@ class UpdateGame {
     /// @return its tag, such as `en`
     [[nodiscard]] virtual std::string_view language() const = 0;
 
+    /// Returns the game's name in the report of a check, which is for
+    /// reference only: a release is the same for both games.
+    ///
+    /// @return `ta` or `tak`
+    [[nodiscard]] virtual std::string_view reported_name() const = 0;
+
     /// Returns the layer the update windows show on.
     ///
     /// @return the layer
@@ -174,6 +181,11 @@ class UpdateGame {
 /// What a run keeps of a new release beside its check: the questions asked,
 /// the download and the install.
 struct UpdateRecord : UpdateSchedule {
+    /// The worker that reports a check to the address its feed names. Empty
+    /// until a check is first reported.
+    std::unique_ptr<update::Pinger> pinger;
+    /// The report's generation already logged.
+    uint64_t seen_ping_generation = 0;
     /// The release the question was queued for this run. Empty when it has
     /// not been asked, or a match closed it before an answer, so the next
     /// settled menu asks again. Later, Skip and Update leave it set. A
@@ -297,6 +309,11 @@ class UpdateFlow {
     ///
     /// @return true after stand_in
     [[nodiscard]] bool stands() const noexcept { return game_ != nullptr; }
+
+    /// Each frame, before tick: takes the worker's answer. A check that is
+    /// finished is remembered in the preferences and reported to the address
+    /// its feed names, and a finished report is logged.
+    void follow_check();
 
     /// Each frame: asks about an offered release, moves a download, shows the
     /// pill, the ready prompt and the notices, counts the settled main menu's

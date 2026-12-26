@@ -164,37 +164,37 @@ namespace update = oa::app::update;
 /// never reports. A run nobody watches, and one given a test feed, report
 /// only to this machine. Nothing waits for the report.
 ///
-/// @param options the run's options
+/// @param game the game that is open
 /// @param[in,out] values the preference values; the time is written here
 /// @param[in,out] pinger the worker, made at the first report
 /// @param latest the check's result
 /// @param now seconds since 1970
-/// @return true when the time of a report was written
-bool report_check(
-    const Options& options,
+void report_check(
+    const UpdateGame& game,
     oa::platform::preferences::Values& values,
     std::unique_ptr<update::Pinger>& pinger,
     const update::CheckSnapshot& latest,
     int64_t now
 ) {
     if (latest.remembered || latest.feed == nullptr || !latest.feed->ping.has_value())
-        return false;
+        return;
     if (latest.state != update::CheckState::up_to_date &&
         latest.state != update::CheckState::offered)
-        return false;
+        return;
     const update::ThisBuild built = program_build();
     if (!update::build_reports(built))
-        return false;
+        return;
     const oa::data::engine_feed::Ping& ping = *latest.feed->ping;
+    const Options& options = game.options();
     const bool test_run =
         options.update_feed.has_value() || options.unattended || options.headless_check;
     if (test_run && !update::local_address(ping.url)) {
         std::cerr << "open-annihilation: update check: not reported: this run reports only to "
                      "this machine\n";
-        return false;
+        return;
     }
     if (!update::ping_due(update::read_pinged(values), now))
-        return false;
+        return;
     update::PingReport report;
     report.version = built.version_text;
     report.platform = built.package;
@@ -205,12 +205,11 @@ bool report_check(
     if (id.state == oa::app::content::InstallIdState::on)
         report.install_id = id.text;
     report.asked = latest.asked;
+    report.game = game.reported_name();
     if (pinger == nullptr)
         pinger = std::make_unique<update::Pinger>();
-    if (!pinger->send(ping.url, report))
-        return false;
-    update::write_pinged(values, now);
-    return true;
+    if (pinger->send(ping.url, report))
+        update::write_pinged(values, now);
 }
 
 /// One line for a finished report.
@@ -304,6 +303,23 @@ void log_update_check(int64_t release, const update::CheckSnapshot& latest) {
         std::cerr << "open-annihilation: update check: cancelled\n";
 }
 
+void UpdateFlow::follow_check() {
+    if (update_->take_snapshot()) {
+        if (const std::optional<int64_t> finished = update_->finished_at())
+            game_->keep([this, &finished](oa::platform::preferences::Values& values) {
+                update::write_checked(values, *finished);
+                report_check(*game_, values, update_->pinger, update_->held, update_->now());
+            });
+    }
+    if (update_->pinger == nullptr)
+        return;
+    const update::PingSnapshot reported = update_->pinger->snapshot();
+    if (reported.generation == update_->seen_ping_generation)
+        return;
+    update_->seen_ping_generation = reported.generation;
+    log_report(reported);
+}
+
 /// This runtime, as the flow of a new release sees it.
 class Runtime::UpdateState::Game final : public UpdateGame {
   public:
@@ -343,6 +359,8 @@ class Runtime::UpdateState::Game final : public UpdateGame {
     [[nodiscard]] std::string_view language() const override {
         return runtime_.shown_language().tag;
     }
+
+    [[nodiscard]] std::string_view reported_name() const override { return "ta"; }
 
     [[nodiscard]] OaLayer& layer() override { return runtime_.oa_layer(); }
 
@@ -516,29 +534,7 @@ void Runtime::tick_update_check(bool start_automatic) {
     // start), and a package already downloaded is found. Never reads nothing.
     if (screen_ == Screen::main_menu)
         update_->read_stored(options_, preference_values_);
-    if (update_->take_snapshot()) {
-        const std::optional<int64_t> finished = update_->finished_at();
-        if (finished.has_value())
-            update::write_checked(preference_values_, *finished);
-        const bool reported = report_check(
-            options_, preference_values_, update_->pinger, update_->held, update_->now()
-        );
-        if (finished.has_value() || reported) {
-            preferences_dirty_ = true;
-            try {
-                flush_preferences();
-            } catch (const std::exception& failure) {
-                std::cerr << "open-annihilation: update check: failed: " << failure.what() << '\n';
-            }
-        }
-    }
-    if (update_->pinger != nullptr) {
-        const update::PingSnapshot reported = update_->pinger->snapshot();
-        if (reported.generation != update_->seen_ping_generation) {
-            update_->seen_ping_generation = reported.generation;
-            log_report(reported);
-        }
-    }
+    flow.follow_check();
     flow.tick();
     const bool in_match = match_ != nullptr || screen_ == Screen::match;
     const update::CheckPlace place = player_place(in_match, screen_ == Screen::main_menu);

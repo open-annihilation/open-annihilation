@@ -60,6 +60,19 @@ void bodies() {
         R"({"version":"0.8.12","platform":"macos-universal","channel":"testing",)"
         R"("install_id":"","trigger":"manual"})"
     );
+    // The game that was open comes last.
+    report.game = "ta";
+    OA_CHECK(
+        update::ping_body(report) ==
+        R"({"version":"0.8.12","platform":"macos-universal","channel":"testing",)"
+        R"("install_id":"","trigger":"manual","game":"ta"})"
+    );
+    report.game = "tak";
+    OA_CHECK(
+        update::ping_body(report) ==
+        R"({"version":"0.8.12","platform":"macos-universal","channel":"testing",)"
+        R"("install_id":"","trigger":"manual","game":"tak"})"
+    );
 }
 
 /// A release build of each package the releases are built for reports; a

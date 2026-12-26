@@ -159,6 +159,10 @@ request: a POST with the game's user agent and this, and nothing else:
 | `channel` | `stable` or `testing`. |
 | `install_id` | The install ID of the registry the feed names, or empty. |
 | `trigger` | `manual` for Check now, `automatic` otherwise. |
+| `game` | Optional: the game that was open, `ta` for Total Annihilation or `tak` for Kingdoms. Left out when no game was open. |
+
+`game` is for reference only. A release is the same for both games, and the
+check, what it offers and the install do not depend on it.
 
 The install ID is the one downloads from that registry already send
 ([the install ID](downloads.md#the-install-id)). It is sent only while that
@@ -170,8 +174,9 @@ address comes only from the signed feed; an unattended or headless run,
 and one given a test feed, reports only to this machine. A build whose
 version has a label, such as a development build, and a build no release
 package is made for, such as iOS, never report. Check for updates at
-Never makes no request at all, so it sends no report either. Kingdoms
-makes the same check and sends no report.
+Never makes no request at all, so it sends no report either. Both games
+make the same check and send the same report, and share its hour: a check
+in one within an hour of a report from the other is not reported.
 
 ## What is kept
 

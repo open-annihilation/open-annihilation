@@ -475,6 +475,7 @@ void Runtime::check_engine_feed() {
     expected.version = built.version_text;
     expected.platform = built.package;
     expected.channel = "stable";
+    expected.game = "ta";
     const std::string ping_url = server.url("/v1/engine/pings");
     const bool reports = update::build_reports(built);
     const SignedFeed pinged_feed =
@@ -530,6 +531,10 @@ void Runtime::check_engine_feed() {
             manual.asked = true;
             const std::string body(report.body.begin(), report.body.end());
             require(body == update::ping_body(manual), "the report's body was " + body);
+            require(
+                body.ends_with(R"(,"game":"ta"})"),
+                "the report does not name Total Annihilation: " + body
+            );
             const std::string* type = report.header("Content-Type");
             require(type != nullptr && *type == "application/json", "the report is not JSON");
             const std::string* agent = report.header("User-Agent");

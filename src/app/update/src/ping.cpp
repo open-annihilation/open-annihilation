@@ -48,6 +48,10 @@ std::string ping_body(const PingReport& report) {
     writer.string(report.install_id);
     writer.key("trigger");
     writer.string(report.asked ? "manual" : "automatic");
+    if (!report.game.empty()) {
+        writer.key("game");
+        writer.string(report.game);
+    }
     writer.end_object();
     return writer.text();
 }

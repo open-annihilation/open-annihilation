@@ -2276,7 +2276,10 @@ prompts, Settings › Updates and the headers name one state with one size.
   (`game_switch::UpdateScene`), and it closes when `tick` asks it to. The
   run loop in `main.cpp` then stores the game played last and calls
   `ShellUpdates::finish`, which hands the release or the way back to the
-  helper. It reports no check.
+  helper.
+- **The report of a check** (`UpdateFlow::follow_check`): both games send it
+  when the feed names an address for it. `UpdateGame::reported_name` is the
+  game it names, `ta` or `tak`, for reference only.
 - **The start after it** (`restart_arguments`, `runtime_update_start.hpp`)
   names the game only when the command line named it; any other start goes to
   the game played last by itself. macOS and Windows count an unconfirmed start
@@ -2291,7 +2294,11 @@ prompts, Settings › Updates and the headers name one state with one size.
   `native-update-roll-back` (`--check-update-roll-back`,
   `runtime_update_roll_back_check.cpp`) serve their feeds and packages on
   127.0.0.1 with a key made from a fixed seed, request no published feed
-  and start no helper. The feed check also serves a feed that names a ping
+  and start no helper. `native-kingdoms-update-report` and
+  `native-games-update-report`
+  ([check_native_update_report.py](../../kingdoms/app/tests/check_native_update_report.py))
+  read the report in Kingdoms, and in each game after a switch from the other.
+  The feed check also serves a feed that names a ping
   on the same server and checks the one report a check sends, its body
   with the registry's install ID and without it once that ID is off, that
   a second check within the hour sends none, that a feed with no ping

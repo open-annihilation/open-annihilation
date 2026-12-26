@@ -25,6 +25,7 @@ struct PingReport {
     std::string channel;    ///< `stable` or `testing`
     std::string install_id; ///< the feed's registry's install ID; empty when off or absent
     bool asked{};           ///< the player asked for the check (`manual`); else `automatic`
+    std::string game;       ///< the game that was open, `ta` or `tak`; empty when none was
 };
 
 /// The package ids a report may name: those the releases are built for.
@@ -54,8 +55,9 @@ inline constexpr std::array<std::string_view, 9> reported_platforms{
 /// The report as the body of its request.
 ///
 /// One JSON object on one line, of `version`, `platform`, `channel`,
-/// `install_id` and `trigger` in that order. `trigger` is `manual` for a
-/// check the player asked for and `automatic` otherwise.
+/// `install_id` and `trigger` in that order, and `game` last when one was
+/// open. `trigger` is `manual` for a check the player asked for and
+/// `automatic` otherwise.
 ///
 /// @param report the report
 /// @return the JSON text
