@@ -96,13 +96,14 @@ select.idle-builders:shift	select=combat	key B ctrl shift	primary=commander;sele
 select.idle-factories:shift	select=combat	key F ctrl shift	build-page=1;primary=factory
 select.category-w	select=none	key W ctrl	primary=combat;selected=2
 select.category-w:shift	select=aircraft	key W ctrl shift	selected=3
+select.next-primary	select=all	key Tab	megamap=open;panel=tabmenu;paused=on
+select.next-primary:none	select=none	key Tab	megamap=open;panel=tabmenu;paused=on
 select.previous-primary	select=all	key Tab shift	megamap=open;panel=tabmenu;paused=on
 select.previous-primary:none	select=none	key Tab shift	megamap=open;panel=tabmenu;paused=on
 game.team-menu	shared;select=all	key Tab	megamap=open;panel=tabmenu;paused=on
 game.team-menu:shift	shared;select=all	key Tab shift	megamap=open;panel=tabmenu;paused=on
 game.team-menu:none	shared;select=none	key Tab	megamap=open;panel=tabmenu;paused=on
 game.team-menu:shift-none	shared;select=none	key Tab shift	megamap=open;panel=tabmenu;paused=on
-game.team-menu:single-none	select=none	key Tab	megamap=open;panel=tabmenu;paused=on
 group.assign-1	select=combat	key 1 ctrl	group-1=1
 group.assign-1:switch-alt	select=combat;switch-alt=on	key 1 ctrl	group-1=1
 build.page-1	select=commander	key 1	build-page=0

@@ -1860,6 +1860,17 @@ void movie_handoffs(const std::filesystem::path& folder, const std::filesystem::
         auto screens = cinema.screens(*run.store);
         const app::MenuEvent escape{app::MenuEvent::Kind::key, 0, 0, app::menu_keys::escape};
         if (!earlier) {
+            // A click over Exit skips Credits. Its release goes back to
+            // the menu. Escape bounds playback if the click was missed.
+            cinema.input.push_back({app::MenuEvent::Kind::press, 87, 432});
+            cinema.input.push_back({app::MenuEvent::Kind::release, 87, 432});
+            cinema.input.push_back(escape);
+            screens.video_play_menu_movie();
+            OA_CHECK(cinema.player.result == 2 && cinema.input.size() == 2);
+            if (!cinema.input.empty())
+                cinema.input.pop_back();
+            OA_CHECK(hooks.receive_input(hooks.context));
+            OA_CHECK(!run.menu->quit());
             cinema.input.push_back(escape);
             OA_CHECK(screens.video_play_bink(movies::first_time_movie) == 2);
             OA_CHECK(cinema.film == "Boneyards\\Metagame\\FTUIMovie.bik");

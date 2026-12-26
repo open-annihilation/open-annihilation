@@ -907,16 +907,13 @@ void Runtime::check_keys_overlay() {
         close_overlay();
     }
 
-    say_step("hovering ATTACK writes Attack · W, and no more, in the bottom panel");
+    say_step("hovering ATTACK writes Attack and a description ending · W in the bottom panel");
     hover_gadget(attack_index);
     render_match_surface();
+    require(unit_panel_hover_name_ == "Attack", "the name line is not Attack");
     require(
-        unit_panel_hover_name_ == "Attack · W",
-        "the name line is not Attack · W (" + unit_panel_hover_name_ + ")"
-    );
-    require(
-        unit_panel_hover_description_.empty(),
-        "an order button writes a second line (" + unit_panel_hover_description_ + ")"
+        unit_panel_hover_description_ == "Arms Attack · W",
+        "the description is not Arms Attack · W (" + unit_panel_hover_description_ + ")"
     );
 
     say_step("Show keys on buttons Off removes the badges");

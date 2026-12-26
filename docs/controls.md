@@ -41,8 +41,8 @@ away. The panel's own key is **Keys overlay**
 (`ui.keys-overlay`), Primary+/ by default (Cmd+/ on a Mac), and it moves
 in the editor.
 
-Resting the pointer on an order button shows that order's name and its key
-in the bottom panel, such as "Move · M". A build button's
+Resting the pointer on an order button shows the order's name in the
+bottom panel. The next line shows its description and key. A build button's
 cost line ends with its cell's key when that cell has one. With the in-game
 menu open, moving the pointer to the top or bottom bar keeps the last
 unit's name, health and task in view. Moving it onto the menu clears
@@ -189,9 +189,8 @@ them alone.
 and Ctrl+Pause, and they move in the editor. On a Mac, Cmd+P does the same
 during a match, without needing a Pause key.
 
-In Total Annihilation a game saved from the menu loads paused. Press Pause
-or choose Resume in the menu to start it. A skirmish saved while running
-outside the menu loads running. Restart always starts a skirmish paused.
+In Total Annihilation, loading a saved game resumes play immediately,
+even if you saved while paused. Restart starts the battle running too.
 
 **Game menu** (`game.menu`) is F2 and Ctrl+F2, and it moves in the editor.
 F2 opens the game menu; Mac keyboards may require Fn+F2. In a local match,
@@ -200,8 +199,9 @@ including a pause set with Pause or Cmd+P. In a shared match, closing the
 menu leaves the synchronized pause unchanged; use Pause or Cmd+P to toggle
 it.
 
-In a game you play alone, Tab (`game.team-menu`) opens the game menu too,
-whatever is selected. In a shared game Tab is the allies menu's key.
+In a game you play alone, Tab (`select.next-primary`) makes the next
+selected unit primary. Shift+Tab goes back one. In a shared game Tab
+opens the allies menu (`game.team-menu`).
 
 A white frame marks one button of the game menu, Resume as it opens. The
 arrow keys move the frame at once, and Space presses the button it is on.
@@ -593,10 +593,10 @@ and the map list. While you type a saved game's name, Left, Right, Home
 and End stay with the name, as they always have, and every letter goes to
 the name wherever the ring is.
 
-A film, the credits among them, ends at any key that types a character, and
-at Escape, Enter and Space. A touch ends it too, and so do A, B and Start on
-a gamepad. A mouse button, the arrows and the function keys leave it
-playing.
+A click skips a film, including the credits, in both games. In Total
+Annihilation you can also press a key that types a character, Escape,
+Enter or Space, touch the screen or press A, B or Start on a gamepad.
+The arrows and function keys leave the film playing.
 
 In the battle room's Unit Restrictions, the wheel scrolls the list of units.
 3.1c has only the slider beside it.

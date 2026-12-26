@@ -493,8 +493,8 @@ or `[Engine: OpenAnnihilation v<version> DEV MODE]` while Developer Mode is
 on. It is said once as the battle room is entered, and again whenever
 Developer Mode is turned on or off there, so every player sees whether
 Open Annihilation and its Developer Mode are in use. 3.1c says nothing
-there; the engine differs on purpose. Open Annihilation leaves the line out
-of its own message box and shows what it says on the player's card.
+there. Open Annihilation shows the line in the message box and the
+player's card also reports Developer Mode.
 
 Developer Mode is the baseline under mutators. A mutator's value for the
 same parameter plays in the games that mutator runs, and the picker flags

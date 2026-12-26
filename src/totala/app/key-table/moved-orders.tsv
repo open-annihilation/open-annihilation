@@ -92,14 +92,14 @@ select.builders:shift	select=combat	key B ctrl shift	selected=2
 select.factories:shift	select=combat	key F ctrl shift	selected=2
 select.category-w	select=none	key W ctrl	primary=combat;selected=2
 select.category-w:shift	select=aircraft	key W ctrl shift	selected=3
+select.next-primary	select=all	key Tab	primary=builder
+select.next-primary:none	select=none	key Tab	none
 select.previous-primary	select=all	key Tab shift	primary=factory
 select.previous-primary:none	select=none	key Tab shift	none
 game.team-menu	shared;select=all	key Tab	panel=tabmenu;paused=on
 game.team-menu:shift	shared;select=all	key Tab shift	panel=tabmenu;paused=on
 game.team-menu:none	shared;select=none	key Tab	panel=tabmenu;paused=on
 game.team-menu:shift-none	shared;select=none	key Tab shift	panel=tabmenu;paused=on
-game.team-menu:single	select=all	key Tab	panel=armopt;paused=on
-game.team-menu:single-none	select=none	key Tab	panel=armopt;paused=on
 group.assign-1	select=combat	key 1 ctrl	group-1=1
 group.assign-1:switch-alt	select=combat;switch-alt=on	key 1 ctrl	group-1=1
 build.page-1	select=commander	key 1	build-page=0

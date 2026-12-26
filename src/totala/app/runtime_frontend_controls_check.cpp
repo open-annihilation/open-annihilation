@@ -16,6 +16,7 @@
 #include "oa/data/languages/translation.hpp"
 #include "oa/data/map_pack/map_name.hpp"
 #include "oa/data/persist/save_sections.hpp"
+#include "oa/media/intro_player.hpp"
 #include "oa/ui/campaign/single_player.hpp"
 #include "oa/ui/console/game_fields.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
@@ -452,6 +453,33 @@ void Runtime::check_frontend_controls() {
         expect(held_back != 0, name + " is not drawn pressed when the pointer comes back");
         require(screen_ == Screen::main_menu, name + " released away from it was chosen");
         expect(repainted(idle_menu, frame(), name) == 0, name + " stays pressed after the release");
+    }
+
+    // Play each installed film on the menu's renderer. Stop at one frame
+    // even if the player misses the click.
+    const oa::data::mod_profile::MediaMovies base_movies{};
+    const auto& movies = mod_profile() ? mod_profile()->media.movies : base_movies;
+    for (const auto* name :
+         {&movies.logo, &movies.intro, &movies.ending_a, &movies.ending_b, &movies.credits}) {
+        if (name->empty())
+            continue;
+        const auto path = game_path("Data/" + *name);
+        if (!path)
+            continue;
+        auto opened = oa::media::IntroPlayer::open(*path);
+        require(opened.player.has_value(), opened.error);
+        oa::media::PlaybackOptions playback;
+        playback.window = sdl_.window;
+        playback.renderer = sdl_.renderer;
+        playback.play_audio = false;
+        playback.frame_limit = 1;
+        SDL_Event click{};
+        click.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+        click.button.button = kLeft;
+        require(SDL_PushEvent(&click), SDL_GetError());
+        const auto result = opened.player->play(playback);
+        require(result.ok() && result.skipped, "a click did not skip " + *name);
+        std::cout << "frontend controls check: a click skipped " << *name << '\n';
     }
 
     // Each MAINMENU.GUI button's quick key presses it, in either case, as a
@@ -2652,17 +2680,42 @@ void Runtime::check_frontend_controls() {
                      "until a push as firm as Edge stickiness, and Free leaves it free\n";
     }
 
-    // The in-match Options' Visuals offer no Screen Size, and OK (PREV) leaves
-    // the setting, the window and the match at the size they had. The pause
-    // menu then closes, so the checks below see the match.
+    // The in-match Options' Visuals draws the same Screen Size. Choosing one
+    // and OK (PREV) stores it and applies it: the window and the match take
+    // the size. The pause menu then closes, so the checks below see the match.
     {
-        const auto kept_setting = stored_size();
-        const auto kept_window = window_points();
-        const int32_t kept_width = match_layout_.width;
-        const int32_t kept_height = match_layout_.height;
+        int options_width = 0;
+        int options_height = 0;
+        (void)SDL_GetWindowSize(sdl_.window, &options_width, &options_height);
+        const bool options_full_screen = full_screen();
+        if (options_full_screen)
+            alt_enter(SDLK_RETURN, 0);
+        const auto shown_size = EngineSettingsState::screen_size_now(*this);
+        auto picked_size = offered.front();
+        for (const auto size : offered)
+            if (size != shown_size) {
+                picked_size = size;
+                break;
+            }
+        const auto chosen_words = picked_text(picked_size);
+        const auto chosen_stored =
+            std::to_string(picked_size.width) + 'x' + std::to_string(picked_size.height);
         show_match_pause_menu();
         activate_pause_gadget("PREFS");
         activate_pause_gadget("VISUALS");
+        const auto hud_label = [this](std::string_view name) {
+            std::string text;
+            if (!match_hud_)
+                return text;
+            for (const auto& gadget : match_hud_->layout.gadgets) {
+                if (gadget.common.name != name)
+                    continue;
+                if (const auto* label =
+                        std::get_if<oa::ui::gui_layout::LabelFields>(&gadget.fields))
+                    text = label->text;
+            }
+            return text;
+        };
         const auto hud_shows = [this](std::string_view name) {
             if (!match_hud_)
                 return false;
@@ -2671,24 +2724,40 @@ void Runtime::check_frontend_controls() {
                     return true;
             return false;
         };
-        require(hud_shows("GAMMA"), "the in-match Visuals did not open");
+        require(
+            hud_shows("VIDSLDR") && hud_shows("VIDVAL"), "the in-match Visuals draw no Screen Size"
+        );
+        drag_check_knob("VIDSLDR", -400);
+        for (int options_step = 0; options_step < 400 && hud_label("VIDVAL") != chosen_words;
+             ++options_step)
+            click_check_arrow("VIDSLDR", true);
         expect(
-            !hud_shows("VIDSLDR") && !hud_shows("VIDVAL") && !hud_shows("VIDTEXT"),
-            "the in-match Visuals offer a Screen Size"
+            hud_label("VIDVAL") == chosen_words,
+            "the in-match Screen Size shows " + hud_label("VIDVAL") + ", not " + chosen_words
         );
         activate_pause_gadget("PREV");
         settle_window();
         expect(
-            stored_size() == kept_setting && window_points() == kept_window &&
-                match_layout_.width == kept_width && match_layout_.height == kept_height,
-            "OK on the in-match Visuals changed the setting from " + kept_setting + " to " +
-                stored_size() + " and the window from " + kept_window + " to " + window_points()
+            stored_size() == chosen_stored &&
+                engine_settings_state().current.screen_size == picked_size &&
+                match_layout_.width == picked_size.width &&
+                match_layout_.height == picked_size.height && window_points() == chosen_stored,
+            "OK on the in-match Screen Size left the setting at " + stored_size() +
+                ", the window at " + window_points() + " and the match at " +
+                std::to_string(match_layout_.width) + 'x' + std::to_string(match_layout_.height)
         );
-        std::cout << "frontend controls check: the in-match Options' Visuals offer no Screen "
-                     "Size, and OK leaves the window at "
-                  << kept_window << '\n';
+        std::cout << "frontend controls check: the in-match Options' Screen Size applies "
+                  << chosen_words << '\n';
+        EngineSettingsState::choose_screen_size(
+            *this, oa::ui::engine_settings::desktop_screen_size
+        );
+        save_preferences();
+        require(SDL_SetWindowSize(sdl_.window, options_width, options_height), SDL_GetError());
+        settle_window();
         if (match_paused_)
             resume_match_pause();
+        if (options_full_screen)
+            alt_enter(SDLK_RETURN, 0);
     }
 
     // A Screen size applied in a match: the window takes it at once and the

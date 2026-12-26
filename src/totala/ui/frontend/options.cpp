@@ -749,15 +749,10 @@ void options_on_gamma_slider(Panel& panel, OptionsContext& context) noexcept {
 void options_enter_visuals(Panel& panel, OptionsContext& context, bool select_mode) noexcept {
     if (!select_mode)
         options_enter_tabs(panel, context);
-    // A match offers no screen size: its panel shows no map or display-mode
-    // control. Outside one the control lists the sizes the host scanned, the
-    // same list the settings offer. A panel with no such control leaves the
-    // list unused.
-    if (context.realtime_panels) {
-        context.display_modes_ready = false;
-        options_hide_controls_with_prefix(panel, "MAP");
-        options_hide_controls_with_prefix(panel, "VID");
-    } else if (panel_control(panel, "VIDSLDR") != nullptr) {
+    // Wherever the screen-size control is drawn, including the in-match
+    // visuals column, it lists the sizes the host scanned: the same list the
+    // settings offer. A panel with no such control leaves the list unused.
+    if (panel_control(panel, "VIDSLDR") != nullptr) {
         context.display_modes = DisplayModeList{};
         context.display_modes_ready = true;
         const bool scanned =
@@ -776,6 +771,10 @@ void options_enter_visuals(Panel& panel, OptionsContext& context, bool select_mo
                 options_sync_video_mode(panel, context);
             }
         }
+    } else if (context.realtime_panels) {
+        context.display_modes_ready = false;
+        options_hide_controls_with_prefix(panel, "MAP");
+        options_hide_controls_with_prefix(panel, "VID");
     }
     if (select_mode)
         return;

@@ -35,9 +35,9 @@ line.
   double the shown height; in mode 2 the odd rows repeat the decoded row on
   screen and take palette colour 0 in a snapshot.
 - **Skipping.** A key that types a character (Escape, Enter and Space among
-  them), a quit event, closing the window, a touch, or a gamepad's A, B or
-  Start (Menu on the Steam Deck) ends the movie as skipped (`skips_movie`). A
-  mouse button, the arrows and the function keys do not. Every gamepad is
+  them), a quit event, closing the window, a mouse press, a touch or a
+  gamepad's A, B or Start (Menu on the Steam Deck) ends the movie as skipped
+  (`skips_movie`). The arrows and function keys do not. Every gamepad is
   open while a movie plays, since SDL sends only an open gamepad's buttons.
   Which keys type a character is `types_a_character`
   (`oa/media/movie_keys.hpp`), which Kingdoms' films ask too.

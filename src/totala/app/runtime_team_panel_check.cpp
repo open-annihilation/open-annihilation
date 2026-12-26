@@ -228,8 +228,7 @@ void Runtime::check_pause_key() {
     key(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
     require(!match_paused_, "Escape did not close ARMOPT.GUI");
 
-    // Outside a multiplayer game 'h' moves nothing, and Tab opens the game
-    // menu, not the team menu.
+    // Outside multiplayer neither 'h' nor Tab opens a panel.
     std::vector<float> stores;
     for (const auto& player : game.players) {
         const float metal = player.metal;
@@ -250,18 +249,12 @@ void Runtime::check_pause_key() {
         !match_paused_ && !team_panel_open() && match_hud_panel_ == panel, "'h' opened a panel"
     );
     key(SDLK_TAB, SDL_SCANCODE_TAB);
-    require(!team_panel_open(), "Tab opened the team menu in a skirmish");
-    require(
-        match_paused_ && match_hud_panel_ == oa::data::defs::gui_path("ARMOPT.GUI"),
-        "Tab did not open ARMOPT.GUI in a skirmish"
-    );
-    key(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
-    require(!match_paused_, "Escape did not close the ARMOPT.GUI that Tab opened");
+    require(!match_paused_ && !team_panel_open(), "Tab opened a menu in a skirmish");
     check_windows_over_battle();
     std::cout << "pause key check: " << resumed_ticks
               << " ticks a second, none while paused, paused title " << title_changed
               << " pixels, ARMOPT holds the skirmish and a save there keeps the Pause key's "
-                 "bit, 'h' opens nothing and Tab ARMOPT\n";
+                 "bit, 'h' and Tab open nothing\n";
 }
 
 void Runtime::check_windows_over_battle() {
@@ -570,23 +563,7 @@ void Runtime::check_paused_save() {
     const auto loaded_ticks = ticks_in_one_second();
     require(loaded_ticks > 0, "the loaded game ran " + std::to_string(loaded_ticks) + " ticks");
 
-    // Saving from the menu holds the game even without the Pause key.
-    // Loading that file from the dialog keeps the pause.
-    const auto held_until_pause = [&](const std::string& what) {
-        require(!match_paused_, what + " opened a menu");
-        require(
-            pause_bit() && (match_timing_.flags & console::kSimRunPaused) != 0,
-            what + " does not stand paused"
-        );
-        const auto held_at = match_timing_.tick;
-        require(ticks_in_one_second() == 0, what + " runs before Pause is pressed");
-        key(SDLK_PAUSE, SDL_SCANCODE_PAUSE);
-        require(!pause_bit(), "Pause did not let " + what + " go");
-        require(
-            ticks_in_one_second() > 0 && match_timing_.tick > held_at,
-            what + " does not run after Pause"
-        );
-    };
+    // Loading from the dialog clears the pause the save menu writes.
     const std::string dialog_path = "SAVEGAME\\running.sav";
     const fs::path running_save = game_file_path(dialog_path, ui::frontend::SavePathUse::write);
     std::error_code folder_error;
@@ -611,7 +588,11 @@ void Runtime::check_paused_save() {
     const auto waiting = std::exchange(loaded_economy_, std::nullopt);
     require(empty_bar != drawn(), "the bar of the loaded game shows figures before they are true");
     loaded_economy_ = waiting;
-    held_until_pause("the game loaded from the dialog");
+    require(
+        !match_paused_ && !pause_bit() && (match_timing_.flags & console::kSimRunPaused) == 0,
+        "the dialog left the battle paused"
+    );
+    require(ticks_in_one_second() > 0, "the game loaded from the dialog did not run");
     require(!resource_bar_waits(match_view_player()), "the bar of the loaded game stays empty");
 
     // Pause holds the loaded game and Pause again lets it go.
@@ -689,17 +670,15 @@ void Runtime::check_paused_save() {
         for (std::size_t i = 3; i < OA_PLAYER_COUNT; ++i)
             require(match_->state().game.players[i].status == 0, "Restart added a player");
         require(
-            pause_bit() && (match_timing_.flags & console::kSimRunPaused) != 0 && !match_paused_,
-            "the skirmish started again does not stand paused"
+            !pause_bit() && (match_timing_.flags & console::kSimRunPaused) == 0 && !match_paused_,
+            "Restart left the skirmish paused"
         );
-        require(ticks_in_one_second() == 0, "the skirmish started again runs at once");
-        key(SDLK_PAUSE, SDL_SCANCODE_PAUSE);
-        require(!pause_bit(), "Pause did not let the skirmish started again go");
         return amounts_shown;
     };
     const bool first_settings = restart("1500", "3000");
     check_saved_seats();
     require(first_settings, "wrong starting amounts in Settings");
+    require(ticks_in_one_second() > 0, "Restart did not run the skirmish");
 
     // The same save with different skirmish preferences. Seat 2 is now open
     // in setup and seat 3 is a computer, but the save still seats 0, 1 and 2.
@@ -718,7 +697,7 @@ void Runtime::check_paused_save() {
     check_seat(1, 2, 1, 1, 5500, 6000, {0, 1, 1});
     check_seat(2, 2, 1, 2, 6500, 7000, {0, 1, 1});
     require(second_settings, "Settings used the saved stores");
-    std::cout << "paused save check: Restart on Canal Crossing keeps seats 0, 1 and 2; "
+    std::cout << "paused save check: load and Restart run on Canal Crossing, seats 0, 1 and 2; "
                  "allies 0 and 2 then 1 and 2, Settings 1500/3000 then 4500/5000\n";
 
     const auto start_map = [&](const std::string& name) {

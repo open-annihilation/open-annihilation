@@ -687,10 +687,7 @@ void shared_without_a_clash() {
     OA_CHECK(!clash_of(clashes, "select.add-modifier", "build.queue-modifier"));
     OA_CHECK(!clash_of(clashes, "debug.refill", "game.speed-up"));
     OA_CHECK(!clash_of(clashes, "chat.send", "chat.open"));
-    OA_CHECK(!clash_of(clashes, "select.previous-primary", "game.team-menu"));
-    OA_CHECK(chords_are(find_bound(resolved, "select.next-primary"), {}));
-    const Bound* team_menu = find_bound(resolved, "game.team-menu");
-    OA_CHECK(chords_are(team_menu, {"Tab"}) && team_menu->when == 0);
+    OA_CHECK(!clash_of(clashes, "select.next-primary", "game.team-menu"));
     OA_CHECK(!clash_of(clashes, "pointer.select", "build.add"));
 
     const std::vector<Shadow> listed = keys::shadows(resolved, input);
@@ -707,12 +704,12 @@ void shared_without_a_clash() {
     mega.hacks_on = {"ui.megamap"};
     const Resolved megamap = keys::resolve(mega);
     const std::vector<Clash> mega_clashes = keys::find_clashes(megamap, mega);
-    OA_CHECK(!clash_of(mega_clashes, "megamap.toggle", "game.team-menu"));
+    OA_CHECK(!clash_of(mega_clashes, "megamap.toggle", "select.next-primary"));
     OA_CHECK(!clash_of(mega_clashes, "camera.zoom-in", "megamap.close-wheel"));
     OA_CHECK(chords_are(find_bound(megamap, "megamap.toggle"), {"Tab"}));
-    OA_CHECK(chords_are(find_bound(megamap, "game.team-menu"), {"Tab"}));
+    OA_CHECK(chords_are(find_bound(megamap, "select.next-primary"), {"Tab"}));
     const std::vector<Shadow> mega_shadows = keys::shadows(megamap, mega);
-    const Shadow* taken = shadow_of(mega_shadows, "megamap.toggle", "game.team-menu");
+    const Shadow* taken = shadow_of(mega_shadows, "megamap.toggle", "select.next-primary");
     OA_CHECK(taken != nullptr);
     if (taken != nullptr) {
         OA_CHECK(taken->kind == ShadowKind::taken_by_hack);

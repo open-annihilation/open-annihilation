@@ -845,6 +845,7 @@ actions:
     when: [single-player, selection]
     kind: press
     source: [OA]
+    default: ["Tab"]
     pad: team_menu
     words: {name: "Next primary", description: "Next selected unit becomes primary"}
   select.previous-primary:
@@ -1741,6 +1742,7 @@ actions:
     area: game
     order: 18
     context: [match]
+    when: [multiplayer]
     kind: press
     source: [3.1c, teams.alliance-menu-all-game-types]
     default: ["Tab"]

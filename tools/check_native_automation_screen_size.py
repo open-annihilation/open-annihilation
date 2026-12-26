@@ -15,10 +15,10 @@ to place a point of the canvas.
   down to 800 x 600, and OK applies it: the window is then 800x600, and a
   click at the centre of Skirmish, where the 640x480 menu is drawn scaled to
   fill that window, opens the skirmish setup.
-- In the skirmish it starts, the match is laid out at that window's size. The
-  game menu's Options offer no Screen Size under Visuals, and OK leaves the
-  window as it was. A click at the centre of the game menu's Options, in the
-  window's own pixels, then opens them again.
+- In the skirmish it starts, the game menu's Options and their Visuals step
+  Screen Size down to 640 x 480, and OK applies it: the window is then
+  640x480 and the match is laid out at it, and a click at the centre of the
+  game menu's Options, in the window's own pixels, opens them again.
 """
 import argparse
 from pathlib import Path
@@ -33,8 +33,9 @@ import check_native_automation as automation  # noqa: E402
 AutomationFailure = automation.AutomationFailure
 # The game's canvas on the menus, in its own pixels.
 CANVAS = (640, 480)
-# The size chosen on the menus, as Screen Size shows it.
+# The sizes chosen on the menus and in the match, as Screen Size shows them.
 MENU_SIZE = (800, 600)
+MATCH_SIZE = (640, 480)
 # The most clicks on Screen Size's arrow a size may take. A click moves the
 # knob a pixel; from a size's own place, one down shows the next size down.
 MOST_CLICKS = 40
@@ -155,7 +156,7 @@ def check_menus(client, endpoint):
 
 
 def check_match(client, endpoint):
-    """Clicks a match's game menu's Options where it is drawn, at the size the menus chose.
+    """Applies a Screen Size in a match and clicks the game menu's Options where it is drawn.
 
     Returns the client connected at the end.
     """
@@ -171,19 +172,15 @@ def check_match(client, endpoint):
     automation.click_control(client, "PREFS", "match")
     wait_control(client, "VISUALS")
     automation.click_control(client, "VISUALS", "match")
-    wait_control(client, "GAMMA")
-    offered = [control.get("name") for control in client.request("controls").get("controls", [])
-               if control.get("name", "").startswith("VID") and control.get("visible", True)]
-    if offered:
-        raise AutomationFailure(f"the match's Visuals offer a Screen Size: {offered}")
+    choose_screen_size(client, "match", MATCH_SIZE)
     automation.click_control(client, "PREV", "match")
     wait_control(client, "PREFS")
     client, hello = reconnect(client, endpoint)
     window = window_size(hello)
     canvas = hello.get("canvas", {})
-    if window != MENU_SIZE or (canvas.get("width"), canvas.get("height")) != MENU_SIZE:
-        raise AutomationFailure(f"OK on the match's Visuals left the window at {window} and the "
-                                f"match at {canvas}, not at {size_words(MENU_SIZE)}")
+    if window != MATCH_SIZE or (canvas.get("width"), canvas.get("height")) != MATCH_SIZE:
+        raise AutomationFailure(f"OK on Screen Size {size_words(MATCH_SIZE)} in the match left "
+                                f"the window at {window} and the match at {canvas}")
     # The match is laid out at the window's size: a pixel of its canvas is a
     # pixel of the window.
     x, y, width, height = wait_control(client, "PREFS")["rect"]

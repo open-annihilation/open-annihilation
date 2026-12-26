@@ -1489,7 +1489,7 @@ void Runtime::draw_unit_panel() {
         );
     };
     // A gadget under the pointer. An order button shows its action's name,
-    // ending with the chord that fires it now. A build
+    // and its description ending with the chord that fires it now. A build
     // button shows its unit's cost line, ending with its cell's chord when
     // that cell's key fires now, and the unit's description. Any other
     // gadget shows nothing.
@@ -1507,11 +1507,17 @@ void Runtime::draw_unit_panel() {
             // An action's words are Open Annihilation's, as the key editor
             // shows them, not the game data's.
             unit_panel_hover_name_ = oa::data::languages::interface_text(entry->words.name);
+            unit_panel_hover_description_ =
+                oa::data::languages::interface_text(entry->words.description);
             if (!chord.empty())
-                unit_panel_hover_name_ = oa::ui::key_editor::fill(
-                    pattern, {{"description", unit_panel_hover_name_}, {"chord", chord}}
+                unit_panel_hover_description_ = oa::ui::key_editor::fill(
+                    pattern, {{"description", unit_panel_hover_description_}, {"chord", chord}}
                 );
             text_at(side_hud_.name, oa::present::encode_game_text(unit_panel_hover_name_, utf8));
+            text_at(
+                side_hud_.description,
+                oa::present::encode_game_text(unit_panel_hover_description_, utf8)
+            );
             return;
         }
         char line[hud::kPanelLineBytes];

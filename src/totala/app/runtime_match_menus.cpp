@@ -1147,6 +1147,51 @@ void append_merged_records(
         fields->loaded_total_gadgets = static_cast<int16_t>(layout.gadgets.size() - 1U);
 }
 
+/// Copies VISUALS.GUI's screen-size controls onto an in-match visuals layout.
+///
+/// VISUALRT.GUI draws none. They sit in the gap under the shadows control,
+/// in the column's own coordinates; the merge then places them beside the tabs.
+///
+/// @param sub the in-match visuals layout, root first
+/// @param visuals VISUALS.GUI, which draws the controls
+void append_screen_size_controls(
+    oa::ui::gui_layout::Layout& sub, const oa::ui::gui_layout::Layout& visuals
+) {
+    struct Place {
+        const char* name;
+        int16_t x;
+        int16_t y;
+        int16_t width;
+        int16_t height;
+    };
+
+    // BSHADOWS ends at 172 and RESTORE starts at 269. The three controls
+    // from VISUALS.GUI fill that gap, kept narrow enough for the column.
+    constexpr Place places[] = {
+        {"VIDTEXT", 13, 180, 120, 14},
+        {"VIDVAL", 13, 196, 118, 13},
+        {"VIDSLDR", 13, 212, 120, 16},
+    };
+    for (const Place& place : places) {
+        const auto found = std::find_if(
+            visuals.gadgets.begin(),
+            visuals.gadgets.end(),
+            [&](const oa::ui::gui_layout::Gadget& gadget) {
+                return gadget.common.name == place.name;
+            }
+        );
+        if (found == visuals.gadgets.end())
+            continue;
+        auto gadget = *found;
+        gadget.common.x = place.x;
+        gadget.common.y = place.y;
+        gadget.common.width = place.width;
+        gadget.common.height = place.height;
+        gadget.common.active = 1;
+        sub.gadgets.push_back(std::move(gadget));
+    }
+}
+
 /// Copies `rect` of an RGB image into a new picture of the rect's size;
 /// pixels outside the image stay black.
 ///
@@ -3311,6 +3356,26 @@ void Runtime::open_match_options_page(ui::OptionsPanel which) {
         std::cerr << status_ << '\n';
         return;
     }
+    // The in-match visuals column has no screen-size control of its
+    // own. The three from VISUALS.GUI are the same control, listed
+    // and applied by the same path as the settings.
+    if (which == ui::OptionsPanel::visuals) {
+        try {
+            auto visuals = oa::ui::gui_layout::parse(
+                assets_.read(oa::data::defs::gui_path("VISUALS.GUI")).bytes,
+                oa::ui::gui_layout::game_translation_lookup()
+            );
+            if (visuals.ok() && visuals.layout)
+                append_screen_size_controls(sub, *visuals.layout);
+            else
+                std::cerr << "options panel: VISUALS.GUI was not shown: "
+                          << (visuals.error ? visuals.error->message : "no panel") << '\n';
+        } catch (const std::exception& error) {
+            // The column still opens; it draws no screen-size control.
+            std::cerr << "options panel: the screen-size controls were not shown: " << error.what()
+                      << '\n';
+        }
+    }
     // The sweep opens the Sound page after the Options already hold the
     // keyboard. A ring the player has moved since stays on its control.
     std::string ringed;
@@ -4403,12 +4468,8 @@ void Runtime::restart_match() {
                 return;
             if (run.campaign)
                 runtime.restart_campaign_mission();
-            else if (runtime.match_ && !runtime.altitude_sight_blocked_) {
+            else if (runtime.match_ && !runtime.altitude_sight_blocked_)
                 runtime.enter_match_view();
-                // A skirmish started again stands paused until the player
-                // presses Pause, as a loaded game does.
-                runtime.hold_started_battle();
-            }
         });
     };
     // Which way the restart went is not needed: a restart that fails leaves
@@ -4712,9 +4773,8 @@ void Runtime::show_screen_size_in_options() {
     // The options' Screen Size opens on the size the screen is shown at,
     // which DisplaymodeWidth and DisplaymodeHeight then hold: a window's
     // own size, shown as Custom where the display offers no such size;
-    // without a window, the size the setting plays at. A match's options
-    // show no Screen Size; the size held there is still the screen's, so
-    // that OK changes nothing.
+    // without a window, the size the setting plays at. In a match as well
+    // as outside one.
     auto size = EngineSettingsState::screen_size_now(*this);
     if (size == oa::ui::engine_settings::desktop_screen_size)
         size = EngineSettingsState::screen_size_in_effect(
@@ -4763,8 +4823,8 @@ void Runtime::bind_options_context() {
         auto& runtime = *static_cast<Runtime*>(host);
         // RESTORE sets the Screen size setting back to its default, and a
         // Screen Size the player moved to sets it to that size. Each is
-        // applied when the options close with OK. Moving the slider only
-        // stores the size shown. A match's options offer neither.
+        // applied when the options close with OK, in a match as well as
+        // outside one. Moving the slider only stores the size shown.
         const auto& options = match_menu_session().options;
         const auto& entry = options.snapshot;
         const auto& preferences = runtime.preferences_;

@@ -354,9 +354,8 @@ OA_GAME_DATA_TEST(visuals_offer_tall_modes_only) {
     OA_CHECK(text_of(panel, "VIDVAL") == "1024x768");
 }
 
-// A match offers no screen size: its panel hides the display-mode controls a
-// layout draws, and the sizes are not scanned.
-OA_GAME_DATA_TEST(visuals_in_game_hides_the_screen_size) {
+// An in-game layout with a Screen Size slider offers the same sizes as the menus.
+OA_GAME_DATA_TEST(visuals_in_game_lists_the_screen_sizes) {
     Panel panel;
     if (!options_panel(panel, "visuals.gui"))
         return;
@@ -369,12 +368,11 @@ OA_GAME_DATA_TEST(visuals_in_game_hides_the_screen_size) {
     context.in_game = true;
     options_enter_visuals(panel, context, false);
     OA_CHECK(context.realtime_panels);
-    OA_CHECK(context.display_modes.count == 0 && !context.display_modes_ready);
-    for (const char* name : {"VIDSLDR", "VIDVAL", "VIDTEXT"}) {
-        const auto* control = panel_control(panel, name);
-        OA_CHECK(control == nullptr || control->active == 0);
-    }
-    OA_CHECK(panel_control(panel, "VIDSLDR") != nullptr);
+    OA_CHECK(context.display_modes.count == 3);
+    const auto* video = panel_control(panel, "VIDSLDR");
+    OA_CHECK(video != nullptr && video->active == 1 && video->slider.maximum == 2);
+    OA_CHECK(panel_control(panel, "VIDVAL")->active == 1);
+    OA_CHECK(text_of(panel, "VIDVAL") == "800x600");
     OA_CHECK(panel_control(panel, "SHADING")->active == 1);
     // The widening belongs to PREFS.GUI's preparation, not to the sub-panel's set-up.
     OA_CHECK(panel_find(panel, "PANEL") == -1);

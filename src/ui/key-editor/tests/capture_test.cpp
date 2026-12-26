@@ -503,18 +503,19 @@ void refused_and_settings() {
     );
 }
 
-/// Tab opens a menu in every game. Next primary needs units selected, so given
-/// Tab it goes before the menu there, which is no clash.
+/// Tab in single player and Tab in multiplayer are not a clash.
 void tab_is_not_a_clash() {
     const editor::Editor model(editor_fixture());
     const keys::Chord tab = parsed_chord("Tab");
+    expect(shows_chord(model, "select.next-primary", "Tab"), "Next primary lost Tab");
+    expect(shows_chord(model, "game.team-menu", "Tab"), "Allies menu lost Tab");
+    const std::vector<keys::Clash> single = model.clashes_for("select.next-primary", tab);
+    const std::vector<keys::Clash> allies = model.clashes_for("game.team-menu", tab);
     expect(
-        !names_clash(model.clashes_for("select.next-primary", tab), "game.team-menu"),
-        "Tab for Next primary clashed with the menu"
+        !names_clash(single, "game.team-menu"), "Tab in single player clashed with the allies menu"
     );
     expect(
-        !names_clash(model.clashes_for("game.team-menu", tab), "select.next-primary"),
-        "Next primary, which has no key, clashed on Tab"
+        !names_clash(allies, "select.next-primary"), "Tab in multiplayer clashed with Next primary"
     );
 }
 

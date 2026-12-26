@@ -126,7 +126,7 @@ void Runtime::check_match_menu_presses() {
     start_benchmark_skirmish();
     need(screen_ == Screen::match && match_ && !match_finished_, "the skirmish did not start");
 
-    // Tab opens the game menu whatever is chosen; Shift+Tab does not.
+    // Tab and Shift+Tab cycle a selection without opening a menu.
     for (const bool chosen : {false, true}) {
         play();
         if (chosen)
@@ -138,7 +138,7 @@ void Runtime::check_match_menu_presses() {
         expect(!match_paused_, "Shift+Tab opened a menu" + with);
         play();
         key(SDLK_TAB);
-        expect(showing("ARMOPT.GUI"), "Tab did not open the game menu" + with);
+        expect(!match_paused_, "Tab opened a menu" + with);
     }
 
     // The arrows move the frame at once, and no ring shows.

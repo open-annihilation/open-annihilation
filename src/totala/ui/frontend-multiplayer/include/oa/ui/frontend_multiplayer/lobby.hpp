@@ -671,9 +671,8 @@ struct FieldRef {
 /// Tells whether a line of the room's talk is what an engine says of itself.
 ///
 /// Every machine running Open Annihilation sends such a line as it enters
-/// (engine_banner_line). It stays among the room's lines, but the message box
-/// shows only what players say, as in the original game; the player's card
-/// tells what the line says.
+/// (engine_banner_line). The message box shows the line and the player's
+/// card reports whether a program may play for them.
 ///
 /// @param line the line as it came, "<Name> [Engine: ...]"
 /// @return true for such a line
@@ -683,7 +682,7 @@ struct FieldRef {
 ///
 /// @param game the game that keeps the lines
 /// @param rows how many rows the box has
-/// @return the lines, without the engines' own
+/// @return the lines, including the engines' own
 [[nodiscard]] std::vector<std::string> lobby_shown_chat(Game& game, int32_t rows);
 /// Returns the game name (Game.game_name, 17 bytes).
 [[nodiscard]] char* lobby_game_name(Game& game) noexcept;

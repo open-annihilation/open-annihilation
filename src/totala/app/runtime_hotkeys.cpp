@@ -599,12 +599,6 @@ bool Runtime::handle_match_action(const keys::ActionEvent& action) {
             show_match_pause_menu();
         return true;
     }
-    // Alone there is no team menu, and its key opens the game menu.
-    if (id == "game.team-menu" && !multiplayer_session() && !team_menu_every_game()) {
-        if (!silent_player_shown() && !match_paused_)
-            show_match_pause_menu();
-        return true;
-    }
     if (id == "camera.next-report")
         return camera_->take_action(id, nullptr);
     if (id == "game.clear-messages") {
@@ -1115,14 +1109,8 @@ bool Runtime::handle_match_hotkey(const SDL_KeyboardEvent& key) {
     // game's Tab opens the allies menu and, with the debug keys on, '=', ']',
     // I and M do not change the speed, press a quick key or arm Move.
     if (const keys::ActionEvent* console_press = find_console_press(events)) {
-        // Alone the game menu opens on Tab without the console, whose own
-        // note that it is open would outlast Resume and refuse the next Tab.
-        // Shift+Tab is the console's: it pins the unit under the pointer.
         const bool shift =
             ((key.mod | input_modifiers(ModifierUse::keyboard)) & SDL_KMOD_SHIFT) != 0;
-        if (console_press->action == "game.team-menu" && !shift &&
-            handle_match_action(*console_press))
-            return true;
         if (match_console() != nullptr) {
             const std::optional<uint32_t> hotkey = console_code(console_press->action);
             if (hotkey) {

@@ -1391,8 +1391,6 @@ bool Runtime::start_saved_game(std::string_view dialog_path) {
 bool Runtime::load_dialog_game(const fs::path& path) {
     if (!load_saved_game(path, true))
         return false;
-    if (campaign_mission_)
-        hold_started_battle();
     if (match_) {
         const auto& game = match_->state().game;
         auto& economy = loaded_economy_.emplace(LoadedEconomy{});
@@ -1401,15 +1399,6 @@ bool Runtime::load_dialog_game(const fs::path& path) {
             economy.next_ticks[slot] = game.players[slot].next_economy_tick;
     }
     return true;
-}
-
-void Runtime::hold_started_battle() {
-    if (!match_)
-        return;
-    auto& game = match_->state().game;
-    game.sim_run_flags = static_cast<uint16_t>(game.sim_run_flags | oa::ui::console::kSimRunPaused);
-    match_timing_.flags =
-        static_cast<uint16_t>(match_timing_.flags | oa::ui::console::kSimRunPaused);
 }
 
 int32_t Runtime::scenario_map_kind() const noexcept {
@@ -2001,14 +1990,13 @@ void Runtime::finish_saved_game_start(bool restored_players, bool from_dialog) {
     oa::World& world = match_->state();
     if (restored_players)
         load_timing(world.game, match_timing_);
-    // A skirmish opened from the dialog keeps its saved pause. The
-    // command line runs from the saved tick even for a paused save.
-    if (!from_dialog) {
-        world.game.sim_run_flags =
-            static_cast<uint16_t>(world.game.sim_run_flags & ~oa::ui::console::kSimRunPaused);
-        match_timing_.flags =
-            static_cast<uint16_t>(match_timing_.flags & ~oa::ui::console::kSimRunPaused);
-    }
+    // Resume even a paused save. Only a clock saved running can carry
+    // elapsed time into the first frame.
+    const bool running = (match_timing_.flags & oa::ui::console::kSimRunPaused) == 0;
+    world.game.sim_run_flags =
+        static_cast<uint16_t>(world.game.sim_run_flags & ~oa::ui::console::kSimRunPaused);
+    match_timing_.flags =
+        static_cast<uint16_t>(match_timing_.flags & ~oa::ui::console::kSimRunPaused);
     for (std::size_t i = 0; i < OA_PLAYER_COUNT; ++i) {
         if (skirmish_settings_.slots[i].controller == entry::controller::disabled)
             continue;
@@ -2026,8 +2014,7 @@ void Runtime::finish_saved_game_start(bool restored_players, bool from_dialog) {
     match_->finish_load();
     // A running skirmish takes its first frame's steps before drawing.
     // The station picture kept for later frames uses that first turn.
-    if (from_dialog && restored_players &&
-        (match_timing_.flags & oa::ui::console::kSimRunPaused) == 0)
+    if (from_dialog && restored_players && running)
         advance_match_clock(clock_milliseconds());
     else
         match_timing_.previous_clock =

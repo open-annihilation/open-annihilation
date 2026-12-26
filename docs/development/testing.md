@@ -998,10 +998,9 @@ for the frames it presents, in a 640x480 window and in a 1280x720 one,
 and checks them against the frame it composed;
 `native-automation-screen-size`
 (`tools/check_native_automation_screen_size.py`) changes Screen Size
-through the options on the menus, then clicks buttons at window pixels
-worked out from the window's size alone, where they are drawn, on the menus
-and in a match, whose options must offer no Screen Size, and requires each
-to answer;
+through the options on the menus and in a match, then clicks buttons at
+window pixels worked out from the window's size alone, where they are
+drawn, and requires each to answer;
 `native-automation-hit-areas` (`tools/check_native_automation_hit_areas.py`)
 presses every control of Settings, and clicks a sample of the Library's
 and the key editor's, at the centre of where it is drawn, at each
@@ -2477,7 +2476,8 @@ computer player on NEWGAME and Any Mission: one button under Difficulty in
 the room's button art, Tab reaching it, the brain menu with no Use for
 every computer seat, the brain the first mission seats and the seat a
 loaded campaign save leaves. `native-brain-room` (`--check-brain-room`)
-hosts a battle room alone: a computer row's Resolution cell names its
+hosts a battle room alone and checks the engine's line in the message box.
+A computer row's Resolution cell names its
 brain and its Mem cell shows the level over the room's greyed difficulty,
 the notch on its name opens the brain menu, the menu's built-in player and
 its level change the record the room sends, and a press on the Mem cell

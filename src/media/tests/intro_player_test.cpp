@@ -13,6 +13,7 @@
 #include "oa/audio/sound_output.hpp"
 #include "oa/media/intro_player.hpp"
 #include "smacker_test_movie.hpp"
+#include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 
 #include <SDL3/SDL.h>
@@ -43,8 +44,6 @@ constexpr auto kStalledSoundBound = std::chrono::seconds(30);
 // The bytes of the movie's six 16-bit samples, all in its first frame.
 constexpr std::size_t kMovieSampleBytes = movie::kFirstAudioSamples.size() * sizeof(int16_t);
 
-int failures = 0;
-
 /// Reports a failed check with its line and counts it.
 ///
 /// @param condition the check
@@ -54,10 +53,8 @@ int failures = 0;
 bool check(
     bool condition, const char* what, std::source_location where = std::source_location::current()
 ) {
-    if (!condition) {
-        std::fprintf(stderr, "%s:%u: FAIL: %s\n", where.file_name(), where.line(), what);
-        ++failures;
-    }
+    if (!condition)
+        oa::test::report_failed_check(where.file_name(), static_cast<int>(where.line()), what);
     return condition;
 }
 
@@ -412,7 +409,7 @@ void test_skip_events() {
     for (const auto which : {SDL_BUTTON_LEFT, SDL_BUTTON_RIGHT}) {
         SDL_Event press = event_of(SDL_EVENT_MOUSE_BUTTON_DOWN);
         press.button.button = static_cast<uint8_t>(which);
-        check(!oa::media::skips_movie(press), "a mouse button skips no movie");
+        check(oa::media::skips_movie(press), "a mouse button skips the movie");
     }
     check(!oa::media::skips_movie(event_of(SDL_EVENT_MOUSE_WHEEL)), "the wheel skips no movie");
     check(oa::media::skips_movie(event_of(SDL_EVENT_FINGER_DOWN)), "a touch skips a movie");
@@ -445,8 +442,7 @@ int main(int argc, char** argv) {
     test_without_sound(scratch);
     test_stalled_sound(scratch);
     test_skip_events();
-    if (failures != 0)
-        return 1;
-    std::printf("intro player plays Smacker movies\n");
-    return 0;
+    if (oa::test::failed_checks() == 0)
+        std::printf("intro player plays Smacker movies\n");
+    return oa::test::check_exit_status();
 }

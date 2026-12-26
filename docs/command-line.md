@@ -499,7 +499,7 @@ Network play's own checks, the last rows, are in every build.
 | `--check-match-bars` | Checks the top and bottom bars reach the window's edge at several shapes. |
 | `--check-unit-pages whole\|scaled:TYPE,...` | Checks the named unit types' pages at several window sizes. |
 | `--check-kill-board` | Checks the kills board F4 shows. |
-| `--check-paused-save` | Saves a paused skirmish and loads it as `--load` does, which runs; then loads one from the dialog and restarts it, which both stand paused until Pause is pressed. Checks the first turn of a sonar station in a skirmish saved running and the first frames of moving trees on Aqua Verdigris. |
+| `--check-paused-save` | Checks that a paused skirmish loads running both with `--load` and from the dialog, and that Restart starts it running too. Checks the first turn of a sonar station in a skirmish saved running and the first frames of moving trees on Aqua Verdigris. |
 | `--check-saved-brains` | Saves a skirmish a brain plays, loads it with that brain's state, and asks to load with the built-in player when the brain is missing. |
 | `--check-simulation-hash` | Checks the simulation hash with no mod, with a mod and after a Developer Mode override. |
 | `--check-game-restart` | Starts a headless skirmish, shuts it down and starts it again, and compares the two match digests. Desktop builds also compare against a fresh process. |

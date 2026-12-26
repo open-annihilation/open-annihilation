@@ -2815,9 +2815,7 @@ std::vector<std::string> lobby_shown_chat(Game& game, int32_t rows) {
     std::vector<std::string> lines;
     for (uint32_t at = lobby_chat_tail(game); at != lobby_chat_head(game);
          at = (at + 1) % kChatLines)
-        if (const auto line = text_view(lobby_chat_line(game, at), kChatLineBytes);
-            !lobby_is_engine_line(line))
-            lines.emplace_back(line);
+        lines.emplace_back(text_view(lobby_chat_line(game, at), kChatLineBytes));
     const auto room = static_cast<std::size_t>(std::max(rows, int32_t{0}));
     if (lines.size() > room)
         lines.erase(lines.begin(), lines.end() - static_cast<std::ptrdiff_t>(room));

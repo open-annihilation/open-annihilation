@@ -453,7 +453,7 @@ void the_rules_line_compares_with_the_host() {
 }
 
 // The engine's line that a program may play for the player: the message box
-// leaves it out, and the player's card says it.
+// and the player's card both show it.
 void the_card_says_a_program_may_play() {
     SampleRoom sample;
     auto& lobby = *sample.room.lobby;
@@ -481,7 +481,10 @@ void the_card_says_a_program_may_play() {
     says("<Kirby> hello");
     OA_CHECK(remote(sample.kirby));
     OA_CHECK(
-        mp::lobby_shown_chat(*sample.room.game, 7) == std::vector<std::string>{"<Kirby> hello"}
+        mp::lobby_shown_chat(*sample.room.game, 2) ==
+        (std::vector<std::string>{
+            "<Kirby> [Engine: OpenAnnihilation v0.9.11 REMOTED]", "<Kirby> hello"
+        })
     );
     says("<Kirby> [Engine: OpenAnnihilation v0.9.11]");
     OA_CHECK(!remote(sample.kirby));

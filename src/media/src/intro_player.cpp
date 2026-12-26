@@ -255,6 +255,7 @@ bool skips_movie(const SDL_Event& event) noexcept {
     switch (event.type) {
     case SDL_EVENT_QUIT:
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_FINGER_DOWN:
         return true;
     case SDL_EVENT_KEY_DOWN:

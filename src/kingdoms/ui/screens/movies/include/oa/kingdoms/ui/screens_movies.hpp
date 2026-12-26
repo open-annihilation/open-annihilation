@@ -21,8 +21,8 @@ namespace oa::kingdoms::ui::screens_movies {
 inline constexpr std::string_view logo_movie = "Movies\\logo.bik";
 inline constexpr std::string_view first_time_movie = "Boneyards\\Metagame\\FTUIMovie.bik";
 
-/// Input while a full-screen movie owns the display. A mouse click is other.
-enum class Event { idle, other, character, system_key, quit };
+/// Input while a full-screen movie owns the display.
+enum class Event { idle, other, character, system_key, quit, mouse_press };
 
 /// Window and audio services. Each service is required when used. The
 /// playback loop calls them synchronously. They must not throw.

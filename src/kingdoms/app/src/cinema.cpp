@@ -26,6 +26,8 @@ movies::Event Cinema::poll() {
         return Event::idle;
     event_ = input.front();
     input.pop_front();
+    if (event_.kind == MenuEvent::Kind::press)
+        return Event::mouse_press;
     if (event_.kind == MenuEvent::Kind::key) {
         if (event_.system)
             return Event::system_key;
@@ -98,8 +100,7 @@ movies::MovieScreens Cinema::screens(const AssetStore& assets) {
     h.dispatch = [](void* p) {
         auto& self = *static_cast<Cinema*>(p);
         const auto kind = self.event_.kind;
-        if (kind == MenuEvent::Kind::move || kind == MenuEvent::Kind::press ||
-            kind == MenuEvent::Kind::release)
+        if (kind == MenuEvent::Kind::move || kind == MenuEvent::Kind::release)
             self.pointer_.push_back(self.event_);
     };
     h.peek = [](void* p) { return !static_cast<Cinema*>(p)->pointer_.empty(); };

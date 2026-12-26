@@ -42,8 +42,8 @@ hacks:
   3.1c holds a game played on one machine only for its options menu and the Pause key, so neither
   pauses it.
 
-Without the hack Tab opens the options panel outside multiplayer, and a watcher's team menu offers
-none of the three buttons.
+Without the hack, Tab cycles the primary unit in a single-player game in Open Annihilation.
+In 3.1c it opens the options panel. A watcher's team menu offers none of the three buttons.
 
 ### In a network game
 

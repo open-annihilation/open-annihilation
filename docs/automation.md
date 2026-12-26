@@ -652,12 +652,10 @@ When a list on a multiplayer screen holds more rows than it can show, `controls`
 
 ## In a battle room
 
-Every machine in a battle room is told when a game there can be driven: the
-engine's line in the room's chat ends with ` REMOTED` while `--fark` is
-on, as it ends with ` DEV MODE` while Developer Mode is. The room's `chat`
-report holds these lines. The message box on the screen leaves them out, and
-the player's card says "Remote control: On" instead; the original game shows
-them as lines of chat:
+The battle room's message box and its `chat` report show every player's
+engine line. It includes ` DEV MODE` while Developer Mode is on and ends
+with ` REMOTED` while `--fark` is on. The player's card also shows
+"Remote control: On" when a program may control the game.
 
 ```
 [Engine: OpenAnnihilation v0.7.2 REMOTED]

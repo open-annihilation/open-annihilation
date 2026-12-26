@@ -4889,9 +4889,8 @@ if(OA_BUILD_PLATFORM)
         WORKING_DIRECTORY "${oa_unit_page_memory_check_dir}"
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
       # A skirmish paused with the Pause key and saved from the in-game menu
-      # loads running from the command line, with its pause bit clear; loaded
-      # from the dialog, and started again with Restart, it stands paused
-      # until Pause is pressed. Pause then holds it and lets it go again, and
+      # loads running from the command line and the dialog. Restart starts
+      # it running too. Pause then holds it and lets it go again, and
       # so does the in-game menu. A skirmish saved running draws the sonar
       # station after the first frame's steps. The moving trees of a loaded
       # battle start from their first frames.

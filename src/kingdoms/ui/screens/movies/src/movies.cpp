@@ -129,8 +129,7 @@ struct Cinema {
         need(show.owner.hooks.clear, "clear")(show.owner.hooks.context, canvas);
     }
 
-    /// Tells a character from a system key and leaves quit with the window.
-    /// Only the character clears the screen.
+    /// A click or a character clears the screen. Quit stays with the window.
     static playback::MovieEvent poll(void* context) {
         auto& show = *static_cast<Cinema*>(context);
         const auto& hooks = show.owner.hooks;
@@ -138,6 +137,7 @@ struct Cinema {
         switch (need(hooks.poll, "poll")(hooks.context)) {
         case Event::idle:
             return Input::none;
+        case Event::mouse_press:
         case Event::character:
             return Input::key_char;
         case Event::system_key:

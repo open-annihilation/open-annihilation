@@ -4563,9 +4563,9 @@ prompts, Settings › Updates and the headers name one state with one size.
   on the desktop's, a mode missing or refused, and Desktop.
   `--check-frontend-controls` drags the window to a size the display does
   not offer, which the options' Screen Size shows as Custom, and OK on
-  1280x720 snaps it to it; in a match the Options' Visuals show no Screen
-  Size and OK leaves the setting and the window as they were, then the check
-  applies 1280x720, switches to full screen,
+  1280x720 snaps it to it; in a match the Options' Visuals Screen Size
+  chooses a listed size and OK stores it and applies it to the window and
+  the match, then the check applies 1280x720, switches to full screen,
   where the dummy driver keeps the desktop's mode and the match is
   drawn at 1280x720 and letterboxed, the pointer in the bars resting on the
   frame's edge, applies 800x600 there, which the window takes as it leaves,
@@ -5151,8 +5151,9 @@ the button that opened that window; below the window the menu keeps it where it
 was before that press. The Options give every button its letter
 afresh on each page, so a letter of the GUI file that a button no longer shows
 presses nothing (`gui_file_letter`). The wheel does nothing in a menu, nor to
-the battle behind it. In a game played alone `game.team-menu`, Tab, opens the
-game menu. `--check-match-menu-presses`
+the battle behind it. In a game played alone Tab cycles the primary unit
+(`select.next-primary`). In multiplayer it opens the allies menu
+(`game.team-menu`). `--check-match-menu-presses`
 (`runtime_match_menu_presses_check.cpp`) checks all of it, and the lists of
 saved games.
 
@@ -6887,8 +6888,8 @@ Developer Mode is on, and then ` REMOTED` while a program on this machine
 may control the game (`Options::remote_controlled`, read through
 `runtime_options`), which the battle room says as the local player's chat
 line as it is entered and again each time the line changes there, a
-deliberate difference from 3.1c. The message box leaves the engines' lines
-out (`lobby_shown_chat`), and the player's presence card tells what they say.
+deliberate difference from 3.1c. The message box shows the engines' lines
+(`lobby_shown_chat`), and the player's presence card reports remote control.
 The setup blocks OA sends carry no presence: the five bytes after the
 engine signature stay zero, as 0.7 sent them, in the battle room's blocks, a
 computer player's and the match's. OA machines know each other by the

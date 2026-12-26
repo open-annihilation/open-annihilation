@@ -537,11 +537,9 @@ OptionsAction options_on_sound_click(Panel& panel, OptionsContext& context) noex
 
 /// Sets up VISUALS, or SELVMODE when `select_mode`.
 ///
-/// Where the panel draws VIDSLDR outside a match, the display modes are
-/// scanned and sorted and the slider runs over them at the saved size, in the
-/// same order as the settings' Screen size. While the in-game panels
-/// are showing, every MAP* and VID* record is hidden and nothing is scanned:
-/// a match offers no screen size. VISUALS also shows ANTI, BSHADOWS
+/// Wherever the panel draws VIDSLDR, the slider lists the same sizes as
+/// Settings and opens at the saved size. An in-game panel without the
+/// slider hides its MAP* and VID* records. VISUALS also shows ANTI, BSHADOWS
 /// and SHADING from the graphics flags and GAMMA over 0..20.
 ///
 /// @param[in,out] panel The loaded panel.

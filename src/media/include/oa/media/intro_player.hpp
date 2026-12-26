@@ -155,11 +155,10 @@ struct LetterboxDest {
 
 /// Tells whether an event skips the rest of a movie: a key that types a
 /// character, with Escape, Enter, Space, Tab and Backspace among them, a quit
-/// event, closing the window, a touch, or a gamepad's A, B or Start (Menu on
-/// the Steam Deck), so that a touch screen or a gamepad alone can skip it. A
-/// mouse button, the wheel, the arrows, the function keys and a modifier
-/// alone skip nothing, nor does a key held with Alt or the GUI key, which the
-/// window answers. Built with the SDL3 player only.
+/// event, closing the window, a mouse press, a touch, or a gamepad's A, B
+/// or Start (Menu on the Steam Deck). The wheel, the arrows, the function
+/// keys and a modifier alone skip nothing, nor does a key held with Alt or
+/// the GUI key, which the window answers. Built with the SDL3 player only.
 ///
 /// @param event The event.
 /// @return true when it skips the movie.

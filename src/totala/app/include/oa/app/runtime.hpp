@@ -2424,7 +2424,7 @@ class Runtime final : public menu::Host,
     void check_match_dialogs();
 
     /// Checks what the keys, both mouse buttons and the wheel do in the
-    /// in-game menus of a skirmish: Tab opens the game menu, the arrows move
+    /// in-game menus of a skirmish: Tab opens no menu, the arrows move
     /// the frame at once, each page answers the letters it underlines, a
     /// right press acts as a left one, the frame stays on the button pressed,
     /// the wheel leaves the battle behind a menu alone, and the lists of
@@ -22983,21 +22983,17 @@ class Runtime final : public menu::Host,
     /// that is not a save is shown on the status line.
     ///
     /// @param path savegame file
-    /// @param from_dialog whether to keep the saved skirmish clock and pause
+    /// @param from_dialog whether to take the first frame of a skirmish saved running
     /// @return false when the save cannot be started
     bool load_saved_game(const fs::path& path, bool from_dialog = false);
 
     /// Starts a savegame the player asked for.
     ///
-    /// A mission or a skirmish saved from the menu stands paused until the
-    /// player presses Pause or chooses Resume in the menu.
+    /// A mission or skirmish resumes even if saved while paused.
     ///
     /// @param path savegame file
     /// @return false when the save cannot be started
     bool load_dialog_game(const fs::path& path);
-
-    /// Pauses the battle just started, as the Pause key does.
-    void hold_started_battle();
 
     /// Writes the content note in a film's folder, once for that folder.
     ///

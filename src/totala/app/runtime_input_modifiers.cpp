@@ -252,9 +252,6 @@ void Runtime::press_match_action(std::string_view action) {
             std::ignore = handle_match_action(pressed);
         return;
     }
-    // Alone the allies menu's action opens the game menu, as its key does.
-    if (id == "game.team-menu" && handle_match_action(pressed))
-        return;
     // The console's actions come before a pause, so a shared game's allies menu still opens.
     if (const std::optional<uint32_t> hotkey = console_code(id);
         hotkey && match_console() != nullptr) {

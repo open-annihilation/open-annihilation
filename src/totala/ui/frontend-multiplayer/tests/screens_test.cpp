@@ -914,13 +914,13 @@ void check_engine_banner(Driver& d) {
     const std::string developer = "<Host> [Engine: OpenAnnihilation v9.8.7 DEV MODE]";
     d.frame();
     expect(chat_lines(lobby, plain) == 1, "the battle room says the engine's line as it opens");
-    const auto box_is_empty = [] {
+    const auto box_shows = [](const std::string& line) {
         const auto* output = mp::panel_control(mp::multiplayer_panel(), "OUTPUT");
-        return output != nullptr && output->items.empty();
+        return output != nullptr && !output->items.empty() && output->items.back() == line;
     };
     lobby.game->gui_flags |= 1U;
     d.frame();
-    expect(box_is_empty(), "the message box leaves the engine's line out");
+    expect(box_shows(plain), "the message box shows the engine's line");
     expect(chat_records(plain) == 1, "the engine's line goes out as a chat record");
     d.frame();
     d.frame();
@@ -949,7 +949,7 @@ void check_engine_banner(Driver& d) {
     );
     lobby.game->gui_flags |= 1U;
     d.frame();
-    expect(box_is_empty(), "the message box leaves that line out too");
+    expect(box_shows(remoted), "the message box shows remote control");
     banner_remote_controlled = false;
     d.frame();
     // A battle room entered again says it again, at the chat ring's head.

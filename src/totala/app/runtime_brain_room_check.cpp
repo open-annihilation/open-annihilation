@@ -410,7 +410,15 @@ void Runtime::check_brain_room() {
     dismiss();
     frames(1);
     require(room_open(), "closing a notice left the battle room");
-    std::cout << "brain room check: battle room opened\n";
+    const auto* output = mp::panel_control(mp::multiplayer_panel(), "OUTPUT");
+    const auto engine_line = [](const auto& line) {
+        return line.find("> [Engine: OpenAnnihilation ") != std::string::npos;
+    };
+    require(
+        output && std::ranges::any_of(output->items, engine_line),
+        "the message box did not show the engine's line"
+    );
+    std::cout << "brain room check: battle room opened with the engine's line\n";
 
     const auto open_slot = [&] {
         mp::Lobby& lobby = mp::multiplayer_lobby();
