@@ -321,6 +321,11 @@ def check_packs(shelf, registry):
     require(still, still.values.get(ROW) == "Off" and "Dialog line Version 1.2" in still.last,
             "the updated pack is not shown Off at its new version")
 
+    registry.publish(3)
+    bulk = shelf.walk("update all", BOOKS, REFRESH, "library.tab.updates", "library.action.update-all")
+    require(bulk, packs.installed_version(shelf.user, "kingdoms") == "1.3",
+            "UPDATE ALL did not install release 3")
+
     removed = shelf.library("removed", LISTED, UNINSTALL, "prompt.uninstall")
     require(removed, not (shelf.user / "Graphics" / PACK).exists(), "the pack is still installed")
     require(removed, offers(removed, GET), "the removed pack is not offered again")

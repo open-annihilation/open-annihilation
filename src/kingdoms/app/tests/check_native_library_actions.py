@@ -19,8 +19,10 @@ import sys
 import tempfile
 import time
 
-from check_native_fark import ENTER, ESCAPE, TAB, Failure, Player, automation, connect, expect, hits, listed
-from check_native_library import MOD, seed
+from check_native_fark import (
+    CTRL, DOWN, ENTER, ESCAPE, RIGHT, TAB, Failure, Player, automation, connect, expect, hits, listed,
+)
+from check_native_library import BRAIN as BRAIN_MANIFEST, MOD, seed
 from native_pack_registry import NAME, REGISTRY, PackRegistry
 from native_registry import descriptor_text, disabled_registries
 
@@ -30,24 +32,85 @@ FOLDERS = (("Brains", BRAIN), ("Keys", "tak-keys"), ("Mutators", "tak-range"), (
 INPUTS = ("mouse", "keyboard", "gamepad")
 
 
-def activate(player, action, device):
-    """Click the button or Tab to it and press Enter or the gamepad's A."""
-    name = LIBRARY + action
-    client = player.client
-    if device == "mouse":
-        hits.click_named(client, name)
-        return
-    visited = []
-    while (focus := player.screen()["focused"]) != name:
-        if focus in visited:
-            raise Failure(f"Tab did not reach {name} through {visited}")
-        visited.append(focus)
-        player.key(TAB)
+def stroke(player, device, button):
+    """Send one controller press and release, or its keyboard counterpart."""
     if device == "keyboard":
-        player.key(ENTER)
+        player.key({"a": ENTER, "b": ESCAPE, "down": DOWN, "right": RIGHT}[button])
     else:
-        for kind in ("pad_down", "pad_up"):
-            client.ask("input", events=[{"kind": kind, "button": "a"}])
+        player.client.ask("input", events=[
+            {"kind": kind, "button": button} for kind in ("pad_down", "pad_up")])
+
+
+def focus(player, name, device, directions=()):
+    """Tab to a control or follow a path with the D-pad, checking the landing before A."""
+    visited = []
+    while (current := player.screen()["focused"]) != name:
+        if device == "keyboard" and current not in visited:
+            player.key(TAB)
+        elif device == "gamepad" and len(visited) < len(directions):
+            stroke(player, device, directions[len(visited)])
+        else:
+            raise Failure(f"{device} did not reach {name} through {visited + [current]}")
+        visited.append(current)
+
+
+def activate(player, action, device, directions=()):
+    """Press a Library, form or prompt button with the stated device."""
+    name = action if action.startswith("oa.") else LIBRARY + action
+    if device == "mouse":
+        hits.click_named(player.client, name)
+    else:
+        focus(player, name, device, directions)
+        stroke(player, device, "a")
+
+
+def open_library(player, device):
+    """Reach the Library from the main menu."""
+    activate(player, "oa.button", device, ("lb", "lb"))
+
+
+def select_tab(player, tab, device):
+    """Use the section shortcuts or the controller's shoulders."""
+    name = LIBRARY + "tab." + tab
+    if device == "mouse":
+        hits.click_named(player.client, name)
+        return
+    visited = set()
+    while not listed(player.client)[name].get("checked"):
+        current = player.screen()["focused"]
+        if current in visited:
+            raise Failure(f"{device} did not reach {tab} through {visited}")
+        visited.add(current)
+        if device == "keyboard":
+            player.key(CTRL, TAB)
+        else:
+            stroke(player, device, "rb")
+
+
+def select_row(player, device, package=None):
+    """Open details for a package or the only replay in the list."""
+    if device == "mouse":
+        if package:
+            hits.click_named(player.client, LIBRARY + "row." + package)
+        elif LIBRARY + "details" in listed(player.client):
+            hits.click_named(player.client, LIBRARY + "details")
+        return
+    focus(player, LIBRARY + "list", device, ("right", "down", "down"))
+    if package:
+        name = LIBRARY + "row." + package
+        if not listed(player.client)[name]["checked"]:
+            stroke(player, device, "down")
+        expect("package selected", listed(player.client)[name]["checked"], True)
+    stroke(player, device, "a")
+
+
+def back(player, device):
+    """Leave details on a compact layout."""
+    if LIBRARY + "back" in listed(player.client):
+        if device == "mouse":
+            hits.click_named(player.client, LIBRARY + "back")
+        else:
+            stroke(player, device, "b")
 
 
 def scroll(client):
@@ -55,23 +118,40 @@ def scroll(client):
     client.ask("input", events=[{"kind": "wheel", "dx": 0, "dy": -1, "x": 400, "y": 220}] * 12)
 
 
-def check_packages(player, kingdoms, prefix, user, device, folders):
-    """Check the choice of computer player and each package folder."""
+def open_folder(player, device):
+    """Follow the rows of actions. On a small screen, More may hold Open folder."""
+    controls = listed(player.client)
+    name = LIBRARY + "action.open-folder"
+    if name not in controls:
+        activate(player, "action", device, ("down", "right"))
+        if device != "mouse":
+            # More marks its first entry and keeps the focus on the menu button.
+            items = [key for key in listed(player.client) if key not in controls
+                     and key.startswith(LIBRARY + "action.")]
+            for _ in range(items.index(name)):
+                stroke(player, device, "down")
+            stroke(player, device, "a")
+            return
+    if device == "gamepad":
+        for _ in range(5):
+            current = player.screen()["focused"]
+            if current == name:
+                break
+            below = controls[current]["rect"][1] < controls[name]["rect"][1]
+            stroke(player, device, "down" if below else "right")
+    activate(player, name, device)
+
+
+def check_packages(player, kingdoms, user, device, folders):
+    """Check every requested path, including the in-memory opener used by TA."""
     client = player.client
     for kind, package in FOLDERS:
-        hits.click_named(client, LIBRARY + "tab." + kind.lower())
-        hits.click_named(client, LIBRARY + "row." + package)
-        if kind == "Brains":
-            expect("Brain Lab offered", LIBRARY + "action.open-in-brain-lab" in listed(client),
-                   not kingdoms)
-            activate(player, "action.use-by-default", device)
-            stored = player.game.preferences.read_text(encoding="utf-8")
-            expect("default brain saved", f'"{prefix}brain.default" "{BRAIN}"' in stored, True)
-            expect("default marked", "Default" in listed(client)[LIBRARY + "status"]["text"], True)
-        if folders:
-            if LIBRARY + "action.open-folder" not in listed(client):
-                hits.click_named(client, LIBRARY + "action")
-            activate(player, "action.open-folder", device)
+        if kingdoms and not folders:
+            break
+        select_tab(player, kind.lower(), device)
+        select_row(player, device, package)
+        open_folder(player, device)
+        if kingdoms:
             opened = player.game.preferences.parent / "opened"
             deadline = time.monotonic() + hits.SETTLE
             while not opened.exists() or not opened.stat().st_size:
@@ -80,37 +160,63 @@ def check_packages(player, kingdoms, prefix, user, device, folders):
                 time.sleep(0.05)
             expect("folder shown", Path(opened.read_text(encoding="utf-8").strip()), user / kind / package)
             opened.unlink()
-        if LIBRARY + "back" in listed(client):
-            player.key(ESCAPE)
+        back(player, device)
+
+    select_tab(player, "brains", device)
+    select_row(player, device, BRAIN)
+    expect("Brain Lab offered", LIBRARY + "action.open-in-brain-lab" in listed(client),
+           not kingdoms)
+    activate(player, "action.use-by-default", device)
+    expect("default marked", "Default" in listed(client)[LIBRARY + "status"]["text"], True)
+    back(player, device)
 
 
 def check_forms(player, device, base, registries):
     """Add the registry and a mirror of its signed catalogue through their respective forms."""
     client = player.client
-    hits.click_named(client, LIBRARY + "tab.registries")
+    select_tab(player, "registries", device)
     for action, field in (("add-registry", "key-field"), (f"registry.{REGISTRY}.add-mirror", "name")):
-        if field == "name":
+        if field == "name" and device == "mouse":
             scroll(client)
-        activate(player, action, device)
+        directions = ("right", "up", "up")
+        if field == "name" and device == "gamepad":
+            # From the tabs enter the cards. In the wide layout Remove and
+            # Add mirror are side by side, in the narrow one the card is below.
+            stroke(player, device, "right")
+            stroke(player, device, "right")
+            directions = (("right",) if player.screen()["focused"].endswith(".remove")
+                          else ("down", "down"))
+        activate(player, action, device, directions)
         controls = listed(client)
         for part in ("url", "check", "cancel", field):
             expect(f"{action} shows {part}", "oa.add-registry." + part in controls, True)
         address = base + ("/mirror.json" if field == "name" else "/registry.yaml")
+        # The platform delivers text separately from button and key presses.
         client.ask("input", events=[{"kind": "text", "text": address}])
-        hits.click_named(client, "oa.add-registry.check")
-        hits.click_named(client, "oa.add-registry.add")
+        activate(player, "oa.add-registry.check", device, ("down", "down", "down", "right"))
+        activate(player, "oa.add-registry.add", device, ("right", "right"))
         expect("saved address", address in registries.read_text(encoding="utf-8"), True)
 
 
-def check_unload(player, device):
-    """Cancel must leave the same mod playing."""
+def check_unload(player, device, kingdoms, prefix):
+    """Cancel leaves the mod playing. Confirming removes the player's choice."""
     client = player.client
-    hits.click_named(client, LIBRARY + "tab.active")
-    scroll(client)
-    activate(player, "active.unload", device)
+    select_tab(player, "active", device)
+    if device == "mouse":
+        scroll(client)
+    directions = ("right", "down", "down") if kingdoms else ("right", "right", "down")
+    activate(player, "active.unload", device, directions)
     expect("Unload asks first", "oa.prompt.switch" in listed(client), True)
-    hits.click_named(client, "oa.prompt.cancel")
+    activate(player, "oa.prompt.cancel", device)
     expect("Cancel keeps the mod", listed(client)[LIBRARY + "active.mod"]["text"], "Tak Ridge 1.0")
+    setting = f'"{prefix}mod-directory"'
+    expect("mod still chosen", setting in player.game.preferences.read_text(encoding="utf-8"), True)
+    if device != "mouse":
+        # The question hides the ring. The first direction brings it back on the tab.
+        stroke(player, device, "right")
+    activate(player, "active.unload", device, directions)
+    activate(player, "oa.prompt.switch", device, ("right",))
+    expect("mod cleared", setting in player.game.preferences.read_text(encoding="utf-8"), False)
 
 
 def run(native, registry, kingdoms, size, device, check_folders):
@@ -121,6 +227,8 @@ def run(native, registry, kingdoms, size, device, check_folders):
         home = Path(folder)
         mod = seed(home, False)
         user = mod.parents[1]
+        brain = BRAIN_MANIFEST.format(id=BRAIN, games='"tak-30bb", "ta-3.1c", "tak-ridge"')
+        (user / "Brains" / BRAIN / "oabrain.yaml").write_text(brain, encoding="utf-8")
         registries = user / "Registries.yaml"
         disabled_registries(registries)
         if not kingdoms:
@@ -134,18 +242,26 @@ def run(native, registry, kingdoms, size, device, check_folders):
             with closing(connect(game)) as client:
                 player = Player(client, game)
                 player.reach("mainmenu1" if kingdoms else "main_menu", [])
-                hits.click_named(client, "oa.button")
-                check_packages(player, kingdoms, prefix, user, device, kingdoms and check_folders)
+                open_library(player, device)
+                check_packages(player, kingdoms, user, device, check_folders)
                 check_forms(player, device, registry.state.base, registries)
-                check_unload(player, device)
+                check_unload(player, device, kingdoms, prefix)
                 client.ask("quit")
                 game.wait_end()
+                stored = game.preferences.read_text(encoding="utf-8")
+                expect("default brain saved", f'"open-annihilation.brain.default" "{BRAIN}"' in stored, True)
+                if not kingdoms:
+                    marker = "open-annihilation: would show folder "
+                    requests = [Path(line.split(marker)[1]) for line in game.lines if marker in line]
+                    expect("TA folders shown", requests, [user / kind / key for kind, key in FOLDERS])
         except Failure as error:
             game.take_output()
             raise Failure(f"{error}\n" + "\n".join(game.lines[-12:])) from error
         finally:
             game.stop()
-        print(f"{name} {size} {device}: Library actions passed")
+        folders = "four folders" if not kingdoms or check_folders else "folders untested"
+        print(f"{name} {size} {device}: {folders}, default brain, registry and mirror, "
+              "cancel and confirm unload passed")
 
 
 def main(native, tool, *options):

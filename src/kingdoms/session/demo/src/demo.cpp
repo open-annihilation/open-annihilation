@@ -240,6 +240,7 @@ Watch prepare_watch(const std::filesystem::path& path) {
     // An imported relay log does not say which mod was played.
     watch.names_mod = read.kind == recording::Kind::game && !read.relayed;
     watch.mod = read.mod;
+    watch.mutators = read.mutators;
     for (const auto& player : read.left) {
         const auto at = std::ranges::find(watch.seats, player.id, &WatchSeat::id);
         if (at == watch.seats.end())

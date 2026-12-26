@@ -793,7 +793,7 @@ if(BUILD_TESTING)
     add_executable(oa-kingdoms-app-oa-screens-test tests/oa_screens_test.cpp)
     target_include_directories(oa-kingdoms-app-oa-screens-test PRIVATE src)
     target_link_libraries(oa-kingdoms-app-oa-screens-test PRIVATE oa-kingdoms-app oa-ui-oa-layer oa-ui-first-run
-      oa-app-content
+      oa-app-content oa-netgame-http-fixture
       oa-ui-settings oa-ui-game-switch oa-ui-library oa-ui-kit oa-ui-engine-settings
       oa-app-automation-input oa-app-shell-user-folder oa-kingdoms-ui-language oa-kingdoms-platform
       oa-platform-preferences oa-data-languages oa-formats-gui oa-kingdoms-ui-screens-multiplayer

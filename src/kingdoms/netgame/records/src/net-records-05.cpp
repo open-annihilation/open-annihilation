@@ -345,7 +345,7 @@ net_send_feature_event(Session& s, uint32_t sender, const shared::FeatureEvent<f
 uint32_t net_send_script_call(
     Session& s, const KingdomsUnit& u, int16_t function, uint8_t count, std::array<uint32_t, 4> args
 ) {
-    if (!(s.game.send_enable & OA_KINGDOMS_SEND_ENABLE))
+    if (!(s.game.send_enable & OA_KINGDOMS_SEND_ENABLE) && !s.world.record_local)
         return 0;
     const shared::CobStart<script> record{
         u.slot_index, function, count, {args[0], args[1], args[2], args[3]}
@@ -356,7 +356,7 @@ uint32_t net_send_script_call(
 namespace {
 /// Only an occupied mirror suppresses a live unit's announcement.
 const KingdomsPlayer* announcing(Session& s, const KingdomsUnit& u) {
-    if (!(s.game.send_enable & OA_KINGDOMS_SEND_ENABLE))
+    if (!(s.game.send_enable & OA_KINGDOMS_SEND_ENABLE) && !s.world.record_local)
         return nullptr;
     const auto& p = owner(s, u);
     if ((p.occupied && p.status == mirrored) || !(u.flags & OA_KINGDOMS_UNIT_ALIVE))

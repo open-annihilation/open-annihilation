@@ -29,6 +29,13 @@ inline constexpr std::size_t chunk_limit = std::size_t{1} << 20;
 /// The most bytes one text of the header may hold.
 inline constexpr std::size_t text_limit = 1024;
 
+/// A skirmish uses seats as player ids. Playback reserves zero for system messages.
+/// @param seat an occupied seat in the skirmish
+/// @return the player id used by the file and by the playback session
+[[nodiscard]] constexpr uint8_t skirmish_id(uint8_t seat) noexcept {
+    return static_cast<uint8_t>(seat + 1);
+}
+
 /// What a chunk holds. A reader passes over a kind it does not know.
 enum class ChunkKind : uint8_t {
     player = 1,   ///< a player's network id and name
@@ -39,6 +46,7 @@ enum class ChunkKind : uint8_t {
     relayed = 6,  ///< a payload of a relay log, as the log held it
     end = 7,      ///< the recording was finished; nothing follows
     skirmish = 8, ///< one local player's record, without a network envelope
+    mutators = 9, ///< the seed followed by the canonical loadout of a skirmish
 };
 
 /// What the header says of the game.

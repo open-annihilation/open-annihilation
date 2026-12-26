@@ -687,8 +687,9 @@ FolderOpenerHooks recorded_folder_opener(std::vector<fs::path>& requests) noexce
     FolderOpenerHooks hooks{};
     hooks.context = &requests;
     hooks.open = [](void* context, const fs::path& folder) {
-        static_cast<std::vector<fs::path>*>(context)->push_back(folder);
-        return FolderOpening{true, {}, {}};
+        auto& opened = *static_cast<std::vector<fs::path>*>(context);
+        opened.push_back(folder);
+        return FolderOpening{true, {}, "would show folder " + to_utf8(opened.back())};
     };
     return hooks;
 }

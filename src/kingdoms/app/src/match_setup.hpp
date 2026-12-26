@@ -1000,6 +1000,8 @@ struct Setup {
     bool castle_whole{};
     /// OA_KINGDOMS_POINTER_CURSOR was 1 at setup: each pointer event names the cursor.
     bool pointer_cursor_report{};
+    /// With OA_KINGDOMS_COMBAT set to 1, report weapon scripts and projectile launches.
+    bool report_combat{};
     /// The cursor picture that report named last: its sequence and frame.
     std::string reported_cursor;
     int32_t reported_cursor_frame{-1};

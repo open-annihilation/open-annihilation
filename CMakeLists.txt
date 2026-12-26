@@ -2473,6 +2473,11 @@ if(OA_BUILD_PLATFORM)
           TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
           ENVIRONMENT "OA_GAME_DIR=${OA_GAME_DIR};OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
         oa_demo_installer_tests(native-games-choice-demo)
+        add_test(NAME native-games-default-brain COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_default_brain.py"
+          $<TARGET_FILE:oa-game>)
+        set_tests_properties(native-games-default-brain PROPERTIES TIMEOUT 180
+          ENVIRONMENT "OA_GAME_DIR=${OA_GAME_DIR};OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
         add_test(NAME native-games-library-actions COMMAND ${Python3_EXECUTABLE}
           "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_library_actions.py"
           $<TARGET_FILE:oa-game> $<TARGET_FILE:oa-tool>

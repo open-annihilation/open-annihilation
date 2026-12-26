@@ -15,6 +15,7 @@
 #include "oa/kingdoms/netgame/records.hpp"
 #include "oa/kingdoms/netgame/transport/condenser.hpp"
 #include "oa/kingdoms/netgame/transport/receive.hpp"
+#include "oa/kingdoms/sim/core/pool.hpp"
 #include "oa/kingdoms/sim/core/remote.hpp"
 #include "oa/kingdoms/sim/core/session.hpp"
 #include "oa/kingdoms/sim/map/footprint.hpp"
@@ -27,6 +28,7 @@
 #include "oa/platform/system.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cstdio>
 #include <cstdint>
@@ -34,6 +36,7 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -538,7 +541,12 @@ void field_rewrite(Rewrite& check, std::span<const uint8_t> record) {
     }
 }
 
-void note_record(Walk& walk, std::span<const uint8_t> record, uint32_t sequence) {
+void note_record(
+    Walk& walk,
+    std::span<const uint8_t> record,
+    uint32_t sequence,
+    std::optional<uint32_t> skirmish_tick = {}
+) {
     auto& read = *walk.read;
     if (record.empty()) {
         ++read.tails;
@@ -567,14 +575,14 @@ void note_record(Walk& walk, std::span<const uint8_t> record, uint32_t sequence)
     yielded.frame_at = walk.frames->frame_at;
     yielded.frame_size = walk.frames->frame_size;
     if (type == kUnitState && record.size() >= 7) {
-        yielded.tick = net::load_u32(record.data() + 3);
+        yielded.tick = skirmish_tick.value_or(net::load_u32(record.data() + 3));
         yielded.states_tick = true;
         remember_tick(walk, yielded.sender, yielded.tick);
         if (!walk.saw_tick || yielded.tick > walk.last_tick)
             walk.last_tick = yielded.tick;
         walk.saw_tick = true;
     } else {
-        yielded.tick = remembered_tick(walk, yielded.sender);
+        yielded.tick = skirmish_tick.value_or(remembered_tick(walk, yielded.sender));
     }
     auto& check = *walk.check;
     note_catalogue(check, record);
@@ -780,7 +788,32 @@ void walk_game(Walk& walk, std::span<const uint8_t> view) {
             }
             frames.sender = chunk.direction;
             frames.target = 0;
-            note_record(walk, payload, chunk.tick);
+            // The death notice embeds the live room's zero-based player id. Map
+            // it like the sender and player list, leaving the no-player id alone.
+            constexpr uint8_t death = 0x09;
+            if (payload.front() == death) {
+                sim::core::pool::KillRecord kill{};
+                if (payload.size() != sizeof kill) {
+                    fail(read, kIncomplete);
+                    return;
+                }
+                std::memcpy(&kill, payload.data(), sizeof kill);
+                if (kill.credit_word < OA_KINGDOMS_PLAYER_COUNT)
+                    kill.credit_word =
+                        game_file::skirmish_id(static_cast<uint8_t>(kill.credit_word));
+                const auto bytes = std::bit_cast<std::array<uint8_t, sizeof kill>>(kill);
+                note_record(walk, bytes, 0, chunk.tick);
+            } else {
+                note_record(walk, payload, 0, chunk.tick);
+            }
+        } else if (chunk.kind == mutators) {
+            if (!read.mutators.loadout.empty() || payload.size() <= sizeof(uint32_t)) {
+                fail(read, kIncomplete);
+                return;
+            }
+            read.mutators.seed = net::load_u32(payload.data());
+            const auto text = payload.subspan(sizeof(uint32_t));
+            read.mutators.loadout.assign(reinterpret_cast<const char*>(text.data()), text.size());
         } else if (chunk.kind == player) {
             name_player(read, payload);
         } else if (chunk.kind == left && payload.size() >= sizeof(uint32_t)) {

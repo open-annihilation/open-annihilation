@@ -94,7 +94,7 @@ start_watch(Runtime& runtime, std::unique_ptr<oa::kingdoms::session::demo::Watch
         runtime.profile.get(),
         {},
         runtime.mutators_folder,
-        true,
+        runtime.no_mutators,
         {},
         runtime.user_folder,
         watch->map,

@@ -6,8 +6,8 @@ add_library(oa-kingdoms-session-demo src/demo.cpp)
 add_library(oa::kingdoms::session::demo ALIAS oa-kingdoms-session-demo)
 target_include_directories(oa-kingdoms-session-demo PUBLIC include)
 target_link_libraries(oa-kingdoms-session-demo
-  PUBLIC oa-kingdoms-netgame-lobby
-  PRIVATE oa-kingdoms-session-recording oa-kingdoms-netgame-records oa-base-text oa-options)
+  PUBLIC oa-kingdoms-netgame-lobby oa-kingdoms-session-recording
+  PRIVATE oa-kingdoms-netgame-records oa-base-text oa-options)
 target_compile_features(oa-kingdoms-session-demo PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

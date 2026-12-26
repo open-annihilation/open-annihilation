@@ -776,6 +776,26 @@ void name_key_facts(library::Inputs& inputs) {
             name_works_with(inputs, installed.keys->works_with);
 }
 
+std::string preferred_brain(const oa::platform::preferences::Values& values) {
+    const auto found = values.find(std::string(settings::key::brain_default));
+    return found == values.end() ? std::string{} : found->second;
+}
+
+const data::brain_library::InstalledBrain* installed_default_brain(
+    const oa::platform::preferences::Values& values, const data::brain_library::Listing& installed
+) {
+    const auto id = preferred_brain(values);
+    return id.empty() ? nullptr : data::brain_library::find(installed, id);
+}
+
+bool choose_default_brain(oa::platform::preferences::Values& values, std::string_view id) {
+    const std::string key(settings::key::brain_default);
+    if (id.empty())
+        return values.erase(key) != 0;
+    values[key] = id;
+    return true;
+}
+
 void fill_key_preferences(
     library::Inputs& inputs,
     const std::map<std::string, std::string>& preferences,

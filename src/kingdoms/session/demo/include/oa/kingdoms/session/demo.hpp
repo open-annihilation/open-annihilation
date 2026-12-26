@@ -8,6 +8,7 @@
 #include "oa/kingdoms/core/game.h"
 #include "oa/kingdoms/core/net.hpp"
 #include "oa/kingdoms/netgame/lobby.hpp"
+#include "oa/kingdoms/session/recording.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -66,6 +67,7 @@ struct Watch {
     std::vector<Departure> departures;
     /// Mod the game was played with, when the file says so.
     std::string mod;
+    recording::MutatorSet mutators{}; ///< rules applied before loading the recorded units
     /// True when the file says which mod was played, or that none was.
     bool names_mod{};
     /// Every record in the file, including those from before the battle.

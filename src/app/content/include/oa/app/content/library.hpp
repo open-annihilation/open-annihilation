@@ -383,6 +383,25 @@ void name_brain_facts(ui::library::Inputs& inputs);
 /// @param[in,out] inputs the Library's inputs, listings and installed filled
 void name_key_facts(ui::library::Inputs& inputs);
 
+/// Reads the stored id even after the selected brain has been removed.
+/// Use installed_default_brain before assigning a new computer seat.
+/// @param values The shared profile.
+[[nodiscard]] std::string preferred_brain(const oa::platform::preferences::Values& values);
+
+/// Finds the preferred computer player, or null for built-in or missing.
+/// @param values The shared profile.
+/// @param installed The current listing of the player's Brains folder.
+[[nodiscard]] const data::brain_library::InstalledBrain* installed_default_brain(
+    const oa::platform::preferences::Values& values, const data::brain_library::Listing& installed
+);
+
+/// Stores the choice or clears it for the built-in player.
+/// @param values The shared profile.
+/// @param id An installed brain id, empty for built-in.
+/// @return Whether the profile needs saving.
+[[nodiscard]] bool
+choose_default_brain(oa::platform::preferences::Values& values, std::string_view id);
+
 /// Copies the layout preferences and the player's interface scheme into the
 /// inputs. The keyboard stays empty, which the picture reads as ANSI. A
 /// layout never writes the interface scheme.

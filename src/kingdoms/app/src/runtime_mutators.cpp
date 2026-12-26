@@ -63,10 +63,17 @@ std::string mount_match_mutators(
     }
     if (no_mutators)
         playing.clear();
-    else if (live != nullptr && live->resume) {
-        oa::data::save_bank::Bank* bank = live->resume->get();
-        const std::optional<std::string> saved = oa::data::saves::save_read_mutators(bank);
-        oa::data::save_bank::bank_open_account(bank, "Summary");
+    else if (setup.recorded || (live != nullptr && live->resume)) {
+        std::optional<std::string> saved;
+        if (setup.recorded) {
+            const auto& recorded = setup.recorded->watch().mutators;
+            saved = recorded.loadout;
+            seed = recorded.seed;
+        } else {
+            oa::data::save_bank::Bank* bank = live->resume->get();
+            saved = oa::data::saves::save_read_mutators(bank);
+            oa::data::save_bank::bank_open_account(bank, "Summary");
+        }
         playing.clear();
         if (saved && !saved->empty()) {
             std::string error;

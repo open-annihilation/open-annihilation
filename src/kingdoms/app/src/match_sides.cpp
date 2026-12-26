@@ -313,6 +313,9 @@ bool select_types(
         const auto kind = state.walk_state.spell_kind(behavior);
         if (kind == melee)
             return sim::combat::sim_launch_melee_shot(shot, unit, slot, state.announcements);
+        if (state.report_combat)
+            *state.report << "Projectile slot " << unit.slot_index << " at tick " << shot.tick
+                          << '\n';
         auto& assets = state.types.weapons.at(behavior - 1).assets;
         auto& weapon = state.weapons.at(behavior);
         if (!assets.weapon_art.empty())

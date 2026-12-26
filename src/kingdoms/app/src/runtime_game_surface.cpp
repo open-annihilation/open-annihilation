@@ -1747,8 +1747,7 @@ void OaScreens::Parts::read_library() {
         )
     );
     inputs.brain_lab_offered = false;
-    if (const auto saved = preferences.find(default_brain_key); saved != preferences.end())
-        inputs.default_brain = saved->second;
+    inputs.default_brain = content::preferred_brain(preferences);
     const auto& language = oa::data::languages::interface_language();
     inputs.language.tag = language.tag;
     if (language.tag != oa::data::languages::english().tag)
@@ -1875,12 +1874,9 @@ void OaScreens::Parts::switch_mod(library::Action action, const library::EntryId
 }
 
 void OaScreens::Parts::keep_brain(std::string_view id) {
-    if (id.empty())
-        preferences.erase(default_brain_key);
-    else
-        preferences[default_brain_key] = id;
     try {
-        write_preferences();
+        if (content::choose_default_brain(preferences, id))
+            write_preferences();
     } catch (const std::exception& failure) {
         read_preferences();
         show_failure(notice_of(std::string(interface_text("Use by default")), failure.what()));

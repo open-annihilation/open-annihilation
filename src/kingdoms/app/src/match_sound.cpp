@@ -399,6 +399,9 @@ int32_t start_unit_script(
         us::CallForm::arguments,
         immediate ? us::ScriptRun::immediate : us::ScriptRun::deferred
     );
+    if (setup.report_combat && std::string_view(name) == "FireWeapon")
+        *setup.report << "FireWeapon slot " << setup.slots[ref - 1].slot_index << " at tick "
+                      << setup.game.sim_tick << '\n';
     return status == us::ScriptCallStatus::started;
 }
 

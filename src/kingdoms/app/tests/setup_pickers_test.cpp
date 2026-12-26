@@ -524,8 +524,7 @@ int main() {
         auto& runtime = world.runtime;
         runtime.preferences_file = user / "preferences.conf";
         oa::platform::preferences::save(
-            *runtime.preferences_file,
-            {{"open-annihilation.kingdoms.brain.default", "ridge-walker"}}
+            *runtime.preferences_file, {{"open-annihilation.brain.default", "ridge-walker"}}
         );
         world.open_room();
         const auto& battle = *runtime.setup_battle;

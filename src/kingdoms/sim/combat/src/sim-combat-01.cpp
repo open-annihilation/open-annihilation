@@ -653,7 +653,7 @@ void net_send_projectile(
     );
     (void)core::commands::util_spend_if_covered(unit, cost);
 
-    if ((game.send_enable & OA_KINGDOMS_SEND_ENABLE) != 0 &&
+    if (((game.send_enable & OA_KINGDOMS_SEND_ENABLE) != 0 || env.units.record_local) &&
         static_cast<uint8_t>(need(calls.keep_shot, "keep_shot")(calls.context, behavior)) == 0) {
         const ProjectileNotice notice{
             shot_record,

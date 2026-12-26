@@ -157,8 +157,7 @@ writes its key only when that game has mutators. `--mutator` and a
 launch file never write them, and a game without mutators leaves them
 as they are. Absent, or text that cannot be read as that loadout, the
 setup has no set. Restore defaults does not erase them.
-`open-annihilation.brain.default` in Total Annihilation and
-`open-annihilation.kingdoms.brain.default` in Kingdoms hold the id of
+`open-annihilation.brain.default` is shared by both games. It holds the id of
 the brain the player uses as the default computer player. Absent, empty, or an id that is not
 installed, the built-in computer player is the default. Restore defaults
 does not erase it. USE BY DEFAULT writes it. Uninstalling that brain

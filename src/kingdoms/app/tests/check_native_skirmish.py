@@ -793,8 +793,8 @@ def contact(command, hover):
 
 def watch_recording(native, user, size, device):
     """Start the skirmish from the main menu's Replays tab with one input device."""
-    from check_native_fark import Player, automation, connect, hits, listed
-    from check_native_library_actions import LIBRARY, activate
+    from check_native_fark import Player, automation, connect
+    from check_native_library_actions import activate, open_library, select_row, select_tab
 
     with tempfile.TemporaryDirectory() as folder:
         game = automation.Game(
@@ -805,10 +805,9 @@ def watch_recording(native, user, size, device):
             with closing(connect(game)) as client:
                 player = Player(client, game)
                 player.reach("mainmenu1", [])
-                hits.click_named(client, "oa.button")
-                hits.click_named(client, LIBRARY + "tab.replays")
-                if LIBRARY + "details" in listed(client):
-                    activate(player, "details", device)
+                open_library(player, device)
+                select_tab(player, "replays", device)
+                select_row(player, device)
                 activate(player, "action.watch", device)
                 player.reach("battle")
                 client.send_raw(automation.encode({"id": client.next_id + 1, "op": "quit"}))
@@ -818,11 +817,90 @@ def watch_recording(native, user, size, device):
     print(f"Kingdoms {size} {device}: Watch opened the skirmish")
 
 
+def skirmish_chunks(data):
+    """Find the local records in a TKD file, skipping player names and other metadata."""
+    at = struct.unpack_from("<H", data, 6)[0]
+    while at < len(data):
+        if data[at] == 8:
+            yield at
+        at += 16 + struct.unpack_from("<I", data, at + 12)[0]
+
+
+def recorded_battle(command):
+    """Compare both players' kills and the actual weapon events on Inner Circle."""
+    from check_native_playback import WATCH_LISTED
+
+    # Select Inner Circle in the room. Follow the east road as in attack(),
+    # this time with the live camera and mouse. F4 shows the scores after the
+    # king kills an enemy unit and the opposing monarch kills him.
+    right, up, left = key(1073741903, 79), key(1073741906, 82), key(1073741904, 80)
+    start = fixed_start()
+    start.insert(3, scrolled(263, 305, -18))
+    play = start + [click(256, 185)] + [None] * 4650
+
+    def pan(frame, arrow, duration):
+        play[frame] = [arrow[0]]
+        play[frame + duration] = [arrow[1]]
+
+    pan(10, right, 63)
+    play[75] = click(256, 185)
+    pan(1300, up, 14)
+    play[1350] = click(256, 169)
+    pan(1640, right, 4)
+    pan(1646, up, 2)
+    play[1680] = click(256, 169)
+    pan(1750, up, 48)
+    play[1840] = click(256, 185)
+    pan(2870, up, 3)
+    pan(2876, left, 2)
+    play[2880] = key(1073741885, 61)
+    play[2920] = click(268, 280)
+    watch = [None] * 4650
+    for frame, events in WATCH_LISTED:
+        watch[frame - 1] = events
+
+    with tempfile.TemporaryDirectory() as folder:
+        home = Path(folder)
+        user = home / "player"
+        replay = user / "Recordings" / "default" / "battle.tkd"
+        game = [*command, "--user-folder", str(user)]
+        os.environ["OA_KINGDOMS_COMBAT"] = "1"
+        live = check(game, "fight on Inner Circle", play, None, "Terrain: Inner Circle,",
+                     "Defeat at tick ", extra=["--net-record", str(replay)], profile_home=home)
+        seen = check(game, "watch the fight", watch, None, "Recording ended at tick ",
+                     ordered=["OA screen oa_library", "Recorded battle at tick 1,"], profile_home=home)
+        del os.environ["OA_KINGDOMS_COMBAT"]
+        board = [line for line in live.splitlines() if line.startswith("Leader board at ")]
+        players = re.findall(r"\[(.*?) (\d+) (\d+) (\d+)\]", board[-1]) if board else []
+        if len(players) != 2 or any(kills != "1" or int(score) == 0 for _, kills, _, score in players):
+            sys.exit(f"Expected both players to score a kill on Inner Circle: {board}")
+        for name, kills, losses, score in players:
+            player = name.strip("()")
+            result = f"Recorded player {player} ended with {kills} kills, {losses} losses, score {score}."
+            if result not in seen:
+                sys.exit(f"Watch disagrees with {board[-1]}\n{seen}")
+            print(result)
+        data = replay.read_bytes()
+        records = {data[at + 16] for at in skirmish_chunks(data)}
+        for kind, label in ((0x0e, "script"), (0x0f, "aim"), (0x10, "fire"), (0x0b, "projectile")):
+            if kind not in records:
+                sys.exit(f"No {label} record in the skirmish.")
+        for event in ("FireWeapon", "Projectile"):
+            pattern = rf"^{event} slot (\d+) at tick (\d+)$"
+            fired = re.findall(pattern, live, re.M)
+            played = re.findall(pattern, seen, re.M)
+            if not fired or played != fired:
+                sys.exit(f"{event} live {fired}, watched {played}")
+            print(f"{event} matched all {len(fired)} launches, first slot {fired[0][0]} at tick {fired[0][1]}")
+
+
 def recording(command):
     """Watch a room's skirmish from the Library, with both monarchs on its map."""
     from battle_steps import without_seed
     from check_native_library_actions import INPUTS
     from check_native_playback import WATCH_LISTED, press_f1, STOP, click as press
+
+    recorded_battle(command)
 
     with tempfile.TemporaryDirectory() as folder:
         home = Path(folder)
@@ -866,9 +944,7 @@ def recording(command):
 
         # The first local record follows the player names. Zero is no player's seat.
         data = bytearray(replay.read_bytes())
-        at = struct.unpack_from("<H", data, 6)[0]
-        while data[at] != 8:
-            at += 16 + struct.unpack_from("<I", data, at + 12)[0]
+        at = next(skirmish_chunks(data))
         data[at + 1] = 0
         replay.write_bytes(data)
         check(game, "watch a recording with no sender", watch[:25], None,

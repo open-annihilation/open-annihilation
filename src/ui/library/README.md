@@ -267,7 +267,7 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
     the host the brain, which opens the Brain Lab setup with it in the
     first seat. The host's check loads
     the brain on the Library's worker and runs fits against the game being
-    played. It does not seat the brain. Use by default writes the game's
+    played. It does not seat the brain. Use by default writes the shared
     default brain preference, or erases it for the built-in player;
   - the facts Installed, Latest, Author, Size, Base, Games, Needs, Hacks, Rules,
     Graphics, Maps, Coverage and From, in a long and a short form. Graphics
@@ -446,7 +446,7 @@ app removes the folder (`Runtime::library_uninstall`,
   be switched on until it is back. For the default brain it adds, before
   that last paragraph, "It is your default computer player: new computer
   seats go back to the built-in player." The host uses this form. After
-  the folder is removed, uninstalling the default erases the game's
+  the folder is removed, uninstalling the default erases the shared
   default brain preference. The answer and the removal are
   unchanged.
 - `uninstall_notice(entry, step)` makes the notice for a package in use,

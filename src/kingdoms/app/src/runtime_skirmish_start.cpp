@@ -179,7 +179,8 @@ void finish_start(
         for (const auto& seat : state.game.players)
             if (seat.occupied)
                 players.push_back(
-                    {seat.index + 1u, {seat.name, strnlen(seat.name, sizeof seat.name)}}
+                    {session::recording::game_file::skirmish_id(seat.index),
+                     {seat.name, strnlen(seat.name, sizeof seat.name)}}
                 );
         const auto failure = state.recorder->open(
             {.map = map,
@@ -188,8 +189,10 @@ void finish_start(
              .mod = played_mod(runtime),
              .engine = OA_ENGINE_VERSION},
             players,
-            file
+            file,
+            {runtime.seed.value_or(1), state.mutator_loadout}
         );
+        state.env.record_local = failure.empty();
         state.recording_note = recording_notice(runtime, file, failure);
         if (!failure.empty()) {
             state.delivery.hooks.record_local = nullptr;
@@ -432,6 +435,7 @@ std::string check_match(
     setup->castle_whole = castle_whole;
     const auto pointer_flag = oa::platform::environment_value("OA_KINGDOMS_POINTER_CURSOR");
     setup->pointer_cursor_report = pointer_flag && *pointer_flag == "1";
+    setup->report_combat = oa::platform::environment_value("OA_KINGDOMS_COMBAT") == "1";
     if (!story && !lan && solo_rules)
         setup->rules = *solo_rules;
     if (story)
@@ -634,8 +638,8 @@ std::string check_match(
             return reason;
     }
     MutatorLayerHold layers{store};
-    // A recording is played with the installed units, whatever the run asks for.
-    const bool play_none = no_mutators || watch;
+    // Watch takes its rules from the file, including a game with no mutators.
+    const bool play_none = watch ? watch->mutators.loadout.empty() : no_mutators;
     if (const std::string mutator_reason = mount_match_mutators(
             store, *setup, mutators, mutators_folder, seed, live, layers.hold, play_none
         );

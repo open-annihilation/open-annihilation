@@ -6,6 +6,8 @@
 // it does reaches the other players.
 #pragma once
 
+#include "oa/kingdoms/session/recording.hpp"
+
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -15,10 +17,6 @@
 #include <string>
 #include <string_view>
 #include <vector>
-
-namespace oa::kingdoms::session::recording {
-struct NamedPlayer;
-} // namespace oa::kingdoms::session::recording
 
 namespace oa::kingdoms::session::recording::game_file {
 struct Chunk;
@@ -112,11 +110,13 @@ class Recorder {
     /// @param header what the file says of the game; the start time is filled in here
     /// @param players the players of the game
     /// @param file where the recording goes; its folder is made when missing
+    /// @param mutators the loadout actually applied when starting a skirmish
     /// @return why the file cannot be written, empty when it is open
     [[nodiscard]] std::string open(
         recording::game_file::Header header,
         std::span<const recording::NamedPlayer> players,
-        const std::filesystem::path& file
+        const std::filesystem::path& file,
+        const recording::MutatorSet& mutators = {}
     );
 
     /// Writes the last tick and closes the file.

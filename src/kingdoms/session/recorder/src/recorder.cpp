@@ -77,7 +77,7 @@ void Recorder::write(bool flush) {
 void Recorder::skirmish(uint32_t tick, uint8_t seat, std::span<const uint8_t> bytes) {
     put(
         {.kind = ChunkKind::skirmish,
-         .direction = static_cast<uint8_t>(seat + 1),
+         .direction = game_file::skirmish_id(seat),
          .tick = tick,
          .payload = bytes}
     );
@@ -125,8 +125,11 @@ void Recorder::input(uint32_t tick, const Input& input) {
 std::string Recorder::open(
     game_file::Header header,
     std::span<const recording::NamedPlayer> players,
-    const std::filesystem::path& file
+    const std::filesystem::path& file,
+    const recording::MutatorSet& mutators
 ) {
+    if (mutators.loadout.size() > game_file::chunk_limit - sizeof(uint32_t))
+        return "The mutator loadout is too large to record.";
     if (stopped_)
         return "The battle room stayed open too long.";
     std::error_code error;
@@ -144,6 +147,12 @@ std::string Recorder::open(
     for (const auto& player : players) {
         const auto payload = game_file::player_payload(player.id, player.name);
         game_file::put_chunk({.kind = ChunkKind::player, .payload = payload}, bytes);
+    }
+    if (!mutators.loadout.empty()) {
+        std::vector<uint8_t> payload(sizeof(uint32_t));
+        oa::base::bytes::store_le32(payload.data(), mutators.seed);
+        payload.insert(payload.end(), mutators.loadout.begin(), mutators.loadout.end());
+        game_file::put_chunk({.kind = ChunkKind::mutators, .payload = payload}, bytes);
     }
     pending_.insert(pending_.begin(), bytes.begin(), bytes.end());
     write(true);

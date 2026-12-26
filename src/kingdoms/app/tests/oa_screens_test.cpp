@@ -12,12 +12,15 @@
 #include "runtime.hpp"
 
 #include "oa/app/content/library.hpp"
+#include "oa/app/package_install/oamod.hpp"
 #include "oa/app/shell/user_folder.hpp"
+#include "oa/app/shell/web_address_opener.hpp"
 #include "oa/data/languages.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/kingdoms/app/menu_input.hpp"
 #include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/ui/language.hpp"
+#include "oa/netgame/http_fixture/server.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
@@ -557,24 +560,39 @@ void the_games_page_opens_the_atlas() {
         run.runtime.screen.height = height;
         run.screens.details = {"Kingdoms", "TA", true};
         const auto& probe = run.probe;
-        OA_CHECK(run.screens.open_settings());
-        OA_CHECK(probe.press("settings.nav.games"));
-        OA_CHECK(probe.press(button));
+        const auto focused = [&](std::string_view name) {
+            const auto* top = probe.layer().top();
+            const auto control = probe.control(name);
+            return top && control && top->interaction().focused == control->id;
+        };
+        // Navigate from the main menu with the pad before any pointer input.
+        OA_CHECK(probe.pad(PadButton::lb));
+        OA_CHECK(probe.pad(PadButton::a));
+        OA_CHECK(run.shows("oa_settings"));
+        for (int steps = 0; steps < 20 && !probe.control(button); ++steps)
+            OA_CHECK(probe.pad(PadButton::lb));
+        OA_CHECK(probe.control(button));
+        OA_CHECK(probe.pad(PadButton::right));
+        for (int steps = 0; steps < 6 && !focused(button); ++steps) {
+            // The short window enters the footer, then the top of the scrolled page.
+            const bool above = focused("settings.games.playing.open");
+            OA_CHECK(probe.pad(above ? PadButton::down : PadButton::up));
+        }
+        OA_CHECK(focused(button));
+        OA_CHECK(probe.pad(PadButton::a));
         OA_CHECK(fs::is_regular_file(page));
         OA_CHECK(requests == expected);
         requests.clear();
 
-        const auto focused = [&] {
-            const auto* top = probe.layer().top();
-            return top && top->interaction().focused == run.control(button).id;
-        };
-        for (size_t left = probe.list().controls.size(); left && !focused(); --left)
+        OA_CHECK(probe.key(keys::tab, true));
+        OA_CHECK(!focused(button));
+        for (size_t left = probe.list().controls.size(); left && !focused(button); --left)
             OA_CHECK(probe.key(keys::tab));
-        OA_CHECK(focused());
+        OA_CHECK(focused(button));
         OA_CHECK(probe.key(' '));
         OA_CHECK(requests == expected);
         requests.clear();
-        OA_CHECK(probe.pad(PadButton::a));
+        OA_CHECK(probe.press(button));
         OA_CHECK(requests == expected);
         OA_CHECK(run.shows("oa_settings"));
 
@@ -1378,12 +1396,52 @@ void settings_lists_the_librarys_mods() {
     settings::set_kingdoms_mod_choices({});
 }
 
-/// Dispatch each action with redraw clear so a fallthrough returns none.
-/// Check unavailable actions against the buttons and the host's capabilities.
+/// Offer a pair of mutators. A request for a download fails so Retry can
+/// ask again and Cancel can stop that second request before it answers.
+///
+/// @param server serves the list and receives download requests
+/// @param files the player's folder
+void offer_mutators(oa::netgame::http_fixture::Server& server, const fs::path& files) {
+    OA_CHECK(server.start(nullptr));
+    std::ofstream(files / "Registries.yaml")
+        << "disabled: [coreprime]\nregistries:\n  - id: ridge\n    name: Ridge\n"
+           "    url: "
+        << server.url("/registry.yaml") << "\n    catalogue: " << server.url("/catalogue.json")
+        << "\n    trusted-keys: []\n    downloads:\n      mode: tokens\n      api: "
+        << server.url("/api/v1")
+        << "\n      install-id: none\n    added: 2026-11-03\n    enabled: true\n";
+    const auto package = [](std::string id, char digit, std::string extra) {
+        const std::string hash(64, digit);
+        return R"({"kind":"oamut","id":")" + id + R"(","name":")" + id +
+               R"(","release":1,"version":"1.0","size":100,"supportedGames":["kingdoms"],)"
+               R"("works_with":["*"],"layers":["units"],"sha256":")" +
+               hash + R"(","file":"/v1/p/)" + hash + R"(.oamut",)" + extra + "}";
+    };
+    const std::string catalogue =
+        R"({"catalogue":1,"registry":"ridge","sequence":1,"generated":"2026-11-01T00:00:00Z",)"
+        R"("expires":"2027-11-01T00:00:00Z","keys":[],"packages":[)" +
+        package("tower", '1', R"("homepage":"https://example.org/tower")") + "," +
+        package("keep", '2', R"("requires":{"mutators":[{"id":"tower"}]})") + "]}";
+    server.serve_bytes("/catalogue.json", {catalogue.begin(), catalogue.end()}, "application/json");
+    server.handle("POST", "/api/v1/downloads", [](const auto&) {
+        oa::netgame::http_fixture::Reply refused;
+        refused.status = 403;
+        return refused;
+    });
+}
+
+/// Work each action with the package or recording that offers it. The two
+/// native checks named below exercise installs and Watch in the running game.
 void the_library_actions() {
     namespace layer = oa::ui::oa_layer;
     using library::Action;
-    Shell shell("oa-screens-actions", {});
+    namespace fixture = oa::netgame::http_fixture;
+    const std::string recording(oa::app::replays_record_preference);
+    fixture::Server server;
+    Shell shell(
+        "oa-screens-actions",
+        {{recording, "off"}, {"open-annihilation.kingdoms.developer-mode", "1"}}
+    );
     shell.hooks.show_language = [](void*, std::string_view choice) {
         languages::set_interface_language(nullptr, languages::chosen_language(choice, {}));
     };
@@ -1395,7 +1453,22 @@ void the_library_actions() {
            "description: A brain.\ntags: [classic]\nworks-with: [tak-30bb]\n"
            "levels:\n  - id: steady\n    name: Steady\n    difficulty: easy\nentry: brain.lua\n";
     std::ofstream(folder / "brain.lua") << "return {}\n";
-    std::ofstream(shell.files / "Registries.yaml") << "disabled: [coreprime]\n";
+    const auto mutator = shell.files / "Mutators" / "range";
+    fs::create_directories(mutator);
+    std::ofstream(mutator / "oamut.yaml")
+        << "oamut: 1\nid: range\nname: Range\nversion: \"1.0\"\nauthor: {name: Ada}\n"
+           "tags: [gameplay]\nworks-with: [tak-30bb]\nlayers: [units]\n";
+    std::ofstream(mutator / "mutator.lua") << "function mutate(ctx) return {} end\n";
+    // The mod has a prior release on disk and needs an expansion that is absent.
+    const auto mod = shell.files / "Mods" / "ridge";
+    fs::create_directories(mod / ".backup");
+    for (const auto& where : {mod, mod / ".backup"})
+        std::ofstream(where / "oamod.yaml")
+            << "oamod: 1\nid: ridge\nname: Ridge\nversion: \"" << (where == mod ? "2.0" : "1.0")
+            << "\"\ndescription: A mod.\nrequires: {base: tak-30bb, catalogue: 1}\n"
+               "supportedGames: [kingdoms]\nrequiredExpansions: [iron-plague]\n"
+               "author: {name: Ada}\npackaging: {revision: 1, date: 2026-10-04, packager: Ada}\n";
+    offer_mutators(server, shell.files);
     app::Launch launch;
     launch.headless = true;
     launch.data_folder = shell.folder / "data";
@@ -1408,10 +1481,81 @@ void the_library_actions() {
     auto& host = *static_cast<layer::LibraryHost*>(run.probe.layer().engine().library_host);
     auto& model = host.model;
     const library::EntryId brain{{}, library::Kind::brain, "steady"};
-    OA_CHECK(library::find_entry(model, brain));
+    const library::EntryId tower{"ridge", library::Kind::mutator, "tower"};
+    const library::EntryId keep{"ridge", library::Kind::mutator, "keep"};
+    const library::EntryId ridge{{}, library::Kind::mod, "ridge"};
+    const library::EntryId range{{}, library::Kind::mutator, "range"};
+    const auto* walker = library::find_entry(model, brain);
+    OA_CHECK(walker && walker->installed && walker->installed->brain);
+    const auto* longer = library::find_entry(model, range);
+    OA_CHECK(longer && longer->installed && longer->installed->mutator);
+    const auto* rules = library::find_entry(model, ridge);
+    OA_CHECK(
+        rules && rules->installed && rules->installed->version == "2.0" &&
+        rules->installed->required_expansions == std::vector<std::string>{"iron-plague"} &&
+        library::content_lines(model, *rules).blocks_play
+    );
+    const auto backup = oa::app::package_install::oamod::read_backup(mod);
+    OA_CHECK(backup && backup->id == "ridge" && backup->version == "1.0");
+    const auto replay_folder = run.runtime.user_folder / "Recordings" / "default";
+    fs::create_directories(replay_folder);
+    const std::string replay = "default/game.tkd";
+    std::ofstream(replay_folder / "game.tkd") << "not a demo";
+    const auto offered = [&](const library::EntryId& id, Action action) {
+        const auto* found = library::find_entry(model, id);
+        return found &&
+               std::ranges::any_of(library::entry_actions(model, *found), [&](const auto& button) {
+                   return button.action == action && button.enabled;
+               });
+    };
     const auto send = [&](library::ScreenResult result) {
         return host.perform(host.context, host, &result);
     };
+    const auto requests = [&](std::string_view path) {
+        return std::ranges::count(server.requests(), path, &fixture::LoggedRequest::target);
+    };
+    // Ask for the list before exercising any package actions. Only a press
+    // can cause a request in an unattended game.
+    OA_CHECK(requests("/catalogue.json") == 0);
+    send({.action = Action::check_now});
+    (void)run.screens.update();
+    OA_CHECK(requests("/catalogue.json") == 1);
+    OA_CHECK(offered(tower, Action::get));
+    OA_CHECK(offered(keep, Action::get_with));
+    send({.action = Action::get_with, .entry = keep});
+    OA_CHECK(run.probe.control("prompt.get-both"));
+    OA_CHECK(run.probe.key(keys::escape));
+    OA_CHECK(requests("/api/v1/downloads") == 0);
+    send({.action = Action::get, .entry = tower});
+    (void)run.screens.update();
+    OA_CHECK(requests("/api/v1/downloads") == 1);
+    OA_CHECK(offered(tower, Action::retry));
+    fixture::Reply delayed;
+    delayed.status = 403;
+    delayed.head_delay_ms = 10000;
+    server.override_next("/api/v1/downloads", delayed);
+    send({.action = Action::retry, .entry = tower});
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (requests("/api/v1/downloads") < 2 && std::chrono::steady_clock::now() < until)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    OA_CHECK(requests("/api/v1/downloads") == 2);
+    host.rebuild(host.context, host);
+    OA_CHECK(offered(tower, Action::cancel));
+    send({.action = Action::cancel, .entry = tower});
+    (void)run.screens.update();
+    OA_CHECK(model.inputs.queue.empty() && offered(tower, Action::get));
+
+    // Accept the same question. Both attempts reach the registry, the
+    // prerequisite first, even though the server refuses each download.
+    server.clear_log();
+    send({.action = Action::get_with, .entry = keep});
+    OA_CHECK(run.probe.press("prompt.get-both"));
+    (void)run.screens.update();
+    OA_CHECK(requests("/api/v1/downloads") == 2);
+    OA_CHECK(
+        model.inputs.queue.size() == 2 && model.inputs.queue.front().key == tower.key &&
+        model.inputs.queue.back().key == keep.key
+    );
     const auto hidden = [&](Action action) {
         for (const auto& entry : model.entries)
             for (const auto& button : library::entry_actions(model, entry))
@@ -1421,10 +1565,6 @@ void the_library_actions() {
         const auto action = static_cast<Action>(index);
         const auto& inputs = model.inputs;
         switch (action) {
-        case Action::details:
-        case Action::back:
-            // The screen handles these before the host sees a result.
-            break;
         case Action::roll_back:
         case Action::turn_on:
         case Action::check_with_mod:
@@ -1439,7 +1579,7 @@ void the_library_actions() {
             break;
         case Action::watch_from: {
             library::ReplayRow row;
-            row.replay.path = "default/game.tkd";
+            row.replay.path = replay;
             row.replay.watched_tick = 12;
             model.inputs.replays.rows = {row};
             library::land_on_replay(model, row.replay.path);
@@ -1477,13 +1617,13 @@ void the_library_actions() {
             break;
         case Action::use_by_default:
             OA_CHECK(send({.action = action, .entry = brain}) == layer::LayerAnswer::redraw);
-            OA_CHECK(shell.values()["open-annihilation.kingdoms.brain.default"] == "steady");
+            OA_CHECK(shell.values()[std::string(stored::brain_default)] == "steady");
             OA_CHECK(model.inputs.default_brain == "steady");
             OA_CHECK(
                 send({.action = action, .entry = library::built_in_brain_id()}) ==
                 layer::LayerAnswer::redraw
             );
-            OA_CHECK(!shell.values().contains("open-annihilation.kingdoms.brain.default"));
+            OA_CHECK(!shell.values().contains(std::string(stored::brain_default)));
             break;
         case Action::settings:
             OA_CHECK(send({.action = action}) == layer::LayerAnswer::redraw);
@@ -1508,40 +1648,87 @@ void the_library_actions() {
             OA_CHECK(run.probe.control("add-registry.url"));
             OA_CHECK(run.probe.key(keys::escape));
             break;
-        case Action::get:
-        case Action::update:
-        case Action::update_all:
-        case Action::cancel:
-        case Action::retry:
-        case Action::play_now:
-        case Action::switch_off:
-        case Action::homepage:
-        case Action::check_now:
-        case Action::add_mirror:
-        case Action::remove_registry:
-        case Action::set_registry:
-        case Action::refresh_registry:
-        case Action::uninstall:
-        case Action::get_with:
-        case Action::use_layout:
-        case Action::edit_keys:
-        case Action::watch_replay:
-        case Action::keep_replays:
-        case Action::open_replay_folder:
-        case Action::turn_on_recording:
-        case Action::open_replay_file:
-        case Action::delete_replays: {
-            const auto* before = run.probe.layer().top();
-            const auto answer = send({.action = action, .registry = "absent"});
-            if (answer != layer::LayerAnswer::redraw)
-                std::fprintf(stderr, "Unhandled Library action %d\n", index);
-            OA_CHECK(answer == layer::LayerAnswer::redraw);
-            if (run.probe.layer().top() != before)
-                OA_CHECK(run.probe.key(keys::escape));
+        case Action::homepage: {
+            OA_CHECK(offered(tower, action));
+            std::string opened;
+            const auto previous = oa::app::installed_web_address_opener();
+            oa::app::install_web_address_opener({&opened, [](void* context, const char* page) {
+                                                     *static_cast<std::string*>(context) = page;
+                                                     return true;
+                                                 }});
+            send({.action = action, .entry = tower});
+            oa::app::install_web_address_opener(previous);
+            OA_CHECK(opened == "https://example.org/tower");
             break;
         }
+        case Action::add_mirror:
+            send({.action = action, .registry = "ridge"});
+            OA_CHECK(run.probe.control("add-registry.name"));
+            OA_CHECK(run.probe.key(keys::escape));
+            break;
+        case Action::refresh_registry:
+            send({.action = action, .registry = "ridge"});
+            (void)run.screens.update();
+            OA_CHECK(requests("/catalogue.json") == 1);
+            break;
+        case Action::remove_registry:
+        case Action::set_registry:
+            // Done together below, after the last refresh.
+            break;
+        case Action::open_replay_folder:
+            send({.action = action, .replay = replay});
+            OA_CHECK(run.opened.size() == 2 && run.opened.back() == replay_folder);
+            break;
+        case Action::turn_on_recording:
+            OA_CHECK(shell.values()[recording] == "off");
+            send({.action = action});
+            OA_CHECK(shell.values()[recording] == "on" && inputs.replays.recording_on);
+            break;
+        case Action::delete_replays:
+            send({.action = action, .replays = {replay}});
+            OA_CHECK(run.probe.control("prompt.delete"));
+            OA_CHECK(run.probe.key(keys::escape));
+            OA_CHECK(fs::exists(replay_folder / "game.tkd"));
+            break;
+        case Action::get:
+        case Action::check_now:
+        case Action::get_with:
+        case Action::cancel:
+        case Action::retry:
+            // The loopback registry above saw each request in order.
+            break;
+        case Action::update:
+        case Action::update_all:
+            // native-kingdoms-library-registry checks each installed version.
+            break;
+        case Action::details:
+        case Action::back:
+        case Action::play_now:
+        case Action::switch_off:
+            // the_library_plays_a_package opens the card both ways and checks the shell calls.
+            break;
+        case Action::uninstall:
+            // uninstall_asks_first checks the request and the refusal.
+            break;
+        case Action::use_layout:
+        case Action::edit_keys:
+            // the_library_uses_a_layout checks the choice and opens the editor.
+            break;
+        case Action::watch_replay:
+        case Action::keep_replays:
+        case Action::open_replay_file:
+            // native-kingdoms-recordings imports, keeps and watches real files.
+            break;
         }
     }
+    const auto registry = [&] {
+        return std::ranges::find(model.inputs.registries, "ridge", &library::Registry::id);
+    };
+    OA_CHECK(registry() != model.inputs.registries.end() && registry()->on);
+    send({.action = Action::set_registry, .registry = "ridge", .registry_on = false});
+    OA_CHECK(registry() != model.inputs.registries.end() && !registry()->on);
+    send({.action = Action::remove_registry, .registry = "ridge"});
+    OA_CHECK(registry() == model.inputs.registries.end());
 }
 
 /// Play now and Switch off ask the shell and read the packages again, and the
@@ -1553,6 +1740,11 @@ void the_library_plays_a_package() {
     run.probe.click(544, 36);
     OA_CHECK(run.probe.press("library.tab.mods"));
     OA_CHECK(run.probe.press("library.row.ridge"));
+    OA_CHECK(run.probe.press("library.back"));
+    OA_CHECK(run.probe.control("library.row.ridge"));
+    OA_CHECK(!run.probe.control("library.action.play-now"));
+    OA_CHECK(run.probe.press("library.details"));
+    OA_CHECK(run.probe.control("library.back"));
     OA_CHECK(!run.probe.control("library.action.switch-off"));
     OA_CHECK(run.probe.press("library.action.play-now"));
     OA_CHECK(shelf.calls == 1 && shelf.action == library::Action::play_now);

@@ -225,6 +225,8 @@ struct UnitEnv {
     const MissionHeader* mission = nullptr;
     orders::IssueOrderHooks* activity = nullptr;
     UnitCalls calls{};
+    /// Local broadcasts also need combat records when a skirmish is being recorded.
+    bool record_local{};
 };
 
 /// Names the unit routines that have no body yet. Empty once the routines are written.

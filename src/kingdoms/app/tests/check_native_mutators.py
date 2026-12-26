@@ -47,6 +47,31 @@ LINE = re.compile(
 )
 
 
+def watch_skirmish(game, root, package):
+    """The recorded rules follow the skirmish through the Library's Watch button."""
+    from battle_steps import check
+    from check_native_playback import WATCH_LISTED
+    from check_native_skirmish import fixed_start
+
+    command = [game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute",
+               "--user-folder", str(root)]
+    replay = root / "Recordings" / "default" / "range.tkd"
+    changed = "Mutators: ARAKING weapon 1 range 40, first ARANGATE, ARAKING/ARAWALL priority 4"
+    check(command, "changed range", fixed_start() + [None] * 20, None, changed,
+          extra=["--seed", "7", "--mutator", "keep-range", "--net-record", str(replay)],
+          profile_home=root)
+    if not replay.is_file():
+        sys.exit("Missing skirmish recording")
+    watch = [None] * 30
+    for frame, events in WATCH_LISTED:
+        watch[frame - 1] = events
+    check(command, "recorded range", watch, None, changed, "Recorded battle at tick 1,",
+          profile_home=root)
+    package.rename(root / "removed")
+    check(command, "missing recorded mutator", watch, None, "keep-range", "is not an installed mutator",
+          without=["Recorded battle at tick"], profile_home=root)
+
+
 def main():
     """Run the named game and require the mutator line and the save."""
     if len(sys.argv) != 2:
@@ -96,6 +121,7 @@ def main():
             sys.exit(f"no save {save}\n{result.stdout}")
         if loadout.encode("utf-8") not in save.read_bytes():
             sys.exit("save does not hold the loadout")
+        watch_skirmish(game, root, package)
         print("kingdoms mutator", "keep-range")
 
 

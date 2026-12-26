@@ -39,6 +39,8 @@ asks for a `.tkd` file from anywhere on your computer and copies it into
 Watching takes one of the ten seats, so a recording with ten players cannot
 be watched. A recording is also refused, with the reason, if its map is not installed, if it
 was played with another mod, or if a newer version of Open Annihilation made it.
+For a skirmish, Watch restores the mutator loadout and seed used in the battle.
+If a required mutator is unavailable, Watch explains why the recording cannot play.
 
 **Keep** marks a recording, and the **Kept** filter lists those. **Delete replay**
 asks, then moves the file to the system's trash. Kingdoms never removes a
@@ -93,6 +95,13 @@ Chunks follow until the file ends:
 | 6, relayed | One payload of a relay log, unchanged |
 | 7, end | Nothing. The tick is the game's last. No chunk follows. |
 | 8, skirmish | One game record from the named seat, including its type byte, without a network envelope |
+| 9, mutators | The 32-bit seed followed by the canonical mutator loadout of a skirmish |
+
+A skirmish keeps each combat event at its own chunk tick, including aiming,
+firing and launching projectiles. The names and senders use player ids starting
+at 1. Death notices keep the original room's seat number starting at 0.
+Watch adds 1 to those numbers for kill credit and leaves the no-player value
+unchanged.
 
 A reader passes over a kind it does not know. A file without an end, or cut
 inside its last chunk, was left by a crash and plays as far as it goes.

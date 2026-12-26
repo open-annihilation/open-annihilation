@@ -38,7 +38,7 @@ struct Record {
     int seat{-1};
     /// Sequence at the start of the opened frame.
     uint32_t sequence{};
-    /// Tick carried by this unit-state record, or the sender's latest such tick.
+    /// Skirmish chunk tick, or in a network recording the sender's latest unit-state tick.
     uint32_t tick{};
     /// True when this record itself carries the tick.
     bool states_tick{};
@@ -70,6 +70,12 @@ struct DepartedPlayer {
     uint32_t tick{};
 };
 
+/// The inputs to the mutators that changed a recorded game's rules.
+struct MutatorSet {
+    uint32_t seed{1};    ///< seed used to apply the packages
+    std::string loadout; ///< canonical package ids, versions, digests and options
+};
+
 /// What a read of one captured file found.
 struct Read {
     Kind kind{Kind::unrecognized};
@@ -81,6 +87,7 @@ struct Read {
     std::string map;
     /// Mod a recorded game was played with. Empty for none and for any other file.
     std::string mod;
+    MutatorSet mutators{}; ///< empty for games without recorded mutators
     /// The relay's id for the game. Empty for a local network game and a packet capture.
     std::string game;
     /// True when the records came through Core Prime's relay log, imported or not.

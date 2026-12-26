@@ -20,6 +20,7 @@
 #include "package_paths.hpp"
 
 #include "oa/app/content/downloads.hpp"
+#include "oa/app/content/library.hpp"
 #include "oa/app/content/service.hpp"
 #include "oa/app/package_install.hpp"
 #include "oa/app/package_install/oamod.hpp"
@@ -374,12 +375,9 @@ void Runtime::library_uninstall(const library::EntryId& entry) {
         // Uninstalling the default computer player clears the preference, so
         // it does not keep naming a brain that is gone. The built-in player
         // is the default again.
-        if (entry.kind == library::Kind::brain) {
-            const auto stored =
-                preference_values_.find(std::string(oa::ui::engine_settings::key::brain_default));
-            if (stored != preference_values_.end() && stored->second == entry.key)
-                set_default_brain({});
-        }
+        if (entry.kind == library::Kind::brain &&
+            content::preferred_brain(preference_values_) == entry.key)
+            set_default_brain({});
         // Uninstalling the layout in use forgets every preference that names
         // it, so the next load plays OA default. Own-change folders stay.
         if (entry.kind == library::Kind::key_layout) {

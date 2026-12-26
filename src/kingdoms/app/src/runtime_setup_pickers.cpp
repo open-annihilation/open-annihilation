@@ -9,6 +9,8 @@
 
 #include "runtime_calls.hpp"
 
+#include "oa/app/content/library.hpp"
+#include "oa/app/content/updates.hpp"
 #include "oa/app/shell/engine_services.hpp"
 #include "oa/app/shell/game_surface.hpp"
 #include "oa/app/shell/picker_feeds.hpp"
@@ -169,10 +171,21 @@ bool room_setup_shown(Runtime& runtime, oa::app::SetupShown& shown) {
         pickers.default_brain.clear();
         if (room == BattleRoom::skirmish && runtime.preferences_file) {
             const auto values = oa::platform::preferences::load(*runtime.preferences_file);
-            const auto saved = values.find(default_brain_key);
-            if (saved != values.end() &&
-                oa::data::brain_library::find(pickers.installed, saved->second))
-                pickers.default_brain = saved->second;
+            if (const auto* brain =
+                    oa::app::content::installed_default_brain(values, pickers.installed)) {
+                oa::ui::library::Inputs inputs;
+                inputs.base_game = oa::data::mod_profile::kingdoms_base_game_id;
+                inputs.engine = oa::app::content::this_engine_rules().engine;
+                inputs.played = listed_mod(runtime);
+                if (!runtime.demo && iron_plague_installed(runtime))
+                    inputs.content.enabled.emplace_back(
+                        oa::platform::kingdoms().expansions.front().id
+                    );
+                const auto facts =
+                    oa::app::content::brain_facts_of(brain->manifest, brain->network_bytes);
+                if (oa::ui::library::brain_unfit_reason(inputs, facts).empty())
+                    pickers.default_brain = brain->manifest.id;
+            }
         }
     }
     shown.kind = room == BattleRoom::network ? picker::Setup::multiplayer : picker::Setup::skirmish;
