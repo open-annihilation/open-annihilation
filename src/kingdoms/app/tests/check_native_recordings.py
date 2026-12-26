@@ -14,11 +14,17 @@ Watch leaves no Library over the battle, and Stop watching comes back to the
 recording that played. A log the player keeps stays kept once it has become a
 recording. Delete asks first and moves the file to the trash.
 
+Export writes the recording as it is, into the player's folder, and marks it; a log is
+written as the recording it becomes, and the log's folder keeps the log alone. Watch from
+starts where a recording was left, with the units a Watch from its start has there, and a
+recording that has ended offers no place. The card offers nothing of Core Prime's.
+
 An empty list offers Open a replay file. The recording chosen in the system's dialog
 is copied into the folder and is in the list.
 """
 
 from concurrent.futures import ThreadPoolExecutor
+import json
 import os
 from pathlib import Path
 import re
@@ -46,9 +52,7 @@ from check_native_playback import (
 GAME_ROW = "abnar's terrace · Multiplayer · Join vs Host · 2:46 · "
 LOG_ROW = "Core Prime: game 513a65dedcef72, steve · Multiplayer · steve · 9:26 · "
 NEWER = "The recording was made by a newer version of Open Annihilation."
-# The card's buttons, and the question's Delete.
-KEEP = (180, 383)
-DELETE = (263, 383)
+# The question's Delete.
 CONFIRM = (371, 281)
 SECOND_ROW = (380, 276)
 # Noon today, so that This month lists every recording and no run crosses into
@@ -89,12 +93,16 @@ def recorded_today(source, version=None):
 
 
 class Check:
-    def __init__(self, command, home):
+    def __init__(self, command, home, window=None):
         self.command = command
         self.home = home
+        # A run with a window draws at its size, and a press waits for its workers.
+        self.shape = ["--resolution", window] if window else ["--headless-check"]
+        self.space = {"space": "window"} if window else {}
+        self.gap = 120 if window else 3
         self.profile = ["--preferences-file", str(native_offline.ensure(home / "preferences.conf"))]
 
-    def game(self, name, files, events, frames):
+    def game(self, name, files, events, frames, index=None, more=()):
         """Runs the game with files in a mod's folder; returns its report and that folder."""
         user = self.home / name
         folder = user / "Recordings" / "default"
@@ -103,9 +111,12 @@ class Check:
             (folder / file).write_bytes(data)
             made = NOON + 60 if file == "newer.tkd" else NOON
             os.utime(folder / file, (made, made))
+        if index is not None:
+            (folder.parent / ".replays").mkdir()
+            (folder.parent / ".replays" / "index.json").write_text(index, encoding="utf-8")
         done = run(
             self.command,
-            ["--headless-check", "--user-folder", str(user), *self.profile],
+            [*self.shape, *more, "--user-folder", str(user), *self.profile],
             self.home,
             frames=frames,
             script=steps(self.home / f"{name}.json", events),
@@ -113,6 +124,138 @@ class Check:
         if done.returncode:
             sys.exit(f"{name} exited {done.returncode}\n{done.stdout}\n{done.stderr}")
         return done.stdout, folder
+
+
+def press(check, name, files, events, control, **more):
+    """Adds a press on a control of the picture those events lead to."""
+    then = events[-1][0] + check.gap
+    out, _ = check.game(f"{name}-{len(events)}", files, events, then, **more)
+    return [*events, (then, [{**step, **check.space} for step in click(*middle(out, control))])]
+
+
+def opened_card(check, name, files, **more):
+    """The events that open the list and the card of its newest recording."""
+    out, _ = check.game(f"{name}-list", files, OPEN_RECORDINGS, 8 + check.gap, **more)
+    if "Dialog control library.details " not in out:
+        return OPEN_RECORDINGS
+    return press(check, name, files, OPEN_RECORDINGS, "library.details", **more)
+
+
+def check_export(check, name, files, saved_as, expected):
+    """Export writes the one kind of file there is, into the player's own folder."""
+    events = opened_card(check, name, files)
+    events = press(check, name, files, events, "library.action.export")
+    out, folder = check.game(f"{name}-form", files, events, events[-1][0] + check.gap)
+    size = len(expected)
+    unit = f"{size / 1024 / 1024:.1f} MB" if size >= 1024 * 1024 else f"{size // 1024} KB"
+    said = shown(out, "library.export.format") or ""
+    if not said.startswith("Open Annihilation replay (.tkd) · "):
+        sys.exit(f"{name}: the form offers {said!r} for {unit}\n{out}")
+    if "library.export.format.tad" in out or "library.export.oa-sectors" in out:
+        sys.exit(f"{name}: the form offers a .tad\n{out}")
+    if list(folder.parent.parent.glob("*.tkd")):
+        sys.exit(f"{name}: a file was written before Export was pressed")
+    events = press(check, name, files, events, "library.export.export")
+    out, folder = check.game(f"{name}-saved", files, events, events[-1][0] + 4 * check.gap)
+    user = folder.parent.parent
+    expect(out, "library.export.note", "Saved to ", name)
+    written = sorted(path.name for path in user.iterdir() if path.is_file() and path.suffix != ".conf")
+    if saved_as not in written or any(path.endswith(".part") for path in written):
+        sys.exit(f"{name}: Export wrote {written}, not {saved_as}\n{out}")
+    if (user / saved_as).read_bytes() != expected:
+        sys.exit(f"{name}: {saved_as} is not the recording\n{out}")
+    if sorted(path.name for path in folder.iterdir()) != sorted(files):
+        sys.exit(f"{name}: Export left {sorted(folder.iterdir())}")
+    if list((folder.parent / ".replays").glob("export-*")):
+        sys.exit(f"{name}: Export left a scratch file")
+    if not (folder.parent / ".replays" / "exported.json").exists():
+        sys.exit(f"{name}: the recording is not marked exported\n{out}")
+    for name_of in re.findall(r"^Dialog (?:control|value) (\S+)", out, re.MULTILINE):
+        if re.search(r"core-prime|sign-in|sign-out|share", name_of):
+            sys.exit(f"{name}: the page offers {name_of}\n{out}")
+
+
+def stops(out):
+    """The tick and the units each Stop watching of a run reported."""
+    found = re.findall(r"^Stopped at tick (\d+)\.\n((?:WATCH .*\n)*)", out, re.MULTILINE)
+    return [(int(tick), units) for tick, units in found]
+
+
+def check_watch_from(check, game):
+    """Watch from goes on where a recording was left, as a Watch that never stopped."""
+    files = {"hosts.tkd": game}
+    card = opened_card(check, "from", files)
+    if card is OPEN_RECORDINGS:
+        sys.exit("no card opened")
+    begun = press(check, "from", files, card, "library.action.watch")
+    at = begun[-1][0]
+    left = [*begun, (at + 400, press_f1()), (at + 405, click(*STOP))]
+    out, folder = check.game("from-left", files, left, at + 410)
+    index = (folder.parent / ".replays" / "index.json").read_text(encoding="utf-8")
+    ((tick, _),) = stops(out)
+    if json.loads(index)["replays"][0].get("watched_tick") != tick:
+        sys.exit(f"the place {tick} was not kept\n{index}\n{out}")
+    if shown(out, "library.action.watch-from") is None:
+        left = press(check, "from", files, left, "library.details")
+    out, _ = check.game("from-card", files, left, left[-1][0] + 4)
+    seconds = tick // 30
+    expect(out, "library.action.watch-from", f"Watch from {seconds // 60}:{seconds % 60:02}", "the card")
+    again = press(check, "from", files, left, "library.action.watch-from")
+    then = again[-1][0]
+    again += [(then + 200, press_f1()), (then + 205, click(*STOP))]
+    out, _ = check.game("from-again", files, again, then + 210)
+    require(out, [f"Recorded battle at tick {tick + 1},"], "Watch from")
+    _, (later, units) = stops(out)
+    if later <= tick or not units:
+        sys.exit(f"Watch from stopped at {later}\n{out}")
+    straight = [*begun, (at + 400 + later - tick, press_f1()), (at + 405 + later - tick, click(*STOP))]
+    out, _ = check.game("from-straight", files, straight, straight[-1][0] + 5)
+    if stops(out) != [(later, units)]:
+        sys.exit(f"at {later} Watch from has\n{units}\nand Watch has\n{stops(out)}")
+
+    # A place near the end is far away, and the end keeps none.
+    near = index.replace(f'"watched_tick":{tick}', '"watched_tick":4990').replace(
+        f'"watched_tick": {tick}', '"watched_tick": 4990'
+    )
+    ended = opened_card(check, "end", files, index=near)
+    ended = press(check, "end", files, ended, "library.action.watch-from", index=near)
+    then = ended[-1][0]
+    ended += [(then + 40, press_f1()), (then + 45, click(*STOP))]
+    out, folder = check.game("end", files, ended, then + 50, index=near)
+    require(out, ["Recorded battle at tick 4991,", "Recording ended at tick 5000,"], "the end")
+    index = json.loads((folder.parent / ".replays" / "index.json").read_text(encoding="utf-8"))
+    if "watched_tick" in index["replays"][0] or shown(out, "library.action.watch-from") is not None:
+        sys.exit(f"a recording that ended keeps a place\n{index}\n{out}")
+
+
+def check_pictures(check, name, game, log):
+    """A recording that names its map shows it, and a log, which does not, a plain tile."""
+    snapshot = check.home / f"{name}.ppm"
+    out, _ = check.game(
+        name,
+        {"hosts.tkd": game, "steve.cgr1": log},
+        OPEN_RECORDINGS,
+        600,  # the log is listed once it has been read
+        more=["--snapshot", str(snapshot)],
+    )
+    head, size, _, pixels = snapshot.read_bytes().split(b"\n", 3)
+    width = int(size.split()[0])
+    if head != b"P6":
+        sys.exit(f"{name}: the picture is a {head!r}")
+    last = out.rsplit("Dialog oa_library ", 1)[-1]
+    row = re.compile(r"^Dialog control (library\.row\.replay\.\d+) (\d+) (\d+) \d+ (\d+)$", re.MULTILINE)
+    seen = {}
+    for control, *place in row.findall(last):
+        left, top, high = map(int, place)
+        inside = range(high // 4, high * 3 // 4)
+        colours = set()
+        for y in inside:
+            for x in inside:
+                at = 3 * ((top + y) * width + left + x)
+                colours.add(pixels[at : at + 3])
+        seen[shown(out, control).startswith(GAME_ROW)] = len(colours)
+    if set(seen) != {True, False} or seen[True] < 16 or seen[False] != 1:
+        sys.exit(f"{name}: the tiles have {seen} colours\n{out}")
 
 
 def check_list(check, game, newer, log):
@@ -146,8 +289,6 @@ def check_watch(check, game, newer):
         (42, click(*DETAILS)),
     ]
     out, folder = check.game("watch", {"hosts.tkd": game, "newer.tkd": newer}, events, 47)
-    if " library.action.export " in out:
-        sys.exit(f"the card offers Export\n{out}")
     require(out, ["Terrain: abnar's terrace,", "Recorded battle at tick 1,", "Stop watching\n"], "watch")
     battle, after = out.split("Recorded battle at tick 1,", 1)[1].split("Stop watching\n", 1)
     if "oa_library" in battle:
@@ -164,8 +305,7 @@ def check_log(check, log):
     """A kept log becomes a kept recording of the same name and title."""
     opened, watch = WATCH_LISTED[:-1], WATCH_LISTED[-1][1]
     events = [
-        *opened,
-        (14, click(*KEEP)),
+        *press(check, "log-keep", {"steve.cgr1": log}, opened, "library.action.keep"),
         (17, watch),
         (33, press_f1()),
         (38, click(*STOP)),
@@ -189,7 +329,8 @@ def check_refused(check, newer):
     if "Recorded battle" in out or out.count(f"\n{NEWER}\n") != 1:
         sys.exit(f"Watch did not refuse it\n{out}")
 
-    asked = [*WATCH_LISTED[:-1], (14, click(*DELETE))]
+    files = {"newer.tkd": newer}
+    asked = press(check, "ask", files, WATCH_LISTED[:-1], "library.action.delete")
     out, folder = check.game("asked", {"newer.tkd": newer}, asked, 20)
     if not (folder / "newer.tkd").exists():
         sys.exit(f"Delete did not ask\n{out}")
@@ -253,6 +394,7 @@ def main(argv):
     home.mkdir(parents=True)
     os.environ["OA_NOTE_LIBRARY"] = "1"
     os.environ["XDG_DATA_HOME"] = str(home / "data")  # the trash
+    os.environ["XDG_CONFIG_HOME"] = str(home / "config")  # names no Downloads folder
     source = Path(__file__).resolve().parent / "data" / "original-hosts-game.tkd"
     relay = Path(os.environ["OA_KINGDOMS_CORPUS_DIR"]) / "relay" / "513a65dedcef72"
     game, newer = recorded_today(source), recorded_today(source, version=2)
@@ -265,10 +407,24 @@ def main(argv):
             pool.submit(check_log, check, log),
             pool.submit(check_refused, check, newer),
             pool.submit(check_opened, check, home, game, newer),
+            pool.submit(check_watch_from, check, game),
         ]
+        # Elsewhere the system's Downloads folder is the machine's own.
+        if sys.platform.startswith("linux"):
+            small, large = Check(command, home, "640x480"), Check(command, home, "1920x1080")
+            _, watched = check.game("made", {"steve.cgr1": log}, WATCH_LISTED, 24)
+            made = (watched / "steve.tkd").read_bytes()
+            title = "abnar's terrace.tkd"
+            parts += [
+                pool.submit(check_pictures, small, "pictures", game, log),
+                pool.submit(check_pictures, large, "pictures-large", game, log),
+                pool.submit(check_export, check, "export", {"hosts.tkd": game}, title, bytes(game)),
+                pool.submit(check_export, large, "export-large", {"hosts.tkd": game}, title, bytes(game)),
+                pool.submit(check_export, check, "export-log", {"steve.cgr1": log}, "steve.tkd", made),
+            ]
         for part in parts:
             part.result()
-    print("recordings check: listed, watched, kept, refused, deleted and opened in the Library")
+    print("recordings check: listed, watched, kept, exported, refused, deleted and opened in the Library")
     return 0
 
 

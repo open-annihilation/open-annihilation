@@ -84,10 +84,14 @@ KeyFilePick pick_file(SDL_Window* window, const FileQuestion& question) {
     (void)SDL_SetStringProperty(
         properties, SDL_PROP_FILE_DIALOG_TITLE_STRING, question.title.c_str()
     );
-    (void)SDL_SetPointerProperty(properties, SDL_PROP_FILE_DIALOG_FILTERS_POINTER, filters.data());
-    (void)SDL_SetNumberProperty(
-        properties, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, static_cast<Sint64>(filters.size())
-    );
+    if (!filters.empty()) {
+        (void)SDL_SetPointerProperty(
+            properties, SDL_PROP_FILE_DIALOG_FILTERS_POINTER, filters.data()
+        );
+        (void)SDL_SetNumberProperty(
+            properties, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, static_cast<Sint64>(filters.size())
+        );
+    }
     if (window != nullptr)
         (void)SDL_SetPointerProperty(properties, SDL_PROP_FILE_DIALOG_WINDOW_POINTER, window);
     (void)SDL_SetBooleanProperty(properties, SDL_PROP_FILE_DIALOG_MANY_BOOLEAN, false);
@@ -97,7 +101,9 @@ KeyFilePick pick_file(SDL_Window* window, const FileQuestion& question) {
             properties, SDL_PROP_FILE_DIALOG_LOCATION_STRING, location.c_str()
         );
     SDL_ShowFileDialogWithProperties(
-        question.save ? SDL_FILEDIALOG_SAVEFILE : SDL_FILEDIALOG_OPENFILE,
+        question.folder ? SDL_FILEDIALOG_OPENFOLDER
+        : question.save ? SDL_FILEDIALOG_SAVEFILE
+                        : SDL_FILEDIALOG_OPENFILE,
         dialog_chosen,
         &wait,
         properties

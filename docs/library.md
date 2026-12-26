@@ -381,8 +381,9 @@ folder for each mod, `Imported` and `Core Prime` included ([what a game
 writes there](replays.md#recording-a-game)). Every network game you play is
 kept there unless the setting `open-annihilation.replays.record` says `off`.
 In Kingdoms the tab lists [Kingdoms' own recordings](kingdoms/recordings.md),
-with **Watch**, **Keep**, **Delete replay** and **Open folder**. What follows
-about Core Prime, exporting and imported files is Total Annihilation's.
+with **Watch**, **Watch from**, **Export…**, **Keep**, **Delete replay** and
+**Open folder**. What follows about Core Prime and about packages a replay
+needs is Total Annihilation's.
 
 **On Core Prime.** A switch on the first row of either list chooses **On this
 computer** or **On Core Prime**. On Core Prime the filters are **Latest**,
@@ -538,7 +539,10 @@ are marked the card says how many. The buttons are:
   dialog says so, and while a file is written it names that file. It then
   says where, with **Show in folder**. A write that fails stays on the form
   and says why. Cancelling drops the file being written and keeps the ones
-  already finished. Chat is kept, and no export holds a network address.
+  already finished. Chat is kept, and no export of a `.oademo` or a `.tad`
+  holds a network address. Kingdoms writes one kind of file, a `.tkd`, so its
+  dialog names that kind and its size and has nothing to choose but the
+  folder.
 - **Keep**, or **Kept** while every marked replay is kept: keeps them, or
   stops keeping them. A replay you keep is kept until you delete it. An
   imported replay is kept already, as its card says, and has no Keep.

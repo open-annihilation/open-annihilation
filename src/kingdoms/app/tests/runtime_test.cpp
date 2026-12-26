@@ -3544,6 +3544,8 @@ void watching_reaches_the_battle() {
     // The list's Details, and Watch on the card.
     const auto details = click(458, 383);
     const auto watch = click(116, 383);
+    // Watch from stands beside it once a place is kept, and takes a second row.
+    const auto watch_again = click(116, 351);
     const std::pair<int, std::string> steps[] = {
         {5, click(518, 300)},
         {8, click(570, 60)},
@@ -3554,7 +3556,7 @@ void watching_reaches_the_battle() {
         {33, menu},
         {38, stop},
         {43, details},
-        {46, watch},
+        {46, watch_again},
         {66, menu},
         {71, stop},
         {76, escape},
@@ -3688,8 +3690,8 @@ void recordings_of_a_mod_are_listed() {
         for (const int frame : {14, 45})
             script += R"(, {"frame": )" + std::to_string(frame - 3) + R"(, "events": [)" +
                       click(458, 383) + R"(]}, {"frame": )" + std::to_string(frame) +
-                      R"(, "events": [)" + click(116, 383) + R"(]}, {"frame": )" +
-                      std::to_string(frame + 14) +
+                      R"(, "events": [)" + click(116, frame == 14 ? 383 : 351) +
+                      R"(]}, {"frame": )" + std::to_string(frame + 14) +
                       R"(, "events": [{"kind": "key_down", "key": "F1", "scancode": 58, )" +
                       R"("keycode": 1073741882}]}, {"frame": )" + std::to_string(frame + 19) +
                       R"(, "events": [)" + click(274, 139) + "]}";

@@ -42,6 +42,9 @@ the folder and clears a write that failed. `set_export_progress` and
 list, and `scroll_export_warnings` moves the warning page by the whole set
 that page showed. A warning taller than the room is shown as the lines that
 fit, ending with …, and its control keeps the whole sentence.
+An offer with `only_ending` is for a game that writes one kind of file: the
+dialog then names that kind and its size as text (`library.export.format`),
+with no choice of a kind, and `set_export_format` does nothing.
 `export_can_run` says whether Export takes a press. `export_oademo_bytes`
 and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
 `ui-library` (`tests/library_test.cpp`) tests that model. `ui-library-layout`

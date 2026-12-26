@@ -107,6 +107,7 @@
 #include "oa/platform/preferences/identity.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/engine_settings/escape.hpp"
+#include "oa/ui/replay_shelf/export.hpp"
 #include "oa/platform/system.hpp"
 
 #include <cstddef>
@@ -986,9 +987,17 @@ std::string ready_watch(
 /// Opens the battle that plays the readied recording.
 /// @param[in,out] runtime the run, which keeps the recording while its battle is open
 /// @param watch the recording
+/// @param from the tick it is shown from; nothing shows it from its start
 /// @return why the battle could not start, empty when it is on screen
-std::string
-start_watch(Runtime& runtime, std::unique_ptr<oa::kingdoms::session::demo::Watch> watch);
+std::string start_watch(
+    Runtime& runtime,
+    std::unique_ptr<oa::kingdoms::session::demo::Watch> watch,
+    std::optional<uint32_t> from = {}
+);
+
+/// Says how the Library's Export makes files of this game's recordings.
+/// @return the functions, which run on the export's worker, and the files' one ending
+oa::ui::replay_shelf::ExportMaker recording_export();
 
 /// Fills what the Library lists of a recording or a relay log. It reads the
 /// file alone, so it may run on the thread that reads the folder.
@@ -1004,8 +1013,11 @@ bool fill_kingdoms_recording(
 /// recording first.
 /// @param[in,out] runtime the run, whose menus wait under the battle
 /// @param path the recording or relay log
+/// @param from the tick it is shown from; nothing shows it from its start
 /// @return why the recording could not be played, empty when its battle is open
-std::string watch_recording(Runtime& runtime, const std::filesystem::path& path);
+std::string watch_recording(
+    Runtime& runtime, const std::filesystem::path& path, std::optional<uint32_t> from = {}
+);
 
 /// Opens the Library at Replays over the connection screen.
 /// @param context the run, as the session's owner

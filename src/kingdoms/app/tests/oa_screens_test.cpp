@@ -1643,9 +1643,10 @@ void the_library_actions() {
             model.inputs.replays.rows = {row};
             library::land_on_replay(model, row.replay.path);
             const auto buttons = library::replay_buttons(model);
-            OA_CHECK(!buttons.empty());
-            for (const auto& button : buttons)
-                OA_CHECK(button.action != action && button.action != Action::export_replays);
+            for (const Action wanted : {Action::watch_from, Action::export_replays})
+                OA_CHECK(std::ranges::any_of(buttons, [&](const auto& button) {
+                    return button.action == wanted && button.enabled;
+                }));
             break;
         }
         case Action::export_replays:
@@ -1655,7 +1656,10 @@ void the_library_actions() {
         case Action::export_browse_up:
         case Action::export_browse_open:
         case Action::export_browse_use:
-            OA_CHECK(!inputs.replays.export_offered);
+            // The form's own buttons are no buttons of the page.
+            OA_CHECK(inputs.replays.export_offered && !model.export_dialog.open);
+            if (action == Action::export_replays)
+                break;
             for (const auto& button : library::replay_buttons(model))
                 OA_CHECK(button.action != action);
             break;

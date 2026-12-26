@@ -231,6 +231,18 @@ int32_t copy_score_seats(
 
 } // namespace match_calls
 
+std::optional<WatchedPlace> watched_place(const LiveBattle& battle) {
+    if (!battle.state || !battle.state->recorded)
+        return {};
+    if (battle.run_ahead_to)
+        return WatchedPlace{*battle.run_ahead_to, false};
+    return WatchedPlace{battle.state->game.sim_tick, battle.state->recorded->ended()};
+}
+
+void watch_battle_from(LiveBattle& battle, uint32_t tick) {
+    battle.run_ahead_to = tick;
+}
+
 std::string watched_units(const LiveBattle& battle) {
     auto& state = *battle.state;
     std::ostringstream lines;
@@ -298,6 +310,15 @@ bool show_battle_picture(
     return true;
 }
 
+/// Says at which tick a battle stopped, and what it could not load.
+///
+/// @param state the match, whose `load_failure` is set
+/// @return the sentence
+std::string stopped_battle(const Setup& state) {
+    return "Battle stopped at tick " + std::to_string(state.game.sim_tick) + ": " +
+           std::string(state.load_failure) + ".";
+}
+
 } // namespace
 
 std::string
@@ -337,6 +358,14 @@ std::string step_battle(
             return frame_middle(live.display_frames);
         };
         ++battle.display_frames;
+    }
+    // The loading picture stays up while the recording runs to its place.
+    if (battle.run_ahead_to) {
+        run_recording_ahead(battle, fixed);
+        if (!state.load_failure.empty())
+            return stopped_battle(state);
+        if (battle.run_ahead_to)
+            return {};
     }
     const bool decided = game.finish_clock >= 0;
     // The battle plays on under "Victory" or "Defeat". Its own status pass closes it once the
@@ -413,8 +442,7 @@ std::string step_battle(
         tick::sim_pump_frame(game, state.clock, state.speed, input, records, state.hooks);
     }
     if (!state.load_failure.empty())
-        return "Battle stopped at tick " + std::to_string(game.sim_tick) + ": " +
-               std::string(state.load_failure) + ".";
+        return stopped_battle(state);
     if (!had_arrived && state.arrived) {
         std::ostringstream movement;
         report_move(state, movement);

@@ -1305,6 +1305,8 @@ struct Setup {
     std::vector<uint8_t> recorded_packet{};
     /// The battle follows the display's clock, and not one tick for each frame.
     bool display_clock{};
+    /// The speed a recording asked for while no display's clock was followed.
+    std::optional<uint8_t> recorded_speed{};
     /// Canonical loadout text recorded with a match save. Empty writes no account.
     std::string mutator_loadout;
     /// The mutators the match plays, which a saved match brings itself. Restart plays them again.
@@ -2114,6 +2116,13 @@ void fill_battle_issue_tables(Setup& active);
 /// Feeds the recording to the step that receives a network match's records.
 /// Nothing is sent: the recorded players are not there to answer.
 void bind_playback(Setup& setup);
+
+/// Runs a recording on towards `LiveBattle::run_ahead_to` without drawing it,
+/// and clears that tick once the battle is there or can go no further.
+/// @param[in,out] battle a battle that shows a recording and has not been drawn
+/// @param whole runs all of it now; else a tenth of a second's worth, so that
+///     the window goes on answering
+void run_recording_ahead(LiveBattle& battle, bool whole);
 
 // Defined in match_start.cpp.
 
@@ -3507,6 +3516,8 @@ struct LiveBattle {
     /// How the software frame's battlefield is held, for each copy of it.
     std::optional<BattleShown> shown{};
     uint32_t display_frames{};
+    /// The tick Watch from runs a recording to before its first picture, until it is there.
+    std::optional<uint32_t> run_ahead_to{};
     std::ostringstream report{};
     std::unique_ptr<Setup> state{};
     /// The map, players and rules of a skirmish that came from a save, for Restart.

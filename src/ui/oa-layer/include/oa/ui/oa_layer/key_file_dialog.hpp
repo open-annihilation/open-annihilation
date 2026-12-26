@@ -30,15 +30,16 @@ namespace oa::ui::oa_layer {
 ///     driver nobody watches, where no such program is named
 [[nodiscard]] bool key_file_dialog_unanswered(bool unattended, const SDL_Window* window);
 
-/// A question for one file.
+/// A question for one file, or for one folder.
 struct FileQuestion {
     std::string title{};                             ///< the dialog's title
     std::span<const SDL_DialogFileFilter> filters{}; ///< the kinds of file it lists
     std::filesystem::path start{};                   ///< the folder it opens in, or empty
     bool save{false};                                ///< it names a file to write
+    bool folder{false};                              ///< it asks for a folder, not a file
 };
 
-/// Asks the player for one file with the system's dialog, and waits for the
+/// Asks the player for one file or folder with the system's dialog, and waits for the
 /// answer.
 ///
 /// @param window the window the dialog belongs to, or null

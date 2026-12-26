@@ -5,21 +5,29 @@
 // hook. A scratch Recordings folder holds two made recordings. A scan and
 // a pump list both, save the index and leave nothing to read for timelines.
 // Keep writes kept.json. Delete takes a file, its row and its index entry.
-// A source with a reader lists that game's files and no other.
+// A source with a reader lists that game's files and no other. Export writes
+// that game's own kind of file, marks what it wrote and leaves nothing of a
+// write that was cancelled, and the place a Watch was left at is kept.
 
+#include "oa/ui/replay_shelf/export.hpp"
 #include "oa/ui/replay_shelf/replay_shelf.hpp"
 
 #include "oa/data/replays/replays.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/large_replay.hpp"
 #include "oa/test/scratch_directory.hpp"
+#include "oa/ui/library/export.hpp"
 #include "oa/ui/library/library.hpp"
+#include "oa/ui/library/screen.hpp"
 #include "oa/ui/oa_layer/library_screen.hpp"
 
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -195,6 +203,182 @@ void a_source_with_a_reader_lists_its_files(const fs::path& scratch) {
     OA_CHECK(beta != nullptr && beta->replay.title == title);
 }
 
+/// Reads a file's bytes.
+///
+/// @param file the file
+/// @return the bytes
+std::string bytes_of(const fs::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), {}};
+}
+
+/// Measures a file of the made game: its size, and nothing held.
+shelves::MeasuredExport measure_own(
+    shelves::Exports&,
+    uint64_t,
+    const fs::path& recordings,
+    const std::string& path,
+    const std::string& title,
+    const std::string&
+) {
+    shelves::MeasuredExport measured;
+    std::error_code failed;
+    measured.held.path = path;
+    measured.held.title = title;
+    measured.held.long_replay = true;
+    measured.held.oademo_bytes = fs::file_size(recordings / path, failed);
+    measured.held.ready = !failed;
+    measured.held.unreadable = static_cast<bool>(failed);
+    return measured;
+}
+
+/// Copies a file of the made game to the export's place.
+shelves::HeldExport write_own(shelves::Exports&, uint64_t, const shelves::ExportAsk& ask) {
+    shelves::HeldExport held;
+    held.path = ask.paths.front();
+    std::error_code failed;
+    held.written = fs::copy_file(ask.recordings / held.path, ask.partial, failed);
+    return held;
+}
+
+/// Writes half a file and stops, as a cancelled write does.
+shelves::HeldExport write_half(shelves::Exports&, uint64_t, const shelves::ExportAsk& ask) {
+    std::ofstream(ask.partial, std::ios::binary) << "half";
+    shelves::HeldExport held;
+    held.path = ask.paths.front();
+    held.title = ask.titles.front();
+    held.why = "it stopped";
+    return held;
+}
+
+/// Exports two files of a made game that writes one kind of file.
+///
+/// @param scratch a folder this test owns
+void a_game_exports_its_own_files(const fs::path& scratch) {
+    const fs::path recordings = scratch / "Exported by the game" / "Recordings";
+    const fs::path into = scratch / "Chosen";
+    fs::create_directories(into);
+    write_recording(recordings / "alpha.own", 3);
+    write_recording(recordings / "later" / "beta.own", 5);
+    std::string title = "A game of its own";
+    oa::ui::oa_layer::LibraryHost host;
+    shelves::Source source;
+    source.recordings = recordings;
+    source.reader.context = &title;
+    source.reader.endings = {".own"};
+    source.reader.fill = give_title;
+    int refills = 0;
+    shelves::ExportGame game;
+    game.maker = {measure_own, measure_own, write_own, ".own"};
+    game.refill = [&] { ++refills; };
+    game.unattended = true;
+    library::Library& model = host.model;
+    const auto press = [&](library::Action action) {
+        library::ScreenResult result;
+        result.action = action;
+        result.replays = {"alpha.own", "later/beta.own"};
+        return shelves::act_on_export(host, source, game, result);
+    };
+    const auto settle = [&](const auto& ended) {
+        for (int waits = 0; waits < most_waits && !ended(); ++waits) {
+            shelves::step_export(host, source, game);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        OA_CHECK(ended());
+    };
+    const auto ready = [&] { return library::export_can_run(model.export_dialog); };
+
+    OA_CHECK(shelves::scan(host, source));
+    for (int waits = 0; waits < most_waits && shelves::reading(host); ++waits) {
+        shelves::pump(host, source);
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    OA_CHECK(!press(library::Action::watch_replay));
+    OA_CHECK(!shelves::export_open(host));
+    OA_CHECK(press(library::Action::export_replays));
+    OA_CHECK(model.export_dialog.open && model.export_dialog.only_ending == ".own");
+    settle(ready);
+    // Nobody answers a dialog of this run, so the Library's own chooser opens.
+    library::set_export_folder(model, scratch.string(), "scratch", false);
+    OA_CHECK(press(library::Action::choose_export_folder));
+    OA_CHECK(model.export_dialog.browsing);
+    library::ScreenResult row;
+    row.action = library::Action::export_browse_open;
+    row.export_path = "Chosen";
+    OA_CHECK(shelves::act_on_export(host, source, game, row));
+    row.export_path = "..";
+    OA_CHECK(shelves::act_on_export(host, source, game, row));
+    OA_CHECK(press(library::Action::export_browse_use));
+    OA_CHECK(!model.export_dialog.browsing && model.export_dialog.folder == into.string());
+
+    // A write that stops leaves no part of its file, and says so.
+    game.maker.write = write_half;
+    OA_CHECK(press(library::Action::export_replays));
+    library::set_export_folder(model, into.string(), "Chosen", false);
+    settle(ready);
+    OA_CHECK(press(library::Action::run_export));
+    settle([&] { return !model.export_dialog.problem.empty(); });
+    OA_CHECK(fs::is_empty(into));
+
+    game.maker.write = write_own;
+    OA_CHECK(press(library::Action::export_replays));
+    library::set_export_folder(model, into.string(), "Chosen", false);
+    settle(ready);
+    OA_CHECK(press(library::Action::run_export));
+    settle([&] { return model.export_dialog.done; });
+    OA_CHECK(bytes_of(into / "alpha.own") == bytes_of(recordings / "alpha.own"));
+    OA_CHECK(bytes_of(into / "beta.own") == bytes_of(recordings / "later" / "beta.own"));
+    OA_CHECK(std::distance(fs::directory_iterator(into), {}) == 2);
+    OA_CHECK(refills == 2);
+    library::ReplayInputs shown;
+    shelves::fill(host, source, shown);
+    const library::ReplayRow* alpha = row_at(shown, "alpha.own");
+    OA_CHECK(alpha != nullptr && alpha->replay.exported);
+    library::close_export(model);
+    shelves::step_export(host, source, game);
+    OA_CHECK(!shelves::export_open(host) && !shelves::export_waits(host));
+}
+
+/// Keeps where a Watch was left, with the folder listed and before it is.
+///
+/// @param scratch a folder this test owns
+void a_place_is_kept_and_cleared(const fs::path& scratch) {
+    const fs::path recordings = scratch / "Watched";
+    write_recording(recordings / "beta.own", 5);
+    std::string title = "A game of its own";
+    shelves::Source source;
+    source.recordings = recordings;
+    source.reader.context = &title;
+    source.reader.endings = {".own"};
+    source.reader.fill = give_title;
+    OA_CHECK(shelves::path_below(recordings, recordings / "a" / "b.own") == "a/b.own");
+    OA_CHECK(!shelves::path_below(recordings, scratch / "b.own"));
+    const auto kept = [&]() -> std::optional<uint32_t> {
+        const replay_data::Index index = replay_data::load_index(recordings);
+        return index.replays.size() == 1 ? index.replays.front().watched_tick : std::nullopt;
+    };
+
+    // Nothing has listed the folder: the place goes into the index on disk.
+    oa::ui::oa_layer::LibraryHost host;
+    OA_CHECK(!shelves::store_watched_place(host, source, "beta.own", 420, false));
+    OA_CHECK(kept() == 420U);
+    OA_CHECK(shelves::scan(host, source));
+    for (int waits = 0; waits < most_waits && shelves::reading(host); ++waits) {
+        shelves::pump(host, source);
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    library::ReplayInputs shown;
+    shelves::fill(host, source, shown);
+    const library::ReplayRow* beta = row_at(shown, "beta.own");
+    OA_CHECK(beta != nullptr && beta->replay.watched_tick == 420U && beta->replay.title == title);
+    OA_CHECK(shelves::store_watched_place(host, source, "beta.own", 700, false));
+    OA_CHECK(kept() == 700U);
+    OA_CHECK(!shelves::store_watched_place(host, source, "beta.own", 700, false));
+    // One that played to its end begins at its start the next time.
+    OA_CHECK(shelves::store_watched_place(host, source, "beta.own", 900, true));
+    OA_CHECK(!kept());
+}
+
 } // namespace
 
 int main() {
@@ -206,6 +390,8 @@ int main() {
 #endif
     a_bare_host_lists_keeps_and_deletes(scratch);
     a_source_with_a_reader_lists_its_files(scratch);
+    a_game_exports_its_own_files(scratch);
+    a_place_is_kept_and_cleared(scratch);
     std::error_code ignored;
     fs::remove_all(scratch, ignored);
     return oa::test::check_exit_status();

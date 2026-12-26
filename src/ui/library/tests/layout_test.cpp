@@ -429,7 +429,7 @@ bool designed_name(const std::string& name) {
         "expansion\\.[a-z0-9-]+(\\.(get|cancel|retry))?)|"
         "add-registry|registries\\.(note|notice)|"
         "registry\\.[a-z0-9-]+(\\.(remove|add-mirror|key|refresh|address|refreshed))?|"
-        "export\\.(format\\.(oademo|tad)|oa-sectors(\\.(off|on))?|where|choose|export|cancel|"
+        "export\\.(format(\\.(oademo|tad))?|oa-sectors(\\.(off|on))?|where|choose|export|cancel|"
         "show-folder|close|note|block|up|use|more|previous|warnings\\.(more|previous)|"
         "folder\\.[a-z0-9-]+|warning\\.[0-9]+))"
         "|prompt\\.(use|cancel)"
@@ -8148,6 +8148,25 @@ void export_dialog_lays_out() {
         const kit::Control* confirm = fixture::named(list, "library.export.export");
         OA_CHECK(confirm != nullptr && confirm->enabled);
         OA_CHECK(export_button_style(list, "library.export.export") == kit::ButtonStyle::accent);
+
+        // A game with one kind of file names it, and nothing about a `.tad` shows.
+        lib::ExportOffer own = offer;
+        own.only_ending = ".tkd";
+        lib::open_export(library, own);
+        lib::set_export_format(library, lib::ExportFormat::tad);
+        list = check(library, "one-kind");
+        const kit::Control* kind = fixture::named(list, "library.export.format");
+        OA_CHECK(kind != nullptr && kind->text == "Open Annihilation replay (.tkd) · 492 KB");
+        OA_CHECK(fixture::named(list, "library.export.format.oademo") == nullptr);
+        OA_CHECK(fixture::named(list, "library.export.format.tad") == nullptr);
+        OA_CHECK(fixture::named(list, "library.export.oa-sectors") == nullptr);
+        confirm = fixture::named(list, "library.export.export");
+        OA_CHECK(confirm != nullptr && confirm->enabled);
+        lib::set_export_progress(library, 0, 1);
+        lib::set_export_byte_progress(library, 310U * 1024U, 492U * 1024U, false);
+        list = check(library, "one-kind-writing");
+        const kit::Control* writing = fixture::named(list, "library.export.note");
+        OA_CHECK(writing != nullptr && writing->text.find("Show Down.tkd") != std::string::npos);
 
         lib::ExportFile warned = ready_file();
         warned.names_cut = true;

@@ -417,6 +417,14 @@ void relay_logs_join(const Logs& logs, const fs::path& folder) {
     OA_CHECK(summary.length == heard.read.length);
     OA_CHECK(heard.read.last_tick != 0 && summary.end_tick == heard.read.last_tick);
 
+    // Written elsewhere it is the same recording, made whatever is there.
+    const auto elsewhere = folder / "elsewhere.tkd";
+    write_bytes(elsewhere, std::vector<uint8_t>{1, 2, 3});
+    const auto moved = recorder::import_relay_log(steve, kEngine, elsewhere);
+    OA_CHECK(moved.problem.empty() && moved.file == elsewhere && moved.logs == 2);
+    OA_CHECK(read_bytes(elsewhere) == read_bytes(made.file));
+    fs::remove(elsewhere);
+
     // The second time, the recording is used as it is.
     const auto again = recorder::import_relay_log(steve, kEngine);
     OA_CHECK(again.file == made.file && again.logs == 0);

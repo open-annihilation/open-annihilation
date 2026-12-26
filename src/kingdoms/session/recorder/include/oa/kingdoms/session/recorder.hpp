@@ -159,7 +159,13 @@ struct Import {
 ///
 /// @param log the relay log
 /// @param engine the version of Open Annihilation to name in the recording
+/// @param into where to write the recording instead of beside the log; it is made
+///     whatever is there. Empty writes it beside the log.
 /// @return the recording, or why there is none
-[[nodiscard]] Import import_relay_log(const std::filesystem::path& log, std::string_view engine);
+[[nodiscard]] Import import_relay_log(
+    const std::filesystem::path& log,
+    std::string_view engine,
+    const std::filesystem::path& into = {}
+);
 
 } // namespace oa::kingdoms::session::recorder

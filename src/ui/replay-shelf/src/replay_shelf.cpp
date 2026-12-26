@@ -711,6 +711,113 @@ void destroy_shelf(Shelf* shelf) noexcept {
 
 } // namespace
 
+std::optional<std::string> path_below(const fs::path& recordings, const fs::path& file) {
+    const fs::path relative = file.lexically_relative(recordings);
+    std::string path;
+    bool any = false;
+    for (const fs::path& part : relative) {
+        const std::string name = oa::platform::path_to_utf8(part);
+        if (name.empty() || name == "." || name == "..")
+            return std::nullopt;
+        if (any)
+            path.push_back('/');
+        path += name;
+        any = true;
+    }
+    if (!any)
+        return std::nullopt;
+    return path;
+}
+
+namespace {
+
+/// Writes where a replay was left onto one index entry. A missing entry is
+/// read from the file, so a later scan keeps the tick. A damaged index is
+/// not this function's concern: the caller does not hand one over.
+///
+/// @param index the index
+/// @param source the game's folder and its reader
+/// @param path the replay, below Recordings
+/// @param tick where it was left; nothing when it had finished
+/// @param finished the replay had finished, so an earlier tick is cleared
+/// @return true when an entry changed
+bool place_in_index(
+    replay_data::Index& index,
+    const Source& source,
+    const std::string& path,
+    const std::optional<uint32_t>& tick,
+    bool finished
+) {
+    bool found = false;
+    for (replay_data::Replay& replay : index.replays) {
+        if (replay.path != path)
+            continue;
+        found = true;
+        if (finished) {
+            if (!replay.watched_tick.has_value())
+                return false;
+            replay.watched_tick.reset();
+            return true;
+        }
+        if (!tick.has_value() || (replay.watched_tick.has_value() && *replay.watched_tick == *tick))
+            return false;
+        replay.watched_tick = *tick;
+        return true;
+    }
+    if (found || finished || !tick.has_value())
+        return false;
+    replay_data::Replay replay = replay_data::read_file(
+        source.recordings, path, source.reader.fill != nullptr ? &source.reader : nullptr
+    );
+    if (!replay.damage.empty())
+        return false;
+    replay.watched_tick = *tick;
+    index.replays.push_back(std::move(replay));
+    std::sort(
+        index.replays.begin(),
+        index.replays.end(),
+        [](const replay_data::Replay& earlier, const replay_data::Replay& later) {
+            return earlier.path < later.path;
+        }
+    );
+    return true;
+}
+
+} // namespace
+
+bool store_watched_place(
+    oa::ui::oa_layer::LibraryHost& host,
+    const Source& source,
+    const std::string& path,
+    const std::optional<uint32_t>& tick,
+    bool finished
+) {
+    const fs::path& folder = source.recordings;
+    if (folder.empty())
+        return false;
+    const auto save = [&](const replay_data::Index& index) {
+        if (!replay_data::save_index(folder, index))
+            log("the replays' index could not be saved");
+        else if (finished)
+            log("left " + path + " at the end");
+        else if (tick.has_value())
+            log("left " + path + " at " + std::to_string(*tick));
+    };
+    if (host.replays && host.replays->listed) {
+        if (!place_in_index(host.replays->index, source, path, tick, finished))
+            return false;
+        save(host.replays->index);
+        return true;
+    }
+    const replay_data::IndexRead read = replay_data::read_index(folder);
+    if (read.damaged)
+        return false;
+    replay_data::Index stored = read.index;
+    if (place_in_index(stored, source, path, tick, finished))
+        save(stored);
+    return false;
+}
+
 Shelf& shelf(oa::ui::oa_layer::LibraryHost& host) {
     if (!host.replays)
         host.replays = {new Shelf(), destroy_shelf};

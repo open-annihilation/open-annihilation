@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -26,6 +27,14 @@
 #include <vector>
 
 namespace oa::ui::replay_shelf {
+
+struct Exports;
+
+/// Stops an export's worker, joining it, removes the file it had not finished
+/// and frees the export (export.hpp).
+///
+/// @param exports the export; null frees nothing
+void destroy_exports(Exports* exports) noexcept;
 
 /// The Replays section's index, its marks and the worker that reads the folder.
 struct Shelf {
@@ -85,6 +94,8 @@ struct Shelf {
     /// Paths moved to the trash this start. A read that listed one before the
     /// move finished does not write it back into the index.
     std::vector<std::string> gone{};
+    /// Export, its dialog's folder and its own worker, made when Export first opens.
+    std::unique_ptr<Exports, void (*)(Exports*) noexcept> exports{nullptr, destroy_exports};
 };
 
 /// What a game says of one row once it has added what it knows.
@@ -246,6 +257,35 @@ void log(std::string_view line);
 /// @return the file; none for a path that leaves Recordings
 [[nodiscard]] std::optional<std::filesystem::path>
 replay_file(const std::filesystem::path& recordings, std::string_view path);
+
+/// The replay's path below Recordings, with '/' between folders.
+///
+/// @param recordings the Recordings folder
+/// @param file the replay
+/// @return that path; nothing when `file` is not inside the folder
+[[nodiscard]] std::optional<std::string>
+path_below(const std::filesystem::path& recordings, const std::filesystem::path& file);
+
+/// Keeps where a Watch was left, so that the card offers Watch from there.
+///
+/// The place goes into the shelf's index once a read has ended, and else
+/// into the index in the folder, which the next Library reads. A replay the
+/// index does not hold is read from its file. A damaged index in the folder
+/// is not written over.
+///
+/// @param host the Library's host
+/// @param source the game's folder and its reader
+/// @param path the replay, below Recordings
+/// @param tick where it was left; nothing when that is not known
+/// @param finished the replay had finished, so an earlier place is cleared
+/// @return true when the shelf's index changed: the caller fills the rows afterwards
+bool store_watched_place(
+    oa::ui::oa_layer::LibraryHost& host,
+    const Source& source,
+    const std::string& path,
+    const std::optional<uint32_t>& tick,
+    bool finished
+);
 
 /// The replays the section shows: the whole index once a read has ended, the
 /// rows read so far before.

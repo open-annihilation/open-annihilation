@@ -62,7 +62,7 @@ Annihilation, is in [src/totala/app](../../totala/app/README.md#the-oa-layer).
 - `oa/ui/oa_layer/key_file_dialog.hpp`: the system's file dialog for the key
   editor's Share and Import, whether anybody would answer it, and the
   keyboard's shape. Both games hand these to the editor's `KeyEditorHost`.
-  `pick_file` asks for any other file, by its own title and filters.
+  `pick_file` asks for any other file, by its own title and filters, or for a folder.
   SDL's `SDL_FILE_DIALOG_DRIVER` (`zenity` or `portal`, on Linux) names the
   program that asks, also for a run without a window.
 - `oa/ui/oa_layer/window_placement.hpp`: where the windows that move are kept,

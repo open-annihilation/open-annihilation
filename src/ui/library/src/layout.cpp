@@ -11234,6 +11234,8 @@ void add_export(Building& building, const Window& window) {
         return dialog.folder;
     };
     const bool several = dialog.files.size() > 1;
+    // A game with one kind of file has nothing to choose: the form names it.
+    const bool one_kind = !dialog.only_ending.empty();
     const std::string title =
         several
             ? filled(text, words::export_count, {{"count", std::to_string(dialog.files.size())}})
@@ -11400,8 +11402,10 @@ void add_export(Building& building, const Window& window) {
         const bool moving_one = dialog.exporting && !several && dialog.progress_bytes_total > 0;
         const auto writing_name = [&]() {
             std::string name = dialog.files.front().title;
-            const std::string extension =
-                dialog.format == ExportFormat::tad ? std::string(".tad") : std::string(".oademo");
+            const std::string extension = one_kind ? dialog.only_ending
+                                          : dialog.format == ExportFormat::tad
+                                              ? std::string(".tad")
+                                              : std::string(".oademo");
             const bool already =
                 name.size() >= extension.size() &&
                 name.compare(name.size() - extension.size(), extension.size(), extension) == 0;
@@ -11667,8 +11671,12 @@ void add_export(Building& building, const Window& window) {
                 choice.detail = wrapped(building, kit::FontRole::small, extra, inner, 0);
             return choice;
         };
+        std::string replay_name(shown(text, words::export_oademo));
+        if (constexpr std::string_view usual = ".oademo"; one_kind)
+            if (const std::size_t at = replay_name.find(usual); at != std::string::npos)
+                replay_name.replace(at, usual.size(), dialog.only_ending);
         const FormatChoice oademo_choice =
-            choice_of(std::string(shown(text, words::export_oademo)), measuring_size(true), true);
+            choice_of(std::move(replay_name), measuring_size(true), !one_kind);
         const FormatChoice tad_choice =
             choice_of(std::string(shown(text, words::export_tad)), measuring_size(false), false);
         const std::vector<std::string> oademo_about = wrapped(
@@ -11745,10 +11753,11 @@ void add_export(Building& building, const Window& window) {
                                 bool keep_where = true) {
             int32_t height =
                 pad + heading_height + gap + control + lines_height(oademo_choice.detail);
-            if (stage.about)
+            if (stage.about && !one_kind)
                 height += gap + lines_height(oademo_about);
-            height += gap + control + lines_height(tad_choice.detail);
-            if (stage.about)
+            if (!one_kind)
+                height += gap + control + lines_height(tad_choice.detail);
+            if (stage.about && !one_kind)
                 height += gap + lines_height(tad_about);
             if (show_bar)
                 height += gap + metrics.progress_bar_height;
@@ -11966,6 +11975,20 @@ void add_export(Building& building, const Window& window) {
         }
         cursor += gap;
 
+        const auto detail_lines = [&](const FormatChoice& choice) {
+            for (const std::string& detail_line : choice.detail) {
+                add_text(
+                    building,
+                    kit::FontRole::small,
+                    detail_line,
+                    {left, cursor, inner, line},
+                    kit::Align::left,
+                    kit::colour::hint,
+                    {}
+                );
+                cursor += line;
+            }
+        };
         const auto radio_row = [&](kit::ControlId id,
                                    std::string control_name,
                                    const FormatChoice& choice,
@@ -11987,18 +12010,31 @@ void add_export(Building& building, const Window& window) {
             added.text = choice.full;
             building.export_order.push_back(added.id);
             cursor += control;
-            for (const std::string& detail_line : choice.detail) {
-                add_text(
-                    building,
-                    kit::FontRole::small,
-                    detail_line,
-                    {left, cursor, inner, line},
-                    kit::Align::left,
-                    kit::colour::hint,
-                    {}
-                );
-                cursor += line;
-            }
+            detail_lines(choice);
+        };
+        // The one kind of file, named with its size and nothing to press.
+        const auto kind_row = [&](const FormatChoice& choice) {
+            const kit::Rect rect{left, cursor, inner, control};
+            add_text(
+                building,
+                kit::FontRole::regular,
+                choice.detail.empty() ? choice.full : choice.name,
+                rect,
+                kit::Align::left,
+                kit::colour::text,
+                {}
+            );
+            add_label(
+                building.overlay,
+                controls::export_format_oademo,
+                rect,
+                unique_name(building, named("export.format")),
+                choice.full,
+                {},
+                -1
+            );
+            cursor += control;
+            detail_lines(choice);
         };
         const auto about_lines = [&](const std::vector<std::string>& rows) {
             if (!about || rows.empty())
@@ -12017,21 +12053,25 @@ void add_export(Building& building, const Window& window) {
                 cursor += line;
             }
         };
-        radio_row(
-            controls::export_format_oademo,
-            "export.format.oademo",
-            oademo_choice,
-            dialog.format == ExportFormat::oademo
-        );
-        about_lines(oademo_about);
-        cursor += gap;
-        radio_row(
-            controls::export_format_tad,
-            "export.format.tad",
-            tad_choice,
-            dialog.format == ExportFormat::tad
-        );
-        about_lines(tad_about);
+        if (one_kind) {
+            kind_row(oademo_choice);
+        } else {
+            radio_row(
+                controls::export_format_oademo,
+                "export.format.oademo",
+                oademo_choice,
+                dialog.format == ExportFormat::oademo
+            );
+            about_lines(oademo_about);
+            cursor += gap;
+            radio_row(
+                controls::export_format_tad,
+                "export.format.tad",
+                tad_choice,
+                dialog.format == ExportFormat::tad
+            );
+            about_lines(tad_about);
+        }
         if (show_bar) {
             cursor += gap;
             const uint64_t whole = std::max(dialog.progress_bytes_total, uint64_t{1});

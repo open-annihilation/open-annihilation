@@ -36,6 +36,7 @@ class OaLayer;
 namespace oa::kingdoms::app {
 
 struct Runtime;
+struct WatchedPlace;
 
 /// Shows and stores a language chosen in the Library or the welcome tour.
 ///
@@ -179,6 +180,12 @@ class OaScreens {
     ///
     /// @return true when it opened
     bool open_settings();
+
+    /// Keeps where a recording was left, for the Library's Watch from.
+    ///
+    /// @param watched the recording
+    /// @param place where it stood; a finished one keeps no place
+    void left_recording(const std::filesystem::path& watched, const WatchedPlace& place);
 
     /// Opens the Library at Replays, with the player's recordings read again.
     ///

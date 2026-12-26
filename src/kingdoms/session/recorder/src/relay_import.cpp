@@ -116,12 +116,17 @@ logs_of_game(const std::filesystem::path& first, const std::string& game) {
 
 } // namespace
 
-Import import_relay_log(const std::filesystem::path& path, std::string_view engine) {
+Import import_relay_log(
+    const std::filesystem::path& path, std::string_view engine, const std::filesystem::path& into
+) {
     Import result;
-    auto file = path;
-    file.replace_extension(extension);
+    auto file = into;
+    if (file.empty()) {
+        file = path;
+        file.replace_extension(extension);
+    }
     std::error_code error;
-    if (std::filesystem::is_regular_file(file, error)) {
+    if (into.empty() && std::filesystem::is_regular_file(file, error)) {
         result.file = std::move(file);
         return result;
     }
@@ -227,7 +232,8 @@ Import import_relay_log(const std::filesystem::path& path, std::string_view engi
         std::filesystem::rename(partial, file, error);
     if (!written || error) {
         std::filesystem::remove(partial, error);
-        result.problem = "The recording could not be written beside the log.";
+        result.problem = into.empty() ? "The recording could not be written beside the log."
+                                      : "The recording could not be written.";
         return result;
     }
     result.file = std::move(file);

@@ -18,10 +18,13 @@
 #include "oa/netgame/transport/wire.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <optional>
 #include <span>
+#include <utility>
 
 namespace oa::kingdoms::app {
 
@@ -86,9 +89,46 @@ void play_recorded_tick(void* owner) {
         active.load_failure = "a recorded unit";
 }
 
+/// Plays on at the speed a recorded player set.
+///
+/// @param[in,out] active the match
+/// @param speed the speed
+void follow_recorded_speed(Setup& active, uint8_t speed) {
+    records::net_send_speed(active.delivery, active.speed, speed, false, speed_hooks(active));
+    *active.report << "Game speed " << active.speed.target << " at tick " << active.game.sim_tick
+                   << ".\n";
+}
+
 } // namespace
 
 namespace match_calls {
+
+void run_recording_ahead(LiveBattle& battle, bool whole) {
+    using std::chrono::steady_clock;
+    constexpr std::size_t ticks_a_step = 30;
+    // A window shows and answers between turns this long.
+    constexpr auto turn = std::chrono::milliseconds(100);
+    auto& state = *battle.state;
+    auto& game = state.game;
+    // The ticks go by as fast as they can: a recorded speed waits until they have.
+    const bool followed = std::exchange(state.display_clock, false);
+    const auto began = steady_clock::now();
+    bool moves = true;
+    while (moves && game.sim_tick < *battle.run_ahead_to) {
+        const std::size_t left = *battle.run_ahead_to - game.sim_tick;
+        moves =
+            advance_match(state, std::min(left, ticks_a_step), tick::ReplayOutput::simulation) != 0;
+        if (!whole && steady_clock::now() - began >= turn)
+            break;
+    }
+    state.display_clock = followed;
+    // A recording that has ended goes no further.
+    if (moves && game.sim_tick < *battle.run_ahead_to)
+        return;
+    battle.run_ahead_to.reset();
+    if (const auto speed = std::exchange(state.recorded_speed, {}); speed && followed)
+        follow_recorded_speed(state, *speed);
+}
 
 void fill_battle_issue_tables(Setup& active) {
     auto& view = active.battle;
@@ -143,11 +183,10 @@ void bind_playback(Setup& setup) {
     // that steps by frames or ticks has no such clock and stays at normal speed.
     events.speed = [](void* owner, uint8_t speed, int32_t) {
         auto& active = match(owner);
-        if (!active.display_clock)
-            return;
-        records::net_send_speed(active.delivery, active.speed, speed, false, speed_hooks(active));
-        *active.report << "Game speed " << active.speed.target << " at tick "
-                       << active.game.sim_tick << ".\n";
+        if (active.display_clock)
+            follow_recorded_speed(active, speed);
+        else
+            active.recorded_speed = speed;
     };
     events.state = [](void* owner, KingdomsPlayer& sender, std::span<const uint8_t> bytes) {
         auto& active = match(owner);

@@ -50,6 +50,24 @@ each call:
   Recordings on the same worker, ahead of a read. `import_sentence` is what
   the player is told of it.
 - `reading(host)` is true until a read has ended and `pump` took it.
+- `store_watched_place(host, source, path, tick, finished)` keeps where a
+  Watch was left, or clears it when the replay had ended.
+- `path_below(recordings, file)` is a file's path as the rows name it.
+
+## Export
+
+`export.hpp` runs the Library's Export dialog for either game: it measures
+each replay on a worker, asks for a folder, writes the files one at a time
+beside a `.part` name, marks them exported and tells the dialog. A game
+gives an `ExportGame` for each call:
+
+- `maker`: how its files are measured and written, and `only_ending` when it
+  writes one kind. The worker calls these, so they touch no runtime.
+- `refill`, `open_folder`, `window` and `unattended`: how the rows are filled
+  again, a folder is shown, whose dialog asks, and whether nobody answers.
+
+`act_on_export` takes the section's presses, `begin_export` opens the dialog
+on named replays, and `step_export` moves it on each frame.
 
 A game's remaining code uses the same helpers, so there is one of each:
 `log`, `replay_file`, `shown_rows`, `shown_replay`, `local_when`,
@@ -57,12 +75,14 @@ A game's remaining code uses the same helpers, so there is one of each:
 `mark_exported`, `move_one` and `drop_moved`.
 
 Total Annihilation's host (`src/totala/app/runtime_library_replays.cpp`) adapts
-this module and adds Watch, Export, the index pass, the maps' pictures and
-the packages a replay needs.
+this module and adds Watch, what an export writes, the index pass, the maps'
+pictures and the packages a replay needs. Kingdoms' (`src/kingdoms/app/src/runtime_game_surface.cpp`)
+adds Watch, what an export writes and the maps' pictures.
 
 ## Tests
 
 `ui-replay-shelf` (`tests/replay_shelf_test.cpp`) runs the shelf on a bare
 Library host with no game: a scratch Recordings folder of two recordings is
 listed, a replay is kept, and one is deleted. A second folder is listed
-through a game's own reader.
+through a game's own reader. A game that writes one kind of file exports two
+recordings into a folder, and a watched place is kept and cleared.

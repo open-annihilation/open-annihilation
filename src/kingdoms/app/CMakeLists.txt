@@ -2282,7 +2282,8 @@ Ticks run: 200 of 200.
         oa_kingdoms_corpus_tests(native-kingdoms-playback-missing-map)
       endif()
       # The connection screen's Recordings button opens the Library's replays: what they
-      # say of a recording, watching one and coming back to it, Keep and Delete.
+      # say of a recording, watching one and coming back to it, Watch from, Export, Keep and
+      # Delete.
       oa_add_kingdoms_native_check(native-kingdoms-recordings ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_recordings.py"
         --home "${oa_setup_path}-recordings-home" ${oa_kingdoms_window}

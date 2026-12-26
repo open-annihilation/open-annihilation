@@ -20,6 +20,7 @@ void open_export(Library& library, ExportOffer offer) {
     dialog.folder_label = std::move(offer.folder_label);
     dialog.folder_is_downloads = offer.folder_is_downloads;
     dialog.problem = std::move(offer.problem);
+    dialog.only_ending = std::move(offer.only_ending);
     library.export_dialog = std::move(dialog);
 }
 
@@ -28,6 +29,8 @@ void close_export(Library& library) {
 }
 
 void set_export_format(Library& library, ExportFormat format) {
+    if (!library.export_dialog.only_ending.empty())
+        return;
     library.export_dialog.format = format;
     library.export_dialog.warning_first = 0;
     library.export_dialog.warning_span = 0;

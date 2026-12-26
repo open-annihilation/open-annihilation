@@ -57,6 +57,10 @@ namespace oa::ui::replay_shelf {
 /// what it adds to a row. Defined in oa/ui/replay_shelf/replay_shelf.hpp.
 struct Source;
 
+/// What a game gives the shared export: how its files are made, and its
+/// window and folders. Defined in oa/ui/replay_shelf/export.hpp.
+struct ExportGame;
+
 } // namespace oa::ui::replay_shelf
 
 namespace oa::app {
@@ -1182,33 +1186,11 @@ struct Runtime::LibraryHost {
     /// @return false when the worker could not start, and the check is then dropped
     bool hand_to_worker(MutatorCheck prepared);
 
-    /// Opens Export on the replays named, or on an empty offer. The dialog
-    /// opens before anything is read. A replay that cannot be read is marked
-    /// on the dialog, and is not offered as a write that failed.
+    /// What the shared export needs of this game, for one call.
     ///
     /// @param runtime the runtime
-    /// @param paths the replays, below Recordings
-    void begin_export(Runtime& runtime, std::vector<std::string> paths);
-
-    /// Services an export: takes a measurement, then writes the next chunk
-    /// after the hold. Closing the dialog drops the partial file and keeps
-    /// what was already renamed into place.
-    ///
-    /// @param runtime the runtime
-    /// @return true when the dialog changed
-    bool step_replay_export(Runtime& runtime);
-
-    /// Lists a folder in Export's chooser. A path that is not a directory
-    /// lists Downloads, or the player's own folder when the system names none.
-    ///
-    /// @param runtime the runtime
-    /// @param folder the folder to list; empty lists Downloads
-    void open_export_listing(Runtime& runtime, const std::filesystem::path& folder);
-
-    /// Starts writing the dialog's files from the bytes already measured.
-    /// The first chunk waits two pumps. A format that is not held yet is
-    /// measured again, and files already written are left where they are.
-    void start_export_job();
+    /// @return how its files are made, and its window and folders
+    oa::ui::replay_shelf::ExportGame export_game(Runtime& runtime);
 };
 
 // The readers of an installed package's facts and of a catalogue entry's are

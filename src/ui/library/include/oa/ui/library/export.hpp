@@ -76,12 +76,18 @@ struct ExportOffer {
     bool folder_is_downloads{};
     /// Why nothing can be written, already looked up. Empty when the offer stands.
     std::string problem{};
+    /// The ending of the one kind of file this game writes, with its dot. Its
+    /// size is each file's `oademo_bytes`. Empty offers `.oademo` and `.tad`.
+    std::string only_ending{};
 };
 
 /// The Export dialog.
 struct ExportDialog {
     /// The dialog is open over the Library.
     bool open{};
+    /// The ending of the one kind of file this game writes, with its dot.
+    /// The form then names that file and has no format to choose.
+    std::string only_ending{};
     /// The replays it writes, one file each.
     std::vector<ExportFile> files{};
     /// Which file. A `.oademo` until the player chooses otherwise.
@@ -143,7 +149,7 @@ void open_export(Library& library, ExportOffer offer);
 /// @param[in,out] library the Library
 void close_export(Library& library);
 
-/// Chooses which file the export writes.
+/// Chooses which file the export writes. A game with one kind of file has no choice.
 ///
 /// @param[in,out] library the Library
 /// @param format a `.oademo` or a `.tad`

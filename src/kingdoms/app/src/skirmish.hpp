@@ -215,6 +215,23 @@ void close_battle_menu(LiveBattle& battle, std::vector<std::string>& messages);
 /// @return the record, or null before the battle has loaded
 [[nodiscard]] const KingdomsGame* battle_game(const LiveBattle& battle);
 
+/// Where a battle that shows a recording stands.
+struct WatchedPlace {
+    uint32_t tick{};
+    bool finished{}; ///< the recording has played to its end
+};
+
+/// Returns how far a watched recording has come.
+/// @param battle active battle
+/// @return the place, or nothing for a battle that shows no recording
+[[nodiscard]] std::optional<WatchedPlace> watched_place(const LiveBattle& battle);
+
+/// Has a battle that is about to show a recording begin part way through it.
+/// The ticks before that place are played without a picture.
+/// @param[in,out] battle a battle that has not been drawn yet
+/// @param tick where it begins
+void watch_battle_from(LiveBattle& battle, uint32_t tick);
+
 /// Returns the speed the player set for the match.
 /// @param battle active battle
 /// @return the speed, or 0 before the battle has loaded

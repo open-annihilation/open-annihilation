@@ -6,7 +6,11 @@
 
 #include "runtime_calls.hpp"
 
+#include <system_error>
+
 namespace oa::kingdoms::app {
+
+namespace replay_shelf = oa::ui::replay_shelf;
 
 namespace runtime_calls {
 
@@ -65,8 +69,11 @@ std::string ready_watch(
     return {};
 }
 
-std::string
-start_watch(Runtime& runtime, std::unique_ptr<oa::kingdoms::session::demo::Watch> watch) {
+std::string start_watch(
+    Runtime& runtime,
+    std::unique_ptr<oa::kingdoms::session::demo::Watch> watch,
+    std::optional<uint32_t> from
+) {
     release_menu_pictures(runtime);
     auto battle = begin_battle(runtime.options, true, live_pace(runtime));
     std::string report;
@@ -108,10 +115,142 @@ start_watch(Runtime& runtime, std::unique_ptr<oa::kingdoms::session::demo::Watch
         return problem;
     if (!runtime.match_completed)
         return "The recorded battle did not start.";
+    if (from)
+        watch_battle_from(*battle, *from);
     runtime.watch = std::move(watch);
     enter_battle(runtime, std::move(battle));
     runtime.oa_screens->open_menu(battle_parent(runtime));
     return {};
+}
+
+namespace {
+
+/// Bytes of a recording copied before the export's dialog hears of them.
+constexpr std::size_t export_piece_bytes = 256U * 1024U;
+
+/// Tells whether a file is a log of Core Prime's relay.
+///
+/// @param file the recording
+/// @return true when it is made into a recording first
+bool relay_log(const std::filesystem::path& file) {
+    return file.extension() == ".cgr1";
+}
+
+/// Reads the size of the file an export writes. A relay log is made into a
+/// recording to learn it, in the folder the index is in, and that is removed.
+///
+/// @param exports the export
+/// @param generation the measurement
+/// @param recordings the Recordings folder
+/// @param path the recording, below Recordings
+/// @param title the name the file is given
+/// @param timeline unused: these recordings carry none
+/// @return the measurement
+replay_shelf::MeasuredExport measure_recording(
+    replay_shelf::Exports& exports,
+    uint64_t generation,
+    const std::filesystem::path& recordings,
+    const std::string& path,
+    const std::string& title,
+    [[maybe_unused]] const std::string& timeline
+) {
+    replay_shelf::MeasuredExport measured;
+    auto& held = measured.held;
+    held.path = path;
+    held.title = title;
+    held.long_replay = true;
+    std::error_code failed;
+    if (const auto file = replay_shelf::replay_file(recordings, path)) {
+        held.long_file = *file;
+        if (relay_log(*file)) {
+            const auto made = oa::kingdoms::session::recorder::import_relay_log(
+                *file,
+                OA_ENGINE_VERSION,
+                recordings / std::string(oa::data::replays::replays_folder_name) /
+                    ("export-" + std::to_string(generation) + ".tkd")
+            );
+            held.why = made.problem;
+            if (held.why.empty()) {
+                held.oademo_bytes = std::filesystem::file_size(made.file, failed);
+                std::error_code left;
+                std::filesystem::remove(made.file, left);
+            }
+        } else {
+            held.oademo_bytes = std::filesystem::file_size(*file, failed);
+        }
+    } else {
+        held.why = "the file could not be read";
+    }
+    if (failed) {
+        held.oademo_bytes = 0;
+        held.why = failed.message();
+    }
+    measured.cancelled = replay_shelf::export_stopped(exports, generation);
+    held.ready = held.oademo_bytes > 0;
+    held.unreadable = !held.ready;
+    return measured;
+}
+
+/// Copies a recording to the export's file as it is, or makes a relay log's
+/// recording there.
+///
+/// @param exports the export
+/// @param generation the write
+/// @param ask what to write and where
+/// @return the file's record: `written` when the file is whole
+replay_shelf::HeldExport write_recording(
+    replay_shelf::Exports& exports, uint64_t generation, const replay_shelf::ExportAsk& ask
+) {
+    replay_shelf::HeldExport held;
+    held.path = ask.paths.front();
+    held.title = ask.titles.front();
+    held.long_replay = true;
+    held.unreadable = true;
+    const auto file = replay_shelf::replay_file(ask.recordings, held.path);
+    if (!file) {
+        held.why = "the file could not be read";
+        return held;
+    }
+    if (relay_log(*file)) {
+        held.why =
+            oa::kingdoms::session::recorder::import_relay_log(*file, OA_ENGINE_VERSION, ask.partial)
+                .problem;
+    } else {
+        std::error_code failed;
+        const uint64_t whole = std::filesystem::file_size(*file, failed);
+        std::ifstream in(*file, std::ios::binary);
+        std::ofstream out(ask.partial, std::ios::binary | std::ios::trunc);
+        std::vector<char> piece(export_piece_bytes);
+        uint64_t taken = 0;
+        while (!failed && in && out && taken < whole &&
+               !replay_shelf::export_stopped(exports, generation)) {
+            in.read(piece.data(), static_cast<std::streamsize>(piece.size()));
+            out.write(piece.data(), in.gcount());
+            taken += static_cast<uint64_t>(in.gcount());
+            replay_shelf::note_export_bytes(exports, generation, taken, whole);
+        }
+        out.close();
+        if (!out)
+            held.why = "the file could not be written";
+        else if (failed || taken != whole)
+            held.why = "the file could not be read";
+    }
+    if (replay_shelf::export_stopped(exports, generation))
+        held.why = "the export was stopped";
+    held.written = held.ready = held.why.empty();
+    held.unreadable = !held.written;
+    return held;
+}
+
+} // namespace
+
+replay_shelf::ExportMaker recording_export() {
+    return {
+        measure_recording,
+        measure_recording,
+        write_recording,
+        oa::kingdoms::session::recorder::extension
+    };
 }
 
 bool fill_kingdoms_recording(
@@ -162,7 +301,8 @@ bool fill_kingdoms_recording(
     return true;
 }
 
-std::string watch_recording(Runtime& runtime, const std::filesystem::path& path) {
+std::string
+watch_recording(Runtime& runtime, const std::filesystem::path& path, std::optional<uint32_t> from) {
     if (!runtime.store)
         return "Playback is unavailable.";
     auto file = path;
@@ -180,7 +320,7 @@ std::string watch_recording(Runtime& runtime, const std::filesystem::path& path)
     std::unique_ptr<oa::kingdoms::session::demo::Watch> watch;
     if (auto problem = ready_watch(runtime, file, watch); !problem.empty())
         return problem;
-    if (auto problem = start_watch(runtime, std::move(watch)); !problem.empty())
+    if (auto problem = start_watch(runtime, std::move(watch), from); !problem.empty())
         return problem;
     // The battle draws and reads its own menus until the player stops watching.
     runtime.recordings = std::move(runtime.opponents);
@@ -197,8 +337,11 @@ void open_recordings_library(void* context) {
 
 bool stop_watching(Runtime& runtime, std::string problem) {
     runtime.pending.emplace_back("Stop watching");
-    if (runtime.battle)
+    std::optional<WatchedPlace> place;
+    if (runtime.battle) {
         runtime.pending.push_back(watched_units(*runtime.battle));
+        place = watched_place(*runtime.battle);
+    }
     runtime.playback_menu = false;
     if (runtime.paused) {
         const auto paused = std::move(runtime.paused);
@@ -209,8 +352,11 @@ bool stop_watching(Runtime& runtime, std::string problem) {
     release_battle(runtime);
     runtime.watch.reset();
     const auto watched = std::exchange(runtime.watched_file, {});
+    // A recording that stopped by itself would stop there again.
     if (!problem.empty())
         runtime.pending.push_back(problem);
+    else if (place && !watched.empty())
+        runtime.oa_screens->left_recording(watched, *place);
     if (runtime.recordings) {
         runtime.opponents = std::move(runtime.recordings);
         runtime.in_multiplayer = true;

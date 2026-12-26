@@ -30,6 +30,10 @@ Choose **Recordings** on the Play an Opponent screen, or
 [**Library**](../library.md) › **Replays** on the main menu. The list has the
 recordings of every mod, with the map, the players and the length. Choose one
 and press **Watch**. **Stop watching**, on the playback menu, comes back to it.
+The Library remembers where you stopped, and **Watch from 11:40** goes on from
+there: the battle is played up to that moment without being shown, so a place late
+in a long game takes a while to reach. A recording watched to its end starts
+at the beginning again.
 `--play-demo FILE` plays one from the command line.
 
 While the list is empty, and under the **Imported** filter, **Open a replay file…**
@@ -41,6 +45,11 @@ be watched. A recording is also refused, with the reason, if its map is not inst
 was played with another mod, or if a newer version of Open Annihilation made it.
 For a skirmish, Watch restores the mutator loadout and seed used in the battle.
 If a required mutator is unavailable, Watch explains why the recording cannot play.
+
+**Export…** writes a copy of the chosen recording, or of each one you marked, into
+your Downloads folder or another you choose. The file is a `.tkd` named after
+the map, the same bytes as the one in your Recordings folder. Another player opens it with **Open a
+replay file…**. A relay log is exported as the `.tkd` it becomes.
 
 **Keep** marks a recording, and the **Kept** filter lists those. **Delete replay**
 asks, then moves the file to the system's trash. Kingdoms never removes a
