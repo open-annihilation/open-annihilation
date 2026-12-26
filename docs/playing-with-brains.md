@@ -148,26 +148,24 @@ machine runs it. In Kingdoms, other Open Annihilation players see the
 same brain and level beside that computer even if they haven't installed
 the brain. Only the player who added the computer can open its menu.
 
-In Total Annihilation's battle room a computer row keeps 3.1c's name,
-"AI:{owner}".
+In Total Annihilation's battle room, a computer row is called
+"AI:{owner}". For the built-in player, click **Mem** to cycle through
+**Easy**, **Medium** and **Hard**, even with no brains installed. You
+can do this for your own computers and, as host, for another Open
+Annihilation player's built-in computers. Make the change before you
+mark yourself ready. A locked launch can prevent changes.
 
-With no brain installed, the row is 3.1c's own: its Resolution and Mem
-cells both read "n/a", and a click on either does nothing.
+Without a brain installed, **Resolution** reads "n/a". Install a brain
+and your computer's Resolution cell shows the OA stamp and your choice
+of brain or built-in player. Click the cell or the notch beside the name,
+or right-click the name, to open the brain menu. The menu leaves out
+**Get more brains...** because opening the Library would leave the game.
 
-When a brain is installed, the two cells of a computer you added change:
-
-- **Resolution** shows the OA stamp and the seat's brain, or the built-in
-  player.
-- **Mem** shows the brain's level, and a click on it steps to the next
-  level. For the built-in player it still reads "n/a", and a click does
-  nothing: its level is set in the brain menu.
-
-The name of such a computer has a notch. The notch, the Resolution cell
-and a right-click on the name open the brain menu, which has no Get more
-brains... there, since leaving would leave the game. The other players see
-the brain and its level in the same cells, need nothing installed, and do
-not run the script. Full awareness is flagged on the seat. The `ai.*`
-hacks still apply to the match.
+When you choose a brain, **Mem** shows its level. Click it to step
+through the brain's levels. Only the owner can change them. Other Open
+Annihilation players see the brain and its level without installing it.
+Full awareness is flagged on the seat. The `ai.*` hacks still apply to
+the match.
 
 You can host a game against one or more computer players. Once everyone
 is ready, press **Start Game**. If a [launch](command-line.md#launch-settings)

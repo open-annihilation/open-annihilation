@@ -7,9 +7,9 @@
 // the built-in player, and its Mem cell the brain's level. On a computer
 // this machine runs, the name has a notch; the notch, the Resolution cell
 // and the right button on the name open the brain menu as the room's list
-// box, and the Mem cell steps the brain's level. The built-in player's Mem
-// is the room's n/a, as in 3.1c; the menu sets its level. Another machine's
-// brain is read alone. Tab, the arrows and the controller reach the Resolution
+// box. Mem steps the brain's level or the built-in player's difficulty.
+// Another machine's brain is read alone. Tab, the arrows and the
+// controller reach the Resolution
 // cells and, on a computer this machine runs, the notch at the name's
 // right end. Return or Space on either opens the brain menu. Resting the
 // pointer on a cell, or the information key, shows the seat's card. With
@@ -596,12 +596,12 @@ picker::Choice choice_from_seat(
     return fallen;
 }
 
-/// The difficulty a launch named for one slot. Unset is hard.
+/// Reads a computer's current difficulty in the room. Unset is hard.
 ///
 /// @param lobby the battle room
 /// @param slot the computer's slot
 /// @return easy, medium or hard
-brain::Difficulty difficulty_of_launch(const mp::Lobby& lobby, uint8_t slot) noexcept {
+brain::Difficulty room_difficulty(const mp::Lobby& lobby, uint8_t slot) noexcept {
     if (slot >= mp::kSlotCount || !lobby.computer_difficulty_set[slot])
         return brain::Difficulty::hard;
     if (lobby.computer_difficulty[slot] == 0)
@@ -1331,11 +1331,12 @@ struct Runtime::BrainRoomScreen final : LayerScreen {
         uint32_t player_id{};   ///< the computer's player id; 0 for another machine's
         bool button{};          ///< true for a computer this machine runs
         bool enabled{true};     ///< false while this player is ready
-        bool steps{};           ///< the Mem cell steps the brain's level
+        bool steps{};           ///< the Mem cell steps the level
         kit::ControlId id{};    ///< its control id
         std::string name{};     ///< its automation name, without oa.
         room::SourceRect res{}; ///< the Resolution cell, in frame pixels
-        room::SourceRect mem{}; ///< the Mem cell, in frame pixels, while it shows a brain's level
+        /// Mem takes a level press even when the room draws the built-in difficulty.
+        room::SourceRect mem{};
         room::SourceRect player{}; ///< the name, in frame pixels
         room::SourceRect notch{};  ///< the notch at the name's right end, in frame pixels
         std::string label{};       ///< the whole label, uncut
@@ -1531,9 +1532,11 @@ struct Runtime::BrainRoomScreen final : LayerScreen {
                                 bundle_choice
                 )
                                 .shown;
-                const brain::InstalledBrain* brain_installed = brain::find(listing, choice->brain);
-                row.steps =
-                    brain_installed != nullptr && brain_installed->manifest.levels.size() > 1;
+                if (choice->brain.empty()) {
+                    row.steps = !mp::lobby_launch_locked(lobby);
+                } else if (const auto* installed_brain = brain::find(listing, choice->brain)) {
+                    row.steps = installed_brain->manifest.levels.size() > 1;
+                }
                 if (row.player.width > notch_width * 2)
                     row.notch = room::room_notch_rect(row.player, notch_width);
             } else {
@@ -1544,10 +1547,10 @@ struct Runtime::BrainRoomScreen final : LayerScreen {
                 row.shown.level = remote->level;
                 row.shown.full_awareness = remote->full_awareness;
             }
-            if (!row.shown.name.empty()) {
+            if (!row.shown.name.empty())
                 row.level_words = row.shown.level;
+            if (row.steps || !row.level_words.empty())
                 row.mem = control_rect("MEM" + std::to_string(slot));
-            }
             row.label = picker::seat_label(row.shown, true, hooks);
             laid.rows.push_back(std::move(row));
         }
@@ -2069,26 +2072,31 @@ struct Runtime::BrainRoomScreen final : LayerScreen {
         ++revision_;
     }
 
-    /// Steps a computer's brain to its level after, or before, round its
-    /// levels.
+    /// Cycles through the built-in difficulties or a brain's own levels.
     ///
     /// @param row the row
     /// @param forward true for the level after
     void step_level(const SeatRow& row, bool forward) {
         if (!row.steps)
             return;
-        const brain::InstalledBrain* installed =
-            brain::find(runtime_.installed_brains(), row.choice.brain);
-        if (installed == nullptr || installed->manifest.levels.size() < 2)
-            return;
-        const auto& levels = installed->manifest.levels;
-        std::size_t at = 0;
-        for (std::size_t index = 0; index < levels.size(); ++index)
-            if (levels[index].id == row.choice.level)
-                at = index;
-        at = forward ? (at + 1) % levels.size() : (at + levels.size() - 1) % levels.size();
         picker::Choice choice = row.choice;
-        choice.level = levels[at].id;
+        if (choice.brain.empty()) {
+            constexpr auto count = level_labels.size();
+            const auto at = static_cast<std::size_t>(built_in_difficulty(choice.level));
+            const auto next = (at + (forward ? 1 : count - 1)) % count;
+            choice.level = level_id_of(static_cast<brain::Difficulty>(next));
+        } else {
+            const auto* installed = brain::find(runtime_.installed_brains(), choice.brain);
+            if (installed == nullptr || installed->manifest.levels.size() < 2)
+                return;
+            const auto& levels = installed->manifest.levels;
+            std::size_t at = 0;
+            for (std::size_t index = 0; index < levels.size(); ++index)
+                if (levels[index].id == choice.level)
+                    at = index;
+            at = forward ? (at + 1) % levels.size() : (at + levels.size() - 1) % levels.size();
+            choice.level = levels[at].id;
+        }
         BrainRoomAccess::write(runtime_, mp::multiplayer_lobby(), row.player_id, choice, false);
         ++revision_;
     }
@@ -2240,7 +2248,8 @@ void Runtime::note_room_computers(mp::Lobby& lobby) {
     std::vector<LocalComputer> locals;
     for (int32_t slot = 0; slot < mp::kSlotCount; ++slot) {
         const oa::Player& player = mp::slot_player(lobby, slot);
-        if (!own_computer(player))
+        // Wait until the first choice can be published to the seated player.
+        if (!own_computer(player) || player.in_use == 0)
             continue;
         locals.push_back(LocalComputer{player.player_id, static_cast<uint8_t>(slot)});
     }
@@ -2256,6 +2265,10 @@ void Runtime::note_room_computers(mp::Lobby& lobby) {
             if (local.player_id != held.player_id)
                 continue;
             held.slot = local.slot;
+            // Mem presses and the host's edits reach the lobby first. Keep
+            // them when publishing this seat again and when starting play.
+            if (held.choice.brain.empty())
+                held.choice.level = level_id_of(room_difficulty(lobby, local.slot));
             kept.push_back(std::move(held));
             break;
         }
@@ -2293,12 +2306,7 @@ void Runtime::note_room_computers(mp::Lobby& lobby) {
         const std::string launch_id = lobby.computer_launch_brain[local.slot];
         if (!launch_id.empty()) {
             made.choice = choice_from_launch(
-                listing,
-                probe,
-                names,
-                launch_id,
-                local.slot,
-                difficulty_of_launch(lobby, local.slot)
+                listing, probe, names, launch_id, local.slot, room_difficulty(lobby, local.slot)
             );
         } else if (room_brain_cursor_ < remembered.size()) {
             const brain::Seat seat = remembered[room_brain_cursor_];
@@ -2307,6 +2315,8 @@ void Runtime::note_room_computers(mp::Lobby& lobby) {
         } else {
             made.choice = default_choice(listing, probe, names, default_id, nullptr);
         }
+        if (made.choice.brain.empty() && mp::lobby_launch_block_active(lobby))
+            made.choice.level = level_id_of(room_difficulty(lobby, local.slot));
         room_brain_choices_.push_back(std::move(made));
     }
     for (const RoomBrainChoice& held : room_brain_choices_)

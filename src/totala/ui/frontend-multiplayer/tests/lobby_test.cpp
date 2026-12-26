@@ -5335,9 +5335,8 @@ uint32_t arrive_computer(Fixture& room) {
     return arrival.player_id;
 }
 
-/// Battle-room rows for computer players: several per human, Mem n/a on
-/// each, a host's change of another OA machine's colour, and a 3.1c
-/// machine's, which the host can still remove.
+/// Checks local computer rows, the host's colour and difficulty changes
+/// for another OA machine and removal of a 3.1c machine's computer.
 void test_computer_rows(const oa::ui::gui_layout::Layout& lounge) {
     Fixture host(lounge);
     host.loopback.next_player_id = 0x101;
@@ -5351,17 +5350,27 @@ void test_computer_rows(const oa::ui::gui_layout::Layout& lounge) {
     );
     const auto* mem = mp::panel_control(host.panel, "MEM1");
     expect(
-        mem != nullptr && mem->type == mp::ControlType::label &&
-            mp::panel_text(host.panel, "MEM1") == "n/a" &&
-            hit_centre(host.panel, "MEM1") != mp::panel_find(host.panel, "MEM1"),
-        "a computer player's Mem reads n/a and is not under the pointer, as in 3.1c"
+        mem != nullptr && mem->type == mp::ControlType::button && !mem->grayed &&
+            mp::panel_text(host.panel, "MEM1") == "Hard" &&
+            host.lobby.computer_difficulty[1] == 2 &&
+            hit_centre(host.panel, "MEM1") == mp::panel_find(host.panel, "MEM1"),
+        "a computer player's row shows its difficulty"
     );
-    (void)host.press("MEM1");
+    expect(host.press("MEM1"), "the difficulty can be changed");
     mp::lobby_update_status(host.lobby, host.panel);
     expect(
-        mp::panel_text(host.panel, "MEM1") == "n/a" && host.lobby.computer_difficulty[1] == 2,
-        "a press on it changes nothing"
+        mp::panel_text(host.panel, "MEM1") == "Easy" && host.lobby.computer_difficulty[1] == 0 &&
+            host.lobby.computer_difficulty_set[1],
+        "the difficulty cycles to easy"
     );
+    expect(host.press("READY0"), "the host readies the computer");
+    mp::lobby_update_status(host.lobby, host.panel);
+    expect(
+        mp::panel_text(host.panel, "MEM1") == "Easy" && !host.press("MEM1"),
+        "a ready host sees the difficulty but cannot step it"
+    );
+    expect(host.press("READY0"), "the host clears ready");
+    mp::lobby_update_status(host.lobby, host.panel);
     const auto side_before = mp::slot_info(host.lobby, 1)->side;
     const auto team_before = mp::lobby_player_team(seated);
     expect(host.press("SIDE1") && host.press("TEAMICONS1"), "side and team can be changed");
@@ -5415,11 +5424,9 @@ void test_computer_rows(const oa::ui::gui_layout::Layout& lounge) {
     std::snprintf(mem_name, sizeof mem_name, "MEM%d", static_cast<int>(computer));
     const auto* remote_mem = mp::panel_control(remote.panel, mem_name);
     expect(
-        remote_mem != nullptr && remote_mem->type == mp::ControlType::label &&
-            mp::panel_text(remote.panel, mem_name) == "n/a",
-        "another OA machine's computer player reads n/a too"
+        remote_mem != nullptr && remote_mem->type == mp::ControlType::button && !remote_mem->grayed,
+        "the host can change another OA machine's computer player"
     );
-    (void)remote.press(mem_name);
     // Its side and team are its owner's to change, as in 3.1c.
     for (const char* pattern : {"SIDE%d", "TEAMICONS%d"}) {
         char owned_name[16];
@@ -5455,37 +5462,31 @@ void test_computer_rows(const oa::ui::gui_layout::Layout& lounge) {
         "the host's presence record carries the change"
     );
 
+    expect(remote.press(mem_name), "the host sets that computer player's difficulty");
+    expect(
+        remote.lobby.computer_command_kind == 4 && remote.lobby.computer_command_player == 0x402 &&
+            remote.lobby.computer_command_value == 0,
+        "the difficulty change waits for the machine that runs it"
+    );
+    mp::presence_refresh(remote.lobby);
+    const auto record = mp::lobby_presence_record(remote.lobby, 0);
+    expect(
+        oa::netgame::find_presence_field(
+            record.data(), record.size(), oa::netgame::PresenceTag::computer_edit, &command
+        ) && command.size() == 6 &&
+            command[4] == 4 && command[5] == 0,
+        "the host's presence record asks for Easy"
+    );
+
     Fixture owner(lounge, nullptr, false);
-    owner.loopback.next_player_id = 0x210;
+    owner.loopback.next_player_id = 0x402;
     owner.join(0x200, "Boss");
     mp::slot_info(owner.lobby, mp::slot_for_player_id(owner.lobby, 0x200))->role = mp::kRoleHost;
     expect(owner.press("PLAYER2"), "the joiner seats its own computer player");
     const auto owned = arrive_computer(owner);
     expect(owned != 0 && mp::slot_player(owner.lobby, 2).status == mp::kSlotComputer, "it arrived");
-    uint8_t body[6] = {
-        static_cast<uint8_t>(owned),
-        static_cast<uint8_t>(owned >> 8),
-        static_cast<uint8_t>(owned >> 16),
-        static_cast<uint8_t>(owned >> 24),
-        4,
-        0
-    };
-    auto asked = small_presence("0.8.0");
-    asked.resize(asked.size() + 16);
-    std::size_t written = 0;
-    expect(
-        oa::netgame::append_presence_field(
-            asked.data(),
-            asked.size() - 16,
-            asked.size(),
-            oa::netgame::PresenceTag::computer_edit,
-            std::span<const uint8_t>(body, sizeof body),
-            &written
-        ) == oa::netgame::WireError::ok,
-        "a host command encodes"
-    );
-    asked.resize(written);
-    const auto event = presence_event(0x200, asked);
+    expect(owned == 0x402, "the guest runs the computer the host selected");
+    const auto event = presence_event(0x200, {record.begin(), record.end()});
     expect(mp::lobby_apply_event(owner.lobby, event), "the host's presence record is kept");
     expect(
         owner.lobby.computer_difficulty_set[2] && owner.lobby.computer_difficulty[2] == 0,
@@ -5507,8 +5508,8 @@ void test_computer_rows(const oa::ui::gui_layout::Layout& lounge) {
     const auto* plain_control = mp::panel_control(plain.panel, plain_mem);
     expect(
         plain_control != nullptr && plain_control->type == mp::ControlType::label &&
-            mp::panel_text(plain.panel, plain_mem) == "n/a",
-        "a 3.1c machine's computer player reads n/a"
+            plain_control->grayed && !plain.press(plain_mem),
+        "a 3.1c machine's computer player is not restyled"
     );
     char plain_row[16];
     std::snprintf(plain_row, sizeof plain_row, "PLAYER%d", static_cast<int>(plain_computer));
@@ -5626,9 +5627,9 @@ void test_computer_brains(const oa::ui::gui_layout::Layout& lounge) {
     mp::lobby_update_status(host.lobby, host.panel);
     const auto* own_mem = mp::panel_control(host.panel, "MEM1");
     expect(
-        own_mem != nullptr && own_mem->type == mp::ControlType::label &&
-            mp::panel_text(host.panel, "MEM1") == "n/a",
-        "a brain seat's own cell stays n/a under the level drawn over it"
+        own_mem != nullptr && own_mem->type == mp::ControlType::label && own_mem->grayed &&
+            mp::panel_text(host.panel, "MEM1") == "Hard",
+        "a brain seat's difficulty is a greyed label"
     );
     mp::presence_refresh(host.lobby);
     expect(
@@ -5733,9 +5734,9 @@ void test_computer_brains(const oa::ui::gui_layout::Layout& lounge) {
     std::snprintf(mem_name, sizeof mem_name, "MEM%d", static_cast<int>(computer));
     const auto* remote_mem = mp::panel_control(remote.panel, mem_name);
     expect(
-        remote_mem != nullptr && remote_mem->type == mp::ControlType::label &&
-            mp::panel_text(remote.panel, mem_name) == "n/a",
-        "a peer's brain seat stays n/a under the level drawn over it"
+        remote_mem != nullptr && remote_mem->type == mp::ControlType::label && remote_mem->grayed &&
+            mp::panel_text(remote.panel, mem_name) == "Hard" && !remote.press(mem_name),
+        "the host sees a greyed difficulty and cannot cycle it"
     );
     expect(
         mp::lobby_apply_event(remote.lobby, presence_event(0x401, small_presence("0.8.0"))),
@@ -7745,9 +7746,9 @@ void test_launch_seats(const oa::ui::gui_layout::Layout& lounge) {
             "the second computer player is Arm on no team, in a free colour, hard"
         );
         expect(
-            mp::panel_text(host.panel, "MEM1") == "n/a" &&
-                mp::panel_text(host.panel, "MEM2") == "n/a",
-            "the rows show n/a, as 3.1c's do"
+            mp::panel_text(host.panel, "MEM1") == "Medium" &&
+                mp::panel_text(host.panel, "MEM2") == "Hard",
+            "the rows show the computer players' difficulty"
         );
         expect(
             host.sent_of(oa::netgame::RecordType::player_team) >= 2,

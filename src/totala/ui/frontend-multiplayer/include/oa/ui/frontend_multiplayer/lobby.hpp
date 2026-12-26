@@ -585,8 +585,8 @@ struct Lobby {
     /// The player's own rules, which a host's room starts with.
     RoomRules room_rules{};
     /// Difficulty of a computer player in this slot, 0 easy, 1 medium, 2 hard.
-    /// The row does not show it. Zero, and computer_difficulty_set false, until
-    /// this machine seats the player or a presence record names it.
+    /// Mem shows Hard until this machine seats the player or a presence
+    /// record names it and sets computer_difficulty_set.
     uint8_t computer_difficulty[kSlotCount]{};
     bool computer_difficulty_set[kSlotCount]{};
     /// The brain a computer player in this slot plays. Empty is the built-in

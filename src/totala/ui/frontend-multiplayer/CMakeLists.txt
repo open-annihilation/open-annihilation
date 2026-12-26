@@ -32,6 +32,12 @@ target_link_libraries(oa-ui-frontend-multiplayer
     oa-base-sha256 oa-data-map-pack)
 
 if(BUILD_TESTING)
+  if(TARGET oa-game AND IS_DIRECTORY "${OA_GAME_DIR}" AND Python3_Interpreter_FOUND)
+    add_test(NAME native-room-levels COMMAND ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_room_levels.py"
+      $<TARGET_FILE:oa-game> "${OA_GAME_DIR}")
+    set_tests_properties(native-room-levels PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+  endif()
   add_executable(oa-ui-frontend-multiplayer-lobby-test tests/lobby_test.cpp)
   target_link_libraries(oa-ui-frontend-multiplayer-lobby-test PRIVATE oa-ui-frontend-multiplayer oa-ui-frontend oa-formats-hpi
     oa-formats-gaf oa-data-defs oa-data-languages oa-data-mod-profile oa-test-game-data oa-test-support)

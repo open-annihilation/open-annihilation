@@ -970,10 +970,11 @@ void presence_ask_pack(Lobby& lobby) noexcept {
 
 /// Difficulty of a computer player, matching the game's easy, medium and hard.
 constexpr uint8_t kDifficultyHard = 2;
-constexpr uint8_t kDifficultyCount = 3;
+constexpr const char* kDifficultyWords[] = {"Easy", "Medium", "Hard"};
+constexpr uint8_t kDifficultyCount = std::size(kDifficultyWords);
 /// Kinds of a host's request to change another machine's computer player.
-/// This game asks for a colour alone: the rest is its owner's, as in 3.1c, but
-/// a host on an earlier release may ask.
+/// The host can change colour and difficulty. Older hosts can also ask
+/// for side and team changes.
 constexpr uint8_t kComputerEditSide = 1;
 constexpr uint8_t kComputerEditColor = 2;
 constexpr uint8_t kComputerEditTeam = 3;
@@ -997,6 +998,13 @@ void store_u32_le(uint8_t* out, uint32_t value) noexcept {
 uint32_t load_u32_le(const uint8_t* in) noexcept {
     return static_cast<uint32_t>(in[0]) | (static_cast<uint32_t>(in[1]) << 8) |
            (static_cast<uint32_t>(in[2]) << 16) | (static_cast<uint32_t>(in[3]) << 24);
+}
+
+/// Returns the difficulty shown in Mem, defaulting to Hard until the owner reports it.
+uint8_t shown_difficulty(const Lobby& lobby, int32_t slot) noexcept {
+    const auto value = lobby.computer_difficulty[slot];
+    return lobby.computer_difficulty_set[slot] && value < kDifficultyCount ? value
+                                                                           : kDifficultyHard;
 }
 
 /// Notes a computer player's difficulty.
@@ -1088,7 +1096,7 @@ bool owner_runs_oa(Lobby& lobby, int32_t owner) noexcept {
            netgame::sent_by_open_annihilation(reinterpret_cast<const uint8_t*>(info));
 }
 
-/// Tells whether the local host may change a remote computer player's colour.
+/// Tells whether the local host may change a remote computer player's colour and difficulty.
 ///
 /// A computer player whose human is on 3.1c can be removed, not restyled. The
 /// side and team stay its owner's to change, as in 3.1c.
@@ -1104,6 +1112,15 @@ bool host_edits_remote_computer(Lobby& lobby, int32_t slot) noexcept {
     return owner_runs_oa(lobby, computer_owner_slot(lobby, slot));
 }
 
+/// Tells whether the local player may step a built-in computer's difficulty.
+bool edits_computer(Lobby& lobby, int32_t slot) noexcept {
+    if (lobby_launch_locked(lobby) || (local_info(lobby).options & option::ready) != 0)
+        return false;
+    if (occupied_by(slot_player(lobby, slot), kSlotComputer))
+        return !lobby.computer_brain[slot];
+    return host_edits_remote_computer(lobby, slot);
+}
+
 /// Asks the owner of a remote computer player to change it.
 ///
 /// The command stays until that player's block or difficulty list echoes the
@@ -1111,7 +1128,7 @@ bool host_edits_remote_computer(Lobby& lobby, int32_t slot) noexcept {
 ///
 /// @param[in,out] lobby Lobby state.
 /// @param player_id The computer player's session id.
-/// @param kind Colour.
+/// @param kind Colour or difficulty.
 /// @param value The new value.
 void queue_computer_edit(Lobby& lobby, uint32_t player_id, uint8_t kind, uint8_t value) noexcept {
     lobby.computer_command_player = player_id;
@@ -3007,12 +3024,23 @@ void lobby_update_status(Lobby& lobby, Panel& panel) noexcept {
             ping->active = 1;
         }
         if (auto* mem = row_control(panel, "MEM%d", slot)) {
-            char text[64] = "n/a";
-            if (present)
-                format(text, "%d", info.memory_mb);
-            set_control_text(*mem, text);
-            mem->color = info.memory_mb < map_memory(lobby) ? kWarningColor : 0;
             mem->active = 1;
+            if (occupied_by(player, kSlotComputer) || remote_computer(lobby, slot)) {
+                const auto word = kDifficultyWords[shown_difficulty(lobby, slot)];
+                set_control_text(*mem, lobby_translated(lobby, word));
+                mem->color = 0;
+                // Keep the layout's label in place when it takes a press.
+                mem->grayed = !edits_computer(lobby, slot);
+                mem->type = mem->grayed ? ControlType::label : ControlType::button;
+            } else {
+                mem->type = ControlType::label;
+                mem->grayed = false;
+                char text[64] = "n/a";
+                if (present)
+                    format(text, "%d", info.memory_mb);
+                set_control_text(*mem, text);
+                mem->color = info.memory_mb < map_memory(lobby) ? kWarningColor : 0;
+            }
         }
         if (auto* ready = row_control(panel, "READY%d", slot)) {
             ready->active = 1;
@@ -3555,6 +3583,17 @@ LobbyAction handle_panel_event(Lobby& lobby, Panel& panel) noexcept {
             } else {
                 play(lobby, "notoktobuild");
             }
+        }
+
+        format(name, "MEM%d", slot);
+        if (panel_selected_is(panel, name) && edits_computer(lobby, slot)) {
+            play(lobby, "Multi");
+            const auto next =
+                static_cast<uint8_t>((shown_difficulty(lobby, slot) + 1U) % kDifficultyCount);
+            note_computer_difficulty(lobby, slot, next);
+            if (!local_or_computer(player))
+                queue_computer_edit(lobby, player.player_id, kComputerEditDifficulty, next);
+            game.gui_flags |= 1U;
         }
 
         format(name, "RES%d", slot);
@@ -4696,6 +4735,9 @@ void lobby_set_computer_brain(
         return;
     if (!occupied_by(slot_player(lobby, slot), kSlotComputer))
         return;
+    if (brain.has_value() != lobby.computer_brain[slot].has_value() ||
+        difficulty != shown_difficulty(lobby, slot))
+        lobby.game->gui_flags |= 1U;
     lobby.computer_brain[slot] = std::move(brain);
     note_computer_difficulty(lobby, slot, difficulty);
 }

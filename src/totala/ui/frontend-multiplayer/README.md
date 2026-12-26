@@ -44,9 +44,11 @@ A list is a `.LST` file beside the saved games (`multiplayer_bind_save_roots`), 
 
 ## The battle room as the original draws it
 
-The player's own name is a label at the left of its row, two rows lower than the button it replaces and lit at level 24. The other rows' names are buttons in the label font (`kAttributeRemoteRow`), centred down the button by the first font's line height. `control_make_label` moves a button that becomes a label two rows down, so another player's resolution stands there. A row that is not a playing human has n/a under Resolution. Under Mem. each machine sends its whole megabytes and one, 2048 from 2 GB up (`shown_memory_mb`); a computer's row has its level there in place of the original's n/a, since it can be pressed ([docs/brains](../../../../docs/brains/README.md)).
+The player's own name is a label at the left of its row, two rows lower than the button it replaces and lit at level 24. The other rows' names are buttons in the label font (`kAttributeRemoteRow`), centred down the button by the first font's line height. `control_make_label` moves a button that becomes a label two rows down, so another player's resolution stands there. A playing human's Mem shows the machine's whole megabytes plus one, 2048 from 2 GB up (`shown_memory_mb`).
 
-The side and team of a computer player are its owner's alone to change, so the host sees another machine's grey. The host can still change the colour and level of one whose owner runs Open Annihilation.
+For a built-in computer player, pressing Mem cycles through Easy, Medium and Hard. Its owner and the host can do this while unready in an unlocked room if the owner runs Open Annihilation. The host sends the change in the presence record until the owner echoes it. A [brain](../../../../docs/playing-with-brains.md#network-games) shows its own level over Mem and only its owner can step it.
+
+The computer's side and team are its owner's alone to change. The host can also change the colour of another Open Annihilation player's built-in computer. The `native-room-levels` check presses Mem in two running games with and without a brain installed on the guest.
 
 A colour square is stretched from one texel in and leaves the last column and row of its rectangle to the room's picture (`draw_picture`). The focused text box's text is lit at level 30, and its cursor is a bar that does not blink. A press on a button of the room moves the focus there and lights its edge; typing gives the focus back to the chat line (`typing_text_box`). The order over the panel is colour squares, sliders, the labels listed after a slider they reach, the lit edge, then the versions.
 
