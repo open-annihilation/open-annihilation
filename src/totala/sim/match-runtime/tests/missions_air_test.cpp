@@ -546,6 +546,8 @@ void air_attack_ends_at_its_leash() {
     CHECK(f.match->issue_attack(fighter.unit_index, enemy.unit_index, false));
     auto* order = fighter.unit->primary;
     CHECK(order && order->kind == sim::match_runtime::air_to_air_kind);
+    // The flags are AirToAir's: the notice of an attack on the fighter is not muted.
+    CHECK(order->preserve_flags == 0);
     step(*order, f.dispatch(fighter, *order, 0));
     order->wait_events = 0;
     fighter.record.position.x += 199 << 16;
