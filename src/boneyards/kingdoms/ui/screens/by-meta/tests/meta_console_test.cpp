@@ -339,8 +339,10 @@ void check_visits(Yard& yard, bool returning) {
     ));
     // The war has begun anew only for a player who remembers another one.
     if (returning) {
-        OA_CHECK(yard.on("ok") && yard.told() == kBegunAnew);
-        yard.click("Ok");
+        yard.step(32);
+        OA_CHECK(yard.on("rc1line") && yard.told() == kBegunAnew);
+        // The press that closes the hint does not open Darien History.
+        yard.click(Point{389, 417});
     }
     OA_CHECK(yard.on("bymetaconsole"));
     OA_CHECK(yard.kept("BYLastDarien") == "second");

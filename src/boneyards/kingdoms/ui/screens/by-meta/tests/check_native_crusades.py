@@ -150,9 +150,14 @@ MAP_PICTURE = (313, 148, 128, 128)
 TIP = (26, 0, 588, 13)
 REGIONS = (MAP, SMALL, LABELS, BUTTONS, RANKS, PAGE, BESIDE, MAP_PICTURE, TIP)
 # Frames at the player's pace, about a hundred a second: enough for the flash
-# to end, and for the window to come far.
+# to end, for the window to come far, and for a hint to open in its second.
 FLASH_ENDS = 480
 RESTS = 120
+HELP_OPENS = 200
+# What the War Room keeps for a player who last saw another war than the replay's.
+OTHER_WAR = """open-annihilation-preferences 1
+"open-annihilation.kingdoms.boneyards.BYLastDarien" "first"
+"""
 
 
 def change(text, old, new):
@@ -230,8 +235,11 @@ def check_map_captions(command, replay, enter):
 
 def check_help(command, extra, enter):
     """Check each panel's gold lettering over the moving map in all five languages."""
-    # The two land panels follow the pointer. The standing has a fixed place.
+    # The two land panels follow the pointer. The standing has a fixed place, and
+    # so has the hint for a player who last saw another war, open on entering.
     panels = (
+        (None, 418, 367, 200, 77,
+         "696282a5e817c347814d6c00d8a639b33f4ed7e895ddf6355e02fb52daef8daa"),
         (TERRITORY, 264, 195, 275, 131,
          "4cc590fe5b4cfd58a4730f1a466e0327ddf0a27ae4f7e8ac7fc2fbe7fde9f72c"),
         (click(*HELD), 358, 281, 275, 95,
@@ -244,22 +252,43 @@ def check_help(command, extra, enter):
     start = [*enter, SMALL_MAP, KEEP_LIT]
     away = rest(300, 100)
 
-    def picture(press, language):
+    def picture(press, language, home=None):
+        # Without a press the map is as it opened, once its flash has ended.
+        steps = [*start, press, away, *[None] * HELP_OPENS] if press else [
+            *enter, away, *[None] * FLASH_ENDS]
         pictures = []
-        check(command, NAME, [*start, press, away, *[None] * 40], None,
+        check(command, NAME, steps, None, profile_home=home,
               extra=extra, snapshot=True, pictures=pictures, timeout=90,
               preferences={"open-annihilation.language": language})
         return pictures[0]
 
-    # The same strip of map left of all three panels stays at full brightness.
-    beside = region_digest(picture(None, "en"), 640, *BESIDE)
+    def returning(language):
+        with tempfile.TemporaryDirectory() as home:
+            kept = Path(home) / place
+            kept.parent.mkdir(parents=True)
+            kept.write_text(OTHER_WAR, encoding="utf-8")
+            return picture(None, language, home)
+
+    # The strip of map left of all the panels stays at full brightness. A new
+    # player has no hint on entering, and the run shows where the War Room keeps
+    # its file.
+    with tempfile.TemporaryDirectory() as home:
+        opened_beside = region_digest(picture(None, "en", home), 640, *BESIDE)
+        kept = list(Path(home).rglob("warroom.conf"))
+        if len(kept) != 1:
+            sys.exit(f"{NAME}: the War Room kept {len(kept)} files")
+        place = kept[0].relative_to(home)
+    pressed_beside = region_digest(picture(away, "en"), 640, *BESIDE)
     with ThreadPoolExecutor(4) as pool:
-        for press, x, y, width, height, expected in panels:
-            frames = {lang: pool.submit(picture, press, lang)
-                      for lang in ("en", "fr", "de", "it", "es")}
-            for language, result in frames.items():
+        frames = [{lang: (pool.submit(picture, press, lang) if press
+                          else pool.submit(returning, lang))
+                   for lang in ("en", "fr", "de", "it", "es")}
+                  for press, *_ in panels]
+        for (press, x, y, width, height, expected), shown in zip(panels, frames):
+            for language, result in shown.items():
                 frame = result.result()
                 where = f"{NAME}: help at {x},{y} in {language}"
+                beside = pressed_beside if press else opened_beside
                 if region_digest(frame, 640, *BESIDE) != beside:
                     sys.exit(f"{where}: map dimmed beside help")
                 pixels = frame.split(b"\n", 3)[3].translate(five_bits)
@@ -349,7 +378,7 @@ def main():
     paced = [part for part in command if part != "--headless-check"]
     enter = [*OPEN, NOTICE_OK, None, PAGE_OK, METAGAME, *WAIT, *WAIT]
 
-    check_help(command, extra, enter)
+    check_help(paced, extra, enter)
 
     # The dark ring beside the leave question is centred on the caption.
     pictures = []

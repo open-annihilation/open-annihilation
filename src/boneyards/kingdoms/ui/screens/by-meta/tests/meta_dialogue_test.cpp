@@ -316,7 +316,7 @@ void check_labels(const oa::AssetStore& files) {
     const auto acts = actions.table();
 
     // Not entered yet, the console says it is checking; an entry's notice
-    // replaces that, and an entry answered anew is told in a box.
+    // replaces that, and a warning is told in a box.
     {
         CrusadesData waiting = direct_data();
         waiting.map.entered = false;
@@ -335,11 +335,8 @@ void check_labels(const oa::AssetStore& files) {
             caption_of(panel, "Static0") ==
             "Could not login to the Darien Crusades. Please try back later"
         );
-        meta.set_notice("", true);
-        OA_CHECK(
-            meta.take_notice().text == "The Darien Crusades has begun anew since your last "
-                                       "visit. Click this button to see what you missed."
-        );
+        meta.set_notice("Already logged in", false, true);
+        OA_CHECK(meta.take_notice().text == "Already logged in");
         OA_CHECK(meta.take_notice().text.empty());
     }
 
@@ -703,6 +700,55 @@ void check_flash(const oa::AssetStore& files) {
     OA_CHECK(stage.shows(centred(stage, 2)));
 }
 
+/// A hint grows by the map's clock, however many pictures are drawn between ticks.
+void check_help_clock(const oa::AssetStore& files) {
+    MapStage stage(files, true);
+    stage.press({200, 200});
+    OA_CHECK(stage.meta.screen() == "rc1line");
+    Widget hint;
+    stage.meta.opened(hint, files);
+    for (int picture = 0; picture < 100; ++picture)
+        (void)stage.meta.refresh(hint, files);
+    OA_CHECK(hint.width == 0);
+    for (int tick = 0; tick < 10; ++tick)
+        stage.meta.pump(++stage.ticks * 1000 / 30 + 1);
+    (void)stage.meta.refresh(hint, files);
+    OA_CHECK(hint.width == 137);
+}
+
+/// The hint about a new war waits until the map is in front, then opens at the
+/// place and size the original's has, and a press closes it for good.
+void check_begun_anew(const oa::AssetStore& files) {
+    MapStage stage(files, true);
+    stage.meta.set_notice("", true);
+    OA_CHECK(stage.meta.take_notice().text.empty());
+    stage.run(1);
+    OA_CHECK(stage.meta.screen() == "rc1line");
+    Widget hint;
+    stage.meta.opened(hint, files);
+    for (int tick = 0; tick < 30; ++tick)
+        stage.meta.pump(++stage.ticks * 1000 / 30 + 1);
+    (void)stage.meta.refresh(hint, files);
+    OA_CHECK(hint.x == 418 && hint.y == 367 && hint.width == 200 && hint.height == 77);
+    stage.meta.press(hint, "DismissHelp");
+    OA_CHECK(stage.meta.screen() == "bymetaconsole");
+    stage.run(2);
+    OA_CHECK(stage.meta.screen() == "bymetaconsole");
+
+    // A warning's box, or the leave box, is answered first.
+    stage.meta.set_notice("Already logged in", true, true);
+    stage.run_under(1);
+    OA_CHECK(stage.meta.take_notice().text == "Already logged in");
+    stage.run_under(3);
+    OA_CHECK(stage.meta.screen() == "bymetaconsole");
+    stage.meta.press(stage.panel, "WarRoom");
+    stage.run(3);
+    OA_CHECK(stage.meta.screen() == "bymetaleave");
+    stage.meta.press(stage.panel, "Cancel");
+    stage.run(2);
+    OA_CHECK(stage.meta.screen() == "rc1line");
+}
+
 /// The flash runs its length under a box, a page or a menu, so the territory
 /// is unlit once the map is in front again.
 void check_flash_under(const oa::AssetStore& files) {
@@ -892,6 +938,8 @@ int main() {
     check_panning(files);
     check_flash(files);
     check_flash_under(files);
+    check_help_clock(files);
+    check_begun_anew(files);
     check_presses(files);
     check_scale(files);
     return oa::test::check_exit_status();

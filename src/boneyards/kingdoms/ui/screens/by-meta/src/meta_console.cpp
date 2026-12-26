@@ -57,11 +57,15 @@ constexpr int32_t kLabelsLeft = 450, kLabelsTop = 232, kLabelsWidth = 160, kLabe
 /// The colour of the frame's art that shows what is under it.
 constexpr uint8_t kClearIndex = 9;
 
-constexpr const char* kBegunAnew = "The Darien Crusades has begun anew since your last visit. "
-                                   "Click this button to see what you missed.";
 constexpr const char* kChecking = "Checking Crusade Status...";
-// The three hints keep these lines in every language. The first starts
+// The hints keep these lines in every language. The first starts
 // at the margin and each following one stands two spaces further in.
+constexpr std::string_view kBegunAnewHelp[] = {
+    "The Darien Crusades has",
+    "begun anew since your last",
+    "visit. Click this button to",
+    "see what you missed."
+};
 constexpr std::string_view kContestedHelp[] = {
     "This is a contested territory. This is the",
     "only place where battles may be fought.",
@@ -85,8 +89,10 @@ constexpr std::string_view kStandingHelp[] = {
     "captured by Honor (green) or Terror (brown)."
 };
 constexpr MapPlace kStandingOrigin{550, 350};
-constexpr int32_t kLandWidth = 275, kStandingWidth = 350;
-constexpr int32_t kGrowFrames = 20, kFadeFrames = 10;
+/// Darien History's button, which the hint about a new war speaks of.
+constexpr MapPlace kBegunAnewOrigin{388, 417};
+constexpr int32_t kLandWidth = 275, kStandingWidth = 350, kBegunAnewWidth = 200;
+constexpr int32_t kGrowTicks = 20, kFadeTicks = 10;
 constexpr int32_t kHelpOpacity = 200;
 constexpr const char* kUnavailable = "The Crusades service is not available in this build.";
 
@@ -161,10 +167,12 @@ struct MetaConsole::State {
     std::optional<uint32_t> tick{}; ///< the clock's reading at the last pump
     bool in_front{};                ///< the console was the screen in front since the last pump
     TerritoryMenu menu{};
+    bool begun_anew{}; ///< the hint about a new war waits for the map to be in front
     MapPlace help_origin{};
     int32_t help_width{};
     std::span<const std::string_view> help_lines{};
-    int32_t help_frame{};
+    int32_t help_tick{};  ///< the map's ticks since the hint opened, up to its last picture
+    int32_t help_shown{}; ///< the tick the panel shows
     CaptureScale scale{};
     MarkerMode mode{MarkerMode::fires};
     uint32_t marker_tick{1};
@@ -341,20 +349,25 @@ struct MetaConsole::State {
         return data->map.territories[index].owner == kingdoms_crusades::Owner::contested;
     }
 
+    /// Opens a hint that grows from a place on the screen.
+    void open_help(MapPlace at, int32_t width, std::span<const std::string_view> lines) {
+        view = View::help;
+        help_tick = help_shown = 0;
+        help_origin = at;
+        help_width = width;
+        help_lines = lines;
+    }
+
     /// Opens a hint beside the press, or beside the standing's scale.
     void help_once(MapHelp help, MapPlace at) {
         if (actions.first_help == nullptr || !actions.first_help(actions.user, help))
             return;
-        view = View::help;
-        help_frame = 0;
-        help_origin = at;
-        help_width = help == MapHelp::standing ? kStandingWidth : kLandWidth;
         if (help == MapHelp::standing)
-            help_lines = kStandingHelp;
+            open_help(at, kStandingWidth, kStandingHelp);
         else if (help == MapHelp::contested)
-            help_lines = kContestedHelp;
+            open_help(at, kLandWidth, kContestedHelp);
         else
-            help_lines = kHeldHelp;
+            open_help(at, kLandWidth, kHeldHelp);
     }
 
     /// Grows the panel from the pointer, then fades its lettering into view.
@@ -365,13 +378,13 @@ struct MetaConsole::State {
         const int32_t width = help_width;
         const int32_t height = row_room * static_cast<int32_t>(help_lines.size()) + padding;
         const int32_t across = help_origin.x + gap + width < kPanelWidth ? gap : -width - gap;
-        const int32_t grown = std::min(help_frame, kGrowFrames);
-        const int32_t x = help_origin.x + across * grown / kGrowFrames;
-        const int32_t y = help_origin.y - above * grown / kGrowFrames;
-        const int32_t w = width * grown / kGrowFrames, h = height * grown / kGrowFrames;
-        const int32_t fade = std::max(0, help_frame - kGrowFrames);
+        const int32_t grown = std::min(help_shown, kGrowTicks);
+        const int32_t x = help_origin.x + across * grown / kGrowTicks;
+        const int32_t y = help_origin.y - above * grown / kGrowTicks;
+        const int32_t w = width * grown / kGrowTicks, h = height * grown / kGrowTicks;
+        const int32_t fade = std::max(0, help_shown - kGrowTicks);
         const int32_t opacity =
-            grown < kGrowFrames ? kHelpOpacity : kHelpOpacity * fade / kFadeFrames;
+            grown < kGrowTicks ? kHelpOpacity : kHelpOpacity * fade / kFadeTicks;
         panel.x = x;
         panel.y = y;
         panel.width = w;
@@ -407,7 +420,7 @@ struct MetaConsole::State {
             label.height = row;
             label.font.name.text = "B_Times New Roman (100).gaf";
             label.text_colour = {rgba, {231, 206, 148, 255}};
-            if (grown == kGrowFrames)
+            if (grown == kGrowTicks)
                 panels::caption(label, line, left);
             top += row;
             margin = 2 * inset + indent;
@@ -649,9 +662,14 @@ void MetaConsole::pump(uint32_t clock_ms) {
     s.tick = now;
     // A menu or box opened since the last frame holds the window from here on.
     const bool pans = std::exchange(s.in_front, false) && s.view == View::meta;
+    const uint32_t ticks = std::min(passed, kMostTicks);
+    if (s.view == View::help)
+        s.help_tick = std::min(s.help_tick + static_cast<int32_t>(ticks), kGrowTicks + kFadeTicks);
+    if (pans && s.notices.empty() && std::exchange(s.begun_anew, false))
+        s.open_help(kBegunAnewOrigin, kBegunAnewWidth, kBegunAnewHelp);
     if (!s.made)
         return;
-    for (uint32_t i = 0; i < std::min(passed, kMostTicks); ++i)
+    for (uint32_t i = 0; i < ticks; ++i)
         s.run_tick(pans);
 }
 
@@ -674,8 +692,7 @@ void MetaConsole::set_notice(std::string_view notice, bool anew, bool warning) {
     State& s = *state_;
     if (warning)
         s.tell(std::string(notice));
-    if (anew)
-        s.tell(kBegunAnew);
+    s.begun_anew |= anew;
     s.notice = warning ? std::string_view{} : notice;
 }
 
@@ -728,9 +745,9 @@ void MetaConsole::opened(Widget& panel, const oa::AssetStore& /*files*/) {
 bool MetaConsole::refresh(Widget& panel, const oa::AssetStore& /*files*/) {
     State& s = *state_;
     if (s.view == View::help) {
-        if (s.help_frame == kGrowFrames + kFadeFrames)
+        if (s.help_shown == s.help_tick)
             return false;
-        ++s.help_frame;
+        s.help_shown = s.help_tick;
         s.prepare_help(panel);
         return true;
     }
