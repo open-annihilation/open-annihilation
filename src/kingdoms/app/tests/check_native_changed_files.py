@@ -18,7 +18,8 @@ A start reads the player's own copy and shows over the main menu that files
 differ. Details lists an archive with other bytes, one that is gone and one
 that is not the game's. OK closes the notice, and the next start shows it
 again without reading the files a second time. Settings names the foreign
-archive in Game Content. A copy with nothing wrong shows no notice.
+archive in Game Content. Copy again from a clean place repairs a damaged archive.
+A copy with nothing wrong shows no notice.
 """
 
 import argparse
@@ -35,7 +36,7 @@ import time
 from battle_steps import click, key
 from check_native_display import Player
 from check_native_overlay import GEAR
-from check_native_settings import CONTENT
+from check_native_settings import CONTENT, TO_THE_END
 from check_native_switch import (SETUP_COPY_KEYS, fresh_home, in_order, link_or_copy,
                                  setup_picture, small_kingdoms, tap)
 
@@ -100,6 +101,8 @@ class Place:
     def must_be_gone(self, what):
         """Nothing of an unfinished copy may be there."""
         left = [entry.name for entry in self.player.glob("Kingdoms.incoming*")]
+        if (self.player / "Kingdoms.previous").exists():
+            left.append("Kingdoms.previous")
         if left:
             sys.exit(f"{what}: {left} stay in the player's folder\n{self.report()[-3000:]}")
 
@@ -184,13 +187,13 @@ def killed_copy(game, size):
     print(f"{what}: used by the next setup, gone at the next start")
 
 
-def watched(place, steps):
+def watched(place, steps, **script):
     """The steps of a start someone watches: it has no frame limit, so Exit ends it.
 
     A run whose first video driver is the dummy one counts as one nobody watches, which is told
     nothing. SDL passes over a name it does not know.
     """
-    return place.start(dict(steps=[dict(frame=frame, events=events) for frame, events in steps]),
+    return place.start(dict(steps=[dict(frame=frame, events=events) for frame, events in steps], **script),
                        "--game", "kingdoms", SDL_VIDEO_DRIVER="none,dummy")
 
 
@@ -202,6 +205,14 @@ def middle(report, control, what):
     x, y, width, height = (int(word) for word in lines[-1].split()[3:])
     at = {"x": x + width // 2, "y": y + height // 2, "space": "window"}
     return [{"kind": kind, **at} for kind in ("pointer_move", "button_down", "button_up")]
+
+
+def damage(file):
+    """Change one byte of a private copy, leaving the installation alone."""
+    original = file.read_bytes()
+    file.unlink()
+    file.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
+    return original
 
 
 def damaged_copy(game, size, keep):
@@ -219,9 +230,7 @@ def damaged_copy(game, size, keep):
         report = place.end(watched(place, [(900, leave)]), what)
         if NOTICE in report:
             sys.exit(f"{what}: a sound copy is told of\n{report[-6000:]}")
-        whole = (copy / CHANGED).read_bytes()
-        (copy / CHANGED).unlink()
-        (copy / CHANGED).write_bytes(whole[:-1] + bytes([whole[-1] ^ 1]))
+        whole = damage(copy / CHANGED)
         (copy / MISSING).unlink()
         (copy / FOREIGN).write_bytes(b"HAPI\0\0\2\0 not the game's")
         # Two archives are read now: a short wait is enough, and none is read at the third start.
@@ -241,7 +250,64 @@ def damaged_copy(game, size, keep):
                              "--resolution", size, "--user-folder", str(place.player))
         if FOREIGN not in page.report:
             page.fail(f"Game Content does not name {FOREIGN}")
-    print(f"{what}: told at the start, and each file listed")
+        (copy / FOREIGN).unlink()
+        link_or_copy(place.source / MISSING, copy / MISSING)
+        page = settings.play("Copy again", [GEAR, opened.press(CONTENT), TO_THE_END, None],
+                             "--resolution", size, "--user-folder", str(place.player))
+        presses = [(120, enter), (140, GEAR), (150, opened.press(CONTENT)), (160, TO_THE_END),
+                   (180, page.press("settings.content-copy.copy-again")),
+                   (1100, key(27, 41)), (1120, leave)]
+        # A bad source has the right sizes but would damage another archive.
+        # The player's files must survive both attempts, even where the source
+        # holds files of its own under the same names.
+        protected = ("Saves/Walk/highwater.tak", "Mods/Own/oamod.yaml", "preferences.conf")
+        for name in protected:
+            for folder, data in ((copy, b"player"), (place.source, b"other")):
+                path = folder / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+
+        def snapshot():
+            files = {}
+            for path in copy.rglob("*"):
+                if path.is_file():
+                    info = path.stat()
+                    files[path] = (info.st_ino, info.st_size, info.st_mtime_ns)
+            return files
+
+        before = snapshot()
+        damaged = (copy / CHANGED).read_bytes()
+        original = damage(place.source / MISSING)
+        report = place.end(watched(place, presses, copy_from=str(place.source)), what)
+        in_order(report, [NOTICE, "settings.content-copy.copy-again", "cancel-copy",
+                          "Nothing was changed."], what)
+        if snapshot() != before or (copy / CHANGED).read_bytes() != damaged:
+            sys.exit(f"{what}: the failed copy changed the player's files")
+        place.must_be_gone(what)
+        (place.source / MISSING).write_bytes(original)
+        # The tall window shows Cancel and Copy again together. Cancel a good
+        # source and wait for the old copy's warning to return.
+        if size == "1920x1080":
+            cancel = middle(report, "settings.kingdoms.cancel-copy", what)
+            stop = [*presses[:-2], (185, cancel), *presses[-2:]]
+            report = place.end(watched(place, stop, copy_from=str(place.source)), what)
+            in_order(report, [NOTICE, "cancel-copy", "files differs"], what)
+            if snapshot() != before or (copy / CHANGED).read_bytes() != damaged:
+                sys.exit(f"{what}: the cancelled copy changed the player's files")
+            place.must_be_gone(what)
+        report = place.end(watched(place, presses, copy_from=str(place.source)), what)
+        in_order(report, [NOTICE, "settings.content-copy.copy-again", "cancel-copy",
+                          "All files match"], what)
+        for name in protected:
+            if (copy / name).read_bytes() != b"player":
+                sys.exit(f"{what}: Copy again changed {name}")
+        if (copy / CHANGED).read_bytes() != whole:
+            sys.exit(f"{what}: Copy again did not repair {CHANGED}\n{report[-6000:]}")
+        place.must_be_gone(what)
+        report = place.end(watched(place, [(900, leave)]), what)
+        if NOTICE in report or "The main menu is ready." not in report:
+            sys.exit(f"{what}: the repaired copy did not start clean\n{report[-6000:]}")
+    print(f"{what}: told at the start, each file listed and Copy again repaired the game")
 
 
 def main():

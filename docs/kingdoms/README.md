@@ -1,9 +1,22 @@
 # Kingdoms
 
-Open Annihilation plays a Kingdoms installation you already have. Point it
-at that folder the same way as Total Annihilation. The files Kingdoms
-writes, such as saved games, go in a **Kingdoms** folder inside your Open
-Annihilation folder. The installation itself is not changed.
+You can play from your installed Kingdoms folder or let Open Annihilation
+[copy the game](../first-run.md#copying-kingdoms) into **Documents › Open
+Annihilation › Kingdoms**. Your saved games go there either way. The
+original installation stays as it was.
+
+Open Annihilation checks its own copy at each start. If the main menu
+reports a problem, choose **Details…** to see which files differ. To
+repair a damaged or missing archive, close the notice and choose
+**Settings › Game Content › Copy again from…**. Choose a clean installation
+or a supported GOG installer, application or disk image. If an archive has
+the wrong size, choose another source.
+
+The game checks the new files before replacing the old ones. If you cancel
+or the copy fails, you keep the previous copy. Your saved games, packages
+and settings stay in place. Restart Kingdoms to play with the repaired
+files. For an extra archive listed in Game Content, use **Remove…** beside
+its name.
 
 ## What you can play
 

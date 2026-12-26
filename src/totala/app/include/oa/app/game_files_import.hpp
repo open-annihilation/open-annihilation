@@ -1074,6 +1074,21 @@ struct KingdomsCopiedFile {
     ContentSource& source, const CopyRequest& request, std::vector<KingdomsCopiedFile>& copied
 );
 
+/// Replaces the catalogued files of a playable Kingdoms after checking them
+/// beside the game. A failed or stopped copy keeps the previous files.
+///
+/// @param source the open place
+/// @param request the player's folder, progress and stop flag
+/// @param on_check reports the check through the copy's progress context
+/// @param[out] checked what the check of the new files found
+/// @return how the copy ended
+[[nodiscard]] CopyResult repair_kingdoms_copy(
+    ContentSource& source,
+    const CopyRequest& request,
+    ContentCheckProgress on_check,
+    ContentCheck& checked
+);
+
 /// Returns the content table's bundles of Kingdoms and what extends it, without its demo.
 ///
 /// @return the bundles, in the table's order

@@ -605,6 +605,8 @@ void start_game_content_copy(
             halt_content_check(true, content);
         return;
     }
+    if (content.game == GameId::kingdoms)
+        dialog.game_content_result.clear();
     watch.active = true;
     if (!watch.awake) {
         SDL_DisableScreenSaver();
@@ -661,14 +663,15 @@ bool refresh_game_content_rows(settings::Dialog& dialog, std::optional<ContentCh
         const bool cancelled_bytes =
             !view.running && !view.hashing && !view.bytes_landed && !view.checked;
         if (cancelled_bytes) {
-            if (!view.verdict.empty())
+            if (watch.content.game == GameId::kingdoms) {
+                dialog.game_content_result = view.verdict;
+                if (!view.changed.empty())
+                    dialog.game_content_result =
+                        std::string(oa::data::languages::interface_text(view.changed_title)) +
+                        ". " +
+                        std::string(oa::data::languages::interface_text(view.changed_advice));
+            } else if (!view.verdict.empty())
                 std::ignore = settings::set_folder_notice(dialog, view.verdict);
-            else if (watch.content.game == GameId::kingdoms && !view.changed.empty())
-                std::ignore = settings::set_folder_notice(
-                    dialog,
-                    std::string(oa::data::languages::interface_text(view.changed_title)) + ". " +
-                        std::string(oa::data::languages::interface_text(view.changed_advice))
-                );
             dialog.game_content = watch.before;
         } else {
             paint_game_content_copy(dialog, view, watch.before);

@@ -3099,7 +3099,7 @@ SetupBefore run_setup_before_game(
     if (awake)
         SDL_EnableScreenSaver();
     setup_stop_join();
-    release_picked_sources();
+    setup_release_located();
     // Trying again in this window would have gone on with these. No later one is sure to.
     game_files::drop_unfinished_kingdoms_copy(user);
     if (ended == SetupBefore::not_run)
@@ -3350,6 +3350,7 @@ struct LandedKingdoms {
     fs::path place{};  ///< where it was copied from
     fs::path folder{}; ///< the game folder it is in
     std::vector<game_files::KingdomsCopiedFile> files{};
+    ContentCheck repair{}; ///< checked before the files replaced a playable copy
 };
 
 LandedKingdoms& landed_kingdoms() {
@@ -3373,6 +3374,8 @@ CopyResult land_kingdoms(const CopyPlace& place, const CopyRequest& request) {
         result.status = CopyStatus::failed;
         return result;
     }
+    if (game_row(GameId::kingdoms).present(folder))
+        return game_files::repair_kingdoms_copy(*source, request, on_copy_check, landed.repair);
     result = game_files::copy_kingdoms_to_player(*source, request, landed.files);
     if (result.status == CopyStatus::finished) {
         landed.place = place.path;
@@ -3407,7 +3410,9 @@ bool setup_begin_kingdoms_copy(const fs::path& user_folder, const first_run::Gam
         return land_kingdoms(place, request);
     };
     work.check = [](CopyJob& job) {
-        const LandedKingdoms& landed = landed_kingdoms();
+        LandedKingdoms& landed = landed_kingdoms();
+        if (!landed.repair.bundles.empty())
+            return std::move(landed.repair);
         return game_files::check_kingdoms_copy(
             landed.folder, landed.files, on_copy_check, &job, &job.stop
         );
@@ -3595,6 +3600,11 @@ void setup_gather_kingdoms(
 
 void setup_release_located() {
     release_picked_sources();
+    // Settings may choose the same source again, even after a failed copy.
+    std::erase_if(remembered_sources(), [](const CopyPlace& place) {
+        return place.kind == PlaceKind::kingdoms;
+    });
+    landed_kingdoms() = {};
 }
 
 } // namespace oa::app

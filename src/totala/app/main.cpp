@@ -4179,6 +4179,17 @@ TurnEnd start_kingdoms(GameTurn& turn) {
     bool cancelled = false;
     StartedBattle battle(options);
     games.battle_renderer = &battle.choice;
+    // A native check can answer Settings' folder picker on the dummy display.
+    std::optional<GameFilesHooks> saved_hooks;
+    if constexpr (self_checks_built) {
+        if (options.user_folder && options.preferences_file && !options.input_events.empty()) {
+            const auto source = events_member(options.input_events, "copy_from");
+            if (source && source->string()) {
+                saved_hooks = game_files_hooks();
+                set_game_files_hooks(kingdoms_check().install(*source->string()));
+            }
+        }
+    }
     std::optional<int> result = game_files::start_named_game(
         options,
         loop.starts,
@@ -4203,6 +4214,8 @@ TurnEnd start_kingdoms(GameTurn& turn) {
         battle.given(),
         records_place(options)
     );
+    if (saved_hooks)
+        set_game_files_hooks(*saved_hooks);
     games.battle_renderer = nullptr;
     // The outgoing game has now closed the archives of the mod being replaced.
     package_install::ChangeOptions change{};
