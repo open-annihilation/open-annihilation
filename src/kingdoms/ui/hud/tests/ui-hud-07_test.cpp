@@ -3848,8 +3848,96 @@ static void test_drawn_units() {
     OA_CHECK((visited == std::vector<uint16_t>{7, 1, 3}));
 }
 
+/// The count over a self-destructing unit: none without the hook, and with it over the
+/// viewer's units alone, whether the bars show or not.
+static void test_countdown() {
+    struct Shown {
+        std::vector<std::pair<std::string, int32_t>> labels{}; ///< each count and its column
+        int entered{};
+        KingdomsUi ui{};
+    };
+
+    const auto draw = [](bool asked, uint8_t viewer) {
+        constexpr int32_t cell = 16;
+        KingdomsGame game{};
+        BattleView v{game};
+        Shown log;
+        game.map_tiles_x = game.map_tiles_y = 40;
+        game.periodic_seat = viewer;
+        std::array<KingdomsUnit, 4> units{};
+        constexpr std::array<uint16_t, 3> ids{1, 2, 3};
+        game.unit_array_begin = 1;
+        game.unit_array_end = 1 + 3 * sizeof(KingdomsUnit);
+        game.hot_index = ids.size();
+        for (const auto id : ids) {
+            units[id].flags = OA_KINGDOMS_UNIT_ALIVE;
+            units[id].slot_index = id;
+            units[id].seat = 1;
+            units[id].pos_x = (100 * id) << 16;
+            units[id].pos_z = 5 * cell << 16;
+        }
+        std::array<oa_ref32, 4 * 5> rows{};
+        std::array<oa_ref32, 5> heads{};
+        std::array<uint16_t, 5> counts{};
+        std::vector<sim::map::MapPlot> plots(40 * 40);
+        vis::EffectOwner effects{};
+        KingdomsMatchSettings rules{};
+        sim::combat::ShotPool shots{};
+        v.plots = plots;
+        v.rows = {4, 5, 0x1000, rows, heads, counts};
+        v.tables.units = units.data();
+        v.tables.unit_count = units.size();
+        v.hot_ids = ids;
+        v.display.bars = false;
+        v.sight.effects = &effects;
+        v.sight.settings = &rules;
+        v.sight.effect_hooks.prepare = [](void*, vis::EffectOwner&) {};
+        v.shots.pool = &shots;
+        auto& h = v.hooks;
+        h.bind = [](void*, oa_ref32, int32_t, oa_ref32) {};
+        h.effects = [](void*) {};
+        h.context = &log;
+        h.holder = [](void*) { return oa_ref32{1}; };
+        h.acquire = [](void*, oa_ref32) { return oa_ref32{1}; };
+        h.release = [](void*, oa_ref32) {};
+        h.state = [](void*, oa_ref32, int32_t) {};
+        h.pass = [](void*, oa_ref32, int32_t) {};
+        h.key = [](void*, int32_t) { return int32_t{0}; };
+        h.input = [](void*, oa_ref32) {};
+        h.player = [](void*, oa_ref32) -> const KingdomsPlayer& {
+            static const KingdomsPlayer owner{};
+            return owner;
+        };
+        h.text_lock = [](void*) { return oa_ref32{1}; };
+        h.enter = [](void* p, oa_ref32) -> const KingdomsUi& {
+            ++static_cast<Shown*>(p)->entered;
+            return static_cast<Shown*>(p)->ui;
+        };
+        h.leave = [](void* p, oa_ref32) { --static_cast<Shown*>(p)->entered; };
+        if (asked)
+            h.countdown = [](void*, const KingdomsUnit& unit) {
+                return unit.slot_index == 1 ? 7 : unit.slot_index == 2 ? 12 : 0;
+            };
+        log.ui.font_handler = 1;
+        v.text.context = &log;
+        v.text.draw_glyphs =
+            [](void* p, uint32_t, int32_t x, int32_t, int32_t, const char* label, int32_t) {
+                static_cast<Shown*>(p)->labels.emplace_back(label, x);
+            };
+        v.phases.read_cycles = [](void*) { return uint64_t{0}; };
+        ui_hud_refresh_selection(v, 1);
+        OA_CHECK(log.entered == 0);
+        return log.labels;
+    };
+    OA_CHECK(draw(false, 0).empty());
+    OA_CHECK(draw(true, 1).empty());
+    const std::vector<std::pair<std::string, int32_t>> both{{"7", 98}, {"12", 194}};
+    OA_CHECK(draw(true, 0) == both);
+}
+
 int main() {
     OA_CHECK(not_implemented_selection().empty());
+    test_countdown();
     test_bars();
     test_rings();
     test_depth_order();

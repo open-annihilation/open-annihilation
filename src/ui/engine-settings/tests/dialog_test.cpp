@@ -5784,24 +5784,32 @@ uint64_t parts_digest(const std::vector<settings::LayoutPart>& parts) {
     return digest;
 }
 
-/// Over a game without hacks Developer has its rows and no list, and Enable
-/// Developer Mode's hint says what the switch does there.
-void a_game_without_hacks_has_developer_mode_alone() {
+/// Over Kingdoms Developer lists Kingdoms' own hacks, all as the game without a mod has them,
+/// and none of Total Annihilation's.
+void kingdoms_lists_its_own_hacks() {
+    constexpr auto kingdoms = profiles::kingdoms_base_game_id;
     constexpr std::string_view kHacks = "Your own changes to the mod apply while this is on.";
-    constexpr std::string_view kRegistries =
-        "The Library reads unsigned registries on this computer while on.";
+    const auto areas = settings::developer_areas(kingdoms);
+    CHECK(areas.size() == 2 && areas[0].title == "Game Setup" && areas[1].title == "Interface");
+    CHECK(areas[0].hacks.size() == 1 && areas[1].hacks.size() == 2);
+    CHECK(settings::developer_areas().size() > areas.size());
     for (const auto size : {oa::ui::kit::SizeClass::compact, oa::ui::kit::SizeClass::regular}) {
         settings::Dialog dialog = opened(Page::developer);
         settings::set_dialog_size_class(dialog, size);
         CHECK(shows_wrapped(settings::dialog_layout(dialog), kHacks, dialog));
         CHECK(!geometry::open_rows(dialog).list.rows.empty());
-        dialog.without_hacks = true;
+        settings::list_hacks(dialog, kingdoms, {});
+        CHECK(shows_wrapped(settings::dialog_layout(dialog), kHacks, dialog));
+        CHECK(geometry::open_rows(dialog).list.rows.size() == 2);
+        dialog.developer.areas_open.assign(2, 1);
         const auto parts = settings::dialog_layout(dialog);
-        CHECK(shows_wrapped(parts, kRegistries, dialog));
-        CHECK(!shows_wrapped(parts, kHacks, dialog));
-        CHECK(find_part(parts, "Restore profile values", settings::no_control) == nullptr);
+        // Compact shows the first rows alone and scrolls to the others.
+        if (size == oa::ui::kit::SizeClass::regular) {
+            CHECK(shows_wrapped(parts, "Select Commander at Start", dialog));
+            CHECK(shows_wrapped(parts, "Self-Destruct Countdown", dialog));
+        }
         const auto open = geometry::open_rows(dialog);
-        CHECK(open.list.rows.empty());
+        CHECK(open.list.rows.size() == 5);
         CHECK(open.rows.rows.front().setting == Setting::developer_mode);
         CHECK(
             key_on(dialog, settings::developer_mode_control, DialogKey::space) ==
@@ -14041,7 +14049,7 @@ int main(int argc, char** argv) {
         the_graphics_page_draws_its_locked_rows();
         the_dialog_draws_on_the_smooth_form_on_whole_pixels();
         developer_mode_lists_every_hack_by_area_closed_at_first();
-        a_game_without_hacks_has_developer_mode_alone();
+        kingdoms_lists_its_own_hacks();
         the_kit_gallery_row_moves_only_developers_list();
         update_channel_shows_and_changes();
         frame_graph_shows_and_changes();

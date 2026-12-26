@@ -1547,7 +1547,8 @@ oa::app::GameSurface OaScreens::Parts::game_surface() {
         facts.replay = parts.runtime.watch != nullptr;
         facts.game_controls = game_switch::switch_hooks().game_controls;
         facts.left_out = kLeftOut;
-        facts.without_hacks = true;
+        facts.hacks_game = oa::data::mod_profile::kingdoms_base_game_id;
+        facts.profile_hacks = parts.runtime.profile_hacks;
         facts.offered_renderers.assign(
             settings::kingdoms_renderers.begin(), settings::kingdoms_renderers.end()
         );
@@ -1753,6 +1754,9 @@ oa::app::EngineServices OaScreens::Parts::engine_services() {
             if (switched && of(context).runtime.battle)
                 set_battle_sun(*of(context).runtime.battle);
         };
+    engine.apply_hack_overrides = [](void* context) {
+        apply_hack_overrides(of(context).runtime, of(context).current);
+    };
     engine.note_timing = [](void*, std::string_view phase, uint32_t began_ms) {
         // A check's standard output is the run's own report.
         if (oa::platform::log_files::lines_held_for_log())

@@ -2833,12 +2833,7 @@ void open_dialog(
                           (page == Page::controller && !controller)
                       ? dialog_pages(DialogKind::engine).front()
                       : page;
-    if (profile_hacks.empty())
-        dialog.developer.profile = oa::data::mod_profile::base_hack_states();
-    else
-        dialog.developer.profile.assign(profile_hacks.begin(), profile_hacks.end());
-    dialog.developer.areas_open.assign(developer_areas().size(), 0);
-    dialog.developer.hacks_open.assign(oa::data::mod_profile::standard_hacks().size(), 0);
+    list_hacks(dialog, dialog.hacks_game, profile_hacks);
     updates::follow_mode(dialog);
     geometry::reveal_engine_nav(dialog);
     place_opening_focus(dialog);
@@ -3668,7 +3663,8 @@ void developer_layout(
             std::string(
                 layout::shown_text(
                     layout::active_only_text(
-                        active_hack_count(dialog), oa::data::mod_profile::standard_hacks().size()
+                        active_hack_count(dialog),
+                        oa::data::mod_profile::standard_hacks(dialog.hacks_game).size()
                     )
                 )
             ),

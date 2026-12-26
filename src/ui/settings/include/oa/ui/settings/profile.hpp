@@ -16,6 +16,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace oa::ui::settings {
 
@@ -37,6 +38,9 @@ struct GameOptions {
     void (*read)(const Values&, engine_settings::EngineSettings&){};
     /// Merges the accepted values without replacing unrelated settings.
     void (*write)(Values&, const engine_settings::EngineSettings&){};
+    /// The id of the profile the game plays, which the player's overrides of its standard
+    /// hacks are stored under (engine_settings::Inputs::profile_id). Empty stores none.
+    std::string profile_id{};
 };
 
 /// What a profile says about the settings.
@@ -90,11 +94,13 @@ starting_renderer(const ProfileSettings& stored, bool own_profile_attended);
 /// @param opened the settings before the change
 /// @param chosen the settings accepted
 /// @param restored whether Restore defaults was pressed
+/// @param profile_id the id the hack overrides are stored under; empty stores none
 void write_kingdoms_settings(
     oa::platform::preferences::Values& profile,
     const ProfileSettings& opened,
     const engine_settings::EngineSettings& chosen,
-    bool restored
+    bool restored,
+    std::string_view profile_id = {}
 );
 
 /// Saves the settings accepted in Kingdoms and makes them the current ones.

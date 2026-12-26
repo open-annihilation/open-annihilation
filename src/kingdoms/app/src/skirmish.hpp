@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "oa/data/mod_profile.hpp"
 #include "oa/data/mutators/choice.hpp"
 #include "oa/formats/ota.hpp"
 #include "oa/formats/tnt.hpp"
@@ -558,9 +559,13 @@ battle_order_availability(const LiveBattle& battle);
 /// @param options active Kingdoms preferences
 /// @param external_saves the launcher accepts both save and load requests
 /// @param pace the window's pace, which must outlive the session; absent in a run with fixed steps
+/// @param hacks the view's standard hacks as the player has them now
 /// @return session with the player's command button choice
 [[nodiscard]] std::shared_ptr<LiveBattle> begin_battle(
-    const platform::Options& options = {}, bool external_saves = false, PicturePace* pace = nullptr
+    const platform::Options& options = {},
+    bool external_saves = false,
+    PicturePace* pace = nullptr,
+    const oa::data::mod_profile::UiRules& hacks = {}
 );
 
 /// Marks a loaded campaign match won or lost and keeps a desktop for its result.
@@ -579,6 +584,12 @@ battle_order_availability(const LiveBattle& battle);
 /// @param[in,out] battle match receiving the player's clicks
 /// @param left true for left-click orders and false for right-click orders
 void set_battle_order_button(LiveBattle& battle, bool left) noexcept;
+
+/// Puts the view's standard hacks in effect in a battle. The countdown over a unit follows at
+/// once; whether the monarch is selected counts as the battle opens.
+/// @param[in,out] battle the battle, opened or not
+/// @param hacks the hacks, with the player's own changes
+void set_battle_hacks(LiveBattle& battle, const oa::data::mod_profile::UiRules& hacks);
 
 /// Shows the words of a running match in another interface language.
 /// @param[in,out] battle match whose panels and menus change

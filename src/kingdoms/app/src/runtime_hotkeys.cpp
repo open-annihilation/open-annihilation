@@ -352,6 +352,26 @@ bool edits_console_line(const Setup& state, const MenuEvent& event) {
 
 namespace match_calls {
 
+void select_opening_monarch(Setup& state) {
+    // Someone who watches a recording has a seat of their own, and no units.
+    if (state.monarch_tries == 0 || state.recorded)
+        return;
+    // The second try waits for the first tick, in which a mission's opening script makes
+    // its units selectable.
+    if (state.monarch_tries == 1 && state.game.sim_tick == 0)
+        return;
+    --state.monarch_tries;
+    // A player quick enough to choose units first keeps them.
+    if (state.panel_selection.count == 0) {
+        run_battle_key(state, 0, "SelectUnits Monarch");
+        if (state.panel_selection.count != 0)
+            *state.report << "The battle opens with the monarch selected at tick "
+                          << state.game.sim_tick << ".\n";
+    }
+    if (state.panel_selection.count != 0)
+        state.monarch_tries = 0;
+}
+
 bool dialog_open(const Setup& state) {
     return state.pause_menu != nullptr || state.aims || state.watch.question != nullptr ||
            state.network_box() != nullptr || state.unit_info != nullptr || console_line_open(state);

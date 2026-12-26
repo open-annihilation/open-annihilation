@@ -1131,13 +1131,13 @@ void Runtime::stamp_shape_marker(
     );
 }
 
-void Runtime::draw_unit_counters(const oa::Unit& unit, int x, int y) {
+int Runtime::draw_unit_counters(const oa::Unit& unit, int x, int y) {
     const auto& rule = ui_rules().unit_counters;
     if (!rule.enabled || !oa::ui::hud::draws_health_bar(match_->state(), unit))
-        return;
+        return 0;
     const oa::formats::fnt::Font* font = match_label_font();
     if (font == nullptr)
-        return;
+        return 0;
     const auto lines = oa::ui::hud::unit_counter_lines(
         match_->state(),
         unit,
@@ -1147,7 +1147,8 @@ void Runtime::draw_unit_counters(const oa::Unit& unit, int x, int y) {
     constexpr int bar_gap = 1;     // rows from the first line's foot to the bar's centre
     constexpr uint8_t outline = 0; // the palette's black
     const int height = static_cast<int>(oa::formats::fnt::line_height(*font));
-    int top = y - height - bar_gap;
+    const int lowest = y - height - bar_gap;
+    int top = lowest;
     const auto draw = [&](const std::string& line, int32_t colour) {
         if (line.empty())
             return;
@@ -1161,6 +1162,23 @@ void Runtime::draw_unit_counters(const oa::Unit& unit, int x, int y) {
     };
     draw(lines.stockpile, rule.stockpile_colour);
     draw(lines.transport, rule.transport_colour);
+    return lowest - top;
+}
+
+uint16_t Runtime::self_destruct_count(uint16_t id) const {
+    return ui_rules().self_destruct_countdown.enabled ? match_->self_destruct_remaining(id)
+                                                      : uint16_t{0};
+}
+
+void Runtime::draw_self_destruct_count(uint16_t count, int x, int y, int raised) {
+    constexpr int label_left = 4;     // columns from the first digit's left to the bar's centre
+    constexpr int countdown_gap = 10; // rows from the digits' top to the bar's
+    if (count == 0)
+        return;
+    const auto bar = oa::ui::hud::health_bar_size(match_zoom());
+    draw_match_label(
+        x - label_left, y - bar.half_height - countdown_gap - raised, std::to_string(count), 1
+    );
 }
 
 uint8_t Runtime::squad_digit_colour() const {

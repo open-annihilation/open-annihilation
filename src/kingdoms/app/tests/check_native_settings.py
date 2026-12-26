@@ -425,8 +425,8 @@ SECTIONS = {
     LANGUAGE: (("language",), ("modern-fonts", "text-size", "unicode-chat")),
     "settings.nav.engine-limits": (("unit-limit",), ("path-search", "enhanced-mode")),
     "settings.nav.updates": (("update-check",), ()),
-    "settings.nav.developer": (("developer-mode", "frame-stats", "update-channel", "kit-gallery.show"),
-                               ("active-only", "restore-profile-values")),
+    "settings.nav.developer": (("developer-mode", "frame-stats", "update-channel", "kit-gallery.show",
+                                "active-only", "restore-profile-values"), ()),
 }
 
 

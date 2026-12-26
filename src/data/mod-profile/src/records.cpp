@@ -139,6 +139,9 @@ void fill_records(const Value& effective, ModProfile& profile) {
         // The shared layout stays the Total Annihilation record, except the
         // installation archives: Kingdoms mounts that list in its own slot.
         filler.value("layout.installation-archives", profile.layout.installation_archives);
+        // The two hacks both games have share their record too.
+        filler.hack("ui.self-destruct-countdown", profile.ui.self_destruct_countdown.enabled);
+        filler.hack("ui.select-commander-at-start", profile.ui.select_commander_at_start.enabled);
         return;
     }
     visit_bindings(filler, profile);

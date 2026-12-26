@@ -1004,6 +1004,17 @@ void bind_session(Setup& setup) {
                                    present::core::PicturePoint& at) {
                 return turned_place(display_match(context), point, at);
             };
+        view.hooks.countdown = nullptr;
+        if (active.show_countdown)
+            view.hooks.countdown = [](void* context, const KingdomsUnit& unit) {
+                auto& state = display_match(context);
+                const auto* definition = unit_definition(&state, unit);
+                return definition != nullptr
+                           ? sim::orders::self_destruct_count(
+                                 state.slots[unit.slot_index], *definition, state.pieces
+                             )
+                           : 0;
+            };
         view.display.filler_texture = active.game.fx_black_texture;
         view.display.message_limit = active.options.max_text_lines;
         view.display.show_all_messages = active.options.chat_level != 0;

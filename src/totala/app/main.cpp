@@ -2048,9 +2048,16 @@ struct GameLibrary {
 
     static void bind_options(void* context, oa::ui::settings::GameOptions options) {
         auto& self = *static_cast<GameLibrary*>(context);
-        self.game_options = options;
-        if (!self.settings_file.empty())
-            options.read(oa::platform::preferences::load(self.settings_file), self.stored.current);
+        if (!self.settings_file.empty()) {
+            const auto profile = oa::platform::preferences::load(self.settings_file);
+            options.read(profile, self.stored.current);
+            // The game knows which profile it plays only once it has started.
+            const auto kingdoms = oa::ui::settings::read_kingdoms_settings(
+                profile, {.profile_id = options.profile_id}
+            );
+            self.stored.current.hack_overrides = kingdoms.current.hack_overrides;
+        }
+        self.game_options = std::move(options);
     }
 
     /// Reads the settings both games share and the few Kingdoms keeps for

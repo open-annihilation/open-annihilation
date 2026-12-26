@@ -639,7 +639,9 @@ and the hacks within each follow their titles alphabetically. Scope is
 | [Options Dialog](standard-hacks/ui.options-dialog.md) | `ui.options-dialog` | Adds a settings dialog and options page for the added settings, and a chat macro key. | view | implemented |
 | [Player Mute](standard-hacks/ui.player-mute.md) | `ui.player-mute` | The chat lines .mute and .unmute hide a player's chat, pings or drawings. | view | implemented |
 | [Resource Panel](standard-hacks/ui.resource-panel.md) | `ui.resource-panel` | Watchers see every player's resources and can switch their view to a player and follow it. | view | implemented |
+| [Select Commander at Start](standard-hacks/ui.select-commander-at-start.md) | `ui.select-commander-at-start` | Selects your commander, or in Kingdoms your monarch, when a battle starts. | view | implemented |
 | [Selection Shortcuts](standard-hacks/ui.selection-shortcuts.md) | `ui.selection-shortcuts` | Adds selection shortcuts: same type, filters while dragging and larger queue steps. | view | implemented |
+| [Self-Destruct Countdown](standard-hacks/ui.self-destruct-countdown.md) | `ui.self-destruct-countdown` | Shows the count a self-destructing unit has left as a number above it. | view | implemented |
 | [Shading Floor](standard-hacks/ui.shading-floor.md) | `ui.shading-floor` | Model corners that would be drawn at the darkest shade get a lighter one. | view | implemented |
 | [Share Dialog and Lobby Buttons](standard-hacks/ui.share-dialog-and-lobby-buttons.md) | `ui.share-dialog-and-lobby-buttons` | Expands the share dialog and adds buttons to the battle room. | view | implemented |
 | [Team-Coloured Nanolathe](standard-hacks/ui.team-coloured-nanolathe.md) | `ui.team-coloured-nanolathe` | Nanolathe streams and unfinished units take their owner's colour. | view | implemented |

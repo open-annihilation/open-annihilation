@@ -3813,6 +3813,8 @@ prompts, Settings › Updates and the headers name one state with one size.
   in the order its script declares them, one line a unit:
   `stage: statics GROUP: unit N V0 V1 ...` (none for a unit without a
   script); `native-content-shims` reads the Vulcan's state from it. The pointer's lines act as a player's pointer does:
+  `self-destruct GROUP` starts the self-destruct count of the group's live
+  units, or stops one that runs, as the key does for selected units,
   `select GROUP` makes the group's live units of the local player the
   selection, `interface left` or `interface right` sets the interface type,
   `arm COMMAND` arms an order button's command (`none`, `move`, `attack`,

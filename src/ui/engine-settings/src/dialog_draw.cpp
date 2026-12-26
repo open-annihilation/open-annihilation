@@ -526,16 +526,17 @@ void add_registered_rows(Building& building, const Dialog& dialog) {
 /// Returns a row of Developer's list's name: its area's, its hack's, or its
 /// hack's and its parameter's, with a set's value or a list's item.
 ///
+/// @param game the base id of the game whose hacks the list shows
 /// @param row the row
 /// @return the name
-std::string list_row_name(const layout::ListRow& row) {
+std::string list_row_name(std::string_view game, const layout::ListRow& row) {
     namespace registry = oa::data::mod_profile::registry;
     if (row.kind == layout::ListRowKind::area) {
-        const auto areas = developer_areas();
+        const auto areas = developer_areas(game);
         const std::string_view area = row.area < areas.size() ? areas[row.area].name : "area";
         return named("hack-area." + layout::word_form(area, true));
     }
-    const auto hacks = oa::data::mod_profile::standard_hacks();
+    const auto hacks = oa::data::mod_profile::standard_hacks(game);
     if (row.hack >= hacks.size())
         return named("hack");
     const registry::Entry& entry = *hacks[row.hack];
@@ -700,7 +701,8 @@ void add_list_row(
         kind = kit::ControlKind::toggle;
     else if (row.kind == layout::ListRowKind::slider)
         kind = kit::ControlKind::slider;
-    kit::Control added = control_of(row.control, row.control_area, list_row_name(row), kind);
+    kit::Control added =
+        control_of(row.control, row.control_area, list_row_name(dialog.hacks_game, row), kind);
     added.clip = view;
     added.steps = true;
     // The list is part of the section's scroll area, so that the arrows walk
@@ -757,7 +759,8 @@ void add_developer(Building& building, const Dialog& dialog, const layout::Scrol
     const std::string label(
         layout::shown_text(
             layout::active_only_text(
-                active_hack_count(dialog), oa::data::mod_profile::standard_hacks().size()
+                active_hack_count(dialog),
+                oa::data::mod_profile::standard_hacks(dialog.hacks_game).size()
             )
         )
     );

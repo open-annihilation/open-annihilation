@@ -52,6 +52,10 @@
 #
 # Defaults: turning an entry on with no parameters gives the variant most mods use; a mod whose values
 # differ writes them in its own profile.
+#
+# Kingdoms has a registry of its own (src/data/mod-profile/src/registry.cpp). It takes
+# ui.self-destruct-countdown and ui.select-commander-at-start from here, so both games offer them with one
+# title and one scope.
 
 registry: 1
 catalogue: 1
@@ -1821,6 +1825,26 @@ entries:
       stockpile-colour: {type: int, min: 0, max: 255, unit: palette index, baseline: 255, default: 255, adjustable: fixed, scope: view}
       transport-colour: {type: int, min: 0, max: 255, unit: palette index, baseline: 255, default: 255, adjustable: fixed, scope: view}
       group-colour: {type: int, min: 0, max: 255, unit: palette index, baseline: 255, default: 255, adjustable: fixed, scope: view}
+  ui.self-destruct-countdown:
+    kind: hack
+    title: Self-Destruct Countdown
+    implemented: true
+    area: ui
+    visual: true
+    summary: "A unit with a self-destruct order shows the count it has left as a number above its health bar (3.1c: no number; its owner hears the count). Kingdoms has this hack too."
+    ownership: local-view
+    scope: view
+    params: {}
+  ui.select-commander-at-start:
+    kind: hack
+    title: Select Commander at Start
+    implemented: true
+    area: ui
+    visual: true
+    summary: "A new battle opens with the player's commander selected (3.1c: nothing selected). In Kingdoms, which has this hack too, it is the monarch. A loaded game keeps the selection it was saved with."
+    ownership: local-view
+    scope: view
+    params: {}
   ui.aircraft-repair-spray:
     kind: hack
     title: Aircraft Repair Spray

@@ -11837,6 +11837,14 @@
 	it=Seleziona;
 	}
 
+[Select Commander at Start]
+	{
+	de=Kommandant beim Start ausgewählt;
+	fr=Commandant sélectionné au départ;
+	es=Comandante seleccionado al empezar;
+	it=Comandante selezionato all'inizio;
+	}
+
 [Select a folder or an installer.]
 	{
 	de=Wähle einen Ordner oder einen Installer.;
@@ -11883,6 +11891,14 @@
 	fr=Usage sélectif des armes;
 	es=Uso selectivo de armas;
 	it=Uso selettivo delle armi;
+	}
+
+[Self-Destruct Countdown]
+	{
+	de=Countdown der Selbstzerstörung;
+	fr=Compte à rebours d'autodestruction;
+	es=Cuenta atrás de autodestrucción;
+	it=Conto alla rovescia di autodistruzione;
 	}
 
 [Self-Repair by Heal Time]
@@ -15237,6 +15253,14 @@
 	it=Disinstallazione;
 	}
 
+[Unit Set]
+	{
+	de=Einheitensatz;
+	fr=Jeu d'unités;
+	es=Conjunto de unidades;
+	it=Insieme di unità;
+	}
+
 [Unit Slot Reuse Delay]
 	{
 	de=Wartezeit vor der Wiederverwendung eines Einheitenplatzes;
@@ -16419,14 +16443,6 @@
 	fr=Ton Total Annihilation a été modifié;
 	es=Tu Total Annihilation ha sido modificado;
 	it=Il tuo Total Annihilation è stato modificato;
-	}
-
-[The Library reads unsigned registries on this computer while on.]
-	{
-	de=Im Entwicklermodus erlaubt die Bibliothek lokale Quellen ohne Signatur.;
-	fr=En mode développeur, la Bibliothèque accepte les sources locales non signées.;
-	es=La Biblioteca lee las fuentes sin firmar de este ordenador mientras está activo.;
-	it=La Biblioteca legge le fonti non firmate su questo computer mentre è attivo.;
 	}
 
 [Your own changes to the mod apply while this is on.]

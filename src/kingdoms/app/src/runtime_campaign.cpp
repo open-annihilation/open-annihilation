@@ -386,7 +386,9 @@ bool start_chapter(
         }
     }
     if (!runtime.match_ticks) {
-        auto battle = begin_battle(runtime.options, runtime.saves != nullptr, live_pace(runtime));
+        auto battle = begin_battle(
+            runtime.options, runtime.saves != nullptr, live_pace(runtime), runtime.ui_rules
+        );
         if (saved) {
             const auto chapter = prepare_chapter_resume(*battle, story, *runtime.store, saved);
             if (!chapter) {

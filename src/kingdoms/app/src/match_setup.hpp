@@ -1207,6 +1207,10 @@ struct Setup {
     ui::frontend::messages::VisualSettings visual{
         .anti_alias = 1, .draw_shadows = 1, .shading = 1, .unit_redraw_pct = 101
     };
+    /// The count of a self-destructing unit shows over it.
+    bool show_countdown{};
+    /// How often select_opening_monarch still looks for the monarch as the battle opens.
+    uint8_t monarch_tries{};
     ui::console::UnitKeys keys{};
     /// The keys above under the player's layout.
     BattleKeys battle_keys{};
@@ -2733,6 +2737,12 @@ void record_input(const Setup& state, const MenuEvent& event);
 /// Save and Load are returned to the caller, which opens the matching screen.
 void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chosen);
 
+/// Selects the player's monarch as a battle opens, where ui.select-commander-at-start is on.
+/// Called with the desktop open, before each step; it looks as the battle opens and once more
+/// after the first tick. A battle without a monarch opens with nothing selected, a loaded one
+/// with what its save holds, and a watched recording's viewer has no units.
+void select_opening_monarch(Setup& state);
+
 /// Refills sight for every unit currently in the match, after its rules change.
 void refill_match_sight(Setup& active);
 
@@ -3535,6 +3545,8 @@ struct LiveBattle {
     std::optional<data::persist::SavedGame> resume{};
     bool external_saves{};
     bool use_left_click{};
+    /// Standard hacks of the view (set_battle_hacks).
+    oa::data::mod_profile::UiRules hacks{};
     PicturePace* pace{};     ///< the window's pace, absent without one
     GroundPicture* ground{}; ///< shell choice, including changes accepted during play
     /// The renderer that drew the previous frame; empty before the first.

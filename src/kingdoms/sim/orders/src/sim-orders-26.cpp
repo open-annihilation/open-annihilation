@@ -369,6 +369,15 @@ KingdomsOrder* sim_find_piece(KingdomsUnit& unit, uint32_t type_word, const Orde
     return scheduler::find_order(lists, static_cast<uint8_t>(type_word));
 }
 
+int32_t self_destruct_count(
+    KingdomsUnit& unit, const KingdomsUnitDef& definition, const OrderPieceEnv& env
+) {
+    need(env.hooks.script_id_by_name, "script_id_by_name");
+    const uint8_t kind = env.hooks.script_id_by_name(env.hooks.context, k_self_destruct);
+    const auto* order = sim_find_piece(unit, kind, env);
+    return order != nullptr ? self_destruct_remaining(definition, *order) : 0;
+}
+
 void sim_drop_order_pieces(KingdomsUnit& unit, uint32_t flag, OrderPieceEnv& env) {
     PieceLists lists{unit, env};
     check_pass(scheduler::clear_orders(lists, flag != 0));

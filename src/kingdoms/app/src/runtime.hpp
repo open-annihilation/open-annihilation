@@ -20,6 +20,7 @@
 
 #include "oa/app/shell/game_hooks.hpp"
 #include "oa/app/shell/web_address_opener.hpp"
+#include "oa/data/mod_profile.hpp"
 #include "oa/kingdoms/app/extension.hpp"
 #include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/platform/options.hpp"
@@ -209,6 +210,12 @@ struct Runtime {
     std::filesystem::path mod_file{};
     /// The profile this run plays. Null plays the side the original game ships.
     std::shared_ptr<const oa::data::mod_profile::ModProfile> profile{};
+    /// The standard hacks as that profile resolves them, in the registry's order; empty for
+    /// none on.
+    std::vector<oa::data::mod_profile::HackState> profile_hacks{};
+    /// The view's standard hacks in effect: the profile's with the player's own changes
+    /// (apply_hack_overrides).
+    oa::data::mod_profile::UiRules ui_rules{};
     /// The profile file the diagnostics name. Empty when this run has no profile.
     std::filesystem::path profile_file{};
     /// True when `--check-map-side` was given.

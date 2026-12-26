@@ -385,13 +385,24 @@ void report_battle_cursor(
     );
 }
 
-std::shared_ptr<LiveBattle>
-begin_battle(const platform::Options& options, bool external_saves, PicturePace* pace) {
+std::shared_ptr<LiveBattle> begin_battle(
+    const platform::Options& options,
+    bool external_saves,
+    PicturePace* pace,
+    const oa::data::mod_profile::UiRules& hacks
+) {
     auto battle = std::make_shared<LiveBattle>();
     battle->pace = pace;
     battle->external_saves = external_saves;
     set_battle_order_button(*battle, options.flag("InterfaceOptions", "UseLeftClickIface", true));
+    set_battle_hacks(*battle, hacks);
     return battle;
+}
+
+void set_battle_hacks(LiveBattle& battle, const oa::data::mod_profile::UiRules& hacks) {
+    battle.hacks = hacks;
+    if (battle.state)
+        battle.state->show_countdown = hacks.self_destruct_countdown.enabled;
 }
 
 void set_battle_order_button(LiveBattle& battle, bool left) noexcept {

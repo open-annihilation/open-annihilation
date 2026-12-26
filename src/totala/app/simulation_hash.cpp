@@ -17,6 +17,7 @@
 #include "oa/data/mutators/loadout.hpp"
 
 #include <algorithm>
+#include <array>
 #include <iostream>
 #include <optional>
 #include <span>
@@ -264,13 +265,20 @@ void Runtime::check_simulation_hash() {
         !lists(overridden.game_hacks, "ai.attack-wave-size") || !overridden.rules_differ_from_base)
         throw std::runtime_error("the attack-wave override did not reach the presence facts");
 
-    settings.hack_overrides.push_back(profiles::HackOverride{"ui.megamap", true, {}});
+    constexpr std::array view_hacks{
+        "ui.megamap", "ui.self-destruct-countdown", "ui.select-commander-at-start"
+    };
+    for (const char* hack : view_hacks)
+        settings.hack_overrides.push_back(profiles::HackOverride{hack, true, {}});
     apply_engine_settings(settings);
     if (simulation_hash(*this) != changed)
         throw std::runtime_error("a view hack changed the simulation hash");
     const auto viewed = presence_facts(*this);
-    if (!lists(viewed.view_hacks, "ui.megamap") || lists(viewed.game_hacks, "ui.megamap"))
-        throw std::runtime_error("the megamap override was not a view hack in the presence facts");
+    for (const char* hack : view_hacks)
+        if (!lists(viewed.view_hacks, hack) || lists(viewed.game_hacks, hack))
+            throw std::runtime_error(
+                std::string(hack) + " was not a view hack in the presence facts"
+            );
 
     // Putting the settings back plays the profile the run started with, and
     // the kept baseline still agrees with a fresh resolve.

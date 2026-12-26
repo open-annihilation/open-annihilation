@@ -97,7 +97,10 @@ struct SettingsFacts {
     int32_t skirmish_players{};
     /// The highest unit limit the dialog offers.
     uint16_t highest_unit_limit{oa::ui::engine_settings::highest_unit_limit};
-    /// The state the mod played gives each hack Developer lists.
+    /// The base id of the game whose standard hacks Developer lists.
+    std::string_view hacks_game{oa::data::mod_profile::base_game_id};
+    /// The state the mod played gives each of them, before the player's own
+    /// changes; empty for none of them on.
     std::vector<oa::data::mod_profile::HackState> profile_hacks{};
     bool shared_match{}; ///< the match is shared with other machines
     bool replay{};       ///< the match is a replay
@@ -116,8 +119,6 @@ struct SettingsFacts {
     /// The rows that do nothing in this game, which Settings leaves out. They
     /// outlive the dialog.
     std::span<const oa::ui::engine_settings::Setting> left_out{};
-    /// This game has no hacks, so Developer has no list of them.
-    bool without_hacks{};
 };
 
 /// Where an open settings dialog stands when the layer tells the game.

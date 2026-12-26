@@ -1135,10 +1135,13 @@ bool poll_room(Runtime& runtime) {
         drop_message(runtime);
         close_room_map(runtime);
         release_menu_pictures(runtime);
-        auto battle =
-            runtime.match_ticks
-                ? nullptr
-                : begin_battle(runtime.options, runtime.saves != nullptr, live_pace(runtime));
+        auto battle = runtime.match_ticks ? nullptr
+                                          : begin_battle(
+                                                runtime.options,
+                                                runtime.saves != nullptr,
+                                                live_pace(runtime),
+                                                runtime.ui_rules
+                                            );
         runtime.ground.moves = runtime.script.moves;
         open_recording(runtime, lan);
         report_battle_start(runtime);

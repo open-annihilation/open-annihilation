@@ -7546,7 +7546,24 @@ class Runtime final : public menu::Host,
     /// @param unit the unit
     /// @param x the bar's centre column
     /// @param y the bar's centre row
-    void draw_unit_counters(const oa::Unit& unit, int x, int y);
+    /// @return the rows the figures take over the bar; 0 when none is drawn
+    int draw_unit_counters(const oa::Unit& unit, int x, int y);
+
+    /// Draws the count a self-destructing unit has left over its health bar
+    /// (ui.self-destruct-countdown), above the unit's other figures.
+    ///
+    /// @param count what self_destruct_count gives; 0 draws nothing
+    /// @param x the bar's centre column
+    /// @param y the bar's centre row
+    /// @param raised the rows the unit's other figures take
+    void draw_self_destruct_count(uint16_t count, int x, int y, int raised = 0);
+
+    /// Returns the count to draw over a unit that is to destroy itself.
+    ///
+    /// @param id a unit of the match
+    /// @return the count left; 0 without the order, or with
+    ///         ui.self-destruct-countdown off
+    [[nodiscard]] uint16_t self_destruct_count(uint16_t id) const;
 
     /// Returns the palette index squad digits are drawn in.
     ///
@@ -15366,9 +15383,10 @@ class Runtime final : public menu::Host,
     ///
     /// Mission start sets the session's cheat flag; the menu music stops, the
     /// match palette, textures, FX and fog art, side HUD and chrome load. A new
-    /// match starts with nothing selected and the side's idle page; a loaded one
-    /// with the units its save marks, none included, as 3.1c does, and the order
-    /// panel shows them.
+    /// match starts with nothing selected and the side's idle page, as 3.1c does,
+    /// or with the local commander selected (ui.select-commander-at-start). A
+    /// loaded one starts with the units its save marks, none included, and the
+    /// order panel shows them.
     void enter_match_view();
 
     /// Puts the middle of a new match's opening view where the start placed it.
@@ -27446,6 +27464,10 @@ class Runtime final : public menu::Host,
     uint32_t hook_error_repeats_{}; // times that line has been reported in a row
     uint8_t match_local_player_ = 0;
     uint16_t selected_match_unit_ = 0;
+    /// A saved game's units, selection flags and all, were restored into the
+    /// match being started, so entering its view does not select the commander.
+    /// A match's teardown clears it.
+    bool match_selection_restored_ = false;
     /// ui.resource-panel's panel, and what other machines report about their
     /// players' views (ui.camera-sharing).
     oa::ui::hud::ResourcePanel resource_panel_{};

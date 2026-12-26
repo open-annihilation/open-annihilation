@@ -278,6 +278,16 @@ void sim_sleep_piece(KingdomsOrder& piece, uint32_t delay, const KingdomsGame& g
 [[nodiscard]] KingdomsOrder*
 sim_find_piece(KingdomsUnit& unit, uint32_t type_word, const OrderPieceEnv& env);
 
+/// Returns the count a unit that is to destroy itself has left.
+///
+/// @param unit the unit
+/// @param definition the unit's definition
+/// @param env the order lists and the script lookup
+/// @return the steps left with the one running; 0 without the order
+[[nodiscard]] int32_t self_destruct_count(
+    KingdomsUnit& unit, const KingdomsUnitDef& definition, const OrderPieceEnv& env
+);
+
 /// Drops primary pieces. A zero flag keeps a piece whose marks' low byte has the
 /// keep bit, and a piece that was not the original head gains the not-head mark.
 /// A nonzero flag also unlinks the flagged list until its head is gone.

@@ -189,14 +189,17 @@ void write_kingdoms_settings(
     Values& profile,
     const ProfileSettings& opened,
     const engine_settings::EngineSettings& chosen,
-    bool restored
+    bool restored,
+    std::string_view profile_id
 ) {
     // Read as the renderer that draws in its place since the start, the word
     // goes with this save. The other game tells the player who chose it.
     std::ignore = engine_settings::move_retired_renderer(profile);
     const Values before = kingdoms_values(profile);
     Values after = before;
-    engine_settings::write_settings(after, opened.current, chosen, opened.defaults, restored);
+    engine_settings::write_settings(
+        after, opened.current, chosen, opened.defaults, restored, profile_id
+    );
     // What Kingdoms reads the other game's switch as is never stored.
     for (const auto& [name, value] : before)
         if (name != key::modern_fonts && !after.contains(name))
@@ -216,7 +219,7 @@ bool accept_kingdoms_settings(
     const auto& before = stored.current;
     if (!file.empty()) {
         auto profile = oa::platform::preferences::load(file);
-        write_kingdoms_settings(profile, stored, chosen, restored);
+        write_kingdoms_settings(profile, stored, chosen, restored, game.profile_id);
         if (game.write && (restored || chosen.effects_volume != before.effects_volume ||
                            chosen.music_volume != before.music_volume ||
                            chosen.music_enabled != before.music_enabled ||

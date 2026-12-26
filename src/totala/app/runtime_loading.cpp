@@ -331,6 +331,8 @@ void Runtime::teardown_match() {
     );
     // The minimap movie's listener goes with the match; its frames stay.
     forget_minimap_movie_match();
+    // A selection a load restored belongs to the match it was restored into.
+    match_selection_restored_ = false;
     // A team panel open as the match ended goes with it, and so do the
     // preferences its in-game menu opened.
     forget_team_panel();
@@ -490,9 +492,13 @@ void Runtime::enter_match_view() {
     // With --trace-input, the window and the pointer as the match begins.
     trace_window("match");
     apply_megamap_dot_colors();
-    // A new battle starts with nothing selected; a loaded one with the units
-    // its save marks.
+    // A new battle starts with nothing selected, or with the commander
+    // (ui.select-commander-at-start); a loaded one with the units its save
+    // marks.
     adopt_marked_selection();
+    if (!std::exchange(match_selection_restored_, false) &&
+        ui_rules().select_commander_at_start.enabled)
+        select_local_commander();
     apply_match_hud_for_selection();
     place_opening_view();
     render_match_surface();

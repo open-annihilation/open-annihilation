@@ -127,7 +127,8 @@ struct ModProfile {
     Author author{};
     Packaging packaging{};
     /// Set only for Kingdoms. The records from identity through media below
-    /// belong to Total Annihilation and stay at their defaults for Kingdoms.
+    /// belong to Total Annihilation and stay at their defaults for Kingdoms,
+    /// but for layout's installation archives and the ui hacks both games have.
     std::optional<KingdomsProfile> kingdoms{};
     Identity identity{};
     Layout layout{};

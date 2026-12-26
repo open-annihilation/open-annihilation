@@ -68,6 +68,9 @@ struct BattleFrameHooks {
     /// view turned to another side; false off the battlefield. Null: the view is
     /// from above.
     bool (*screen)(void*, const sim::map::CellPoint& point, present::core::PicturePoint& at){};
+    /// Optional. Returns the count to print over a unit that is to destroy itself; 0
+    /// prints none. Null prints none, as the original game does.
+    int32_t (*countdown)(void*, const KingdomsUnit& unit){};
     /// Resolves a writable definition including its model cache. Null is fatal.
     KingdomsUnitDef& (*definition)(void*, oa_ref32){};
     /// Opens the model cache. Null is fatal.

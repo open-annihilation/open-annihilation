@@ -220,9 +220,12 @@ menu looked at before a game.
 
 Settings leaves out the rows that do nothing in this game (`kLeftOut` in
 `src/runtime_game_surface.cpp`, given as `SettingsFacts::left_out`); a row goes
-from that list with the work that makes it act. Enable Developer Mode stays, as
-the Library reads unsigned registries on this machine only while it is on, but
-without the list of hacks (`SettingsFacts::without_hacks`). Game Content's files come from
+from that list with the work that makes it act. Enable Developer Mode lists
+Kingdoms' own standard hacks (`SettingsFacts::hacks_game`), with the played mod's
+profile under the player's changes. `follow_played_profile` in `src/runtime.cpp`
+reads those changes once the profile is known, and `apply_hack_overrides` puts the
+view's hacks in effect, in a running battle too. The Library reads unsigned
+registries on this machine only while the switch is on. Game Content's files come from
 the shell (`game_switch::GameContentHooks`), which also checks the player's copy
 at the start and shows the notice over the main menu
 (`native-kingdoms-changed-files`,

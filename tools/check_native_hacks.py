@@ -334,7 +334,7 @@ class Player:
         self.say("+" + unit)
 
     def select_commander(self):
-        """Selects the commander with Ctrl+C; a battle opens with nothing selected."""
+        """Selects the commander with Ctrl+C; without its hack a battle opens with nothing selected."""
         self.key("ctrl", True)
         self.key("c")
         self.key("ctrl", False)
@@ -522,6 +522,22 @@ def unit_counters(off, on):
     return f"{changed} pixels over the silo's bar differ"
 
 
+def same_battle(off, on):
+    """Requires that every unit did the same at every tick of both runs."""
+    require(off.units == on.units, "the units did not do the same in both runs")
+
+
+@scene("ui.self-destruct-countdown", map="Metal Heck", ticks=70, zoom=2, camera=(20, 0),
+       about="A unit told to destroy itself shows its count as a number only with the hack.",
+       stage="console +nowisee\ngroup d\nplace 0 ARMBULL X+120 Z+90 south\ngroup\n"
+             "at 5 self-destruct d\n")
+def self_destruct_countdown(off, on):
+    same_battle(off, on)
+    changed = off.picture.changed(on.picture)
+    require(5 < changed < 400, f"{changed} pixels of the battlefield differ")
+    return f"the same battle, and {changed} pixels over the unit differ"
+
+
 @scene("ui.shading-floor", map="Lava Run", ticks=30, zoom=3, camera=(20, 20),
        about="The darkest corners of shaded models are lighter with the hack.",
        stage="console +nowisee\nplace 0 ARMFUS X+70 Z+110\nplace 1 CORGOL X+130 Z+110 west\n"
@@ -664,6 +680,24 @@ def formation(off, on):
     require(spread(off) < 300, f"the units end {spread(off):.0f} pixels apart without it")
     return (f"the units end {spread(on):.0f} pixels apart with the hack and "
             f"{spread(off):.0f} without")
+
+
+def click_the_ground(player):
+    # Open ground beside the commander, who stands in the middle of the view.
+    player.click(900, 420)
+    player.wait(150)
+
+
+@scene("ui.select-commander-at-start", map="Slated Fate", side=1, live=click_the_ground,
+       about="The first click on the ground walks the commander only with the hack.")
+def select_commander(off, on):
+    def walked(run):
+        """How far the player's commander went, in map pixels."""
+        trace = next(trace for _, trace in sorted(run.units.items()) if trace[0].owner == 0)
+        return abs(trace[-1].x - trace[0].x) + abs(trace[-1].z - trace[0].z)
+    require(walked(off) == 0, f"it walked {walked(off):.0f} pixels with the hack off")
+    require(walked(on) > 30, f"it walked {walked(on):.0f} pixels with the hack on")
+    return f"it walked {walked(on):.0f} pixels with the hack and stood still without"
 
 
 def main():

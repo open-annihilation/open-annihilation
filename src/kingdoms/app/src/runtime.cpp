@@ -219,6 +219,16 @@ void bind_played_profile(Runtime& runtime) {
         oa::app::report_mod_profile(*resolved.profile, resolved.warnings, std::cout);
         runtime.profile = resolved.profile;
         runtime.profile_file = resolved.file;
+        // Settings lists each hack as the profile alone resolves it.
+        if (const auto source = oa::app::folder_profile_source(folders, choice)) {
+            auto reading = source->options;
+            reading.game = oa::data::mod_profile::kingdoms_base_game_id;
+            const auto shipped =
+                oa::data::mod_profile::resolve_profile(source->text, source->name, reading);
+            if (shipped.resolution)
+                runtime.profile_hacks =
+                    oa::data::mod_profile::hack_states(shipped.resolution->effective);
+        }
     } else if (!runtime.mod_folder.empty()) {
         std::cout << "Kingdoms: the mod folder " << oa::platform::path_to_utf8(runtime.mod_folder)
                   << " holds no oamod.yaml; its files are layered over the game folder.\n";
@@ -229,9 +239,56 @@ void bind_played_profile(Runtime& runtime) {
 
 namespace runtime_calls {
 
-void share_game_options() {
-    oa::app::shell::bind_game_options({read_game_options, write_game_options});
+void share_game_options(std::string profile_id) {
+    oa::app::shell::bind_game_options(
+        {read_game_options, write_game_options, std::move(profile_id)}
+    );
 }
+
+std::string overrides_profile_id(const Runtime& runtime) {
+    if (runtime.profile)
+        return runtime.profile->id;
+    if (!runtime.mod_folder.empty())
+        return oa::app::folder_overrides_id(runtime.mod_folder);
+    return std::string(oa::data::mod_profile::kingdoms_base_game_id);
+}
+
+void apply_hack_overrides(
+    Runtime& runtime, const oa::ui::engine_settings::EngineSettings& settings
+) {
+    namespace profiles = oa::data::mod_profile;
+    constexpr auto game = profiles::kingdoms_base_game_id;
+    const auto hacks = profiles::standard_hacks(game);
+    const auto base = profiles::base_hack_states(game);
+    const auto on = [&](std::string_view id) {
+        const auto index = profiles::standard_hack_index(id, game);
+        if (!index)
+            return false;
+        const auto& played = runtime.profile_hacks.empty() ? base : runtime.profile_hacks;
+        const auto* own = settings.developer_mode
+                              ? profiles::find_override(settings.hack_overrides, id)
+                              : nullptr;
+        return profiles::overridden_state(*hacks[*index], played[*index], own).on;
+    };
+    runtime.ui_rules.self_destruct_countdown.enabled = on("ui.self-destruct-countdown");
+    runtime.ui_rules.select_commander_at_start.enabled = on("ui.select-commander-at-start");
+    if (runtime.battle)
+        set_battle_hacks(*runtime.battle, runtime.ui_rules);
+}
+
+namespace {
+
+/// Reads the player's overrides of the played profile's hacks and puts the hacks in effect.
+void follow_played_profile(Runtime& runtime) {
+    const std::string id = overrides_profile_id(runtime);
+    share_game_options(id);
+    apply_hack_overrides(
+        runtime,
+        oa::app::shell::current_settings({.units_per_player = unit_limits, .profile_id = id})
+    );
+}
+
+} // namespace
 
 int started(const Launch& launch, const RunningExtensions* active_extensions) {
     if (launch.check_map_side && (!launch.headless || launch.mod_folder.empty())) {
@@ -245,7 +302,7 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
         write_problem("The skirmish needs its active desktop, players and a fresh finish wait.");
         return 2;
     }
-    share_game_options();
+    share_game_options({});
     const bool single_view = launch.headless && launch.frame_limit.value_or(1) == 1;
     if (launch.give_orders && !launch.match_ticks.value_or(0)) {
         write_problem("--give-orders requires a positive --match-ticks count.");
@@ -563,6 +620,7 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
             runtime.problem = "The map side check needs the full Kingdoms installation.";
         else {
             runtime.demo = true;
+            follow_played_profile(runtime);
             drive_game(runtime);
         }
     } else {
@@ -587,6 +645,7 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
         notify_run_paths(runtime.online_table, paths);
         list_mods(runtime);
         bind_played_profile(runtime);
+        follow_played_profile(runtime);
         drive_game(runtime);
     }
     if (!runtime.reported || runtime.failed) {

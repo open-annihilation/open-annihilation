@@ -262,7 +262,9 @@ void begin_skirmish(
     std::shared_ptr<const ui::screens_skirmish::Battle> loaded = {},
     const std::vector<oa::data::mutators::ResolvedMutator>* restarted = nullptr
 ) {
-    auto battle = begin_battle(runtime.options, runtime.saves != nullptr, live_pace(runtime));
+    auto battle = begin_battle(
+        runtime.options, runtime.saves != nullptr, live_pace(runtime), runtime.ui_rules
+    );
     battle->loaded = std::move(loaded);
     const auto& mutators = restarted ? *restarted : runtime.mutators;
     // Record the set before any script runs. Only Play with a non-empty
@@ -282,7 +284,9 @@ void begin_skirmish(
 } // namespace
 
 void resume_skirmish(Runtime& runtime, const char* path, std::span<const int32_t> failed) {
-    auto battle = begin_battle(runtime.options, runtime.saves != nullptr, live_pace(runtime));
+    auto battle = begin_battle(
+        runtime.options, runtime.saves != nullptr, live_pace(runtime), runtime.ui_rules
+    );
     const auto ground = prepare_skirmish_resume(*battle, path);
     if (!ground) {
         refuse_save(runtime, damaged_save);
@@ -550,6 +554,11 @@ std::string check_match(
             setup->pace = live->pace;
         setup->external_saves = live->external_saves;
         setup->options.use_left_click = live->use_left_click;
+        setup->show_countdown = live->hacks.self_destruct_countdown.enabled;
+        // A loaded battle keeps the selection its save holds, none included.
+        constexpr uint8_t looks = 2;
+        setup->monarch_tries =
+            live->hacks.select_commander_at_start.enabled && !live->resume ? looks : 0;
         setup->speed = std::bit_cast<sim::core::commands::GameSpeed>(setup->options);
     } else if (picture && picture->left_click_orders) {
         setup->options.use_left_click = *picture->left_click_orders;

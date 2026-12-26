@@ -83,7 +83,7 @@ void Runtime::draw_live_unit_overlays() {
             }
         }
         const PanelText labels(*this);
-        draw_unit_counters(unit, x, y);
+        const int raised = draw_unit_counters(unit, x, y);
         if (oa::ui::hud::draws_squad_digit(world, unit))
             draw_match_label(
                 x - label_left,
@@ -91,6 +91,29 @@ void Runtime::draw_live_unit_overlays() {
                 std::string(1, oa::ui::hud::squad_digit(unit)),
                 squad_digit_colour()
             );
+        draw_self_destruct_count(self_destruct_count(id), x, y, raised);
+    }
+    // Strategic dots carry the count too, as the classic view's do, while
+    // health bars and squad digits leave the dots unobscured.
+    for (const auto& marker : match_models().draws.unit_markers) {
+        const auto id = static_cast<uint16_t>(marker.id);
+        if (id == 0 || id >= slots.size() || painted[id])
+            continue;
+        const auto count = self_destruct_count(id);
+        if (count == 0)
+            continue;
+        const auto bounds = live_unit_bounds(id);
+        if (!bounds)
+            continue;
+        // The glyph can be raised above water or terrain, so its emitted
+        // bounds place the label in the same picture, at every camera angle.
+        painted[id] = true;
+        const PanelText labels(*this);
+        draw_self_destruct_count(
+            count,
+            bounds->x1 + (bounds->x2 - bounds->x1) / 2 - match_layout_.left,
+            bounds->y1 - match_layout_.top + size.half_height
+        );
     }
 }
 

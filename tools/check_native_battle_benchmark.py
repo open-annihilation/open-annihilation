@@ -327,6 +327,18 @@ TRACE_HEADER_SIZE = 16
 TRACE_RECORD_SIZE = 24
 TRACE_SECTION = 0x10
 UNIT_SELECTED = 0x10
+# The hacks that act as a battle opens or over its units, which the references do not move with.
+VIEW_HACKS = """oamod: 1
+id: view-hacks
+name: View hacks
+version: "1.0"
+requires: {base: ta-3.1c, catalogue: 1}
+author: {name: unknown}
+packaging: {revision: 1, date: 2026-12-26, packager: Open Annihilation}
+hacks:
+  ui.select-commander-at-start: true
+  ui.self-destruct-countdown: true
+"""
 # The unit slot of the commander of the player at the machine, in those battles.
 PLAYER_COMMANDER = 1001
 
@@ -345,9 +357,12 @@ def first_tick_sections(trace):
 
 def opening_states(native, game_dir, workdir):
     """Hold the first tick of the reference battles: the player's commander selected, and every digest."""
+    hacks = workdir / "view-hacks.oamod.yaml"
+    hacks.write_text(VIEW_HACKS, encoding="utf-8")
+    revision = ("--enhanced-mode", "--enhanced-revision", "1")
     for scenario, expected in OPENING_SECTIONS.items():
-        for label, chosen in (("off", ("--enhanced-mode=off",)),
-                              ("revision-1", ("--enhanced-mode", "--enhanced-revision", "1"))):
+        for label, chosen in (("off", ("--enhanced-mode=off",)), ("revision-1", revision),
+                              ("revision-1-view-hacks", (*revision, "--mod", str(hacks)))):
             name = f"opening-{scenario}-{label}"
             trace, units = workdir / f"{name}.trace", workdir / f"{name}.units"
             process, report = play(native, game_dir, workdir, name,

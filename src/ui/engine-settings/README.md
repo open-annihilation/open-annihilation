@@ -932,10 +932,9 @@ last row under it, the practice pad with Slow keys and the Updates section with
 Update channel. Their settings keep what the preferences hold, and Restore
 defaults passes over them.
 
-A game without hacks (`Dialog::without_hacks`, from
-`SettingsFacts::without_hacks`) has Enable Developer Mode without the list, and
-its hint says what the switch does there: the Library reads unsigned registries
-on this computer.
+Developer lists the hacks of the game shown (`list_hacks`, from
+`SettingsFacts::hacks_game` and `profile_hacks`): each game has a registry of
+its own.
 
 ### The practice pad
 

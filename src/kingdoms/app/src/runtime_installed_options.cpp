@@ -49,7 +49,7 @@ void save_game_options(const Runtime& runtime) {
     if (!runtime.preferences_file)
         return;
     prefs::save(*runtime.preferences_file, current_preferences(runtime, *runtime.preferences_file));
-    share_game_options();
+    share_game_options(overrides_profile_id(runtime));
 }
 
 } // namespace runtime_calls

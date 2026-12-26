@@ -75,7 +75,7 @@ std::string start_watch(
     std::optional<uint32_t> from
 ) {
     release_menu_pictures(runtime);
-    auto battle = begin_battle(runtime.options, true, live_pace(runtime));
+    auto battle = begin_battle(runtime.options, true, live_pace(runtime), runtime.ui_rules);
     std::string report;
     const auto problem = check_terrain(
         runtime.keyboard,

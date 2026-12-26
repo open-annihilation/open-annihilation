@@ -908,7 +908,7 @@ void check_game_settings_pages() {
 
     World world;
     world.place = GamePlace::main_menu;
-    world.facts.without_hacks = true;
+    world.facts.hacks_game = oa::data::mod_profile::kingdoms_base_game_id;
     world.facts.game_controls = true;
     world.facts.offered_renderers = {settings::Renderer::software, settings::Renderer::full_3d};
     GameSurface game = whole_game(world);
@@ -917,7 +917,7 @@ void check_game_settings_pages() {
     const settings::Dialog& dialog = layer.make_settings_dialog(settings::DialogKind::engine);
     OA_CHECK(dialog.registered_pages.size() == 1 && dialog.registered_pages.front().id == "games");
     OA_CHECK(dialog.game_controls);
-    OA_CHECK(dialog.without_hacks);
+    OA_CHECK(dialog.hacks_game == oa::data::mod_profile::kingdoms_base_game_id);
     OA_CHECK(dialog.offered_renderers == world.facts.offered_renderers);
     layer.push_settings(false);
 
@@ -933,7 +933,7 @@ void check_game_settings_pages() {
     OaLayer plain(whole_game(small), whole_engine(small));
     const settings::Dialog& usual = plain.make_settings_dialog(settings::DialogKind::engine);
     OA_CHECK(usual.registered_pages.empty());
-    OA_CHECK(!usual.without_hacks);
+    OA_CHECK(usual.hacks_game == oa::data::mod_profile::base_game_id);
     OA_CHECK(usual.offered_renderers != world.facts.offered_renderers);
 }
 

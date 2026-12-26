@@ -74,8 +74,8 @@ def heal(off, on):
 - A gesture a stage has no line for, such as a drag with Alt held, goes in a
   function given as `live`. It is handed a `Player`, whose keys and pointer
   reach the game through the [automation endpoint](../automation.md). A battle
-  opens with nothing selected; `player.select_commander()` selects the
-  commander and opens the build page.
+  opens with nothing selected unless `ui.select-commander-at-start` is on;
+  `player.select_commander()` selects the commander and opens the build page.
 
 Check the judge both ways before trusting it: give the scene a value under
 which the hack should do nothing, and see it fail.

@@ -155,6 +155,7 @@ struct Shell {
     fs::path files{folder / "files"};
     fs::path totala{folder / "totala"};
     settings::ProfileSettings read{};
+    settings::GameOptions game{};
     game_switch::SwitchHooks hooks{};
     int switches{};
     std::vector<GameShown> choices{};
@@ -179,7 +180,7 @@ struct Shell {
             [](void* context, const engine::EngineSettings& chosen, bool restored) {
                 auto& shell = *static_cast<Shell*>(context);
                 (void)settings::accept_kingdoms_settings(
-                    shell.profile, shell.read, chosen, restored, {}
+                    shell.profile, shell.read, chosen, restored, shell.game
                 );
             };
         hooks.press = [](void* context, library::GameSlot game) {
@@ -894,22 +895,35 @@ void interface_size_needs_no_modern_fonts() {
     OA_CHECK(width() == larger);
 }
 
-/// Enable developer mode is Kingdoms' own switch and has no hacks under it.
+/// Enable developer mode is Kingdoms' own switch, with Kingdoms' own hacks under it. A hack
+/// turned on there is stored for the game without a mod.
 void developer_mode_is_kept_apart() {
     const std::string kingdoms("open-annihilation.kingdoms.developer-mode");
+    const std::string overrides("open-annihilation.hack-overrides.tak-30bb");
     Shell shell("oa-screens-developer", {});
+    shell.game.profile_id = "tak-30bb";
     Run run;
     run.runtime.screen.width = 1600;
     run.runtime.screen.height = 1200;
     OA_CHECK(run.screens.open_settings());
     OA_CHECK(run.probe.press("settings.nav.developer"));
-    OA_CHECK(run.probe.shows("unsigned"));
-    OA_CHECK(!run.probe.shows("profile"));
-    OA_CHECK(!run.probe.control("settings.restore-profile-values"));
+    OA_CHECK(run.probe.shows("Your own changes to the mod"));
+    OA_CHECK(run.probe.shows("Game Setup") && run.probe.shows("Interface"));
+    OA_CHECK(!run.probe.shows("Aircraft"));
     OA_CHECK(run.probe.press("settings.developer-mode"));
     OA_CHECK(!shell.values().contains(kingdoms));
+    // The hack acts as soon as it is turned on, before Settings closes.
+    const auto& countdown = run.runtime.ui_rules.self_destruct_countdown;
+    OA_CHECK(run.probe.press("settings.hack-area.ui"));
+    OA_CHECK(!countdown.enabled);
+    // The row's switch is at its right end.
+    constexpr int parts = 40;
+    OA_CHECK(run.probe.press("settings.hack.ui.self-destruct-countdown", parts - 1, parts));
+    OA_CHECK(countdown.enabled);
+    OA_CHECK(!run.runtime.ui_rules.select_commander_at_start.enabled);
     OA_CHECK(run.probe.press("settings.ok"));
     OA_CHECK(shell.values()[kingdoms] == "1");
+    OA_CHECK(shell.values()[overrides] == R"({"ui.self-destruct-countdown":true})");
     OA_CHECK(!shell.values().contains(std::string(stored::developer_mode)));
 }
 

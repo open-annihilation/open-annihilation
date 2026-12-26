@@ -1920,6 +1920,13 @@ Ticks run: 3000 of 3000.
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-key-families ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_key_families.py"
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    # Select Commander at Start and Self-Destruct Countdown, off and on.
+    foreach(scene IN ITEMS start mission load recording network countdown)
+      oa_add_kingdoms_native_check(native-kingdoms-view-hacks-${scene} ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_view_hacks.py" ${scene}
+        $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    endforeach()
+    oa_kingdoms_hosting_checks(native-kingdoms-view-hacks-network)
     # Game Information, the full map and Paused, in every kind of battle.
     oa_add_kingdoms_native_check(native-kingdoms-battle-pages ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_battle_pages.py"

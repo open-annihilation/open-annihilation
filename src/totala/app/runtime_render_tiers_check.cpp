@@ -2257,7 +2257,8 @@ int Runtime::check_render_tiers() {
     }
     // A reference override selects the old classic overlay loop in the
     // same frozen match. Only Enhanced Dots may avoid placing the units'
-    // overlays, which dots never carry.
+    // overlays, which dots never carry but for a self-destruct count
+    // (ui.self-destruct-countdown).
     {
         namespace engine = oa::ui::engine_settings;
         namespace mode = oa::data::enhanced_mode;
@@ -2295,7 +2296,7 @@ int Runtime::check_render_tiers() {
                     throw;
                 }
             };
-            const auto compare_overlay = [&](bool fast) {
+            const auto compare_overlay = [&](bool fast, uint64_t countdowns = 0) {
                 const auto before = canonical_overlay_state();
                 const auto reference = capture_overlay(true);
                 const auto optimized = capture_overlay(false);
@@ -2317,10 +2318,11 @@ int Runtime::check_render_tiers() {
                 const auto& old = reference.second;
                 const auto& next = optimized.second;
                 if (old.eligible == 0 || old.eligible != next.eligible || old.skipped != 0 ||
-                    old.projected != old.eligible || next.skipped + next.projected != next.eligible)
+                    old.projected != old.eligible || old.countdowns != countdowns ||
+                    next.countdowns != countdowns || next.skipped + next.projected != next.eligible)
                     fail("the classic overlay witness did not observe the expected real units");
                 if (fast) {
-                    if (next.projected != 0)
+                    if (next.projected != countdowns)
                         fail("Enhanced Dots placed overlays that dots never carry");
                 } else if (next.skipped != 0 || next.projected != next.eligible)
                     fail("a classic overlay control skipped its original position path");
@@ -2408,7 +2410,27 @@ int Runtime::check_render_tiers() {
                 show_dots(false);
                 if (compare_overlay(false).rgb != models_alone.rgb)
                     fail("a self-destruct countdown drew over the units' models");
+                // With ui.self-destruct-countdown on, both units show their
+                // count, over dots and over models, and nothing else changes.
+                const auto show_counts = [&](bool on) {
+                    overlay_settings.developer_mode = on;
+                    overlay_settings.hack_overrides.clear();
+                    if (on)
+                        overlay_settings.hack_overrides.push_back(
+                            {.hack = "ui.self-destruct-countdown", .on = true, .parameters = {}}
+                        );
+                    apply_engine_settings(overlay_settings);
+                    set_level(HardwareAcceleration::off);
+                    if (ui_rules().self_destruct_countdown.enabled != on)
+                        fail("the classic overlay fixture did not switch the countdown hack");
+                };
+                show_counts(true);
+                if (compare_overlay(false, countdown_units.size()).rgb == models_alone.rgb)
+                    fail("ui.self-destruct-countdown drew no count over the units' models");
                 show_dots(true);
+                if (compare_overlay(enhanced, countdown_units.size()).rgb == no_countdown.rgb)
+                    fail("ui.self-destruct-countdown drew no count over a frame of dots");
+                show_counts(false);
                 match_->toggle_self_destruct(countdown_units);
                 for (const auto unit : countdown_units)
                     if (match_->self_destruct_remaining(unit) != 0)
@@ -2417,7 +2439,8 @@ int Runtime::check_render_tiers() {
                     fail("cancelled self-destruct countdowns left classic overlay pixels behind");
                 std::cout << "render tiers check: " << (enhanced ? "Enhanced" : "Off")
                           << " classic Dots: selected and enemy countdowns draw nothing over dots "
-                             "or models; idle, active, cancelled and non-Dots cases retain "
+                             "or models, and show over both with the countdown hack on; idle, "
+                             "active, cancelled and non-Dots cases retain "
                              "canonical state and random streams\n";
             }
             leave_match();

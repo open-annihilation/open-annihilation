@@ -839,7 +839,25 @@ void take_tour_answer(Runtime& runtime);
 
 /// Hands Settings the readers and writers of this game's own options. The
 /// shell reads them from the player's profile there and then.
-void share_game_options();
+/// @param profile_id the id the hack overrides are stored under (overrides_profile_id); empty
+///     before the played profile is known
+void share_game_options(std::string profile_id);
+
+/// Returns the id the player's overrides of the standard hacks are stored under.
+///
+/// @param runtime the run, its profile resolved
+/// @return the played profile's id, an id of its own for a mod folder without a profile, or
+///     the plain game's
+[[nodiscard]] std::string overrides_profile_id(const Runtime& runtime);
+
+/// Puts the view's standard hacks in effect: the played profile's, with the player's own
+/// changes over them while Developer Mode is on. A running battle follows.
+///
+/// @param[in,out] runtime the run
+/// @param settings the settings in effect
+void apply_hack_overrides(
+    Runtime& runtime, const oa::ui::engine_settings::EngineSettings& settings
+);
 
 /// Keep the live session and the saved profile on the same sound, mouse and cursor choices.
 void set_game_options(

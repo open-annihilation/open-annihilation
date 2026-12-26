@@ -419,6 +419,24 @@ struct UiUnitCounters {
     bool operator==(const UiUnitCounters&) const = default;
 };
 
+/// ui.self-destruct-countdown: A unit with a self-destruct order shows the count it has left as a
+/// number above its health bar (3.1c: no number; its owner hears the count). Kingdoms has this hack
+/// too.
+struct UiSelfDestructCountdown {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const UiSelfDestructCountdown&) const = default;
+};
+
+/// ui.select-commander-at-start: A new battle opens with the player's commander selected (3.1c:
+/// nothing selected). In Kingdoms, which has this hack too, it is the monarch. A loaded game keeps
+/// the selection it was saved with.
+struct UiSelectCommanderAtStart {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const UiSelectCommanderAtStart&) const = default;
+};
+
 /// ui.aircraft-repair-spray: An aircraft repairing a unit sprays nanolathe only while the repair
 /// goes on (3.1c: also while its player cannot pay for it).
 struct UiAircraftRepairSpray {
@@ -681,6 +699,8 @@ struct UiRules {
     UiVeterancyLabel veterancy_label{};
     UiHealthBarColours health_bar_colours{};
     UiUnitCounters unit_counters{};
+    UiSelfDestructCountdown self_destruct_countdown{};
+    UiSelectCommanderAtStart select_commander_at_start{};
     UiAircraftRepairSpray aircraft_repair_spray{};
     UiChatLayout chat_layout{};
     UiShadingFloor shading_floor{};

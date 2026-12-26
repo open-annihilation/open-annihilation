@@ -950,12 +950,14 @@ struct HackArea {
     std::vector<std::size_t> hacks;
 };
 
-/// Returns the areas of the standard hacks. The list shows the areas, and
+/// Returns the areas of a game's standard hacks. The list shows the areas, and
 /// the hacks within each, alphabetically by their titles in the language
 /// shown, which in English is this order.
 ///
+/// @param game the game's base id
 /// @return each area, alphabetically by its title in English
-[[nodiscard]] std::span<const HackArea> developer_areas();
+[[nodiscard]] std::span<const HackArea>
+developer_areas(std::string_view game = oa::data::mod_profile::base_game_id);
 
 struct Dialog;
 
@@ -1509,10 +1511,9 @@ struct Dialog {
     /// pad with Slow keys, and Updates with Update channel. The host sets it
     /// as the dialog opens.
     std::span<const Setting> left_out{};
-    /// The game shown has no hacks: Developer has no list of them, and
-    /// Developer Mode's hint names what the switch does there. The host sets
-    /// it as the dialog opens.
-    bool without_hacks{};
+    /// The base id of the game whose standard hacks Developer lists
+    /// (list_hacks).
+    std::string_view hacks_game{oa::data::mod_profile::base_game_id};
     /// The game shown smooths its battlefield on the graphics card alone: its
     /// processor draws every unit at the game's own size, so Enhanced
     /// anti-aliasing's hint says the level is for 3D. The host that shows
@@ -1684,6 +1685,18 @@ struct Dialog {
 /// @param dialog the dialog
 /// @return one state for each standard hack, in the registry's order
 [[nodiscard]] std::vector<oa::data::mod_profile::HackState> shown_hacks(const Dialog& dialog);
+
+/// Has Developer list a game's standard hacks, every part of the list closed.
+/// open_dialog lists Total Annihilation's; the host of another game calls
+/// this next.
+///
+/// @param[in,out] dialog the dialog
+/// @param game the game's base id, which outlives the dialog
+/// @param profile the game's hacks as its profile resolves them, without the
+///     player's own changes, in its registry's order; empty for none on
+void list_hacks(
+    Dialog& dialog, std::string_view game, std::span<const oa::data::mod_profile::HackState> profile
+);
 
 /// Counts the standard hacks that are on as Developer Mode shows them: the
 /// X of Show active only (X/Y), whose Y is every standard hack.

@@ -5,6 +5,8 @@
 
 #include "oa/ui/settings/settings.hpp"
 
+#include <utility>
+
 namespace oa::app::shell {
 
 namespace engine_settings = oa::ui::engine_settings;
@@ -15,7 +17,7 @@ using oa::ui::settings::active_settings;
 void bind_game_options(oa::ui::settings::GameOptions options) {
     SwitchHooks& hooks = switch_hooks();
     if (hooks.bind_options && options.read && options.write) {
-        hooks.bind_options(hooks.context, options);
+        hooks.bind_options(hooks.context, std::move(options));
         hooks.game_controls = true;
     }
 }

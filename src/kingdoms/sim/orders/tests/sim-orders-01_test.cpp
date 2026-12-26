@@ -629,11 +629,22 @@ void check_countdown() {
     definition.capability_flags = OA_KINGDOMS_CAP_SELF_DESTRUCT;
     order.extra = 0;
     order.count = 0;
+    using oa::kingdoms::sim::orders::self_destruct_remaining;
+    // Seven steps before the count starts, and the first of them still runs after it.
+    OA_CHECK(self_destruct_remaining(definition, order) == 7);
+    // A unit that goes off without counting has no count.
+    OA_CHECK(self_destruct_remaining({}, order) == 0);
     OA_CHECK(
         oa::kingdoms::sim::orders::sim_order_build_weapon_and_self_destruct(
             item.env, unit, definition, order, 0
         ) == 1
     );
+    OA_CHECK(self_destruct_remaining(definition, order) == 7);
+    for (int32_t left = 6; left > 0; --left) {
+        KingdomsOrder next = order;
+        next.extra = static_cast<int32_t>(0xf0000000u | static_cast<uint32_t>(left - 1));
+        OA_CHECK(self_destruct_remaining(definition, next) == left);
+    }
     OA_CHECK(order.count == 0);
     OA_CHECK(item.sleeps.size() == 1 && item.sleeps[0] == 30);
     OA_CHECK(static_cast<uint32_t>(order.extra) == 0xf0000006u);
@@ -653,6 +664,7 @@ void check_countdown() {
         ) == 1
     );
     OA_CHECK(order.count == 1);
+    OA_CHECK(self_destruct_remaining(definition, order) == 0);
     OA_CHECK(item.sleeps.size() == 1 && item.sleeps[0] == 7);
 
     item = {};

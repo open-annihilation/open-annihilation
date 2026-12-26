@@ -319,6 +319,10 @@ SENTENCES = {
         "The health bar under a unit changes through five colours instead of three.",
     "ui.unit-counters":
         "Shows a unit's stockpiled shots and a transport's load above its health bar.",
+    "ui.self-destruct-countdown":
+        "Shows the count a self-destructing unit has left as a number above it.",
+    "ui.select-commander-at-start":
+        "Selects your commander, or in Kingdoms your monarch, when a battle starts.",
     "ui.aircraft-repair-spray":
         "A repairing aircraft sprays nanolathe only while the repair goes on.",
     "ui.chat-layout":

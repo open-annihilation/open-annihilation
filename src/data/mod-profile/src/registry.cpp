@@ -248,6 +248,24 @@ constexpr Entry mana_key(std::string_view id, DataFile file, std::string_view ke
     };
 }
 
+/// Takes a hack without parameters over from Total Annihilation's registry,
+/// so both games offer it with one title, summary and scope.
+consteval Entry shared_hack(std::string_view id) {
+    for (const Entry& entry : entries) {
+        if (entry.id != id)
+            continue;
+        if (entry.kind != EntryKind::hack || entry.parameter_count != 0 || entry.preset_count != 0)
+            throw "a shared hack has parameters or presets";
+        Entry shared = entry;
+        shared.first_parameter = 0;
+        shared.first_preset = 0;
+        shared.first_constraint = 0;
+        shared.base_id = kingdoms_base_game_id;
+        return shared;
+    }
+    throw "no such hack";
+}
+
 constexpr Entry meanings[]{
     directory("layout.directories.units", "directories.units", units),
     directory("layout.directories.unitscb", "directories.unitscb", unitscb),
@@ -310,8 +328,10 @@ constexpr Entry meanings[]{
      .area = "setup",
      .title = "Unit Set",
      .base_id = kingdoms_base_game_id},
+    shared_hack("ui.self-destruct-countdown"),
+    shared_hack("ui.select-commander-at-start"),
 };
-constexpr AreaTitle areas[]{{"setup", "Setup"}};
+constexpr AreaTitle areas[]{{"setup", "Game Setup"}, {"ui", "Interface"}};
 
 constexpr Registry rules{
     .catalogue = 1,

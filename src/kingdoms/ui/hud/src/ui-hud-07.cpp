@@ -14,6 +14,7 @@
 #include <array>
 #include <cstdio>
 #include <cstdlib>
+#include <string>
 #include <utility>
 
 namespace oa::kingdoms::ui::hud {
@@ -443,14 +444,38 @@ void squad(const BattleView& v, const KingdomsPlayer& owner, int32_t number, int
     leave(h);
 }
 
-/// Draws bars for the viewer's units and, in debug mode, for other seats too.
+/// Prints the count a self-destructing unit has left over its health bar, in the squad
+/// numbers' lettering.
+void countdown(const BattleView& v, int32_t count, int32_t x, int32_t y) {
+    constexpr int32_t half_glyph = 2;
+    constexpr int32_t glyph = 4;
+    constexpr int32_t label_y = 1;
+    const std::string label = std::to_string(count);
+    const auto& ui = enter(v.hooks);
+    text::startup::text_draw_glyphs(
+        ui,
+        wrap_sub(x, half_glyph + (static_cast<int32_t>(label.size()) - 1) * glyph),
+        wrap_add(y, label_y),
+        label.c_str(),
+        font_slot,
+        text_limit,
+        v.text
+    );
+    leave(v.hooks);
+}
+
+/// Draws bars for the viewer's units and, in debug mode, for other seats too. The count of a
+/// unit that is to destroy itself shows without the bars as well.
 void bars(BattleView& v, uint8_t viewer) {
     constexpr int32_t bar_y = 10;
     const auto& d = v.display;
     const auto& h = v.hooks;
     for (int32_t i = 0; i < v.game.hot_index; ++i) {
         auto* u = live_unit(v, at(v.hot_ids, i, "hot ids"));
-        if (!u || (u->flags & hidden) || !d.bars)
+        if (!u || (u->flags & hidden))
+            continue;
+        const int32_t count = h.countdown ? h.countdown(h.context, *u) : 0;
+        if (!d.bars && count <= 0)
             continue;
         const int32_t x = wrap_sub(u->pos_x >> fixed_bits, v.game.view_x);
         const int32_t y = oa::base::geometry::whole_view_row(u->pos_y, u->pos_z, v.game.view_y);
@@ -460,10 +485,15 @@ void bars(BattleView& v, uint8_t viewer) {
         present::core::PicturePoint at{x, y};
         if (h.screen && !h.screen(h.context, {u->pos_x, u->pos_y, u->pos_z}, at))
             continue;
-        if (owner.index == viewer || (d.debug && d.cheats))
+        if (owner.index != viewer && !(d.debug && d.cheats))
+            continue;
+        if (d.bars) {
             ui_hud_draw_selection_plate(v, *u, at.x, wrap_add(at.y, bar_y));
-        if (int32_t(u->squad_index) > 0 && (owner.index == viewer || (d.debug && d.cheats)))
-            squad(v, owner, int32_t(u->squad_index), at.x, at.y);
+            if (int32_t(u->squad_index) > 0)
+                squad(v, owner, int32_t(u->squad_index), at.x, at.y);
+        }
+        if (count > 0)
+            countdown(v, count, at.x, at.y);
     }
 }
 } // namespace

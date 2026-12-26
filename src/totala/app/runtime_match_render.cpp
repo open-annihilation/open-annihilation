@@ -4338,7 +4338,7 @@ bool Runtime::draw_match_surface() {
     // The digits lie over every unit's bar and over each other's boxes.
     std::optional<BackedText> unit_digits(std::in_place, *this);
     // Dots carry no health bar, squad digit or marker, so a frame of dots has
-    // no unit overlay to place.
+    // no unit overlay to place but the counts of self-destructing units.
     bool skip_dots = drawing.skipped_dot_overlays;
     if (skip_dots)
         for (uint8_t owner = 0; owner < OA_PLAYER_COUNT; ++owner) {
@@ -4370,7 +4370,8 @@ bool Runtime::draw_match_surface() {
         }
         if (overlay_check != nullptr)
             ++overlay_check->eligible;
-        if (skip_dots) {
+        const uint16_t count = self_destruct_count(slot.unit_index);
+        if (skip_dots && count == 0) {
             // The visibility queries above are kept, including their fault
             // behavior; only the projection is left out.
             if (overlay_check != nullptr)
@@ -4433,12 +4434,12 @@ bool Runtime::draw_match_surface() {
                 );
         }
         // The squad digit of the viewpoint player's own unit in a squad,
-        // two rows below its bar. The digit keeps the game font's size at
-        // most, so that it stays clear of the bar. A unit counting down to
-        // destroy itself carries no number: its owner hears the count.
+        // two rows below its bar, and the figures over the bar. The digits
+        // keep the game font's size at most, so that they stay clear of the
+        // bar. A unit counting down to destroy itself carries no number in
+        // 3.1c: its owner hears the count (ui.self-destruct-countdown).
         const PanelText unit_labels(*this);
-        if (!dots)
-            draw_unit_counters(slot.record, bar_x, bar_y);
+        const int raised = dots ? 0 : draw_unit_counters(slot.record, bar_x, bar_y);
         if (!dots && oa::ui::hud::draws_squad_digit(match_->state(), slot.record))
             draw_match_label(
                 bar_x - 4,
@@ -4446,6 +4447,11 @@ bool Runtime::draw_match_surface() {
                 std::string(1, oa::ui::hud::squad_digit(slot.record)),
                 squad_digit_colour()
             );
+        if (count != 0) {
+            if (overlay_check != nullptr)
+                ++overlay_check->countdowns;
+            draw_self_destruct_count(count, bar_x, bar_y, raised);
+        }
     }
     unit_digits.reset();
     // The rotated view replaces the battlefield's picture, so it is drawn

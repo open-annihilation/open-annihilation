@@ -404,9 +404,12 @@ names.
 | `ta-3.1c` | Total Annihilation | [`hack-registry.yaml`](../../src/data/mod-profile/registry/hack-registry.yaml), catalogue 1 | `open-annihilation.hack-overrides.ta-3.1c` |
 | `tak-30bb` | Kingdoms | Kingdoms' own registry, catalogue 1 | `open-annihilation.hack-overrides.tak-30bb` |
 
-The two registries do not share hacks. A Total Annihilation hack written in
-a Kingdoms profile is refused even when set to `false`. For example, the
-error for `repair.rate` names `hacks.repair.rate` and both games.
+The two registries share two hacks,
+[`ui.select-commander-at-start`](standard-hacks/ui.select-commander-at-start.md)
+and [`ui.self-destruct-countdown`](standard-hacks/ui.self-destruct-countdown.md).
+Any other Total Annihilation hack written in a Kingdoms profile is refused
+even when set to `false`. For example, the error for `repair.rate` names
+`hacks.repair.rate` and both games.
 
 The settings keep a player's hack overrides of the plain game, with no mod
 selected, under that game's key in the table. A mod's overrides are kept
@@ -463,6 +466,10 @@ For development, setting `ResolveOptions::accept_unimplemented_hacks` to
 `false` above with `crusades` selects `alternate` and changes the sim hash.
 The parameter `set` accepts `standard` or `crusades` as a scalar or in a
 mapping. Writing `true` selects Crusades Balance.
+
+`ui.select-commander-at-start` and `ui.self-destruct-countdown` work in
+Kingdoms as in Total Annihilation. Both are off unless the profile turns
+them on, take no parameters and leave the sim hash as it is.
 
 #### Limits
 

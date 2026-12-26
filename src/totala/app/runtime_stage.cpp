@@ -649,6 +649,16 @@ bool Runtime::run_stage_direction(
         std::printf("stage: select %s: %zu units\n", group.c_str(), selected);
         return true;
     }
+    if (action == "self-destruct") {
+        std::string group;
+        if (!(line >> group))
+            throw std::runtime_error(where + ": self-destruct takes GROUP");
+        // Starts the count, or stops one that runs, as the key does for selected units.
+        const auto units = live_members(group);
+        match_->toggle_self_destruct(units);
+        std::printf("stage: self-destruct %s: %zu units\n", group.c_str(), units.size());
+        return true;
+    }
     if (action == "interface") {
         std::string kind;
         if (!(line >> kind) || (kind != "left" && kind != "right"))

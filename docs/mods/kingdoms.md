@@ -32,3 +32,17 @@ an archive beside `oamod.yaml`, layer over 4.0BB.
 and a name there is not also mounted with its group. A named archive that
 is missing, or that cannot be opened, stops the start. The message names
 the archive. The game does not play 4.0BB in its place.
+
+## Standard hacks
+
+A profile can turn on two hacks of the view, which Total Annihilation has
+too: [Select Commander at Start](standard-hacks/ui.select-commander-at-start.md)
+selects your monarch as a battle starts, and
+[Self-Destruct Countdown](standard-hacks/ui.self-destruct-countdown.md) shows
+the count a self-destructing unit has left. Both are off otherwise.
+
+Settings lists Kingdoms' hacks under **Developer**. While **Enable Developer
+Mode** is on, what you change there applies over the mod you play, or over
+4.0BB with No Mod. Each mod keeps its own changes. The countdown follows a
+change at once, in a running battle too, and the selection from the next
+battle.

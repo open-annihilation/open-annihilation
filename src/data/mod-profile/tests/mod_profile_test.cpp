@@ -2324,9 +2324,28 @@ void test_kingdoms_profile() {
     OA_CHECK(game.mana_per_shot == "Cost");
     const auto states = hack_states(mod.resolution->effective);
     OA_CHECK(
-        states.size() == 1 && states.front().on && states.front().values.size() == 1 &&
+        states.size() == 3 && states.front().on && states.front().values.size() == 1 &&
         states.front().values.front().text == "crusades"
     );
+    // The two hacks of the view start off, and a profile that turns them on plays the same
+    // battle: the profile's hash is another one, the simulation's is not.
+    if (states.size() == 3)
+        OA_CHECK(!states[1].on && !states[2].on);
+    OA_CHECK(!profile.ui.self_destruct_countdown.enabled);
+    OA_CHECK(!profile.ui.select_commander_at_start.enabled);
+    const auto seen = resolve(
+        text + "hacks: {ui.self-destruct-countdown: true, ui.select-commander-at-start: true}\n",
+        options
+    );
+    OA_CHECK(seen.resolution.has_value());
+    if (seen.resolution) {
+        OA_CHECK(seen.resolution->profile.ui.self_destruct_countdown.enabled);
+        OA_CHECK(seen.resolution->profile.ui.select_commander_at_start.enabled);
+        const auto on = hack_states(seen.resolution->effective);
+        OA_CHECK(on.size() == 3 && on[1].on && on[2].on);
+        OA_CHECK(seen.resolution->profile.sim_hash == profile.sim_hash);
+        OA_CHECK(seen.resolution->profile.full_hash != profile.full_hash);
+    }
 
     for (const auto* change :
          {"layout: {directories: {unitscb: other}}\n",
@@ -2413,7 +2432,7 @@ void test_kingdoms_registry() {
     const auto text = base_game_profile_text(options.game);
     const auto& rules = registry::registry_for(options.game);
     OA_CHECK(registry::registry_for("missing").entries.empty());
-    OA_CHECK(registry::area_title("setup", rules) == "Setup");
+    OA_CHECK(registry::area_title("setup", rules) == "Game Setup");
     OA_CHECK(registry::area_title("ai", rules) == "ai");
     OA_CHECK(registry::find_entry("repair.rate", rules) == nullptr);
     OA_CHECK(registry::find_entry("setup.unit-set") == nullptr);
@@ -2424,15 +2443,26 @@ void test_kingdoms_registry() {
     OA_CHECK(rules.script_index_minimum == 0 && rules.script_index_maximum == 65535);
     OA_CHECK(rules.base_index_first == 1 && rules.base_index_last == 20);
     const auto hacks = standard_hacks(options.game);
-    OA_CHECK(hacks.size() == 1 && hacks.front()->id == "setup.unit-set");
+    OA_CHECK(
+        hacks.size() == 3 && hacks[0]->id == "setup.unit-set" &&
+        hacks[1]->id == "ui.self-destruct-countdown" &&
+        hacks[2]->id == "ui.select-commander-at-start"
+    );
+    // Both games offer the two under one title.
+    for (const std::string_view id :
+         {"ui.self-destruct-countdown", "ui.select-commander-at-start"}) {
+        const auto* own = registry::find_entry(id, rules);
+        const auto* other = registry::find_entry(id);
+        OA_CHECK(own != nullptr && other != nullptr && own->title == other->title);
+    }
     OA_CHECK(standard_hack_index("setup.unit-set", options.game) == 0);
     OA_CHECK(!standard_hack_index("repair.rate", options.game));
     const auto off = base_hack_states(options.game);
     OA_CHECK(
-        off.size() == 1 && !off.front().on && off.front().values.size() == 1 &&
-        off.front().values.front().text == "standard"
+        off.size() == 3 && !off[1].on && !off[2].on && !off.front().on &&
+        off.front().values.size() == 1 && off.front().values.front().text == "standard"
     );
-    if (hacks.size() == 1 && off.size() == 1) {
+    if (hacks.size() == 3 && off.size() == 3) {
         const auto on = on_values(*hacks.front(), off.front());
         OA_CHECK(on.size() == 1 && on.front().text == "crusades");
     }

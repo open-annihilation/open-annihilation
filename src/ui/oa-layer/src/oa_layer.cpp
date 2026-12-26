@@ -1616,7 +1616,7 @@ settings::Dialog& OaLayer::make_settings_dialog(settings::DialogKind kind) {
         dialog.match_enhanced_mode = facts.match_enhanced_mode;
     dialog.game_controls = facts.game_controls;
     dialog.left_out = facts.left_out;
-    dialog.without_hacks = facts.without_hacks;
+    settings::list_hacks(dialog, facts.hacks_game, facts.profile_hacks);
     if (!facts.offered_renderers.empty())
         dialog.offered_renderers = std::move(facts.offered_renderers);
     if (engine_.fill_settings != nullptr)

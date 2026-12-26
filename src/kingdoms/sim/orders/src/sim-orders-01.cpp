@@ -646,6 +646,25 @@ int32_t sim_order_wait(OrderEnv&, KingdomsUnit&, KingdomsOrder& order, uint32_t)
     return 7;
 }
 
+namespace {
+
+/// Returns the steps a unit's definition counts before it goes off.
+uint32_t countdown_steps(const KingdomsUnitDef& definition) noexcept {
+    return (definition.capability_flags >> 21) & 7u;
+}
+
+} // namespace
+
+int32_t
+self_destruct_remaining(const KingdomsUnitDef& definition, const KingdomsOrder& order) noexcept {
+    if (order.count != 0 || (definition.capability_flags & OA_KINGDOMS_CAP_SELF_DESTRUCT) == 0)
+        return 0;
+    const auto steps = static_cast<uint32_t>(order.extra);
+    if ((steps & countdown_tag) == 0)
+        return static_cast<int32_t>(countdown_steps(definition));
+    return static_cast<int32_t>((steps & countdown_low) + 1);
+}
+
 int32_t sim_order_build_weapon_and_self_destruct(
     OrderEnv& env,
     KingdomsUnit& unit,
@@ -654,8 +673,7 @@ int32_t sim_order_build_weapon_and_self_destruct(
     uint32_t command
 ) noexcept {
     if ((static_cast<uint32_t>(order.extra) & countdown_tag) == 0) {
-        const uint32_t bits = (definition.capability_flags >> 21) & 7u;
-        order.extra = static_cast<int32_t>(bits | countdown_tag);
+        order.extra = static_cast<int32_t>(countdown_steps(definition) | countdown_tag);
     }
     const bool countdown =
         order.count == 0 && (definition.capability_flags & OA_KINGDOMS_CAP_SELF_DESTRUCT) != 0;

@@ -290,6 +290,15 @@ int32_t sim_order_build_weapon_and_self_destruct(
     uint32_t command
 ) noexcept;
 
+/// Returns the count a unit with a self-destruct order has left.
+///
+/// @param definition definition whose capability supplies the countdown
+/// @param order the unit's self-destruct order
+/// @return the steps left with the one running; 0 once the count is over, and
+///         for a unit that goes off without counting
+[[nodiscard]] int32_t
+self_destruct_remaining(const KingdomsUnitDef& definition, const KingdomsOrder& order) noexcept;
+
 /// Whether this slot participates in an attack with the current spell selection.
 [[nodiscard]] inline bool
 slot_selected(const KingdomsUnit& unit, const KingdomsUnitDef& def, int32_t index) noexcept {
