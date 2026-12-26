@@ -834,10 +834,11 @@ void check_back(Yard& yard) {
 
 int main() {
     const auto folder = oa::test::require_kingdoms_game_directory("the Crusades meta console");
+    const std::string install = oa::platform::path_to_utf8(folder);
     oa::AssetStore store(folder);
     store.discover(oa::kingdoms_discovery_plan());
     {
-        Yard refused(store, kRefusedReplay, 16, folder.c_str());
+        Yard refused(store, kRefusedReplay, 16, install.c_str());
         OA_CHECK(refused.on("bypagemessagedialogue"));
         refused.click("Ok");
         enter(refused);
@@ -851,12 +852,12 @@ int main() {
         OA_CHECK(refused.kept("BYLastDarien").empty());
     }
     {
-        Yard slow(store, kSlowReplay, 16, folder.c_str());
+        Yard slow(store, kSlowReplay, 16, install.c_str());
         check_slow_news(slow);
     }
     {
         // The land seen last has fallen to a side since: the map goes on to the next.
-        Yard fallen(store, kSlowReplay, 16, folder.c_str(), "", "1", "8194");
+        Yard fallen(store, kSlowReplay, 16, install.c_str(), "", "1", "8194");
         check_slow_news(fallen);
     }
     {
@@ -870,28 +871,28 @@ int main() {
             << "1 " << std::string(313, 'H') << "\n28 8200 Terror 1\n";
         std::ofstream(scratch / "last.frd")
             << "29 " << std::string(313, 'H') << "\n50 8200 Honor 2\n0\n";
-        Yard history(store, replay.string().c_str(), 16, folder.c_str());
+        Yard history(store, replay.string().c_str(), 16, install.c_str());
         check_history(history);
         std::filesystem::remove_all(scratch);
     }
     {
-        Yard newcomer(store, kReplay, 16, folder.c_str());
+        Yard newcomer(store, kReplay, 16, install.c_str());
         check_visits(newcomer, false);
     }
     {
-        Yard returning(store, kReplay, 16, folder.c_str(), "first");
+        Yard returning(store, kReplay, 16, install.c_str(), "first");
         check_visits(returning, true);
     }
     {
-        Yard leaving(store, kReplay, 16, folder.c_str());
+        Yard leaving(store, kReplay, 16, install.c_str());
         check_back(leaving);
     }
     {
-        Yard fighting(store, kReplay, 16, folder.c_str());
+        Yard fighting(store, kReplay, 16, install.c_str());
         check_war_room(fighting);
     }
     {
-        Yard stranger(store, kReplay, 16, folder.c_str(), "", "0");
+        Yard stranger(store, kReplay, 16, install.c_str(), "", "0");
         check_first_visit(stranger);
     }
     return oa::test::check_exit_status();
