@@ -489,8 +489,13 @@ void game_list_prepare(Lobby& lobby, ConnectState& state, Panel& panel) noexcept
     state.host_waiting = false;
     state.host_not_found_exiting = false;
     panel_set_text(panel, "PASSWORD", bounded(lobby_password(game), kShortEntryBytes));
-    // Keep the name an extension supplied. The shorter limit applies to typing below.
-    panel_set_text(panel, "NICKNAME", bounded(lobby_nickname(game), kLaunchNicknameLimit));
+    // A name given at launch stays whole. The player's own is cut, as typing is below.
+    const bool own = state.own_nickname && !lobby_launch_active(lobby);
+    panel_set_text(
+        panel,
+        "NICKNAME",
+        bounded(lobby_nickname(game), own ? kShortEntryBytes : kLaunchNicknameLimit)
+    );
     for (const char* name : {"PASSWORD", "NICKNAME"})
         if (auto* entry = panel_control(panel, name))
             entry->value = static_cast<int16_t>(kShortEntryBytes);
@@ -772,8 +777,10 @@ void new_game_open(Lobby& lobby, ConnectState& state, Panel& panel) noexcept {
     }
     if (lobby_nickname(game)[0] == '\0' && state.settings.user_name != nullptr) {
         char name[0x11] = "";
-        if (state.settings.user_name(state.settings.context, name, sizeof(name)))
+        if (state.settings.user_name(state.settings.context, name, sizeof(name))) {
             copy_field(lobby_nickname(game), 0x11, name);
+            state.own_nickname = true;
+        }
     }
     panel_set_text(panel, "GAMENAME", bounded(lobby_game_name(game), kNameEntryBytes));
     if (auto* entry = panel_control(panel, "GAMENAME"))
@@ -795,7 +802,7 @@ void new_game_open(Lobby& lobby, ConnectState& state, Panel& panel) noexcept {
     panel_set_text(panel, "PASSWORD", bounded(password, kShortEntryBytes));
 }
 
-ConnectAction new_game_handle_event(Lobby& lobby, ConnectState&, Panel& panel) noexcept {
+ConnectAction new_game_handle_event(Lobby& lobby, ConnectState& state, Panel& panel) noexcept {
     auto& game = *lobby.game;
     if (panel.selected == kNoControl)
         return ConnectAction::none;
@@ -822,6 +829,8 @@ ConnectAction new_game_handle_event(Lobby& lobby, ConnectState&, Panel& panel) n
             return ConnectAction::none;
         }
         copy_field(lobby_game_name(game), 0x11, name);
+        if (nickname != lobby_nickname(game))
+            state.own_nickname = true;
         copy_field(lobby_nickname(game), 0x11, nickname);
         game.frontend_pending_signal = kSignalHost;
         return ConnectAction::host;

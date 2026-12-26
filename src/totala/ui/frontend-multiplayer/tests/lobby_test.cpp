@@ -7413,6 +7413,25 @@ void test_launch_screens(const oa::AssetStore& assets) {
         newmulti.focus == mp::panel_find(newmulti, "OK"),
         "NEWMULTI opens with the light on OK and no name taking the keyboard"
     );
+    // Back on the game list, the launch's name is whole and a typed one is cut.
+    const auto listed_after = [&](const char* nickname) {
+        mp::panel_set_text(newmulti, "NICKNAME", nickname);
+        (void)mp::panel_press(newmulti, "OK");
+        expect(
+            mp::new_game_handle_event(lobby, state, newmulti) == mp::ConnectAction::host,
+            "NEWMULTI hosts"
+        );
+        mp::game_list_prepare(lobby, state, list);
+        return std::string(mp::panel_text(list, "NICKNAME"));
+    };
+    expect(
+        listed_after("Ghost_Commander") == "Ghost_Commander",
+        "the game list keeps the launch's name whole"
+    );
+    expect(
+        listed_after("TypedByThePlayer") == "TypedByThe",
+        "the game list cuts a name typed on NEWMULTI to ten letters"
+    );
     reset_launch();
 }
 

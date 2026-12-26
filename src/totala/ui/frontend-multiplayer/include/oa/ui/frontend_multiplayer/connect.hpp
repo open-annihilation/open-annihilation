@@ -86,6 +86,10 @@ struct ConnectState {
     // shows kHostNotFoundText and stays.
     bool join_direct{};
     char join_game_name[kSessionGameNameBytes + 1]{};
+    // The nickname is the player's own, entered on NEWMULTI or the system's
+    // user name, so the game list cuts it to the ten letters its box takes. A
+    // name given at launch stays whole.
+    bool own_nickname{};
 };
 
 enum class ConnectAction : uint8_t {
@@ -223,7 +227,8 @@ void game_list_refresh_join(Lobby& lobby, ConnectState& state, Panel& panel) noe
 /// to host at once (update_requested) when the launch hosts, and an active
 /// launch that joins asks to join the game at that address (join_pending);
 /// the launch address is then cleared. The games are searched for by
-/// game_list_open, once the screen has been drawn.
+/// game_list_open, once the screen has been drawn. The player's own name is
+/// cut to ten letters, and one given at launch keeps up to 16.
 ///
 /// @param[in,out] lobby Lobby state, its game block and launch.
 /// @param[in,out] state Connection screens' state.

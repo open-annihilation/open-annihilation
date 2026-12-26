@@ -36,7 +36,7 @@ A dialog lies over the screen below, which stays whole round it: its rows, words
 
 The control a press gives the focus is lit once the dialog that press opened has closed. Until then the light on the screen below stays where it was before the press (`Ui::focus_below`), as in 3.1c.
 
-The game list is drawn first and then searches for games. Its first search and Update both show "Updating..." in the game's message box for as long as the search takes, as 3.1c does. A guest the host turned away reads why in the same box, over the game list. Your Name on the game list and both passwords take 10 letters. Your Name on a new game takes 16, and like every name box no more than fit in it.
+The game list is drawn first and then searches for games. Its first search and Update both show "Updating..." in the game's message box for as long as the search takes, as 3.1c does. A guest the host turned away reads why in the same box, over the game list. Your Name on the game list and both passwords take 10 letters. A name given at launch keeps up to 16 there; one typed on a new game is cut to 10. Your Name on a new game takes 16, and like every name box no more than fit in it.
 
 Unit Restrictions fills the screen. Its Save List and Load List open SAVELIST.GUI and LOADLIST.GUI over it (`restrict_lists.hpp`), and it stays in sight round them, darkened the same way: Save List at the place it is drawn for, 81 across and 27 down, and Load List centred. The dialogs behind the one in front are kept in order, so each comes back as it was, under TIMEOUT.GUI and the exit question too. While no list is saved, Load List gives way to the message box "There are no saved lists to choose from".
 
