@@ -14701,6 +14701,14 @@
 	it=Questa partita indica i suoi contenuti, quindi non può cambiare.;
 	}
 
+[This save is for {saved}, and this game is {now}, so it cannot be loaded.]
+	{
+	de=Dieser Spielstand ist für {saved}, und dieses Spiel ist {now}, darum lässt er sich nicht laden.;
+	fr=Cette sauvegarde est pour {saved}, et ce jeu est {now}, donc elle ne peut pas se charger.;
+	es=Esta partida guardada es para {saved}, y este juego es {now}, así que no se puede cargar.;
+	it=Questo salvataggio è per {saved}, e questo gioco è {now}, quindi non si può caricare.;
+	}
+
 [This save needs other content]
 	{
 	de=Dieser Spielstand braucht anderen Inhalt;

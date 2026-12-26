@@ -383,6 +383,7 @@ inline constexpr std::string_view interface_words[] = {
     "Pathfinding cycles",
     "Photo mode",
     "Saved {name}",
+    "Could not save {name}",
     "Photo not saved: {reason}",
     "photo mode is not on",
     "four photos are still being saved",

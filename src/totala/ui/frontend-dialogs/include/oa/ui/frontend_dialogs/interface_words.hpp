@@ -24,6 +24,7 @@ inline constexpr std::string_view interface_words[] = {
     "Switching to {name} restarts the game's files, then loads this save.",
     "THE SAVE",
     "This run names its content, so it cannot switch.",
+    "This save is for {saved}, and this game is {now}, so it cannot be loaded.",
     "This save needs other content",
     "Turn on and load",
     "Turning {name} on restarts the game's files, then loads this save. Your other expansions stay "
