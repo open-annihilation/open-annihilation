@@ -187,6 +187,8 @@ def check_pages(command, extra, enter):
             "Multiplayer screen bymetaconsole",
             opened("TAK_reconhistory"),
             "Multiplayer screen byviewprofiledialogue",
+            "War Room: terr_hist conq_cnt=4 house1_alleg=1 house1_name=House Lern terr_id=8483\n",
+            "War Room: terr_recon hhouse1_name=House Lern influence=9 momentum=HHT terr_id=8483\n",
             "Multiplayer screen bymetaconsole",
             "Multiplayer screen rc1line",
             opened("TAK_history"),

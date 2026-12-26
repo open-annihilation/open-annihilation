@@ -223,12 +223,22 @@ if(BUILD_TESTING)
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/live/live_battle.py" --turn
           --game $<TARGET_FILE:oa-game>
           --work "${CMAKE_CURRENT_BINARY_DIR}/kingdoms-warroom-live-turn")
+      # The service counts a battle of ten minutes and more.
       set_tests_properties(kingdoms-warroom-live-turn PROPERTIES
-        TIMEOUT 600 SKIP_RETURN_CODE 77)
+        TIMEOUT 1200 SKIP_RETURN_CODE 77)
+      # The life of a house, with the same accounts.
+      add_test(NAME kingdoms-warroom-live-houses
+        COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/live/live_houses.py"
+          --game $<TARGET_FILE:oa-game>)
+      set_tests_properties(kingdoms-warroom-live-houses PROPERTIES
+        TIMEOUT 300 SKIP_RETURN_CODE 77)
       set_tests_properties(kingdoms-warroom-live-login kingdoms-warroom-live-battle
-        kingdoms-warroom-live-turn PROPERTIES RESOURCE_LOCK kingdoms-live-accounts)
+        kingdoms-warroom-live-turn kingdoms-warroom-live-houses
+        PROPERTIES RESOURCE_LOCK kingdoms-live-accounts)
       if(OA_KINGDOMS_GAME_DIR)
         set_property(TEST kingdoms-warroom-live-battle kingdoms-warroom-live-turn
+          kingdoms-warroom-live-houses
           APPEND PROPERTY ENVIRONMENT
           "OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
       endif()

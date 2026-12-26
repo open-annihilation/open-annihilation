@@ -37,7 +37,7 @@ from battle_steps import secondary  # noqa: E402
 from check_native_fark import Failure, Player, connect  # noqa: E402
 from house_service import HALL, HONOUR, House, Person, Service  # noqa: E402
 from kingdoms_lan import addresses  # noqa: E402
-from live_battle import front, press, write  # noqa: E402
+from live_battle import NEEDED, front, press, write  # noqa: E402
 from native_registry import disabled_registries  # noqa: E402
 
 NAME = "native-kingdoms-house-members"
@@ -78,8 +78,9 @@ QUESTION = "Leave the house Order of Lions?"
 class Guest(Player):
     """One player: a copy of the game, and what the person reads and presses in it."""
 
-    def __init__(self, args, name, folder, size, address, language):
+    def __init__(self, args, name, folder, size, address, language, account=None):
         self.name = name
+        self.account = account or (name, "secret")
         self.pictures = args.pictures and Path(args.pictures) / f"{folder.parent.name}-{size}"
         home = folder / name
         home.mkdir()
@@ -91,7 +92,7 @@ class Guest(Player):
             ["--game", "kingdoms", "--user-folder", str(home / "player"),
              "--preferences-file", str(preferences), "--resolution", size,
              "--boneyards-server", address, "--update-feed", NO_FEED],
-            profile=False, variables={"HOME": str(home)},
+            profile=False, variables={"HOME": str(home), **dict.fromkeys(NEEDED, "")},
         )  # fmt: skip
         try:
             super().__init__(connect(game), game)
@@ -110,9 +111,9 @@ class Guest(Player):
         self.click(*launch.LOGIN_NAME)
         # The console fills in the name of the last login.
         if not front(self)["Username"]["text"]:
-            write(self, self.name)
+            write(self, self.account[0])
         self.click(*launch.LOGIN_PASSWORD)
-        write(self, "secret")
+        write(self, self.account[1])
         self.click(*launch.OKAY)
         self.reach(told)
 

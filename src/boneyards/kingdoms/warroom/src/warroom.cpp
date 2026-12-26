@@ -441,6 +441,19 @@ ServiceResult WarRoomSession::request_overview() {
     );
 }
 
+namespace {
+
+/// Prints what a territory's page is told of its past or of the fight for it.
+void print_territory_page(const oa::boneyards::TerritoryAnswer& answer) {
+    std::cout << "War Room: " << answer.command;
+    for (const auto& field : answer.fields)
+        if (field.key != "command")
+            std::cout << ' ' << field.key << '=' << field.value;
+    std::cout << '\n' << std::flush;
+}
+
+} // namespace
+
 void WarRoomSession::on_territory_answer(const oa::boneyards::TerritoryAnswer* answer) {
     if (answer == nullptr || !status_.territories_loaded)
         return;
@@ -448,6 +461,8 @@ void WarRoomSession::on_territory_answer(const oa::boneyards::TerritoryAnswer* a
     const bool owners_were_known = territories_.map.owners_known;
     kingdoms_crusades::apply_answer(&territories_, *answer);
     profiles_.add_page_fields(kingdoms_ui_screens_by_misc::answer_fields(territories_, *answer));
+    if (answer->command == "terr_hist" || answer->command == "terr_recon")
+        print_territory_page(*answer);
     if (!war_was_over)
         (void)movies_.open_end_of_war(territories_);
     movies_.follow_war(territories_.map);

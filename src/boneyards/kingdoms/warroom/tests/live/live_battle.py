@@ -18,11 +18,13 @@ reports, and both leave the War Room and the game. Each side plays with the
 
 With --turn they play one turn of the Darien Crusades instead. Both enter the
 Crusades, whose map must open on a land still fought over, and go to its war
-room. The host takes Honor's side and the joiner Terror's when the game asks
-for one. The host hosts a locked battle for the land, they fight it as above,
-and the land's state is printed as the map shows it before and after. A
-service that does not take a side, or launches no battle for the land, fails
-the check with a line that says so.
+room. The host takes Honor's side and the joiner Terror's. The host hosts a
+locked battle for the land, and they fight it as above, but for the ten minutes
+after which the service counts every battle. The land's numbers on the map, its
+history and its reconnaissance are printed before and after: the battle must be
+counted there as a victory of Honor's, and the land's time go on. A service that
+does not take a side, or launches no battle for the land, fails the check with a
+line that says so.
 
 No account name or password is written to this process's output, and no
 password to a log, a file or a command line.
@@ -68,6 +70,10 @@ LAND = {
 }
 LAND_ANSWER = 20  # seconds the service may take to tell of a land, or to take a side
 LAUNCH_ANSWER = 30  # seconds it may take to launch a battle
+COUNT_ANSWER = 90  # seconds it may take to count a battle that is over
+# The service draws the least minutes of each Crusades battle, ten at the most.
+LEAST_BATTLE = 10 * 60 + 15
+CONTESTED = re.compile(r"^(\d+)d (\d+)h (\d+)m Contested$")
 MAP_WINDOW = [28, 114, 412, 262]
 MAP_WAY = (74, 432)  # the war room's way back to the map
 SIDES = {"host": "Honor", "join": "Terror"}
@@ -233,30 +239,45 @@ def land(player):
     raise Failure(f"the map did not open on a land still fought over: {told}")
 
 
-def take_side(player):
-    """Answers the game's question for a side, when it asks one."""
-    if player.screen()["screen"] != "byeditaffiliationdialogue":
-        return
-    side = SIDES[player.game.role]
+def choose_side(player, side):
+    """Takes a side of the Crusades by the player's own profile, from a war room and back."""
+    press(player, "News")
+    player.reach("bynniconsole")
+    press(player, "Profile")
+    # The button edits the profile once the list of the profile's pages has come.
+    deadline = time.monotonic() + LAND_ANSWER
+    while player.screen()["screen"] != "byprofileeditdialogue":
+        if time.monotonic() > deadline:
+            raise Failure("the player's own profile did not open")
+        press(player, "ActionButton")
+        time.sleep(1)
+    player.until("profile", lambda _: front(player)["EditAffiliation"]["enabled"], LAND_ANSWER)
+    press(player, "EditAffiliation")
+    player.reach("byeditaffiliationdialogue")
     press(player, side)
     press(player, "Ok")
-    try:
-        player.until("answer", lambda shown: shown["screen"] != "byeditaffiliationdialogue",
-                     LAND_ANSWER)
-    except Failure:
-        raise Failure(
-            "a Crusades battle needs a side: the %s asked for %s's, and the service gave no "
-            "answer in %d s" % (player.game.role, side, LAND_ANSWER)
-        ) from None
-    if player.screen()["screen"] == "ok":
-        player.click(*launch.TOLD_OK)
+    # The side the player has already is not asked for. Another costs a rank,
+    # and the service's answer is told in a box.
+    told = ""
+    deadline = time.monotonic() + LAND_ANSWER
+    while (shown := player.screen()["screen"]) != "byprofileeditdialogue":
+        if time.monotonic() > deadline:
+            raise Failure(f"the service did not answer who asked for {side}'s side")
+        if shown == "ok":
+            told = front(player)["Message"]["text"]
+            press(player, "Ok")
+        time.sleep(0.2)
+    if told and told != "Affiliation changed successfully.":
+        raise Failure(f"the service did not take {side}'s side: {told}")
+    press(player, "Cancel")
+    player.reach("bynniconsole")
+    press(player, "WarRoom")
+    player.reach("bymetawarconsole")
 
 
 def ask_battle(host, joiner, crusades):
-    """Hosts a locked battle and joins it; each takes a side when that is asked first."""
+    """Hosts a locked battle and joins it."""
     host.click(*launch.HOST)
-    time.sleep(1)
-    take_side(host)
     host.reach("bymetabattlehostdialogue" if crusades else "bybattlehostdialogue")
     write(host, launch.BATTLE_NAME)
     host.client.ask("input", events=type_keys("\t"))
@@ -266,19 +287,21 @@ def ask_battle(host, joiner, crusades):
         raise Failure("the service did not launch the host's battle in %d s" % LAUNCH_ANSWER)
     joiner.client.ask("input", events=click(*launch.FIRST_BATTLE) * 2)
     joiner.reach("bybattleformingdialogue")
+    time.sleep(3)  # that the battle is locked is told a moment after the dialogue opens
     joiner.click(*launch.OKAY)
     joiner.reach("oa_by_battle_password")
     write(joiner, launch.PASSWORD)
     joiner.click(*launch.PASSWORD_OK)
-    time.sleep(1)
-    take_side(joiner)
     joiner.reach("bybattlemenumulti")
     if session(read_log(joiner.game)) != session(read_log(host.game)):
         raise Failure("the first battle listed was not the host's")
 
 
-def fight(host, joiner):
-    """Plays the battle of a full room to its end, and brings both back to the War Room."""
+def fight(host, joiner, least=0):
+    """Plays the battle of a full room to its end, and brings both back to the War Room.
+
+    least is how many seconds the battle goes on before the joiner leaves it.
+    """
     joiner.click(*launch.READY)
     host.click(*launch.CHAT)
     host.client.ask("input", events=type_line("live line"))
@@ -293,7 +316,13 @@ def fight(host, joiner):
             host.click(*launch.PLAY)
         time.sleep(1)
     joiner.reach("battle")
+    begun = time.monotonic()
     joiner.until("tick 600", lambda shown: shown["tick"] >= 600)
+    while time.monotonic() < begun + least:
+        for player in (host, joiner):
+            if player.screen()["screen"] != "battle":
+                raise Failure(f"the {player.game.role}'s battle ended by itself")
+        time.sleep(5)
     for _, events in sorted(launch.leave_steps(0).items()):
         joiner.client.ask("input", events=events)
         time.sleep(0.5)
@@ -321,19 +350,73 @@ def quit_game(player):
         return None
 
 
+def page(player):
+    """What the page of the map's land tells of its history and of the fight for it."""
+    answers = ("terr_hist", "terr_recon")
+    lines = {name: re.compile(rf"^War Room: {name} (.+)$", re.M) for name in answers}
+    before = {name: len(line.findall(read_log(player.game))) for name, line in lines.items()}
+    press(player, "Details")
+    player.reach("byviewprofiledialogue")
+    deadline = time.monotonic() + LAND_ANSWER
+    while True:
+        text = read_log(player.game)
+        found = {name: line.findall(text)[before[name]:] for name, line in lines.items()}
+        if all(found.values()):
+            break
+        if time.monotonic() > deadline:
+            raise Failure(f"the land's page was not told all of it: {found}")
+        time.sleep(0.2)
+    press(player, "Okay")
+    player.reach("bymetaconsole")
+    # A name on the page may hold spaces, so a field ends where the next begins.
+    return dict(re.findall(r"(\w+)=(.*?)(?= \w+=|$)", " ".join(found[name][-1] for name in answers)))
+
+
+def contested_for(told):
+    """The minutes the map says its land has been contested."""
+    time_of = CONTESTED.match(told["time"])
+    if not time_of:
+        raise Failure(f"the map does not say how long the land is contested: {told}")
+    days, hours, minutes = map(int, time_of.groups())
+    return (days * 24 + hours) * 60 + minutes
+
+
+def counted(host, before, fought_before):
+    """Reads the land after its battle, whose victory of Honor's must have been counted."""
+    deadline = time.monotonic() + COUNT_ANSWER
+    while True:
+        fought = page(host)
+        gained = {key: int(fought[key]) - int(fought_before[key])
+                  for key in ("battles_total", "hvictory_pnts", "tvictory_pnts")}
+        if gained["battles_total"] or time.monotonic() > deadline:
+            break
+        time.sleep(5)
+    after = land(host)
+    print("after: %s" % after)
+    print("its page after: %s" % redact(str(fought)))
+    if gained != {"battles_total": 1, "hvictory_pnts": 1, "tvictory_pnts": 0}:
+        raise Failure(f"the service did not count the battle as one victory of Honor's: {gained}")
+    if not fought["momentum"].endswith("H"):
+        raise Failure(f"the last battle is not Honor's: {fought['momentum']}")
+    if after["land"] != before["land"] or contested_for(after) <= contested_for(before):
+        raise Failure("the map does not show the land as contested for longer than before")
+
+
 def to_land(host, joiner):
-    """Takes both to the war room of the land their maps open on; what the map says of it."""
+    """Takes both to the war room of the land their maps open on; what map and page say of it."""
     for player in (host, joiner):
         player.click(*launch.CRUSADES)
         player.reach("bymetaconsole")
     before = land(host)
-    print("before: %s" % before, flush=True)
+    fought = page(host)
+    print("before: %s" % before)
+    print("its page before: %s" % redact(str(fought)), flush=True)
     if land(joiner)["land"] != before["land"]:
         raise Failure("the two maps opened on different lands")
     for player in (host, joiner):
         player.click(*launch.WAR_CONSOLE)
         player.reach("bymetawarconsole")
-    return before
+    return before, fought
 
 
 def play(args, server, crusades):
@@ -348,11 +431,14 @@ def play(args, server, crusades):
             players[role] = log_in(role, *account, args, server, bind)
         host, joiner = players.values()
         before = to_land(host, joiner) if crusades else None
+        if crusades:
+            for player in (host, joiner):
+                choose_side(player, SIDES[player.game.role])
         for player in (host, joiner):
             player.click(*launch.BATTLES)
         time.sleep(3)  # the battles are listed before one can be hosted
         ask_battle(host, joiner, crusades)
-        fight(host, joiner)
+        fight(host, joiner, LEAST_BATTLE if crusades else 0)
         for player in (host, joiner):
             player.reach("bymetawarconsole" if crusades else "bywarconsole")
             player.game.wait_for(launch.PASSED, time.monotonic() + 30)
@@ -360,9 +446,7 @@ def play(args, server, crusades):
             host.click(*MAP_WAY)
             host.reach("bymetaconsole")
             time.sleep(3)  # the numbers of a land come a moment after the map
-            after = land(host)
-            print("after: %s" % after)
-            print("the land's state %s" % ("is as it was" if after == before else "changed"))
+            counted(host, *before)
             host.click(*launch.WAR_CONSOLE)
             host.reach("bymetawarconsole")
         return {role: quit_game(player) for role, player in players.items()}
