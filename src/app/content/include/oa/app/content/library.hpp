@@ -39,6 +39,15 @@ namespace oa::app::content {
 /// @return the phase, absent for a cancelled download
 [[nodiscard]] std::optional<ui::library::QueueItem::Phase> phase_of(DownloadState state) noexcept;
 
+/// Returns the registry of a snapshot that has an id: the built-in one,
+/// never an added registry that conflicts with it.
+///
+/// @param snapshot the content service's snapshot
+/// @param registry the registry's id
+/// @return the registry; null when the snapshot has none of that id
+[[nodiscard]] const RegistryView*
+registry_view(const Snapshot& snapshot, std::string_view registry);
+
 /// Adds the catalogue listings and the expansion chooser's entries in order.
 ///
 /// @param[in,out] inputs the Library's lists

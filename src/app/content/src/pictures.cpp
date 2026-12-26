@@ -18,6 +18,7 @@
 #include <filesystem>
 #include <fstream>
 #include <ios>
+#include <map>
 #include <optional>
 #include <set>
 #include <span>
@@ -29,6 +30,8 @@
 #include <vector>
 
 namespace oa::app::content {
+namespace library = ui::library;
+
 namespace {
 
 /// The ending of a picture's name, after its SHA-256.
@@ -36,6 +39,23 @@ constexpr std::string_view picture_suffix = ".png";
 
 /// One picture asked for: the registry whose catalogue names it, and its address.
 using PictureKey = std::pair<std::string, std::string>;
+
+/// An installed copy can change while its folder keeps the same name.
+struct FileKey {
+    std::filesystem::path folder{};
+    std::filesystem::path icon{};
+    std::string version{};
+    int64_t revision{};
+    int64_t release{};
+
+    /// Orders the copies by their source and release.
+    auto operator<=>(const FileKey&) const = default;
+};
+
+/// Identifies the file to read for one installed copy.
+FileKey file_key(const library::Installed& row) {
+    return {row.folder, row.icon_file, row.version, row.revision, row.release};
+}
 
 /// Where a picture asked for stands.
 enum class PictureState : uint8_t {
@@ -136,10 +156,31 @@ std::optional<base::sha256::Digest> picture_digest(std::string_view url) noexcep
     return base::sha256::parse_hex(name.substr(0, base::sha256::hex_size));
 }
 
+ModBadge
+read_installed_badge(const std::filesystem::path& folder, const std::filesystem::path& icon) {
+    if (!folder.empty())
+        return read_mod_summary(folder).badge;
+    std::vector<uint8_t> bytes;
+    if (icon.empty() || !read_small_file(icon, bytes))
+        return {};
+    return read_mod_badge(bytes);
+}
+
+std::optional<library::Badge> library_badge(const ModBadge& picture) {
+    if (picture.width == 0 || picture.height == 0 || picture.pixels.empty())
+        return std::nullopt;
+    return library::Badge{picture.pixels, picture.width, picture.height};
+}
+
 struct PictureCache::State {
     std::filesystem::path folder{};       ///< where the pictures are kept; empty for none
     const std::atomic<bool>* cancel{};    ///< set when the worker stops; may be null
     mutable base::threads::Mutex mutex{}; ///< guards entries, refused and generation
+    /// Main thread only. Taken pictures last across closes, as the disk cache does.
+    std::map<std::string, library::Badge, std::less<>> badges{};
+    /// File reads and results under the lock, cleared when the Library closes.
+    std::vector<FileKey> pending{};
+    std::map<FileKey, std::optional<library::Badge>> files{};
     /// The pictures asked for and not taken, in the order they are fetched.
     std::vector<PictureRecord> entries{};
     std::set<PictureKey> refused{};      ///< the pictures never asked for again
@@ -197,6 +238,88 @@ PictureCache::PictureCache(std::filesystem::path folder, const std::atomic<bool>
 }
 
 PictureCache::~PictureCache() = default;
+
+void PictureCache::request_visible(
+    const library::Library& model,
+    const ui::kit::DisplayList& list,
+    const library::PictureSource& previews
+) {
+    if (model.inputs.in_match)
+        return;
+
+    struct Sources {
+        PictureCache& cache;
+        const library::PictureSource& previews;
+    } sources{*this, previews};
+
+    library::PictureSource rows;
+    rows.context = &sources;
+    rows.request = [](void* context, const library::Entry& entry, bool lead) {
+        auto& [cache, maps] = *static_cast<Sources*>(context);
+        if (entry.listing && !entry.listing->badge && !entry.listing->badge_url.empty()) {
+            const auto& url = entry.listing->badge_url;
+            if (lead)
+                cache.prefer(entry.id.registry, url);
+            else
+                cache.request(entry.id.registry, url);
+        }
+        if (maps.request && (lead || !maps.known || !maps.known(maps.context, entry)))
+            maps.request(maps.context, entry, lead);
+    };
+    library::request_visible_pictures(model, list, rows);
+    library::RegistryPictureSource icons;
+    icons.context = this;
+    icons.request = [](void* context, const library::Registry& registry) {
+        static_cast<PictureCache*>(context)->request(registry.id, registry.icon_url);
+    };
+    library::request_registry_icons(model, icons);
+}
+
+void PictureCache::request_installed(const library::Inputs& inputs) {
+    base::threads::LockGuard guard(state_->mutex);
+    for (const auto& row : inputs.installed) {
+        if (row.folder.empty() || (row.kind != library::Kind::mod && row.icon_file.empty()))
+            continue;
+        auto key = file_key(row);
+        if (state_->files.try_emplace(key).second)
+            state_->pending.push_back(std::move(key));
+    }
+}
+
+std::optional<library::Badge>
+PictureCache::cached(std::string_view registry, std::string_view url) {
+    if (url.empty())
+        return std::nullopt;
+    auto held = state_->badges.find(url);
+    if (held == state_->badges.end()) {
+        auto taken = take(registry, url);
+        if (!taken)
+            return std::nullopt;
+        auto decoded = library_badge(*taken);
+        if (!decoded)
+            return std::nullopt;
+        held = state_->badges.emplace(url, std::move(*decoded)).first;
+    }
+    return held->second;
+}
+
+void PictureCache::apply(library::Inputs& inputs) {
+    for (auto& registry : inputs.registries)
+        if (!registry.icon && !registry.shipped_logo)
+            registry.icon = cached(registry.id, registry.icon_url);
+    for (auto& listing : inputs.listings)
+        if (!listing.badge)
+            listing.badge = cached(listing.registry, listing.badge_url);
+    base::threads::LockGuard guard(state_->mutex);
+    if (state_->files.empty())
+        return;
+    for (auto& row : inputs.installed) {
+        if (row.badge)
+            continue;
+        if (const auto found = state_->files.find(file_key(row)); found != state_->files.end())
+            row.badge = found->second;
+    }
+}
 
 void PictureCache::request(std::string_view registry, std::string_view url) {
     PictureKey key{std::string(registry), std::string(url)};
@@ -265,10 +388,14 @@ bool PictureCache::asked(std::string_view registry, std::string_view url) const 
 void PictureCache::drop_all() {
     base::threads::LockGuard guard(state_->mutex);
     state_->entries.clear();
+    state_->pending.clear();
+    state_->files.clear();
 }
 
 bool PictureCache::waiting() const {
     base::threads::LockGuard guard(state_->mutex);
+    if (!state_->pending.empty())
+        return true;
     for (const PictureRecord& record : state_->entries)
         if (record.entry.state == PictureState::waiting)
             return true;
@@ -283,6 +410,26 @@ void PictureCache::fetch_waiting(netgame::http::Client& http, bool match_running
     for (;;) {
         if (state_->cancel != nullptr && state_->cancel->load())
             return;
+        std::optional<FileKey> file;
+        {
+            base::threads::LockGuard guard(state_->mutex);
+            if (!state_->pending.empty()) {
+                file = std::move(state_->pending.back());
+                state_->pending.pop_back();
+            }
+        }
+        if (file) {
+            auto badge = library_badge(read_installed_badge(
+                file->icon.empty() ? file->folder : std::filesystem::path{}, file->icon
+            ));
+            base::threads::LockGuard guard(state_->mutex);
+            const auto found = state_->files.find(*file);
+            if (badge && found != state_->files.end()) {
+                found->second = std::move(badge);
+                state_->generation.fetch_add(1);
+            }
+            continue;
+        }
         PictureKey key;
         {
             base::threads::LockGuard guard(state_->mutex);

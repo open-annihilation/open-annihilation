@@ -1244,6 +1244,30 @@ registry::Refusal Service::set_registry_enabled(std::string_view id, bool on, st
     return refusal;
 }
 
+registry::Refusal
+Service::remove_mirror(std::string_view id, std::string_view address, std::string* why) {
+    base::threads::LockGuard guard(impl_->mutex);
+    if (!edits_open(*impl_, why))
+        return registry::Refusal::unreadable;
+    registry::PlayerRegistries updated = impl_->player;
+    for (auto& added : updated.registries) {
+        if (!same_id(added.descriptor.id, id))
+            continue;
+        if (!std::erase_if(added.player_mirrors, [&](const auto& mirror) {
+                return formats::url::url_text(mirror) == address;
+            }))
+            break;
+        if (!save_player(*impl_, updated, why))
+            return registry::Refusal::unreadable;
+        impl_->player = std::move(updated);
+        apply_player(*impl_);
+        publish(*impl_);
+        return registry::Refusal::none;
+    }
+    set_why(why, "This mirror is no longer listed.");
+    return registry::Refusal::not_added;
+}
+
 registry::Refusal Service::add_checked_mirror(uint64_t request, std::string* why) {
     base::threads::LockGuard guard(impl_->mutex);
     if (!edits_open(*impl_, why))

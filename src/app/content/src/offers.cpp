@@ -214,6 +214,12 @@ void append_library_registries(
         library::Registry registry = registry_row(view, preferences, game_id, now);
         if (picture)
             picture(registry, view);
+        if (!registry.shipped_logo && view.catalogue && !view.catalogue->icon.empty() &&
+            view.served_from) {
+            if (const auto resolved =
+                    formats::url::resolve_reference(*view.served_from, view.catalogue->icon))
+                registry.icon_url = formats::url::url_text(*resolved);
+        }
         inputs.registries.push_back(std::move(registry));
         if (!view.registry.enabled)
             continue;
@@ -324,7 +330,18 @@ void offer_library_packages(
     const std::shared_ptr<const Snapshot> snapshot = session.service().snapshot();
     if (!snapshot)
         return;
-    append_library_registries(inputs, *snapshot, preferences, inputs.base_game, picture);
+    append_library_registries(
+        inputs,
+        *snapshot,
+        preferences,
+        inputs.base_game,
+        [&](library::Registry& row, const RegistryView& view) {
+            if (picture)
+                picture(row, view);
+            for (const auto& mirror : view.registry.player_mirrors)
+                row.mirror_addresses.push_back(formats::url::url_text(mirror));
+        }
+    );
     append_library_listings(
         inputs, *snapshot, [&inputs](library::Listing& listing, const Entry& entry) {
             describe_library_listing(listing, *entry.package, inputs.base_game);

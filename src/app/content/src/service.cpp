@@ -9,6 +9,7 @@
 #include "oa/platform/preferences/identity.hpp"
 #include "oa/ui/library/games.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <exception>
@@ -168,6 +169,10 @@ RegistryView view_of(const RegistryRecord& record) {
     view.catalogue = record.catalogue;
     view.served_from = record.served_from;
     view.sources = record.sources;
+    // A cached list may have come from a mirror the player has since removed.
+    if (view.served_from &&
+        std::ranges::find(view.sources, *view.served_from) == view.sources.end())
+        view.served_from = view.registry.descriptor.catalogue;
     view.checked = record.checked;
     view.expired = record.expired;
     view.refreshing = record.refreshing;

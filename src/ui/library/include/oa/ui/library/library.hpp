@@ -105,6 +105,8 @@ struct Registry {
     /// True when the card shows the logo the game ships. A catalogue icon
     /// does not replace it, and a picture request skips this registry.
     bool shipped_logo{};
+    /// Player-added addresses when the host offers individual removal.
+    std::vector<std::string> mirror_addresses{};
 };
 
 /// A map's minimap, 8-bit RGBA, rows top to bottom. It keeps its own shape:
@@ -359,6 +361,8 @@ struct Listing {
     std::optional<double> coverage{};    ///< a language pack's coverage, 0 to 1
     std::vector<MapLine> maps{};         ///< a map pack's maps
     std::optional<Badge> badge{};        ///< the badge, when the app has it
+    /// Resolved against the address that served this catalogue.
+    std::string badge_url{};
     /// The day this release was published, `YYYY-MM-DD` as the catalogue
     /// writes it; empty when the catalogue names none.
     std::string published{};
@@ -422,6 +426,8 @@ struct Installed {
     /// A brain's facts, from the installed manifest. When set, these win
     /// over the listing's.
     std::optional<BrainFacts> brain{};
+    /// The installed manifest's icon, when named. Mods use their fixed badge name.
+    std::filesystem::path icon_file{};
     /// A key layout's facts, from the installed manifest. When set, these
     /// win over the listing's.
     std::optional<KeyLayoutFacts> keys{};
@@ -2273,7 +2279,7 @@ enum class Action : uint8_t {
     /// ADD MIRROR… on a registry the player added. `ScreenResult::registry` names it.
     add_mirror,
     /// REMOVE on a registry the player added. `ScreenResult::registry` names it.
-    /// The host removes it at once.
+    /// With a mirror address the host removes only that address.
     remove_registry,
     /// A registry's switch. `ScreenResult::registry` names it and
     /// `ScreenResult::registry_on` is the half that was chosen.

@@ -161,16 +161,6 @@ std::optional<library::Kind> kind_of(const package_install::PackageKind* kind) {
     return content::library_kind(kind->name);
 }
 
-/// Returns a badge the Library draws from a decoded picture.
-///
-/// @param picture the decoded picture
-/// @return the badge; nothing for an empty picture
-std::optional<library::Badge> badge_of(const ModBadge& picture) {
-    if (picture.width == 0 || picture.height == 0 || picture.pixels.empty())
-        return std::nullopt;
-    return library::Badge{picture.pixels, picture.width, picture.height};
-}
-
 /// Returns a byte as a lower-case ASCII letter, and every other byte as it is.
 ///
 /// @param byte the byte
@@ -318,57 +308,6 @@ std::optional<library::Badge> base_game_icon(const fs::path& folder) {
     return held.badge;
 }
 
-/// Returns the registry of a snapshot that has an id: the built-in one,
-/// never an added registry that conflicts with it.
-///
-/// @param snapshot the content service's snapshot
-/// @param registry the registry's id
-/// @return the registry; null when the snapshot has none of that id
-const content::RegistryView*
-registry_view(const content::Snapshot& snapshot, std::string_view registry) {
-    for (const content::RegistryView& view : snapshot.registries)
-        if (!view.registry.conflicting && view.registry.descriptor.id == registry)
-            return &view;
-    return nullptr;
-}
-
-/// Reads a mutator's icon and decodes it as a mod badge.
-///
-/// A file larger than max_mod_badge_bytes, an empty file, or one that cannot
-/// be read gives no badge. The bytes are decoded with read_mod_badge.
-///
-/// @param path the icon file
-/// @return the badge; empty when there is none
-ModBadge read_limited_badge(const std::filesystem::path& path) {
-    std::FILE* file = oa::platform::open_file(path, "rb");
-    if (file == nullptr)
-        return {};
-    std::vector<uint8_t> bytes;
-    std::array<uint8_t, 4096> chunk{};
-    bool failed = false;
-    while (!failed) {
-        const std::size_t read = std::fread(chunk.data(), 1, chunk.size(), file);
-        if (read > 0) {
-            if (bytes.size() + read > max_mod_badge_bytes) {
-                failed = true;
-                break;
-            }
-            bytes.insert(
-                bytes.end(), chunk.begin(), chunk.begin() + static_cast<std::ptrdiff_t>(read)
-            );
-        }
-        if (read < chunk.size()) {
-            if (std::ferror(file) != 0)
-                failed = true;
-            break;
-        }
-    }
-    std::fclose(file);
-    if (failed || bytes.empty())
-        return {};
-    return read_mod_badge(bytes);
-}
-
 /// Searches for the installed packages and their updates on the worker:
 /// lists the player's folder, matches each package to the catalogues and
 /// adopts each file install a catalogue lists, finds the updates, and reads
@@ -442,27 +381,31 @@ void search_updates(
             std::optional<library::BrainFacts> one_brain;
             std::optional<library::KeyLayoutFacts> one_layout;
             if (kind == library::Kind::mod)
-                badge = read_mod_summary(package.folder).badge;
+                badge = content::read_installed_badge(package.folder, {});
             else if (kind == library::Kind::mutator) {
                 if (const data::mutator_library::InstalledMutator* mutator =
                         content::mutator_at(mutators, package.folder)) {
                     facts = content::facts_of(mutator->manifest);
                     if (!mutator->manifest.icon.empty())
-                        badge = read_limited_badge(mutator->folder / mutator->manifest.icon);
+                        badge = content::read_installed_badge(
+                            {}, mutator->folder / mutator->manifest.icon
+                        );
                 }
             } else if (kind == library::Kind::brain) {
                 if (const data::brain_library::InstalledBrain* found =
                         content::brain_at(brains, package.folder)) {
                     one_brain = content::brain_facts_of(found->manifest, found->network_bytes);
                     if (!found->manifest.icon.empty())
-                        badge = read_limited_badge(found->folder / found->manifest.icon);
+                        badge =
+                            content::read_installed_badge({}, found->folder / found->manifest.icon);
                 }
             } else if (kind == library::Kind::key_layout) {
                 if (const data::key_library::Installed* found =
                         content::layout_at(keys, package.folder)) {
                     one_layout = content::key_facts_of(found->manifest, keys, game_keys);
                     if (!found->manifest.icon.empty())
-                        badge = read_limited_badge(found->folder / found->manifest.icon);
+                        badge =
+                            content::read_installed_badge({}, found->folder / found->manifest.icon);
                 }
             }
             pictures.push_back(std::move(badge));
@@ -1145,10 +1088,6 @@ bool Runtime::LibraryHost::picture_known(void* context, const library::Entry& en
     auto* host = static_cast<LibraryHost*>(context);
     if (host == nullptr || host->work.pictures == nullptr)
         return true;
-    const auto url = host->picture_urls.find({entry.id.registry, entry.id.key});
-    if (url != host->picture_urls.end() && host->badges.count(url->second) == 0 &&
-        !host->work.pictures->asked(entry.id.registry, url->second))
-        return false;
     if (host->previews != nullptr && entry.listing != nullptr) {
         for (const library::MapLine& map : entry.listing->maps) {
             if (map.preview_url.empty() || host->previews->pictures.count(map.preview_url) != 0 ||
@@ -1161,18 +1100,10 @@ bool Runtime::LibraryHost::picture_known(void* context, const library::Entry& en
     return true;
 }
 
-void Runtime::LibraryHost::picture_request(void* context, const library::Entry& entry, bool lead) {
+void Runtime::LibraryHost::picture_request(void* context, const library::Entry& entry, bool) {
     auto* host = static_cast<LibraryHost*>(context);
     if (host == nullptr || host->work.pictures == nullptr)
         return;
-    const auto url = host->picture_urls.find({entry.id.registry, entry.id.key});
-    if (url != host->picture_urls.end() && host->badges.count(url->second) == 0 &&
-        !host->work.pictures->refused(entry.id.registry, url->second)) {
-        if (lead)
-            host->work.pictures->prefer(entry.id.registry, url->second);
-        else
-            host->work.pictures->request(entry.id.registry, url->second);
-    }
     if (host->previews == nullptr || entry.listing == nullptr)
         return;
     for (const library::MapLine& map : entry.listing->maps) {
@@ -1194,7 +1125,7 @@ void Runtime::LibraryHost::ask_cached_picture(std::string_view registry, std::st
             return;
     }
     const std::string key(url);
-    if (badges.find(key) != badges.end() || work.pictures->refused(registry, key))
+    if (work.pictures->cached(registry, key) || work.pictures->refused(registry, key))
         return;
     if (!work.pictures->asked(registry, key))
         work.pictures->request(registry, key);
@@ -1210,43 +1141,7 @@ void Runtime::LibraryHost::ask_cached_picture(std::string_view registry, std::st
 
 std::optional<library::Badge>
 Runtime::LibraryHost::cached_picture(std::string_view registry, std::string_view url) {
-    if (url.empty())
-        return std::nullopt;
-    const std::string key(url);
-    auto held = badges.find(key);
-    if (held == badges.end() && work.pictures) {
-        if (std::optional<ModBadge> taken = work.pictures->take(registry, key)) {
-            if (std::optional<library::Badge> decoded = badge_of(*taken))
-                held = badges.emplace(key, std::move(*decoded)).first;
-        }
-    }
-    if (held == badges.end())
-        return std::nullopt;
-    return held->second;
-}
-
-bool Runtime::LibraryHost::registry_icon_known(void* context, const library::Registry& registry) {
-    auto* host = static_cast<LibraryHost*>(context);
-    if (host == nullptr || host->work.pictures == nullptr)
-        return true;
-    if (registry.shipped_logo || registry.icon_url.empty() || registry.icon)
-        return true;
-    if (host->badges.find(registry.icon_url) != host->badges.end())
-        return true;
-    return host->work.pictures->asked(registry.id, registry.icon_url);
-}
-
-void Runtime::LibraryHost::registry_icon_request(void* context, const library::Registry& registry) {
-    auto* host = static_cast<LibraryHost*>(context);
-    if (host == nullptr || host->work.pictures == nullptr)
-        return;
-    if (registry.shipped_logo || registry.icon_url.empty() || registry.icon)
-        return;
-    if (host->badges.find(registry.icon_url) != host->badges.end())
-        return;
-    if (host->work.pictures->refused(registry.id, registry.icon_url))
-        return;
-    host->work.pictures->request(registry.id, registry.icon_url);
+    return work.pictures ? work.pictures->cached(registry, url) : std::nullopt;
 }
 
 void Runtime::LibraryHost::request_pictures(const kit::DisplayList& list) {
@@ -1257,20 +1152,7 @@ void Runtime::LibraryHost::request_pictures(const kit::DisplayList& list) {
         if (work.match_running)
             return;
     }
-    // Rows are asked by their control, not by the text they draw: a maker's
-    // mark rides on that text, and matching it left every marked row
-    // unasked. The selected row is first. What waits is
-    // forgotten as the Library closes. A registry icon uses this same cache.
-    library::PictureSource source;
-    source.context = this;
-    source.known = picture_known;
-    source.request = picture_request;
-    library::request_visible_pictures(model, list, source);
-    library::RegistryPictureSource icons;
-    icons.context = this;
-    icons.known = registry_icon_known;
-    icons.request = registry_icon_request;
-    library::request_registry_icons(model, icons);
+    work.pictures->request_visible(model, list, {this, picture_known, picture_request});
     if (!work.pictures->waiting())
         return;
     {
@@ -1576,7 +1458,7 @@ bool Runtime::LibraryHost::own_built_in(void* context, std::string_view registry
         static_cast<Runtime*>(context)->content_service().snapshot();
     if (!snapshot)
         return false;
-    const content::RegistryView* view = registry_view(*snapshot, registry);
+    const content::RegistryView* view = content::registry_view(*snapshot, registry);
     return view != nullptr && view->registry.origin == data::registry::Origin::built_in;
 }
 
@@ -1866,7 +1748,7 @@ void Runtime::fill_library_facts(LibraryFacts& facts) {
             played.name = mods.mod_names[index];
             if (details.version != mod_summary_no_version)
                 played.version = details.version;
-            played.badge = badge_of(details.badge);
+            played.badge = content::library_badge(details.badge);
             facts.playing_mod = std::move(played);
             facts.played.id = details.profile_id;
             facts.played.name = mods.mod_names[index];
@@ -1926,28 +1808,20 @@ library::Inputs Runtime::library_inputs() {
         // A built-in registry that names the shipped logo shows that logo,
         // from the game's own files. A catalogue icon does not replace it,
         // and nothing is fetched.
-        const auto picture = [&host](library::Registry& row, const content::RegistryView& view) {
+        const auto picture = [](library::Registry& row, const content::RegistryView& view) {
             const data::registry::Descriptor& descriptor = view.registry.descriptor;
             if (row.built_in && descriptor.shipped_logo) {
                 row.shipped_logo = true;
                 if (const library::Badge* logo = oa::ui::oa_layer::shipped_logo())
                     row.icon = *logo;
-            } else if (view.catalogue && !view.catalogue->icon.empty() && view.served_from) {
-                if (const std::optional<formats::url::Url> resolved =
-                        formats::url::resolve_reference(*view.served_from, view.catalogue->icon)) {
-                    row.icon_url = formats::url::url_text(*resolved);
-                    if (std::optional<library::Badge> icon =
-                            host.cached_picture(descriptor.id, row.icon_url))
-                        row.icon = std::move(*icon);
-                }
             }
         };
         content::append_library_registries(inputs, *snapshot, preference_values_, {}, picture);
-        host.picture_urls.clear();
         const auto describe = [&](library::Listing& listing, const content::Entry& entry) {
             const data::catalogue::Package& package = *entry.package;
             content::describe_library_listing(listing, package, library::supported_base);
-            const content::RegistryView* view = registry_view(*snapshot, entry.registry);
+            const content::RegistryView* view =
+                package.maps.empty() ? nullptr : content::registry_view(*snapshot, entry.registry);
             for (std::size_t at = 0; at < package.maps.size(); ++at) {
                 const data::catalogue::MapEntry& map = package.maps[at];
                 library::MapLine& line = listing.maps[at];
@@ -1972,20 +1846,10 @@ library::Inputs Runtime::library_inputs() {
                     }
                 }
             }
-            // The badge, resolved against the host that served the
-            // catalogue: shown once the worker has read and checked it.
-            if (!package.badge.empty() && view != nullptr && view->served_from) {
-                if (const std::optional<formats::url::Url> resolved =
-                        formats::url::resolve_reference(*view->served_from, package.badge)) {
-                    const std::string url = formats::url::url_text(*resolved);
-                    host.picture_urls[{entry.registry, package.id}] = url;
-                    if (std::optional<library::Badge> badge =
-                            host.cached_picture(entry.registry, url))
-                        listing.badge = std::move(*badge);
-                }
-            }
         };
         content::append_library_listings(inputs, *snapshot, describe);
+        if (host.work.pictures)
+            host.work.pictures->apply(inputs);
     }
 
     // What the worker last found installed, and the updates for it.
@@ -2036,7 +1900,7 @@ library::Inputs Runtime::library_inputs() {
         // The language pack the game shows its words from is never uninstalled.
         shown.in_use = *kind == library::Kind::language && language_pack_in_use(package.folder);
         if (index < pictures.size())
-            shown.badge = badge_of(pictures[index]);
+            shown.badge = content::library_badge(pictures[index]);
         if (index < mutator_facts.size())
             shown.mutator = std::move(mutator_facts[index]);
         if (index < brain_facts.size())
@@ -2135,7 +1999,7 @@ library::Inputs Runtime::library_inputs() {
             shown.playing = package_target_in_use(package_install::mod_kind(), path);
             if (details.roll_back)
                 shown.kept = library::Kept{details.kept_version, details.kept_revision};
-            shown.badge = badge_of(details.badge);
+            shown.badge = content::library_badge(details.badge);
             inputs.installed.push_back(std::move(shown));
         }
     }

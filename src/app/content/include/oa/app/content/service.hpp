@@ -440,6 +440,15 @@ class Service {
     [[nodiscard]] data::registry::Refusal
     set_registry_enabled(std::string_view id, bool on, std::string* why);
 
+    /// Removes one player-added address without discarding the catalogue or its keys.
+    ///
+    /// @param id the registry's id
+    /// @param address the mirror's full address
+    /// @param[out] why why it was refused; may be null
+    /// @return none when the mirror was removed
+    [[nodiscard]] data::registry::Refusal
+    remove_mirror(std::string_view id, std::string_view address, std::string* why);
+
     /// Checks a mirror for one registry, on the worker.
     ///
     /// The mirror is refused for a registry that ships with the game. Otherwise

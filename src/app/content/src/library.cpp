@@ -3,6 +3,8 @@
 
 #include "oa/app/content/library.hpp"
 
+#include "oa/formats/url.hpp"
+
 namespace oa::app::content {
 
 namespace library = ui::library;
@@ -66,6 +68,13 @@ std::optional<library::QueueItem::Phase> phase_of(DownloadState state) noexcept 
     return std::nullopt;
 }
 
+const RegistryView* registry_view(const Snapshot& snapshot, std::string_view registry) {
+    for (const RegistryView& view : snapshot.registries)
+        if (!view.registry.conflicting && view.registry.descriptor.id == registry)
+            return &view;
+    return nullptr;
+}
+
 void append_library_listings(
     library::Inputs& inputs,
     const Snapshot& snapshot,
@@ -98,6 +107,14 @@ void append_library_listings(
         listing.version = package.version;
         listing.revision = package.revision;
         listing.release = package.release;
+        if (!package.badge.empty()) {
+            const RegistryView* view = registry_view(snapshot, entry.registry);
+            if (view && view->served_from) {
+                if (const auto url =
+                        formats::url::resolve_reference(*view->served_from, package.badge))
+                    listing.badge_url = formats::url::url_text(*url);
+            }
+        }
         describe(listing, entry);
     }
 }

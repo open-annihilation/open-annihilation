@@ -18,6 +18,7 @@
 #include "oa/app/content/language_cards.hpp"
 #include "oa/app/content/library.hpp"
 #include "oa/app/content/offers.hpp"
+#include "oa/app/content/pictures.hpp"
 #include "oa/app/content/settings.hpp"
 #include "oa/app/package_install/inbox.hpp"
 #include "oa/app/shell/user_folder.hpp"
@@ -463,6 +464,12 @@ struct OaScreens::Parts {
     oa_layer::LibraryHost library_host{};
     PackageChecks checks{};
     oa::app::MutatorPickerFeed mutator_feed{};
+    // The service joins its worker before the cache and its flags go away.
+    std::atomic<bool> pause_pictures{};
+    std::atomic<bool> reading_pictures{};
+    std::unique_ptr<content::PictureCache> pictures{};
+    uint64_t pictures_seen{};
+    bool queue_installed_pictures{};
     LibraryOffers offers{};
     oa_layer::ChallengeWatch challenges{}; ///< the checks downloads wait for
     /// The mod folder the Library's last Play now chose, empty after Switch
@@ -681,6 +688,9 @@ struct OaScreens::Parts {
 
     // -- What the registries offer the Library
     void start_offers();
+
+    /// Shares pictures with the registry and mirror questions.
+    [[nodiscard]] oa_layer::RegistryHost registry_host();
     void refresh_offers();
     void pump_offers();
     bool act_on_offers(const library::ScreenResult& result);
@@ -1965,11 +1975,25 @@ void OaScreens::Parts::host_library() {
         of(context).read_library();
     };
     library_host.show_rows = [](void* context, const kit::DisplayList& list) {
-        of(context).pump_map_pictures(list);
+        auto& parts = of(context);
+        parts.pump_map_pictures(list);
+        if (!parts.pictures || parts.in_match())
+            return;
+        const auto& model = parts.library_host.model;
+        if (parts.queue_installed_pictures) {
+            parts.pictures->request_installed(model.inputs);
+            parts.queue_installed_pictures = false;
+        }
+        parts.pictures->request_visible(model, list);
     };
     library_host.perform =
         [](void* context, oa_layer::LibraryHost&, const library::ScreenResult* result) {
-            return result != nullptr ? of(context).perform(*result) : LayerAnswer::none;
+            auto& parts = of(context);
+            if (result)
+                return parts.perform(*result);
+            if (parts.pictures)
+                parts.pictures->drop_all();
+            return LayerAnswer::none;
         };
 }
 
@@ -2168,6 +2192,11 @@ void OaScreens::Parts::read_library() {
     inputs.games.only_section = false;
     inputs.replays = library_host.model.inputs.replays;
     offer_recordings(inputs.replays);
+    if (pictures) {
+        pictures_seen = pictures->generation();
+        pictures->apply(inputs);
+        queue_installed_pictures = true;
+    }
     library::refresh_screen(library_host.model, library_host.state, std::move(inputs));
     library_host.update_count = library::update_count(library_host.model);
     library_host.refreshed = true;
@@ -2463,9 +2492,7 @@ void OaScreens::Parts::pump_files() {
         if (const auto path = install::take_registry_file()) {
             const auto file = oa::app::bring_opened_file(*path);
             oa_layer::open_registry_file(
-                {*layer, offers.session().service(), [this] { read_library(); }},
-                oa::platform::path_to_utf8(path->filename()),
-                file
+                registry_host(), oa::platform::path_to_utf8(path->filename()), file
             );
             oa::app::release_brought_file(*path, file.readable);
             return;
@@ -2600,6 +2627,23 @@ bool OaScreens::Parts::Installer::restart() {
 // ---------------------------------------------------------------------------------------------
 // What the registries offer the Library
 
+oa_layer::RegistryHost OaScreens::Parts::registry_host() {
+    return {
+        *layer,
+        offers.session().service(),
+        [this] {
+            offers.registries_notice.clear();
+            read_library();
+        },
+        nullptr,
+        [this](auto id, auto url) {
+            if (!in_match())
+                pictures->request(id, url);
+        },
+        [this](auto id, auto url) { return pictures->cached(id, url); }
+    };
+}
+
 void OaScreens::Parts::start_offers() {
     // A session without a start or a profile, as a test makes, has no
     // registries of the player's.
@@ -2613,6 +2657,10 @@ void OaScreens::Parts::start_offers() {
         prefs::load(*request.profile),
         current.developer_mode
     );
+    auto folder = offers.session().service().content_folder();
+    if (!folder.empty())
+        folder /= content::pictures_folder_name;
+    pictures = std::make_unique<content::PictureCache>(folder, &pause_pictures);
 }
 
 void OaScreens::Parts::refresh_offers() {
@@ -2630,6 +2678,18 @@ void OaScreens::Parts::pump_offers() {
         return;
     const bool playing = in_match();
     const bool shown = layer->find(oa_layer::library_screen_name) != nullptr || tour != nullptr;
+    pause_pictures = playing;
+    if (!playing && !reading_pictures && pictures->waiting()) {
+        reading_pictures = true;
+        offers.session().service().run_on_worker([this](content::WorkerTools& tools) {
+            try {
+                pictures->fetch_waiting(tools.http, false);
+            } catch (const std::exception& error) {
+                std::cerr << "open-annihilation: library: " << error.what() << '\n';
+            }
+            reading_pictures = false;
+        });
+    }
     bool moved = offers.tick(current.developer_mode, playing);
     // A run nobody watches ends after so many frames, however fast it draws
     // them, so its lists and downloads arrive before the next one.
@@ -2646,8 +2706,15 @@ void OaScreens::Parts::pump_offers() {
     const auto next = install::next_package_file();
     const bool arrived = !playing && installer.stage == Installer::Stage::idle && next &&
                          next->origin.kind == install::OriginKind::catalogue;
-    if (arrived || (moved && (shown || main_marks_shown())))
+    if (arrived || (moved && (shown || main_marks_shown()))) {
         read_library();
+    } else if (shown && pictures_seen != pictures->generation()) {
+        // A picture changes no package facts. Keep the selection and scroll
+        // and lay out the rows again without scanning the player's folders.
+        pictures_seen = pictures->generation();
+        pictures->apply(library_host.model.inputs);
+        ++library_host.model_revision;
+    }
 }
 
 std::optional<uint64_t> OaScreens::Parts::queue_download(
@@ -2791,16 +2858,16 @@ bool OaScreens::Parts::act_on_offers(const library::ScreenResult& result) {
         return true;
     }
     case library::Action::remove_registry: {
-        const auto refused = session.service().remove_registry(result.registry, &why);
+        const auto refused =
+            result.mirror.empty()
+                ? session.service().remove_registry(result.registry, &why)
+                : session.service().remove_mirror(result.registry, result.mirror, &why);
         keep_registries(refused, why);
         return true;
     }
     case library::Action::add_registry:
     case library::Action::add_mirror: {
-        oa_layer::RegistryHost host{*layer, session.service(), [this] {
-                                        offers.registries_notice.clear();
-                                        read_library();
-                                    }};
+        auto host = registry_host();
         if (*result.action == library::Action::add_mirror)
             oa_layer::open_add_mirror(std::move(host), result.registry);
         else
@@ -3340,6 +3407,7 @@ OaScreens::Parts::Parts(Runtime& run, MenuMarks& buttons, settings::GameDetails&
 }
 
 OaScreens::Parts::~Parts() {
+    pause_pictures = true;
     if (!replay_source.empty()) {
         library_host.replays.reset();
         oa::app::release_brought_file(replay_source, replay_copy);

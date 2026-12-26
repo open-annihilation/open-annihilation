@@ -113,7 +113,8 @@ downloaded files, and keeps the packages' badge pictures the Library shows.
   folder. A registry that ships with the game can be turned off, not
   removed. `set_registry_enabled` turns a registry on or off and, when
   it is turned on, queues a refresh. `add_checked_mirror` stores a mirror
-  a check has accepted. These edits run on the calling thread. They write
+  a check has accepted. `remove_mirror` drops just the chosen player-added
+  address. These edits run on the calling thread. They write
   only `Registries.yaml` and the cache, and they write nothing while
   `Registries.yaml` could not be read. Nothing is trusted without its
   own catalogue verifying.
@@ -167,8 +168,12 @@ nothing writes it.
   these are the main thread's and touch no file or network.
   `fetch_waiting` is the worker's: it reads each picture from the folder,
   or fetches it, checks it and writes it there. `picture_digest` reads the
-  SHA-256 a picture's name gives. The Library's worker owns one
-  ([src/totala/app](../../totala/app/README.md#the-library)).
+  SHA-256 a picture's name gives. Both games use `request_visible` to
+  choose rows and registry icons, then `apply` to give the pictures to
+  the Library. [Total Annihilation](../../totala/app/README.md#the-library)
+  reads installed badges during its package search. Kingdoms queues them
+  with `request_installed` on the catalogue worker. Both use
+  `read_installed_badge` for mod folders and manifest icons.
 
 The runtime owns one service and one queue from start to quit
 (`start_content`, `tick_content`, `content_service`, `content_downloads`

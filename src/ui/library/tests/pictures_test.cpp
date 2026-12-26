@@ -620,9 +620,42 @@ void registry_icon_is_fetched_once_and_drawn() {
     OA_CHECK(from_asked.ids.size() == 1);
 }
 
+/// A missing or incomplete badge leaves the package initials in both views.
+void kingdoms_package_letters() {
+    for (const bool broken : {false, true}) {
+        lib::Inputs inputs;
+        inputs.games.running.id = "kingdoms";
+        lib::Installed pack;
+        pack.kind = lib::Kind::graphics_pack;
+        pack.key = "stone-panel";
+        pack.name = "Stone Panel";
+        pack.supported_games = {"kingdoms"};
+        if (broken)
+            pack.badge = lib::Badge{{0}, 1, 1};
+        inputs.installed.push_back(std::move(pack));
+        lib::Library library;
+        lib::refresh(library, std::move(inputs));
+        lib::set_tab(library, lib::Tab::graphics);
+        for (const auto& window : fixture::frames()) {
+            if (window.name != "640x480" && window.name != "1920x1080")
+                continue;
+            lib::ScreenState state;
+            const auto list = laid_out(library, state, window.frame);
+            const auto* row = row_look_named(list, "library.row.stone-panel");
+            OA_CHECK(row && row->badge_text == "SP" && !renderer::picture_drawable(row->badge));
+            if (window.frame.size_class == kit::SizeClass::compact) {
+                library.details_open = true;
+                state.details_page = true;
+            }
+            OA_CHECK(draws_text(laid_out(library, state, window.frame), "SP"));
+        }
+    }
+}
+
 } // namespace
 
 int main() {
+    kingdoms_package_letters();
     rows_in_view_are_asked_once_and_a_picture_redraws();
     registry_icon_is_fetched_once_and_drawn();
     return oa::test::check_exit_status();

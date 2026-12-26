@@ -907,6 +907,22 @@ show_tab(Library& library, ScreenState& state, const kit::DisplayList& list, Tab
 /// @return what the host is to do; none when the control is not one of these
 std::optional<ScreenResult>
 registry_press(const Library& library, kit::ControlId id, std::optional<kit::Key> key) {
+    if (id >= controls::first_mirror_remove && id < controls::mirror_remove_end) {
+        auto place = static_cast<std::size_t>(id - controls::first_mirror_remove);
+        for (const Registry& registry : library.inputs.registries) {
+            if (registry.built_in)
+                continue;
+            if (place < registry.mirror_addresses.size()) {
+                ScreenResult result = redrawn();
+                result.action = Action::remove_registry;
+                result.registry = registry.id;
+                result.mirror = registry.mirror_addresses[place];
+                return result;
+            }
+            place -= registry.mirror_addresses.size();
+        }
+        return ScreenResult{};
+    }
     const bool on_switch = controls::registry_switch_control(id);
     const bool on_remove = controls::registry_remove_control(id);
     const bool on_mirror = controls::registry_mirror_control(id);

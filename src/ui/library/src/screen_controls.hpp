@@ -482,6 +482,11 @@ inline constexpr kit::ControlId first_registry_refreshed = 8000000;
 /// The first number after the Registries-tab controls.
 inline constexpr kit::ControlId registry_controls_end = 9000000;
 
+/// REMOVE beside one mirror, numbered across the cards in display order.
+inline constexpr kit::ControlId first_mirror_remove = 24000000;
+/// The first number after the individual mirror buttons.
+inline constexpr kit::ControlId mirror_remove_end = 25000000;
+
 /// The list's scroll area, the group of its rows.
 inline constexpr int32_t list_group = 0;
 /// The details' scroll area, the group of the controls in them.

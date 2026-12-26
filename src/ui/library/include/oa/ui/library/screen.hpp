@@ -256,6 +256,8 @@ struct ScreenResult {
     /// The registry a Registries-tab action names, or the registry an expansion's
     /// download uses.
     std::string registry{};
+    /// For REMOVE, the player's mirror address or empty for the whole registry.
+    std::string mirror{};
     /// The switch's new state, for Action::set_registry.
     bool registry_on{};
     /// The expansion ADD FROM…, a download arrow, or the expansion-off question names.

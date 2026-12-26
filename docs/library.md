@@ -1526,6 +1526,13 @@ your choice in Settings: a graphics pack you turned off stays off.
 **Play now** and **Switch off** reload Kingdoms and [reopen the Library
 where you left it](#after-a-switch).
 
+The package list and the details page show the same badge, even at
+640×480. A catalogue picture takes precedence over a mod's own
+`oamod.png` or the icon in an installed mutator, brain or key layout.
+The Library checks catalogue pictures and keeps them for offline use.
+While a picture is missing or unreadable, the package's initials show
+instead. A mutator with a recognised tag can show its tag icon.
+
 A few things differ:
 
 - the registries are asked for their lists when you open the Library, not
@@ -1534,8 +1541,9 @@ A few things differ:
   another registry. Its row says so; uninstall that copy, then try again;
 - the mod you are playing is not updated. Switch it off first;
 - **Add registry** and **Add mirror** are in Total Annihilation's Library.
-  What you add there shows in both games;
-- rows show the packages' initials, not their pictures;
+  Kingdoms has both commands too, and both games use the addresses you add.
+  In Kingdoms each mirror you added also has its own **Remove** beside its
+  address. That button leaves the registry and its other mirrors in place;
 - map packs are not offered, updated or counted, because Kingdoms cannot
   play them yet. The **Maps** tab lists only the Kingdoms packs you already
   have, so that you can uninstall them.

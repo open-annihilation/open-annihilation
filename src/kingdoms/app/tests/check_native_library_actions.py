@@ -12,7 +12,8 @@ the dummy driver.
 """
 
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
+from contextlib import closing, contextmanager
+import json
 import os
 from pathlib import Path
 import sys
@@ -20,12 +21,13 @@ import tempfile
 import time
 
 from check_native_fark import (
-    CTRL, DOWN, ENTER, ESCAPE, RIGHT, TAB, Failure, Player, automation, connect, expect, hits, listed,
+    CTRL, DOWN, ENTER, ESCAPE, RIGHT, TAB, Failure, Player, automation, connect, expect, hits, listed, pictured,
 )
 from check_native_library import BRAIN as BRAIN_MANIFEST, MOD, MUTATOR, seed
 from check_native_pickers import SCRIPT
-from native_pack_registry import NAME, REGISTRY, PackRegistry
-from native_registry import descriptor_text, disabled_registries
+from native_pack_registry import NAME, PACKS, REGISTRY, PackRegistry
+from native_registry import descriptor_text, disabled_registries, sha256_file, sign
+from resolution_proofs import write_png
 
 LIBRARY = "oa.library."
 BRAIN = "tak-brain"
@@ -315,6 +317,130 @@ end }
               "cancel and confirm unload passed")
 
 
+@contextmanager
+def library_session(native, home, user, size, name="kingdoms"):
+    """Open the same player's Library in a fresh process, keeping only data and packages."""
+    kingdoms = name == "kingdoms"
+    with tempfile.TemporaryDirectory(dir=home) as run:
+        game = automation.Game(
+            native, os.environ["OA_KINGDOMS_GAME_DIR" if kingdoms else "OA_GAME_DIR"], Path(run),
+            ["--game", name, "--user-folder", str(user), "--resolution", size,
+             "--data-dir", str(home / ("data" if kingdoms else "ta-data"))])
+        try:
+            with closing(connect(game)) as client:
+                player = Player(client, game)
+                player.reach("mainmenu1" if kingdoms else "main_menu", [])
+                open_library(player, "mouse")
+                yield player
+                client.ask("quit")
+                game.wait_end()
+        finally:
+            game.stop()
+
+
+def check_badge(player, tab, package, colour):
+    """Find the fixture's solid square on the row and separately on its details."""
+    select_tab(player, tab, "mouse")
+    client = player.client
+    row = LIBRARY + "row." + package
+    player.until(row, lambda _: row in listed(client))
+    rect = listed(client)[row]["window_rect"]
+
+    def appears(on_row):
+        image, pixels = pictured(client)
+        x, y, w, h = rect
+        left, top, _, _ = image["window_rect"]
+        stride = image["width"] * 3
+        # Look for eight lines of whole RGB pixels. A byte offset can
+        # otherwise mistake magenta for cyan.
+        streak = colour * 8
+        if on_row:
+            first, end = y - top, y + h - top
+            start, stop = (x - left) * 3, (x + w - left) * 3
+        else:
+            first, end = 0, image["height"]
+            start = 0 if LIBRARY + "back" in listed(client) else (x + w - left) * 3
+            stop = stride
+        count = 0
+        for line in range(first, end):
+            offset = pixels.find(streak, line * stride + start, line * stride + stop)
+            count = count + 1 if offset >= 0 and offset % 3 == 0 else 0
+            if count == 8:
+                return True
+        return False
+
+    player.until(package + " row picture", lambda _: appears(True), seconds=8)
+    select_row(player, "mouse", package)
+    if LIBRARY + "details" in listed(client):
+        activate(player, "details", "mouse")
+    player.until(package + " details picture", lambda _: appears(False), seconds=8)
+    back(player, "mouse")
+
+
+def check_pictures(native, registry, size):
+    """Use a badge only the mirror lists, then read it offline and forget each address."""
+    with tempfile.TemporaryDirectory() as folder:
+        home = Path(folder)
+        mod = seed(home, False)
+        user = mod.parents[1]
+        addresses = user / "Registries.yaml"
+        disabled_registries(addresses)
+        local = bytes((255, 0, 255))
+        remote = bytes((0, 255, 64))
+        write_png(mod / "oamod.png", 16, 16, local * 256)
+        with library_session(native, home, user, size) as player:
+            check_forms(player, "mouse", registry.state.base, addresses)
+            check_badge(player, "mods", "tak-ridge", local)
+            # The primary has no pictures. Only the mirror serves the new list,
+            # and its relative badge lives beside that list.
+            catalogue = registry.served / "v1" / "catalogue.json"
+            updated = json.loads(catalogue.read_text(encoding="utf-8"))
+            updated["sequence"] += 1
+            image = registry.served / "badge.png"
+            write_png(image, 16, 16, remote * 256)
+            picture = sha256_file(image) + ".png"
+            image.replace(registry.served / picture)
+            for package in updated["packages"]:
+                package["badge"] = picture
+            mirror = registry.served / "mirror.json"
+            mirror.write_text(json.dumps(updated), encoding="utf-8")
+            sign(registry.tool, registry.work, mirror)
+            original = catalogue.read_bytes()
+            catalogue.unlink()
+            activate(player, "refresh", "mouse")
+            check_badge(player, "graphics", REGISTRY + "." + PACKS["kingdoms"][0], remote)
+            expect("cached badge", (home / "data/content/pictures" / picture).read_bytes(),
+                   (registry.served / picture).read_bytes())
+        with library_session(native, home, user, size, "totala") as player:
+            select_tab(player, "registries", "mouse")
+            expect("shared registry", LIBRARY + f"registry.{REGISTRY}.remove" in listed(player.client), True)
+            # Same player, empty cache and no primary. TA needs the saved mirror.
+            activate(player, "refresh", "mouse")
+            select_tab(player, "graphics", "mouse")
+            row = LIBRARY + "row." + REGISTRY + "." + PACKS["totala"][0]
+            player.until("TA pack from the mirror", lambda _: row in listed(player.client))
+            cached = home / "ta-data/content/pictures" / picture
+            player.until("TA badge from the mirror", lambda _: cached.is_file(), seconds=8)
+        with registry.state.lock:
+            registry.state.stopped = True
+        with library_session(native, home, user, size) as player:
+            check_badge(player, "graphics", REGISTRY + "." + PACKS["kingdoms"][0], remote)
+            select_tab(player, "registries", "mouse")
+            scroll(player.client)
+            activate(player, f"registry.{REGISTRY}.mirror.0.remove", "mouse")
+            kept = addresses.read_text(encoding="utf-8")
+            expect("removed only the mirror", "mirror.json" not in kept and "registry.yaml" in kept, True)
+            activate(player, f"registry.{REGISTRY}.remove", "mouse")
+            expect("removed registry", REGISTRY in addresses.read_text(encoding="utf-8"), False)
+        print(f"Kingdoms {size}: local, mirror and offline pictures on rows and details, "
+              "shared registry and separate removals passed")
+        catalogue.write_bytes(original)
+        mirror.write_bytes(original)
+        mirror.with_suffix(".json.sig").write_bytes(catalogue.with_suffix(".json.sig").read_bytes())
+        with registry.state.lock:
+            registry.state.stopped = False
+
+
 def main(native, tool, *options):
     """Serve a signed registry and its mirror, and run both games at both window sizes."""
     with tempfile.TemporaryDirectory() as folder:
@@ -342,6 +468,8 @@ def main(native, tool, *options):
             errors = [f"{key}: {job.exception()}" for key, job in runs.items() if job.exception()]
             if errors:
                 sys.exit("\n".join(errors))
+            for size in ("640x480", "1920x1080"):
+                check_pictures(native, registry, size)
 
 
 if __name__ == "__main__":

@@ -1129,16 +1129,25 @@ std::string fill_library_packages(
             (*kind != library::Kind::mod || playable_backup(package.folder, game_folder, game)))
             row.kept = library::Kept{package.backup_version, package.backup_revision};
         if (*kind == ui::library::Kind::mutator) {
-            if (const auto* mutator = mutator_at(mutators, package.folder))
+            if (const auto* mutator = mutator_at(mutators, package.folder)) {
                 row.mutator = facts_of(mutator->manifest);
+                if (!mutator->manifest.icon.empty())
+                    row.icon_file = mutator->folder / mutator->manifest.icon;
+            }
         } else if (*kind == ui::library::Kind::brain) {
-            if (const auto* brain = brain_at(brains, package.folder))
+            if (const auto* brain = brain_at(brains, package.folder)) {
                 row.brain = brain_facts_of(brain->manifest, brain->network_bytes);
+                if (!brain->manifest.icon.empty())
+                    row.icon_file = brain->folder / brain->manifest.icon;
+            }
         } else if (*kind == ui::library::Kind::key_layout) {
             // No game runs behind this fill, so no game's own key table
             // is known: the layout is read over the engine's defaults.
-            if (const auto* layout = layout_at(keys, package.folder))
+            if (const auto* layout = layout_at(keys, package.folder)) {
                 row.keys = key_facts_of(layout->manifest, keys, oa::ui::key_bindings::Layout{});
+                if (!layout->manifest.icon.empty())
+                    row.icon_file = layout->folder / layout->manifest.icon;
+            }
         }
         inputs.installed.push_back(std::move(row));
         if (*kind == ui::library::Kind::map_pack)

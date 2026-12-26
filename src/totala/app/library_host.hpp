@@ -371,9 +371,6 @@ struct Runtime::LibraryHost {
     uint64_t feed_generation{};    ///< the feed's generation the model was built at
     uint64_t service_generation{}; ///< the content service's generation last searched at
     uint64_t queue_generation{};   ///< the download queue's generation last read
-    /// The pictures taken from the worker, by address: badges and registry
-    /// icons. They stay while the host lives.
-    std::map<std::string, oa::ui::library::Badge> badges{};
     /// Minimaps decoded for the rows on screen. Null until the host is made.
     /// The type lives in runtime_library.cpp.
     std::unique_ptr<MapPreviewState> previews{};
@@ -395,9 +392,6 @@ struct Runtime::LibraryHost {
     std::unique_ptr<CoreShareShelf, void (*)(CoreShareShelf*) noexcept> core_share{
         nullptr, destroy_core_share_shelf
     };
-    /// Each listing's picture's address, by registry and key, as the last
-    /// inputs resolved it.
-    std::map<std::pair<std::string, std::string>, std::string> picture_urls{};
     std::vector<KeptUpdate> kept_updates{};  ///< the updates queued from the Library
     std::vector<uint64_t> installed_items{}; ///< the queue's items seen installed
     /// The installed-data reading a finished queue item was first listed
@@ -932,8 +926,7 @@ struct Runtime::LibraryHost {
     /// @param url its address, resolved against the host that served the catalogue
     void ask_cached_picture(std::string_view registry, std::string_view url);
 
-    /// Returns a picture the cache has handed over, taking it into `badges`
-    /// the first time. The caller gets a copy.
+    /// Returns a copy of a picture the cache has handed over.
     ///
     /// @param registry the registry it was asked for under
     /// @param url its address, as asked for
@@ -941,7 +934,7 @@ struct Runtime::LibraryHost {
     [[nodiscard]] std::optional<oa::ui::library::Badge>
     cached_picture(std::string_view registry, std::string_view url);
 
-    /// The picture source's known: an entry whose badge and map previews
+    /// The picture source's known: an entry whose map previews
     /// are held, already asked for or refused.
     ///
     /// @param context the host
@@ -949,27 +942,11 @@ struct Runtime::LibraryHost {
     /// @return true when nothing of it remains to ask for
     static bool picture_known(void* context, const oa::ui::library::Entry& entry);
 
-    /// The picture source's request: the entry's badge, and a map pack's
-    /// catalogue previews. The lead, the selected row, is fetched first.
+    /// The picture source's request: a map pack's catalogue previews.
     ///
     /// @param context the host
     /// @param entry the entry
-    /// @param lead the selected row
-    static void picture_request(void* context, const oa::ui::library::Entry& entry, bool lead);
-
-    /// The registry-icon source's known: a shipped logo, an empty address,
-    /// a picture already held, or one already asked for or refused.
-    ///
-    /// @param context the host
-    /// @param registry the registry
-    /// @return true when nothing remains to ask for
-    static bool registry_icon_known(void* context, const oa::ui::library::Registry& registry);
-
-    /// The registry-icon source's request. A shipped logo is never asked for.
-    ///
-    /// @param context the host
-    /// @param registry the registry
-    static void registry_icon_request(void* context, const oa::ui::library::Registry& registry);
+    static void picture_request(void* context, const oa::ui::library::Entry& entry, bool);
 
     /// Decodes a few minimaps for the rows this list shows, into `previews`.
     ///

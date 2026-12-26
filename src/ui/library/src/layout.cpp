@@ -7075,6 +7075,7 @@ add_registries_content(Building& building, const kit::Rect& view, int32_t width,
     const int32_t left = view.x;
     const std::size_t first_item = building.list.items.size();
     int32_t cursor = first;
+    auto mirror_remove = controls::first_mirror_remove;
     const std::vector<Registry>& registries = library.inputs.registries;
     for (std::size_t index = 0; index < registries.size(); ++index) {
         const Registry& registry = registries[index];
@@ -7421,6 +7422,31 @@ add_registries_content(Building& building, const kit::Rect& view, int32_t width,
                 );
             }
             bottom = buttons_top + metrics.button_height;
+            for (std::size_t i = 0; i < registry.mirror_addresses.size(); ++i) {
+                const int32_t y = bottom + metrics.folder_button_gap;
+                const int32_t room = std::max(inner_right - mirror_left, int32_t{0});
+                add_small_button(
+                    building,
+                    building.detail,
+                    {text_left, y, remove_width, metrics.button_height},
+                    remove_caption,
+                    true,
+                    mirror_remove++,
+                    named("registry." + word + ".mirror." + std::to_string(i) + ".remove"),
+                    view,
+                    controls::details_group
+                );
+                add_text(
+                    building,
+                    kit::FontRole::small,
+                    cut(building, kit::FontRole::small, registry.mirror_addresses[i], room),
+                    {mirror_left, y, room, metrics.button_height},
+                    kit::Align::left,
+                    kit::colour::text,
+                    view
+                );
+                bottom = y + metrics.button_height;
+            }
         }
         const kit::Rect card{left, card_top, width, bottom + inset - card_top};
         const std::size_t drawn = building.list.items.size();
@@ -13377,9 +13403,14 @@ kit::DisplayList details_page_layout(
         return finish(building, window);
     }
     // A mutator's name sits beside its 40-point badge in the body, so the
-    // header keeps the Library title and the Mutators tab. Every other kind
-    // keeps its name in the header and no badge on this page.
+    // header keeps the Library title and the Mutators tab. Other packages
+    // keep their name in the header, with the badge beside the status in Kingdoms.
     const bool mutator_page = entry->id.kind == Kind::mutator;
+    const auto game = library_game_id(library);
+    const bool show_badge =
+        mutator_page || (entry->id.kind != Kind::map_pack && (entry->listing || entry->installed) &&
+                         (game == slot_game_id(static_cast<std::size_t>(GameSlot::kingdoms)) ||
+                          game == slot_game_id(static_cast<std::size_t>(GameSlot::kingdoms_demo))));
     if (mutator_page) {
         add_library_header(
             building,
@@ -13444,10 +13475,12 @@ kit::DisplayList details_page_layout(
         int32_t top = first;
         int32_t status_width = width;
         int32_t status_left = view.x;
-        if (mutator_page) {
+        if (show_badge) {
             add_badge(into, *entry, {view.x, top, details_badge_side, details_badge_side}, view);
             status_left = view.x + details_badge_side + metrics.list_row_gap;
             status_width = std::max(view.x + width - status_left, int32_t{0});
+        }
+        if (mutator_page) {
             const std::string name =
                 cut(into, kit::FontRole::regular, entry_name(*entry), status_width);
             add_text(
@@ -13490,7 +13523,7 @@ kit::DisplayList details_page_layout(
             controls::details_group
         );
         top += metrics.small_line;
-        if (mutator_page)
+        if (show_badge)
             top = std::max(top, first + details_badge_side);
         const std::string by = byline(*entry, library.text);
         if (!by.empty()) {

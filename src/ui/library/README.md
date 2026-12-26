@@ -947,8 +947,9 @@ Core Prime there is one list, so the switch over it goes too.
   eight icons beside the label. A tag outside
   the eight draws no icon, and a mod's, map pack's or language's tag never
   does. Compact's mutator details page puts the 40-point badge beside the
-  name, and the header stays Library and Mutators; a mod's Compact details
-  page is unchanged. A fact marked bad is drawn in the danger colour. The Rules and From facts are shown
+  name, and the header stays Library and Mutators. In Kingdoms the other
+  packages, apart from map packs, show the badge beside the status on
+  their Compact details page. A fact marked bad is drawn in the danger colour. The Rules and From facts are shown
   whole at every class; the other facts take at most two lines at Compact
   and three in the details pane. The list and the details scroll, each with
   the kit's scroll bar while it holds more than it shows. A press on a
@@ -1024,7 +1025,8 @@ Core Prime there is one list, so the switch over it goes too.
     `library.search`;
   - on the Registries tab `library.registry.<id>` (its halves `.off` and
     `.on`), `.key` (its text the fingerprints, one a line) and `.refresh`,
-    and for a registry the player added `.remove` and `.add-mirror`; the
+    and for a registry the player added `.remove` and `.add-mirror`. In
+    Kingdoms each added mirror has `.mirror.<index>.remove` from zero. The
     labels `.address` and `.refreshed`; `library.add-registry`; the labels
     `library.registries.note` and `library.registries.notice`;
   - the filters over the list `library.filter.all`,
