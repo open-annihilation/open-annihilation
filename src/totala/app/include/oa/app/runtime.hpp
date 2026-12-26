@@ -5439,8 +5439,55 @@ class Runtime final : public menu::Host,
     /// The button that commands, looks and clears as the right button does today.
     ///
     /// That is `pointer.command` when it is a different button from select, and otherwise
-    /// `pointer.mouse-look`. [runtime_pointer_roles.cpp]
+    /// the right button, or the left one while the right one selects.
+    /// [runtime_pointer_roles.cpp]
     [[nodiscard]] uint8_t match_command_button() const;
+
+    /// How closely a mouse press answers an action by the chords the player gave it.
+    ///
+    /// Modifiers held beyond a chord's own do not stop it. An action with no chord
+    /// answers no press. [runtime_pointer_roles.cpp]
+    ///
+    /// @param action the action id
+    /// @param press the press, or the release that ends it
+    /// @return how many modifiers the fullest chord it answers names, or -1
+    [[nodiscard]] int
+    pointer_role_press(std::string_view action, const SDL_MouseButtonEvent& press) const;
+
+    /// How many clicks a press counts for towards Select type.
+    ///
+    /// The press counts its own clicks while Select type's double-click is on its
+    /// button, and 2 where the player gave Select type a plain press. A gamepad's
+    /// press and a finger's count their own, whatever the layout gives the mouse.
+    /// [runtime_pointer_roles.cpp]
+    ///
+    /// @param press the press, or the release that ends it
+    /// @return the clicks; 1 for a press that does not select a type
+    [[nodiscard]] int32_t select_type_clicks(const SDL_MouseButtonEvent& press) const;
+
+    /// What a press on a build button does.
+    enum class BuildPress : uint8_t {
+        none,  ///< nothing
+        add,   ///< queues one, or starts placing
+        remove ///< takes one off the queue
+    };
+
+    /// What a press does on a build button: Build add's or Build remove's chord,
+    /// the one naming the most modifiers first and Build add on a tie.
+    ///
+    /// A gamepad's press and a finger's keep the left button to add and the right
+    /// one to take off. [runtime_pointer_roles.cpp]
+    ///
+    /// @param press the press, or the release that ends it
+    /// @return what it does
+    [[nodiscard]] BuildPress build_press(const SDL_MouseButtonEvent& press) const;
+
+    /// Whether a button of the match HUD is a unit's or a weapon's build button.
+    /// [runtime_pointer_roles.cpp]
+    ///
+    /// @param index the button's record
+    /// @return true for a build button
+    [[nodiscard]] bool match_hud_build_button(std::size_t index) const;
 
     /// The minimap role a mouse press answers.
     ///
@@ -18696,7 +18743,34 @@ class Runtime final : public menu::Host,
     ///
     /// @param x canvas column
     /// @param y canvas row
-    void handle_match_right_press(float x, float y);
+    /// @param looks whether Control starts mouse look, as it does for a gamepad;
+    ///     a mouse's press looks by Mouse look's own chord (mouse_look_press)
+    void handle_match_right_press(float x, float y, bool looks = true);
+
+    /// Starts mouse look from a press of the button the player gave it.
+    ///
+    /// Only the left-click interface has mouse look, over the battlefield with no
+    /// command armed. Of two roles on one button the chord naming more modifiers
+    /// wins. The look lasts until that button comes up.
+    ///
+    /// @param press the press
+    /// @param x canvas column
+    /// @param y canvas row
+    /// @return true when the look began
+    bool mouse_look_press(const SDL_MouseButtonEvent& press, float x, float y);
+
+    /// Selects a type from a press of a button that does not select, where the
+    /// player gave Select type that button.
+    ///
+    /// The press has to be on one of the local player's units on the battlefield,
+    /// with no command armed. The select button's double-click acts on its
+    /// release instead (handle_match_left_click).
+    ///
+    /// @param press the press
+    /// @param x canvas column
+    /// @param y canvas row
+    /// @return true when the press selected
+    bool select_type_press(const SDL_MouseButtonEvent& press, float x, float y);
 
     /// Moves the view from a mouse press on the minimap that its bindings give a view role.
     ///
@@ -19049,7 +19123,11 @@ class Runtime final : public menu::Host,
     /// @param x canvas column
     /// @param y canvas row
     /// @param clicks click count (2 for a double click)
-    void handle_match_left_click(float x, float y, int32_t clicks = 1);
+    /// @param type_clicks the clicks that count towards Select type
+    ///     (select_type_clicks); `clicks` when left out
+    void handle_match_left_click(
+        float x, float y, int32_t clicks = 1, std::optional<int32_t> type_clicks = std::nullopt
+    );
 
     /// Handles a left click over a unit, dispatched through the cursor as the game does.
     ///
@@ -19958,11 +20036,11 @@ class Runtime final : public menu::Host,
     /// the pointer and on the unit whose icon is under it: a left click
     /// (megamap_click) and a right press (megamap_right_press). A left drag
     /// selects a box of the viewer's units, one that takes in none closing
-    /// the unit info panel, and a left double-click on one of them every
-    /// unit of its type, in either interface type. A double-click bound to
-    /// megamap.jump, on ground or another player's unit, closes the megamap
-    /// and centres the view there; one on the viewer's own unit still selects
-    /// every unit of its type. A press acts on the icon
+    /// the unit info panel, and Select type's double-click on one of them every
+    /// unit of its type, in either interface type. A press bound to
+    /// megamap.jump, on whichever button, closes the megamap and centres the
+    /// view there; one that is Select type's as well still selects every unit
+    /// of the type on the viewer's own unit. A press acts on the icon
     /// first drawn under it, which the later icons there cover
     /// (MegamapState::unit_at), as a finger's tap does with no frame drawn
     /// since it landed. With a building armed and the line build tool's key
@@ -26386,6 +26464,15 @@ class Runtime final : public menu::Host,
     // pointer button comes up on any screen; it shows pressed while the
     // pointer is over it, and only its release over it acts on it.
     std::optional<std::size_t> match_hud_held_;
+
+    // The button held on a build button and what its press does there, so
+    // that a modifier let go first does not change it.
+    struct HeldBuildPress {
+        uint8_t button = 0;
+        BuildPress press = BuildPress::none;
+    };
+
+    HeldBuildPress held_build_press_{};
     bool exit_requested_ = false;
     // The movie file the frontend controls check last saw requested. Empty
     // except while that check is running and a movie has been asked for.
@@ -27534,6 +27621,8 @@ class Runtime final : public menu::Host,
     // The SDL button whose press started the running radar scroll; its
     // release ends the scroll.
     uint8_t radar_scroll_button_ = 0;
+    // The SDL button whose press started mouse look; its release ends the look.
+    uint8_t mouse_look_button_ = 0;
     // The match tick the victory banner was last drawn at, which
     // announce_victory() gates on; kept from one match to the next.
     uint32_t victory_banner_tick_ = 0;

@@ -21,6 +21,16 @@ namespace oa::app {
 /// The mouse the pad pointer's synthetic events name: no device registers it, and it is
 /// neither SDL_TOUCH_MOUSEID nor SDL_PEN_MOUSEID, so the pointer rests like a mouse's.
 inline constexpr SDL_MouseID pad_mouse_id = 0x70ad;
+
+/// Whether a press came from a gamepad or a finger. They press the left and
+/// the right button whatever chords the layout gives the mouse.
+///
+/// @param press the press, or the release that ends it
+/// @return false for a mouse's
+[[nodiscard]] inline bool pressed_without_mouse(const SDL_MouseButtonEvent& press) noexcept {
+    return press.which == pad_mouse_id || press.which == SDL_TOUCH_MOUSEID;
+}
+
 /// The mouse the numpad pointer's synthetic events name. No device registers it.
 inline constexpr SDL_MouseID pointer_keys_mouse_id = 0x70ae;
 /// The most gamepads kept open at once.

@@ -535,6 +535,19 @@ class BattleCamera {
     /// @param modifiers the physical modifiers held, as InputEvent holds them
     [[nodiscard]] bool role_modifiers_held(std::string_view role, uint8_t modifiers) const;
 
+    /// Returns how closely a press answers a role: by one of its press
+    /// chords, or on the second click of a pair by a double-click chord too.
+    /// More modifiers than a chord names may be held.
+    ///
+    /// @param role the role's action id
+    /// @param button the chord's button number
+    /// @param modifiers the physical modifiers held, as InputEvent holds them
+    /// @param clicks the press's click count, 2 for a double-click
+    /// @return how many modifiers the fullest chord it answers names; -1 for
+    ///     a press that answers none, as every press of an unbound role does
+    [[nodiscard]] int
+    role_press(std::string_view role, uint8_t button, uint8_t modifiers, uint8_t clicks) const;
+
     /// Returns what a press on the minimap does.
     ///
     /// @param button the chord's button number
@@ -785,8 +798,10 @@ class BattleCamera {
     /// @param role the role's row in the table
     /// @param button the button pressed, as chords number it
     /// @param modifiers the physical modifiers held
+    /// @param clicks the press's click count; from 2 a double-click chord answers too
     /// @return the count, or -1 when no chord answers the press
-    [[nodiscard]] int press_modifiers(std::size_t role, uint8_t button, uint8_t modifiers) const;
+    [[nodiscard]] int
+    press_modifiers(std::size_t role, uint8_t button, uint8_t modifiers, uint8_t clicks = 1) const;
 
     /// Returns the camera drag a button starts, by the chord naming the most
     /// modifiers.

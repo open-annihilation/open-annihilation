@@ -1458,9 +1458,10 @@ void a_key_the_game_reads_is_refused() {
         return editor::capture_status(model, attack);
     };
     expect(!enter_for_attack(nullptr).refused, "Enter was refused where a layout moves it");
-    const editor::CaptureStatus refused = enter_for_attack([](void*, std::string_view action) {
-        return action == "chat.open" ? keys::ActionUse::fixed : keys::ActionUse::bound;
-    });
+    const editor::CaptureStatus refused =
+        enter_for_attack([](void*, std::string_view action, keys::PointerScheme) {
+            return action == "chat.open" ? keys::ActionUse::fixed : keys::ActionUse::bound;
+        });
     expect(refused.refused && !refused.ok_enabled, "Enter was taken from the chat line");
     expect(
         refused.line.find("opens the chat line") != std::string::npos,

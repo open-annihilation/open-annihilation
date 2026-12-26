@@ -9,13 +9,17 @@
 #include "oa/app/runtime.hpp"
 
 #include "device_state.hpp"
+#include "pad_state.hpp"
 #include "ta_camera_adapter.hpp"
 
 #include "oa/sim/gameplay_input/order_cursor.hpp"
+#include "oa/ui/hud/order_panel.hpp"
 #include "oa/ui/key_bindings/chord.hpp"
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 
@@ -65,12 +69,53 @@ uint8_t Runtime::match_command_button() const {
     if (command != 0 && command != select)
         return command;
     // The left-click scheme gives select and command the same button. The
-    // other button is the one mouse look holds, which is the press the
-    // right-hand path takes today.
-    const uint8_t look = pointer_role_button("pointer.mouse-look");
-    if (look != 0 && look != select)
-        return look;
+    // other one of the two main buttons drops the selection there.
     return select == kButtonLeft ? kButtonRight : kButtonLeft;
+}
+
+int Runtime::pointer_role_press(std::string_view action, const SDL_MouseButtonEvent& press) const {
+    // The modifiers as the bindings read this press: the keys held, and a
+    // sticky modifier as it was when the event began.
+    const auto held = static_cast<uint8_t>(pointer_modifier_bits() | sticky_modifier_bits());
+    return role_camera().role_press(action, TaCamera::renumber(press.button), held, press.clicks);
+}
+
+int32_t Runtime::select_type_clicks(const SDL_MouseButtonEvent& press) const {
+    if (pressed_without_mouse(press))
+        return press.clicks;
+    // ui.selection-shortcuts' action stands in for the game's while it is on.
+    const auto answers = [this](const SDL_MouseButtonEvent& one) {
+        return pointer_role_press("pointer.select-type", one) >= 0 ||
+               pointer_role_press("pointer.select-type-on-screen", one) >= 0;
+    };
+    SDL_MouseButtonEvent single = press;
+    single.clicks = 1;
+    if (answers(single))
+        return 2;
+    return answers(press) ? press.clicks : 1;
+}
+
+Runtime::BuildPress Runtime::build_press(const SDL_MouseButtonEvent& press) const {
+    if (pressed_without_mouse(press)) {
+        if (press.button == kButtonLeft)
+            return BuildPress::add;
+        return press.button == kButtonRight ? BuildPress::remove : BuildPress::none;
+    }
+    const int add = pointer_role_press("build.add", press);
+    const int remove = pointer_role_press("build.remove", press);
+    if (std::max(add, remove) < 0)
+        return BuildPress::none;
+    return add >= remove ? BuildPress::add : BuildPress::remove;
+}
+
+bool Runtime::match_hud_build_button(std::size_t index) const {
+    if (!match_hud_ || index >= match_hud_->layout.gadgets.size())
+        return false;
+    constexpr uint8_t build_buttons =
+        oa::ui::hud::kCommonUnitButton | oa::ui::hud::kCommonWeaponButton;
+    const auto attributes =
+        static_cast<uint8_t>(match_hud_->layout.gadgets[index].common.common_attributes);
+    return (attributes & build_buttons) != 0;
 }
 
 MinimapRole Runtime::minimap_role(uint8_t button, uint8_t modifiers) const {

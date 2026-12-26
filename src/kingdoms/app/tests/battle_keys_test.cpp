@@ -843,7 +843,7 @@ void editor_keys(const console::UnitKeys& table) {
     inputs.game = std::move(game.table);
     inputs.mod = std::move(game.menus);
     inputs.action_context = &rows;
-    inputs.action_use = [](void* context, std::string_view id) {
+    inputs.action_use = [](void* context, std::string_view id, keys::PointerScheme) {
         return app::action_use(*static_cast<std::vector<app::TableRow>*>(context), id);
     };
     const editor::Editor stock(inputs);

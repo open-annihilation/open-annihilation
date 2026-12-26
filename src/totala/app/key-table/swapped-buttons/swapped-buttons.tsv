@@ -220,4 +220,4 @@ pointer.camera-orbit:right-click	interface=right-click	drag right battlefield al
 pointer.camera-orbit:left-click	interface=left-click	drag right battlefield alt	none
 pointer.camera-pan:right-click	interface=right-click	drag right battlefield alt shift	none
 pointer.camera-pan:left-click	interface=left-click	drag right battlefield alt shift	none
-build.move-queued-site	select=commander;armed=build	drag right queued-site shift	none
+build.move-queued-site	select=commander;armed=build	drag right queued-site shift	queued-site=moved

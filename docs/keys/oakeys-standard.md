@@ -166,7 +166,7 @@ A list is a flow or block sequence of chords. `[]` means unbound.
 ```yaml
 order.attack: [A]
 group.select-1: ["@Digit1"]
-camera.zoom-in: [WheelUp, NumpadAdd]
+camera.zoom-in: [WheelUp, "Alt+WheelUp"]
 order.self-destruct: ["Ctrl+D:hold"]
 ```
 

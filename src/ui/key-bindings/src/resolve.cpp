@@ -1198,7 +1198,7 @@ void keep_the_games(std::vector<Row>& rows, const ResolveInput& input) {
     std::vector<Row> kept;
     kept.reserve(rows.size());
     for (Row& row : rows) {
-        const ActionUse use = input.action_use(input.action_context, row.id);
+        const ActionUse use = input.action_use(input.action_context, row.id, input.scheme);
         if (use == ActionUse::none)
             continue;
         row.of_game = use == ActionUse::fixed;

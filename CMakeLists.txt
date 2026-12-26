@@ -5565,6 +5565,34 @@ endforeach()
       set_tests_properties(native-key-table-hacks PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
         WORKING_DIRECTORY "${oa_key_table_hacks_dir}"
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+      # Every mouse and wheel command away from its default button, without a
+      # mod and with the twelve hacks.
+      set(oa_key_table_moved_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/key-table-moved-mouse")
+      file(MAKE_DIRECTORY "${oa_key_table_moved_dir}")
+      add_test(NAME native-key-table-moved-mouse COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+        --skip-intro --mute
+        --check-key-table
+          "${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/key-table/moved-mouse/moved-mouse.tsv"
+        --keys "${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/key-table/moved-mouse"
+        --preferences-file "${oa_key_table_moved_dir}/key-table.conf")
+      set_tests_properties(native-key-table-moved-mouse PROPERTIES
+        TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+        WORKING_DIRECTORY "${oa_key_table_moved_dir}"
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+      set(oa_key_table_moved_hacks_dir
+        "${CMAKE_CURRENT_BINARY_DIR}/native-checks/key-table-moved-mouse-hacks")
+      file(MAKE_DIRECTORY "${oa_key_table_moved_hacks_dir}")
+      add_test(NAME native-key-table-moved-mouse-hacks COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+        --skip-intro --mute
+        --check-key-table
+          "${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/key-table/moved-mouse/hacks.tsv"
+        --keys "${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/key-table/moved-mouse"
+        --mod "${oa_key_table_hacks_dir}/key-table-hacks.oamod.yaml"
+        --preferences-file "${oa_key_table_moved_hacks_dir}/key-table.conf")
+      set_tests_properties(native-key-table-moved-mouse-hacks PROPERTIES
+        TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+        WORKING_DIRECTORY "${oa_key_table_moved_hacks_dir}"
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
       # The new actions, bound by a layout. The megamap hack is on so a
       # double-click can close the megamap; Mouse wheel zoom stays on until
       # a row turns it off.

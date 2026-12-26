@@ -272,7 +272,8 @@ bool place_in_game(const PlaceWant& place, const keys::ResolveInput& input) {
                               ? photo_alone(action.context)
                               : action.target == place.target && !photo_alone(action.context);
         return here && (input.action_use == nullptr ||
-                        input.action_use(input.action_context, action.id) != keys::ActionUse::none);
+                        input.action_use(input.action_context, action.id, input.scheme) !=
+                            keys::ActionUse::none);
     });
 }
 

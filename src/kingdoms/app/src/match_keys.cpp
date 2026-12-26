@@ -436,7 +436,7 @@ void BattleKeys::use(
         layout = std::move(keys.table);
         menus = std::move(keys.menus);
     };
-    facts.action_use = [](void* context, std::string_view action) {
+    facts.action_use = [](void* context, std::string_view action, input::PointerScheme) {
         return app::action_use(static_cast<BattleKeys*>(context)->rows_, action);
     };
     facts.now_ms = now_ms_;

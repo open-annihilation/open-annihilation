@@ -1383,6 +1383,41 @@ bool Runtime::megamap_pointer(const SDL_Event& event, float x, float y) {
     // battlefield's.
     record_pointer_event(event);
     const auto ground = [&] { return megamap_ground(x, y); };
+    const auto* const under =
+        state.hovered != 0 ? oa::world_unit_at(&world, state.hovered) : nullptr;
+    const bool own = under != nullptr && under->owner_index == match_local_player_;
+    // Select type on one of the viewer's units selects every unit of its
+    // type. Megamap jump closes the megamap and centres the view on the
+    // place pressed; where both are on one press, the viewer's units keep
+    // Select type. Each answers on the button the player gave it.
+    const auto type_or_jump = [&] {
+        const int32_t clicks = select_type_clicks(event.button);
+        if (own && clicks >= 2 && clicks % 2 == 0) {
+            const auto type = under->type_index;
+            drop_shown_unit();
+            select_units_matching([&](const oa::sim::unit_spawn::Slot& slot) {
+                return slot.unit && slot.unit->type_index == type;
+            });
+            state.pressed = false;
+            return true;
+        }
+        // The third press of a quick run starts a new pair.
+        SDL_MouseButtonEvent press = event.button;
+        press.clicks = press.clicks % 2 == 0 ? 2 : 1;
+        if (pointer_role_press("megamap.jump", press) < 0)
+            return false;
+        const auto point = hud::megamap_map_point(state.layout, px, py);
+        set_megamap_open(false);
+        if (point)
+            set_camera_position(
+                (*point)[0] - visible_map_width() / 2, (*point)[1] - visible_map_height() / 2, 0
+            );
+        state.pressed = false;
+        return true;
+    };
+    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button != select_button &&
+        type_or_jump())
+        return true;
     if (event.button.button == command_button && command_button != select_button) {
         if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
             megamap_right_press(state.hovered, ground());
@@ -1411,45 +1446,11 @@ bool Runtime::megamap_pointer(const SDL_Event& event, float x, float y) {
             state.press_y = py;
             return true;
         }
-        if (doubled && state.hovered != 0) {
-            // A double-click on one of the viewer's units selects every unit of its type.
-            const auto* unit = oa::world_unit_at(&world, state.hovered);
-            if (unit != nullptr && unit->owner_index == match_local_player_) {
-                const auto type = unit->type_index;
-                drop_shown_unit();
-                select_units_matching([&](const oa::sim::unit_spawn::Slot& slot) {
-                    return slot.unit && slot.unit->type_index == type;
-                });
-                state.pressed = false;
-                return true;
-            }
-        }
-        // A double-click on ground or another player's unit, when the jump is
-        // bound, closes the megamap and centres the view there. The gesture's
-        // phase is a double press, which fired_action does not report.
-        // Unbound, another player's unit is not selected and ground is an
-        // ordinary press.
-        bool jump = false;
-        if (doubled) {
-            for (const oa::ui::key_bindings::ActionEvent& fed : match_action_events()) {
-                if (fed.action == "megamap.jump" &&
-                    fed.phase == oa::ui::key_bindings::Phase::double_press) {
-                    jump = true;
-                    break;
-                }
-            }
-        }
-        if (jump) {
-            const auto point = hud::megamap_map_point(state.layout, px, py);
-            set_megamap_open(false);
-            if (point)
-                set_camera_position(
-                    (*point)[0] - visible_map_width() / 2, (*point)[1] - visible_map_height() / 2, 0
-                );
-            state.pressed = false;
+        if (type_or_jump())
             return true;
-        }
-        if (doubled && state.hovered != 0) {
+        // Neither answered: a double-click on another player's unit does not
+        // select it, and one on ground or an own unit is an ordinary press.
+        if (doubled && state.hovered != 0 && !own) {
             state.pressed = false;
             return true;
         }

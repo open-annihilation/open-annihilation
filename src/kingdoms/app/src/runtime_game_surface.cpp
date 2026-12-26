@@ -1603,9 +1603,10 @@ oa::app::GameSurface OaScreens::Parts::game_surface() {
     game.own_keys_generation = [](void* context) {
         return of(context).screen_keys.current().generation();
     };
-    game.action_use = [](void* context, std::string_view action) {
-        return action_use(of(context).screen_keys.current().rows(), action);
-    };
+    game.action_use =
+        [](void* context, std::string_view action, oa::ui::key_bindings::PointerScheme) {
+            return action_use(of(context).screen_keys.current().rows(), action);
+        };
     game.key_contexts = [](void* context) { return of(context).key_contexts(); };
     game.library_facts = [](void* context, oa::app::LibraryFacts& facts) {
         facts.base_game = oa::data::mod_profile::kingdoms_base_game_id;

@@ -105,7 +105,7 @@ struct BattleCamera::State {
         uint8_t gesture{};   ///< key_bindings::Gesture
     };
 
-    static constexpr std::size_t role_count = 14;      ///< the roles a battle asks
+    static constexpr std::size_t role_count = 16;      ///< the roles a battle asks
     static constexpr std::size_t role_chord_limit = 4; ///< the chords each may keep
 
     /// The chords of those roles, copied whenever the bindings are resolved.

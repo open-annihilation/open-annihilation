@@ -1,0 +1,47 @@
+row	setup	input	effect
+pointer.select-type-on-screen:right-click	interface=right-click;select=combat	button back unit clicks=2	selected=2
+pointer.select-type-on-screen:far:right-click	interface=right-click;select=combat;far=combat	button back unit clicks=2	selected=2
+pointer.select-type-on-screen:on-map:right-click	interface=right-click;select=combat;far=combat;double-click=map	button back unit clicks=2	selected=3
+pointer.select-type-on-screen:none-selected:right-click	interface=right-click;select=none	button back unit clicks=2	primary=combat;selected=2
+pointer.select-type-on-screen:old:right-click	interface=right-click;select=combat	button left unit clicks=2	none
+pointer.select-type-on-screen:select-button:right-click	interface=right-click;select=none	button forward unit clicks=2	primary=combat;selected=1
+pointer.select-type-on-screen:command-button:right-click	interface=right-click;select=none	button middle unit clicks=2	none
+build.add:right-click	interface=right-click;select=factory	button back build-button	build-queue=1;order=mobile-build:factory
+build.hundred-modifier:right-click	interface=right-click;select=factory	button back build-button ctrl shift	build-queue=100;order=mobile-build:factory
+build.remove:right-click	interface=right-click;select=factory;queued=one	button six build-button	build-queue=0
+megamap.jump:right-click	interface=right-click	button back megamap clicks=2	camera=centred;megamap=closed;panel=closed;paused=off
+megamap.jump:single:right-click	interface=right-click	button back megamap	none
+megamap.jump:old:right-click	interface=right-click	button left megamap clicks=2	none
+pointer.select-type-on-screen:left-click	interface=left-click;select=combat	button back unit clicks=2	selected=2
+pointer.select-type-on-screen:far:left-click	interface=left-click;select=combat;far=combat	button back unit clicks=2	selected=2
+pointer.select-type-on-screen:on-map:left-click	interface=left-click;select=combat;far=combat;double-click=map	button back unit clicks=2	selected=3
+pointer.select-type-on-screen:none-selected:left-click	interface=left-click;select=none	button back unit clicks=2	primary=combat;selected=2
+pointer.select-type-on-screen:old:left-click	interface=left-click;select=combat	button left unit clicks=2	none
+pointer.select-type-on-screen:select-button:left-click	interface=left-click;select=none	button forward unit clicks=2	primary=combat;selected=1
+pointer.select-type-on-screen:command-button:left-click	interface=left-click;select=none	button middle unit clicks=2	none
+build.add:left-click	interface=left-click;select=factory	button back build-button	build-queue=1;order=mobile-build:factory
+build.hundred-modifier:left-click	interface=left-click;select=factory	button back build-button ctrl shift	build-queue=100;order=mobile-build:factory
+build.remove:left-click	interface=left-click;select=factory;queued=one	button six build-button	build-queue=0
+megamap.jump:left-click	interface=left-click	button back megamap clicks=2	camera=centred;megamap=closed;panel=closed;paused=off
+megamap.jump:single:left-click	interface=left-click	button back megamap	none
+megamap.jump:old:left-click	interface=left-click	button left megamap clicks=2	none
+whiteboard.line		drag back battlefield held=Backslash	whiteboard=lines
+whiteboard.line:old		drag left battlefield held=Backslash	none
+whiteboard.dot		button six battlefield held=Backslash	whiteboard=dots
+whiteboard.dot:old		button middle battlefield held=Backslash	none
+whiteboard.text		button back battlefield clicks=2 held=Backslash	whiteboard=editing
+whiteboard.text:old		button left battlefield clicks=2 held=Backslash	none
+whiteboard.wipe		drag seven battlefield held=Backslash	whiteboard=wiped
+whiteboard.wipe:old		drag right battlefield held=Backslash	none
+whiteboard.move		drag back battlefield held=Backslash	whiteboard=moved
+whiteboard.move:old		drag left battlefield held=Backslash	none
+whiteboard.erase		button seven battlefield clicks=2 held=Backslash	whiteboard=wiped
+whiteboard.erase:old		button right battlefield clicks=2 held=Backslash	none
+megamap.open-wheel	wheel-zoom=off	wheel down battlefield alt	megamap=open;panel=tabmenu;paused=on
+megamap.open-wheel:old	wheel-zoom=off	wheel down battlefield	none
+megamap.close-wheel	wheel-zoom=off	wheel up megamap alt	camera=centred;megamap=closed;panel=closed;paused=off
+megamap.close-wheel:old	wheel-zoom=off	wheel up megamap	none
+watch.player-view	seat=watcher	button back resource-row clicks=2	view=row-1
+watch.player-view:old	seat=watcher	button left resource-row clicks=2	none
+watch.lock-view	seat=watcher	button back resource-row clicks=2	view-lock=on
+watch.lock-view:old	seat=watcher	button left resource-row clicks=2	none

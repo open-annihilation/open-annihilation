@@ -81,9 +81,9 @@ enum class ActionUse : uint8_t {
     bound, ///< the game answers whatever keys a layout gives it
 };
 
-/// Tells what a game does with one action. Null is a game that answers every
-/// action by its bindings.
-using ActionUseHook = ActionUse (*)(void* context, std::string_view action);
+/// Tells what a game does with one action under a pointer scheme. Null is a
+/// game that answers every action by its bindings.
+using ActionUseHook = ActionUse (*)(void* context, std::string_view action, PointerScheme scheme);
 
 /// Reports whether what reads an action can take a chord. A mouse action is
 /// read from a button and a wheel action from a turn, so any other chord of

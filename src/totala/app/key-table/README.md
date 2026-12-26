@@ -29,17 +29,21 @@ The header is `row`, `setup`, `input`, `effect`, separated by tabs.
 - `platform=macos` (played only on macOS; skipped elsewhere, and not counted)
 - `escape-menu` (Escape opens the game menu)
 - `double-click=map` (Double-click selects On the map; without it, On screen)
+- `seat=watcher` (the local player's seat only watches; a `watch.lock-view` row starts with the first row's view on show)
+- `queued=one` (one unit on the selected factory's queue)
+- `full-3d=on` (the Full 3D view's camera answers its drags)
+- `photo=open`
 - `far=commander|builder|factory|aircraft|combat` (one more unit of that role, spawned out of the view, and removed after the row)
 
 `input` is one of:
 
 - `key <scancode> [ctrl] [alt] [shift] [primary] [repeat] [twice] [held=<scancode>] [types=<character>]`
 - `hold <scancode> <milliseconds>`
-- `button <left|right|middle> <place> [clicks=2] [ctrl] [alt] [shift] [primary] [held=<scancode>]`
-- `drag <left|right> battlefield [held=<scancode>] [modifiers]`
+- `button <left|right|middle|back|forward|six|seven> <place> [clicks=2] [ctrl] [alt] [shift] [primary] [held=<scancode>]`
+- `drag <left|right|middle|back|forward|six|seven> <battlefield|queued-site> [held=<scancode>] [modifiers]`
 - `wheel <up|down> <battlefield|megamap> [modifiers]`
 
-`primary` is Command on macOS and Ctrl elsewhere. `twice` on a key plays that chord again with nothing between the two presses. `types=` on a key is a grammar extension: the key's events carry that one character, as another keyboard layout's key in that place does, in place of the US keyboard's. `held=` on a key or a button is a grammar extension: the named key is down for the gesture (a build tool, or the whiteboard key). Places are `battlefield`, `unit`, `minimap`, `build-button`, `queued-site`, and `edge-left`, `edge-right`, `edge-top`, `edge-bottom`. The edge rows still say `button` so they stay in the grammar; the check moves the pointer to that outermost window pixel and does not press, because a click there would land on a gadget. Those rows are `camera.edge-scroll`. `pointer.pan` is the middle button.
+`primary` is Command on macOS and Ctrl elsewhere. `twice` on a key plays that chord again with nothing between the two presses. `types=` on a key is a grammar extension: the key's events carry that one character, as another keyboard layout's key in that place does, in place of the US keyboard's. `held=` on a key or a button is a grammar extension: the named key is down for the gesture (a build tool, or the whiteboard key). Places are `battlefield`, `unit`, `minimap`, `build-button`, `queued-site`, `resource-row`, and `edge-left`, `edge-right`, `edge-top`, `edge-bottom`. The edge rows still say `button` so they stay in the grammar; the check moves the pointer to that outermost window pixel and does not press, because a click there would land on a gadget. Those rows are `camera.edge-scroll`. `pointer.pan` is the middle button.
 
 `effect` is `;`-joined `name=value` of the probes that changed, sorted by name, or `none`. Probes are counts, roles, and on/off words. They are never a function name, a unit name, a status line, or a map coordinate.
 
@@ -61,6 +65,8 @@ The `:azerty` and `:qwertz` rows of the speed keys play other layouts' keys with
 
 On the minimap, `pointer.minimap-jump` and `pointer.minimap-scroll` are both the button that gives no orders, the left one in the right-click interface and the right one in the left-click interface, so their rows press the same button and the view jumps. The other button keeps its battlefield role there: the `pointer.command:minimap` rows give the selected combat unit its move to the minimap's point, and the view stays. `swapped-buttons/oakeys.yaml` puts both on the right button, the one its exchanged roles give no orders with in the right-click interface; a layout holds one set of chords for both interfaces, so in the left-click interface its right button moves the view from the minimap too, and its left button, the command button there, gives nothing on the minimap. `minimap-buttons.tsv` plays the minimap with `minimap-buttons/oakeys.yaml`, as a player who moved its buttons: Minimap jump on the middle and the right buttons moves the view and gives the selection no order in either interface, and with Minimap scroll unbound the left button moves the view in neither, while in the left-click interface it still gives the order.
 
+`moved-mouse/moved-mouse.tsv`, with no mod, and `moved-mouse/hacks.tsv`, with the twelve hacks, play every mouse and wheel command away from its default button with `moved-mouse/oakeys.yaml`. An `:old` row plays the button the default gives the command, which does nothing there. `app-action-use` reads these tables, `swapped-buttons.tsv` and `minimap-buttons.tsv`: a mouse command the key editor offers passes it only when a row on a moved button had an effect and its `:old` row had none, so a new mouse command needs both rows. A row on the button its layout gives Select or Command proves nothing for another command, which may only follow that button. Mouse look answers in the left-click interface alone, and the editor offers it only there. In the left-click interface the select button gives the pointer's order, so Command on a button of its own drops the selection there, as the right button does in 3.1c. Rotate wheel has no row, as no building of the game's own turns.
+
 Digits 2 to 9 are one row each, set up as digit 1 is: `group.assign-<n>`, `group.select-<n>`, `group.add-<n>` and `build.page-<n>`. Selecting the commander already shows build page 2, so `build.page-2` records `none`. Pages 3, 4 and 5 move the page. Pages 6 to 9 do not move a page the commander does not have, so those rows are `none`.
 
 ## Rows left out
@@ -73,9 +79,9 @@ Digits 2 to 9 are one row each, set up as digit 1 is: `group.assign-<n>`, `group
 
 `game.resource-panel` hides the panel only when it has rows. This skirmish has none, so F4 stays `game.kill-board`.
 
-`watch.player-view` and `watch.lock-view` are a double-click on a resource-panel row, and that click is answered only while the local player is a watcher. This skirmish's commander is not one. The check's `watcher` word sets extension state for the speed keys and does not seat the player as a watcher. Locking and unlocking that camera return without moving the view, so `watch.lock-view` would not change a probe either.
+`watch.player-view` and `watch.lock-view` are a double-click on a resource-panel row, and that click is answered only while the local player is a watcher. This skirmish's commander is not one, so `base.tsv` and `hacks.tsv` leave them out. The `watcher` word sets extension state for the speed keys alone; `moved-mouse/hacks.tsv` seats the player as a watcher with `seat=watcher` and plays both: `view=row-1` when the row's view is taken, and `view-lock=on` when its camera is followed.
 
-`camera.classic-view`, `camera.unlocked`, `pointer.camera-orbit` and `pointer.camera-pan` are catalogue actions and are in both tables. Their effect is `none`: the Full 3D camera's pose and the unlocked flag are not probes. `build.move-queued-site` is in both tables and is `none` because the queued site's cell is a coordinate. `whiteboard.draw` is the held backslash and is `none`. `whiteboard.move` is `none` because a marker's new cell is not a probe. `whiteboard.erase` records `whiteboard=wiped`.
+`camera.classic-view`, `camera.unlocked`, `pointer.camera-orbit` and `pointer.camera-pan` are catalogue actions and are in both tables. Their effect is `none`: the Full 3D view is not on in those rows. With `full-3d=on` an orbit is `turn=moved`, read before the frame that draws it, and a pan is a `camera` probe. `build.move-queued-site` is `queued-site=moved` and `whiteboard.move` is `whiteboard=moved`; the new place is not told, as it is a coordinate. `whiteboard.draw` is the held backslash and is `none`. `whiteboard.erase` records `whiteboard=wiped`.
 
 Chat's Up and Down are not catalogue actions. They are `chat.open:up` and `chat.open:down`, and the line stays open. B and Y box-select by the same filters as W. The catalogue names `select.box-combat`, `select.box-builders` and `select.box-factories`; those three rows are in `hacks.tsv`, where the filters answer.
 

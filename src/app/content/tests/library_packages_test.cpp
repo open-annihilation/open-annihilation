@@ -1416,7 +1416,7 @@ void test_moved_commands_are_the_games() {
         content::key_moves_between(keys, "oa-default", "ridge-keys", reading);
     OA_CHECK(every.known && every.clean_total == 2 && every.kept_total == 2);
 
-    reading.action_use = [](void*, std::string_view action) {
+    reading.action_use = [](void*, std::string_view action, oa::ui::key_bindings::PointerScheme) {
         return action.starts_with("photo.") ? oa::ui::key_bindings::ActionUse::none
                                             : oa::ui::key_bindings::ActionUse::bound;
     };

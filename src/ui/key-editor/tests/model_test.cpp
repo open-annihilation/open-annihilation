@@ -232,7 +232,7 @@ void categories_and_letters() {
 ///
 /// @param action the action
 /// @return what the game does with it
-keys::ActionUse smaller_game(void*, std::string_view action) {
+keys::ActionUse smaller_game(void*, std::string_view action, keys::PointerScheme) {
     if (action.starts_with("photo.") || action.starts_with("watch.") || action == "select.clear" ||
         action == "game.photo-mode")
         return keys::ActionUse::none;
@@ -248,7 +248,9 @@ void only_the_games_commands() {
     const std::vector<editor::Row> rows = every_row(model);
     for (const editor::Row& row : rows) {
         expect(
-            smaller_game(nullptr, row.id) != keys::ActionUse::none, row.id + " is not in the game"
+            smaller_game(nullptr, row.id, keys::PointerScheme::right_click) !=
+                keys::ActionUse::none,
+            row.id + " is not in the game"
         );
         expect(!row.read_only || row.id == "chat.open", row.id + " is read only");
     }

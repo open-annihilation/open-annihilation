@@ -1300,9 +1300,9 @@ void Runtime::ensure_key_bindings(bool keymap_changed) {
         table = std::move(own.table);
         menus = std::move(own.menus);
     };
-    facts.action_use = [](void* context, std::string_view action) {
+    facts.action_use = [](void* context, std::string_view action, keys::PointerScheme scheme) {
         const GameSurface& game = *static_cast<const GameSurface*>(context);
-        return game.action_use(game.context, action);
+        return game.action_use(game.context, action, scheme);
     };
     // The keys the touch buttons share latch there, not in the dispatcher.
     facts.game_latches = [](void*, std::string_view action) {

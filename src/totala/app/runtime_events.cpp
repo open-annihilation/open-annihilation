@@ -8,6 +8,7 @@
 #include "engine_settings_menu_host.hpp"
 #include "oa_layer.hpp"
 #include "gui_actions.hpp"
+#include "pad_state.hpp"
 #include "photo_state.hpp"
 #include "oa/app/hook_call.hpp"
 #include "oa/app/shell/middle_pan.hpp"
@@ -394,11 +395,18 @@ void Runtime::handle_sdl_event(SDL_Event& event, bool& running) {
             return;
         // A press on a HUD button holds it until either button comes up, on
         // whatever screen; the release acts on a HUD button only when the
-        // press was on it.
+        // press was on it. On a build button the presses are Build add's and
+        // Build remove's, whichever buttons they are on.
+        const bool on_build = screen_ == Screen::match && !match_paused_ && !match_finished_ &&
+                              hovered_ && match_hud_build_button(*hovered_);
         std::optional<std::size_t> released_hud;
         if (event.type == SDL_EVENT_MOUSE_BUTTON_UP)
             released_hud = std::exchange(match_hud_held_, std::nullopt);
-        else if (
+        else if (on_build && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+            held_build_press_ = {event.button.button, build_press(event.button)};
+            if (held_build_press_.press != BuildPress::none)
+                match_hud_held_ = hovered_;
+        } else if (
             screen_ == Screen::match && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
             (event.button.button == select_button || event.button.button == command_button)
         )
@@ -438,6 +446,14 @@ void Runtime::handle_sdl_event(SDL_Event& event, bool& running) {
             if (follow_pointer_modes(event))
                 return;
         }
+        if (on_build && event.type == SDL_EVENT_MOUSE_BUTTON_UP && released_hud == hovered_) {
+            const BuildPress build = event.button.button == held_build_press_.button
+                                         ? held_build_press_.press
+                                         : build_press(event.button);
+            if (build != BuildPress::none && !held_release)
+                activate_match_hud(*hovered_, build == BuildPress::add);
+            return;
+        }
         // A press on a placed HUD region or a touch control is not the
         // battlefield's.
         if (screen_ == Screen::match && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
@@ -454,12 +470,22 @@ void Runtime::handle_sdl_event(SDL_Event& event, bool& running) {
                     left_press_acted_ = true;
                 return;
             }
+            // Mouse look and Select type start from the buttons the player
+            // gave them. The select button's Select type is its release's.
+            if (mouse_look_press(event.button, x, y))
+                return;
+            if (event.button.button != select_button && select_type_press(event.button, x, y))
+                return;
             // The command button keeps its role over the radar too: in the
             // right-click interface it gives the default order there.
             if (event.button.button == command_button) {
-                // ui.selection-shortcuts takes a right double-click too.
-                if (!selection_shortcut_double_click(x, y, event.button.clicks))
-                    handle_match_right_press(x, y);
+                // ui.selection-shortcuts takes the command button's
+                // double-click too, while the select button's selects a type.
+                SDL_MouseButtonEvent paired = event.button;
+                paired.button = select_button;
+                const int32_t clicks = event.button.clicks >= 2 ? select_type_clicks(paired) : 1;
+                if (!selection_shortcut_double_click(x, y, clicks))
+                    handle_match_right_press(x, y, pressed_without_mouse(event.button));
                 return;
             }
             if (event.button.button == select_button) {
@@ -533,7 +559,7 @@ void Runtime::handle_sdl_event(SDL_Event& event, bool& running) {
             }
             if (match_paused_)
                 return;
-            handle_match_left_click(x, y, event.button.clicks);
+            handle_match_left_click(x, y, event.button.clicks, select_type_clicks(event.button));
             return;
         }
         if (screen_ == Screen::match && event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
@@ -541,26 +567,8 @@ void Runtime::handle_sdl_event(SDL_Event& event, bool& running) {
             if (match_finished_)
                 return;
             // On a menu's button it presses as the left one does.
-            if (match_paused_) {
-                if (hovered_ && released_hud == hovered_ && !held_release)
-                    activate_match_hud(*hovered_);
-                return;
-            }
-            // The right button on a unit or weapon build button is the same
-            // click with the last message 2: it takes one off
-            // the queue.
-            if (hovered_ && released_hud == hovered_ && match_hud_ &&
-                *hovered_ < match_hud_->layout.gadgets.size()) {
-                constexpr auto build_buttons =
-                    oa::ui::hud::kCommonUnitButton | oa::ui::hud::kCommonWeaponButton;
-                const auto attributes = static_cast<uint8_t>(
-                    match_hud_->layout.gadgets[*hovered_].common.common_attributes
-                );
-                if ((attributes & build_buttons) != 0) {
-                    activate_match_hud(*hovered_, false);
-                    return;
-                }
-            }
+            if (match_paused_ && hovered_ && released_hud == hovered_ && !held_release)
+                activate_match_hud(*hovered_);
             return;
         }
         if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&

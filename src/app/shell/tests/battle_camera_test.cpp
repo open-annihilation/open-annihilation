@@ -11,15 +11,18 @@
 #include "oa/test/check.hpp"
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/key_bindings/chord.hpp"
+#include "oa/ui/key_bindings/layout.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <initializer_list>
 #include <optional>
 #include <stdexcept>
 #include <tuple>
+#include <utility>
 
 namespace oa::app {
 
@@ -88,9 +91,9 @@ ui::key_bindings::InputEvent press(uint8_t button, bool down, uint8_t modifiers)
 void check_state() {
     using State = BattleCamera::State;
     namespace choices = ui::engine_settings;
-    static_assert(State::role_count == 14 && State::role_chord_limit == 4);
+    static_assert(State::role_count == 16 && State::role_chord_limit == 4);
     const State fresh{};
-    OA_CHECK(fresh.roles.chords.size() == 14 && fresh.roles.chords[0].size() == 4);
+    OA_CHECK(fresh.roles.chords.size() == 16 && fresh.roles.chords[0].size() == 4);
     OA_CHECK(!fresh.roles.ready && fresh.saved.size() == 4 && !fresh.saved[3].held);
     OA_CHECK(fresh.zoom == 1.0F && fresh.zoom_target == 1.0F);
     const State::Settings& chosen = fresh.settings;
@@ -658,6 +661,52 @@ void check_stock_chords() {
     OA_CHECK(camera.minimap_role(2, 0) == MinimapRole::scroll);
 }
 
+/// A press is asked about a role by the chords the layout gives it: the fullest
+/// chord's modifiers are counted, more may be held, and a role with no chord
+/// answers no press.
+void check_role_presses() {
+    namespace keys = ui::key_bindings;
+    SmallGame game;
+    BattleCamera camera(game.adapter());
+    constexpr auto both = static_cast<uint8_t>(keys::ctrl | keys::shift);
+    // Before any layout, the scheme's own chords.
+    OA_CHECK(camera.role_press("build.add", 1, 0, 1) == 0);
+    OA_CHECK(camera.role_press("build.add", 1, both, 1) == 0);
+    OA_CHECK(camera.role_press("build.add", 2, 0, 1) == -1);
+    OA_CHECK(camera.role_press("pointer.mouse-look", 2, keys::ctrl, 1) == 1);
+    OA_CHECK(camera.role_press("pointer.mouse-look", 2, 0, 1) == -1);
+    OA_CHECK(camera.role_press("pointer.select-type", 1, 0, 1) == -1);
+    OA_CHECK(camera.role_press("pointer.select-type", 1, 0, 2) == 0);
+    OA_CHECK(camera.role_press("megamap.jump", 1, 0, 2) == -1);
+    OA_CHECK(camera.role_press("pointer.unknown", 1, 0, 1) == -1);
+
+    keys::Resolved layout;
+    const auto bind = [&](const char* id, std::initializer_list<const char*> chords) {
+        keys::Bound bound;
+        bound.id = id;
+        for (const char* text : chords) {
+            keys::ChordError error;
+            const auto chord = keys::parse_chord(text, error);
+            OA_CHECK(chord.has_value());
+            keys::BoundChord item;
+            item.chord = chord.value_or(keys::Chord{});
+            bound.chords.push_back(item);
+        }
+        layout.actions.push_back(std::move(bound));
+    };
+    bind("build.add", {"MouseBack", "Shift+MouseForward"});
+    bind("build.remove", {});
+    bind("megamap.jump", {"MouseBack:double"});
+    camera.use_layout(layout, {});
+    OA_CHECK(camera.role_press("build.add", 4, 0, 1) == 0);
+    OA_CHECK(camera.role_press("build.add", 5, 0, 1) == -1);
+    OA_CHECK(camera.role_press("build.add", 5, both, 1) == 1);
+    OA_CHECK(camera.role_press("build.add", 1, 0, 1) == -1);
+    OA_CHECK(camera.role_press("build.remove", 2, 0, 1) == -1);
+    OA_CHECK(camera.role_press("megamap.jump", 4, 0, 1) == -1);
+    OA_CHECK(camera.role_press("megamap.jump", 4, 0, 2) == 0);
+}
+
 } // namespace
 } // namespace oa::app
 
@@ -675,5 +724,6 @@ int main() {
     oa::app::check_the_view_told_again();
     oa::app::check_reset_takes_the_drawn_ground();
     oa::app::check_stock_chords();
+    oa::app::check_role_presses();
     return oa::test::check_exit_status();
 }

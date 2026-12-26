@@ -506,7 +506,7 @@ void mouse_places_are_the_games() {
     const std::set<std::string> every = places(editor::Editor(stock_inputs()));
     OA_CHECK(every.contains("photo") && every.contains("whiteboard"));
     editor::EditorInputs inputs = stock_inputs();
-    inputs.action_use = [](void*, std::string_view action) {
+    inputs.action_use = [](void*, std::string_view action, keys::PointerScheme) {
         return action.starts_with("photo.") || action.starts_with("whiteboard.")
                    ? keys::ActionUse::none
                    : keys::ActionUse::bound;
@@ -521,7 +521,7 @@ void mouse_places_are_the_games() {
 /// its row or its button opens no capture. The other roles can be changed.
 void a_fixed_mouse_role_opens_no_capture() {
     editor::EditorInputs inputs = stock_inputs();
-    inputs.action_use = [](void*, std::string_view action) {
+    inputs.action_use = [](void*, std::string_view action, keys::PointerScheme) {
         return action == "pointer.command" ? keys::ActionUse::fixed : keys::ActionUse::bound;
     };
     Board board(std::move(inputs));

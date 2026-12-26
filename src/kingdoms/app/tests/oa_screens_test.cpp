@@ -1563,7 +1563,9 @@ void the_windows_answer_every_offered_command() {
     OA_CHECK(SDL_InitSubSystem(SDL_INIT_VIDEO));
     namespace editor = oa::ui::key_editor;
     editor::EditorInputs inputs;
-    inputs.action_use = [](void*, std::string_view id) { return app::action_use({}, id); };
+    inputs.action_use = [](void*, std::string_view id, oa::ui::key_bindings::PointerScheme) {
+        return app::action_use({}, id);
+    };
     const editor::Editor stock(inputs);
     const std::vector<WalkStep> steps{
         {"settings", {}, {keys::down}},

@@ -60,6 +60,10 @@ default. With On the map the hack leaves the double-click to the game: a
 left double-click selects the clicked unit's type on the whole map, as
 3.1c's does, and a right double-click is two of the game's right presses.
 
+A player can give **Select type on screen** another button in the key
+editor. Its double-click then takes the shortcut, choosing the unit under
+it first when it is not selected, and the left and right ones no longer do.
+
 #### Ctrl+S, Ctrl+B, Ctrl+F
 
 - Ctrl+S replaces the selection with the local player's finished mobile

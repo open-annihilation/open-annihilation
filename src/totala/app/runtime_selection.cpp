@@ -48,7 +48,10 @@ input::OrderCommand armed_command(MatchCommand command) {
 
 } // namespace
 
-void Runtime::handle_match_left_click(float x, float y, int32_t clicks) {
+void Runtime::handle_match_left_click(
+    float x, float y, int32_t clicks, std::optional<int32_t> type_clicks
+) {
+    const int32_t selecting = type_clicks.value_or(clicks);
     consume_sticky_modifiers();
     note_shared_latch_used(match_command_ == MatchCommand::none ? 0 : 1);
     // The frame's pick at the click: the unit under the pointer is the
@@ -83,7 +86,7 @@ void Runtime::handle_match_left_click(float x, float y, int32_t clicks) {
             begin_match_tracking(hovered_match_unit_);
         return;
     }
-    if (selection_shortcut_double_click(x, y, clicks))
+    if (selection_shortcut_double_click(x, y, selecting))
         return;
     const uint16_t target = hovered_match_unit_;
     if (match_command_ == MatchCommand::build) {
@@ -95,7 +98,7 @@ void Runtime::handle_match_left_click(float x, float y, int32_t clicks) {
     if (match_command_ == MatchCommand::dgun) {
         // The click ends here whether or not the orders took it.
         if (target != 0)
-            std::ignore = issue_pointer_unit_orders(x, y, clicks, queueing());
+            std::ignore = issue_pointer_unit_orders(x, y, selecting, queueing());
         else
             issue_pointer_ground_blast(x, y, queueing());
         return;
@@ -110,7 +113,7 @@ void Runtime::handle_match_left_click(float x, float y, int32_t clicks) {
     if ((match_command_ == MatchCommand::none && !force_attack) ||
         match_command_ == MatchCommand::move || match_command_ == MatchCommand::repair ||
         match_command_ == MatchCommand::guard) {
-        if (issue_pointer_unit_orders(x, y, clicks, queueing()))
+        if (issue_pointer_unit_orders(x, y, selecting, queueing()))
             return;
         // An armed unit order over nothing it applies to stays armed.
         if (match_command_ == MatchCommand::repair || match_command_ == MatchCommand::guard)
@@ -162,7 +165,7 @@ void Runtime::handle_match_left_click(float x, float y, int32_t clicks) {
             status_ = "Nothing to reclaim.";
         return;
     }
-    select_match_unit(x, y, clicks);
+    select_match_unit(x, y, selecting);
 }
 
 bool Runtime::issue_pointer_unit_orders(float x, float y, int32_t clicks, bool queue) {

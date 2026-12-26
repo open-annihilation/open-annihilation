@@ -599,7 +599,18 @@ out **Edge scroll** and **No**, which no key works, and in Kingdoms
 battlefield shows, or every one on the map, as **Double-click selects**
 in [Settings › Controls](settings.md#controls) says. On screen is the
 default; On the map is 3.1c's double click. **Select same type**
-(Ctrl+Z) selects the selected types on the whole map either way.
+(Ctrl+Z) selects the selected types on the whole map either way. Bound to
+another button, it selects them there and the select button's double click
+is an ordinary one.
+
+**Build add** and **Build remove** are the clicks on a build button, on
+whichever buttons they are bound to. The queue modifiers work with both.
+**Megamap jump** closes the megamap on the button it is bound to; where it
+shares a double click with **Select type**, a double click on one of your
+own units selects its type.
+
+**Mouse look** drags the view while its button is held. Only the
+left-click scheme has it, so the editor lists it only there.
 
 **Minimap scroll** and **Minimap jump** move the view from the minimap.
 Both start on the button that gives no orders: the left button, or the

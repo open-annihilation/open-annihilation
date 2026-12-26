@@ -389,13 +389,7 @@ bool PadAccess::pointer_on_build_button(const Runtime& runtime) {
     if (runtime.screen_ != Screen::match || runtime.match_paused_ || !runtime.match_hud_ ||
         !runtime.hovered_)
         return false;
-    const auto& gadgets = runtime.match_hud_->layout.gadgets;
-    if (*runtime.hovered_ >= gadgets.size())
-        return false;
-    constexpr uint8_t build_buttons =
-        oa::ui::hud::kCommonUnitButton | oa::ui::hud::kCommonWeaponButton;
-    return (static_cast<uint8_t>(gadgets[*runtime.hovered_].common.common_attributes) &
-            build_buttons) != 0;
+    return runtime.match_hud_build_button(*runtime.hovered_);
 }
 
 void PadAccess::take_touchpad(Runtime& runtime, const SDL_GamepadTouchpadEvent& event) {

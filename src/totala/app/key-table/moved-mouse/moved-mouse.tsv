@@ -1,0 +1,67 @@
+row	setup	input	effect
+pointer.select:unit:right-click	interface=right-click;select=builder	button forward unit	build-page=0;primary=combat
+pointer.select:old:right-click	interface=right-click;select=builder	button left unit	none
+pointer.command:shift:right-click	interface=right-click;select=combat	button middle battlefield shift	order=move:combat
+pointer.command:old:right-click	interface=right-click;select=combat	button right battlefield shift	none
+pointer.command:minimap:right-click	interface=right-click;select=combat	button middle minimap	order=move:combat
+pointer.minimap-jump:minimap:right-click	interface=right-click	button back minimap	camera=centred
+pointer.minimap-scroll:minimap:right-click	interface=right-click	button six minimap	camera=centred
+pointer.minimap-jump:old:right-click	interface=right-click	button left minimap	none
+pointer.minimap-scroll:old:right-click	interface=right-click	button left minimap	none
+pointer.select-type:right-click	interface=right-click;select=combat	button back unit clicks=2	selected=2
+pointer.select-type:none-selected:right-click	interface=right-click;select=none	button back unit clicks=2	primary=combat;selected=2
+pointer.select-type:far:right-click	interface=right-click;select=combat;far=combat	button back unit clicks=2	selected=2
+pointer.select-type:on-map:right-click	interface=right-click;select=combat;far=combat;double-click=map	button back unit clicks=2	selected=3
+pointer.select-type:select-button:right-click	interface=right-click;select=none	button forward unit clicks=2	primary=combat;selected=1
+pointer.select-type:old:right-click	interface=right-click;select=combat	button left unit clicks=2	none
+pointer.pan:right-click	interface=right-click	drag right battlefield	camera=right
+pointer.pan:old:right-click	interface=right-click	drag middle battlefield	none
+build.add:right-click	interface=right-click;select=factory	button back build-button	build-queue=1;order=mobile-build:factory
+build.add:shift:right-click	interface=right-click;select=factory	button back build-button shift	build-queue=5;order=mobile-build:factory
+build.add:old:right-click	interface=right-click;select=factory	button left build-button	none
+build.add:select-button:right-click	interface=right-click;select=factory	button forward build-button	none
+build.remove:right-click	interface=right-click;select=factory;queued=one	button six build-button	build-queue=0
+build.remove:old:right-click	interface=right-click;select=factory;queued=one	button right build-button	none
+pointer.mouse-look:right-click	interface=right-click	button back battlefield ctrl	none
+pointer.mouse-look:old:right-click	interface=right-click	button right battlefield ctrl	none
+pointer.camera-orbit:right-click	interface=right-click;full-3d=on	drag back battlefield alt	turn=moved
+pointer.camera-orbit:old:right-click	interface=right-click;full-3d=on	drag left battlefield alt	none
+pointer.camera-pan:right-click	interface=right-click;full-3d=on	drag back battlefield alt shift	camera=left
+pointer.camera-pan:old:right-click	interface=right-click;full-3d=on	drag left battlefield alt shift	none
+pointer.select:unit:left-click	interface=left-click;select=builder	button forward unit	build-page=0;primary=combat
+pointer.select:old:left-click	interface=left-click;select=builder	button left unit	none
+pointer.command:shift:left-click	interface=left-click;select=combat	button middle battlefield shift	primary=none;selected=0
+pointer.command:old:left-click	interface=left-click;select=combat	button right battlefield shift	none
+pointer.command:minimap:left-click	interface=left-click;select=combat	button middle minimap	none
+pointer.minimap-jump:minimap:left-click	interface=left-click	button back minimap	camera=centred
+pointer.minimap-scroll:minimap:left-click	interface=left-click	button six minimap	camera=centred
+pointer.minimap-jump:old:left-click	interface=left-click	button left minimap	none
+pointer.minimap-scroll:old:left-click	interface=left-click	button left minimap	none
+pointer.select-type:left-click	interface=left-click;select=combat	button back unit clicks=2	selected=2
+pointer.select-type:none-selected:left-click	interface=left-click;select=none	button back unit clicks=2	primary=combat;selected=2
+pointer.select-type:far:left-click	interface=left-click;select=combat;far=combat	button back unit clicks=2	selected=2
+pointer.select-type:on-map:left-click	interface=left-click;select=combat;far=combat;double-click=map	button back unit clicks=2	selected=3
+pointer.select-type:select-button:left-click	interface=left-click;select=none	button forward unit clicks=2	primary=combat;selected=1
+pointer.select-type:old:left-click	interface=left-click;select=combat	button left unit clicks=2	none
+pointer.pan:left-click	interface=left-click	drag right battlefield	camera=right
+pointer.pan:old:left-click	interface=left-click	drag middle battlefield	none
+build.add:left-click	interface=left-click;select=factory	button back build-button	build-queue=1;order=mobile-build:factory
+build.add:shift:left-click	interface=left-click;select=factory	button back build-button shift	build-queue=5;order=mobile-build:factory
+build.add:old:left-click	interface=left-click;select=factory	button left build-button	none
+build.add:select-button:left-click	interface=left-click;select=factory	button forward build-button	none
+build.remove:left-click	interface=left-click;select=factory;queued=one	button six build-button	build-queue=0
+build.remove:old:left-click	interface=left-click;select=factory;queued=one	button right build-button	none
+pointer.mouse-look:left-click	interface=left-click	button back battlefield ctrl	camera=centred
+pointer.mouse-look:old:left-click	interface=left-click	button right battlefield ctrl	none
+pointer.camera-orbit:left-click	interface=left-click;full-3d=on	drag back battlefield alt	turn=moved
+pointer.camera-orbit:old:left-click	interface=left-click;full-3d=on	drag left battlefield alt	none
+pointer.camera-pan:left-click	interface=left-click;full-3d=on	drag back battlefield alt shift	camera=left
+pointer.camera-pan:old:left-click	interface=left-click;full-3d=on	drag left battlefield alt shift	none
+build.move-queued-site	select=commander;armed=build	drag back queued-site shift	queued-site=moved
+build.move-queued-site:old	select=commander;armed=build	drag left queued-site shift	none
+camera.zoom-in		wheel up battlefield ctrl	zoom=in
+camera.zoom-in:old		wheel up battlefield	none
+camera.zoom-out		wheel down battlefield ctrl	zoom=out
+camera.zoom-out:old		wheel down battlefield	none
+photo.pan	photo=open	drag back battlefield	camera=left
+photo.pan:old	photo=open	drag left battlefield	none

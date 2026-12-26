@@ -617,12 +617,15 @@ void a_table_key_matches_exactly() {
     );
 }
 
-/// A game that has no photo mode, and opens its chat line by a set key.
+/// A game that has no photo mode, opens its chat line by a set key, and has
+/// mouse look in the left-click scheme only.
 ///
 /// @param action the action
+/// @param scheme the pointer scheme
 /// @return what the game does with it
-keys::ActionUse use_of(void*, std::string_view action) {
-    if (action.starts_with("photo."))
+keys::ActionUse use_of(void*, std::string_view action, keys::PointerScheme scheme) {
+    if (action.starts_with("photo.") ||
+        (action == "pointer.mouse-look" && scheme != keys::PointerScheme::left_click))
         return keys::ActionUse::none;
     return action == "chat.open" ? keys::ActionUse::fixed : keys::ActionUse::bound;
 }
@@ -648,6 +651,11 @@ void only_the_games_actions_are_resolved() {
     OA_CHECK(some.unknown.empty());
     OA_CHECK(chords_are(some, "order.move", {"M"}));
     OA_CHECK(chords_are(some, "chat.open", {"Enter"}));
+
+    // An action of one pointer scheme comes and goes with it.
+    OA_CHECK(find_bound(some, "pointer.mouse-look") == nullptr);
+    input.scheme = keys::PointerScheme::left_click;
+    OA_CHECK(find_bound(keys::resolve(input), "pointer.mouse-look") != nullptr);
     OA_CHECK(bound_by(some, "chat.open", Step::base));
 }
 

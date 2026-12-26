@@ -5,10 +5,13 @@
 // radar scrolls, mouse look, and the orders the pointer gives the selection
 // with the queued-order cancel.
 #include "oa/app/runtime.hpp"
+
+#include "pad_state.hpp"
 #include "oa/base/geometry/camera.hpp"
 #include "oa/data/mission_types.hpp"
 #include "oa/present/world_renderer/world_camera.hpp"
 #include <SDL3/SDL.h>
+#include <algorithm>
 #include <bit>
 #include <cstdint>
 #include <cstdio>
@@ -44,7 +47,8 @@ void Runtime::record_pointer_event(const SDL_Event& event) {
     auto& game = match_->state().game;
     uint32_t keys = game.pointer_state[2] & (input::pointer_key_left | input::pointer_key_right);
     // The select button is the pointer word's left bit, and the command
-    // button its right bit, so a stock layout still sets the same bits.
+    // button its right bit, so a stock layout still sets the same bits. The
+    // button that started mouse look holds the right bit, which keeps it going.
     const auto button_key = [this](uint8_t button) -> uint32_t {
         if (button == match_select_button())
             return input::pointer_key_left;
@@ -56,6 +60,10 @@ void Runtime::record_pointer_event(const SDL_Event& event) {
         keys |= button_key(event.button.button);
     else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP)
         keys &= ~button_key(event.button.button);
+    if (event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.button == mouse_look_button_) {
+        keys &= ~input::pointer_key_right;
+        mouse_look_button_ = 0;
+    }
     // The pointer key word's Shift is QUEUE's while touch controls are on.
     const auto mods = input_modifiers(ModifierUse::order);
     if ((mods & SDL_KMOD_SHIFT) != 0)
@@ -225,7 +233,54 @@ bool Runtime::press_minimap_view(uint8_t button, float x, float y) {
     return true;
 }
 
-void Runtime::handle_match_right_press(float x, float y) {
+bool Runtime::mouse_look_press(const SDL_MouseButtonEvent& press, float x, float y) {
+    if (!match_ || !pointer_interface_is_left_click() || pressed_without_mouse(press))
+        return false;
+    const int look = pointer_role_press("pointer.mouse-look", press);
+    if (look < 0 || look <= std::max(
+                                pointer_role_press("pointer.select", press),
+                                pointer_role_press("pointer.command", press)
+                            ))
+        return false;
+    // The frame's pointer pass: the pointer area and the armed command.
+    update_pointer(x, y);
+    std::ignore = pick_match_cursor();
+    auto& game = match_->state().game;
+    if (input::pointer_command(game) != input::OrderCommand::default_order ||
+        (input::pointer_flags(game) & input::pointer_over_view) == 0)
+        return false;
+    consume_sticky_modifiers();
+    note_shared_latch_used(1);
+    mouse_look_button_ = press.button;
+    game.pointer_state[2] |= input::pointer_key_right;
+    drive_mouse_look(true);
+    return true;
+}
+
+bool Runtime::select_type_press(const SDL_MouseButtonEvent& press, float x, float y) {
+    const int32_t clicks = select_type_clicks(press);
+    if (!match_ || clicks < 2 || match_command_ != MatchCommand::none ||
+        !battlefield_contains(x, y) || brain_lab_running() ||
+        (current_extension_state() & extension_state::replay) != 0)
+        return false;
+    update_pointer(x, y);
+    const auto& slots = match_->world().slots;
+    const uint16_t unit = hovered_match_unit_;
+    if (unit == 0 || unit >= slots.size() || slots[unit].unit == nullptr ||
+        slots[unit].owner_index != match_local_player_)
+        return false;
+    consume_sticky_modifiers();
+    note_shared_latch_used(0);
+    // The select button's first click has chosen the unit by its second.
+    // This button's has not, and the shortcut gathers the chosen types.
+    if ((slots[unit].unit->flags & OA_UNIT_FLAG_SELECTED) == 0)
+        select_match_unit(x, y, 1);
+    if (!selection_shortcut_double_click(x, y, clicks))
+        select_match_unit(x, y, clicks);
+    return true;
+}
+
+void Runtime::handle_match_right_press(float x, float y, bool looks) {
     if (!match_)
         return;
     consume_sticky_modifiers();
@@ -252,8 +307,12 @@ void Runtime::handle_match_right_press(float x, float y) {
         input::set_pointer_command(world.game, input::OrderCommand::default_order);
         return;
     case input::RightPress::mouse_look:
-        drive_mouse_look(true);
-        return;
+        if (looks) {
+            drive_mouse_look(true);
+            return;
+        }
+        // The player gave mouse look another chord: Control changes nothing.
+        [[fallthrough]];
     case input::RightPress::clear_selection:
         // The selection marks drop, then the order panel is rebuilt. Every
         // panel over it closes first: the unit info panel closes, and an

@@ -39,6 +39,8 @@ constexpr std::array<std::string_view, BattleCamera::State::role_count> kRoleNam
     "camera.zoom-in",
     "camera.zoom-out",
     "build.move-queued-site",
+    "pointer.select-type-on-screen",
+    "megamap.jump",
 };
 
 /// Returns a role's place in the table, or role_count for a role it does not hold.
@@ -56,6 +58,8 @@ constexpr std::size_t kCameraOrbit = role_slot("pointer.camera-orbit");
 constexpr std::size_t kCameraPan = role_slot("pointer.camera-pan");
 constexpr std::size_t kZoomIn = role_slot("camera.zoom-in");
 constexpr std::size_t kZoomOut = role_slot("camera.zoom-out");
+constexpr std::size_t kSelectTypeOnScreen = role_slot("pointer.select-type-on-screen");
+constexpr std::size_t kMegamapJump = role_slot("megamap.jump");
 
 // The buttons as chords number them.
 constexpr uint8_t kLeft = 1;
@@ -161,6 +165,9 @@ BattleCamera::Chords BattleCamera::chords_of(std::size_t role) const {
         chords.add(turn(-1));
     } else if (name == "build.move-queued-site") {
         chords.add(press(kLeft, keys::shift));
+    } else if (role == kSelectTypeOnScreen || role == kMegamapJump) {
+        // The scheme has no stock chord for either.
+        return chords;
     } else { // pointer.select and build.add
         chords.add(press(kLeft));
     }
@@ -196,14 +203,26 @@ bool BattleCamera::role_modifiers_held(std::string_view role, uint8_t modifiers)
     });
 }
 
-int BattleCamera::press_modifiers(std::size_t role, uint8_t button, uint8_t modifiers) const {
+int BattleCamera::press_modifiers(
+    std::size_t role, uint8_t button, uint8_t modifiers, uint8_t clicks
+) const {
     int most = -1;
     for (const RoleChord& chord : chords_of(role)) {
-        if (chord.kind == kMouse && chord.gesture == kPress && chord.button == button &&
+        const bool gesture = chord.gesture == kPress || (chord.gesture == kDouble && clicks >= 2);
+        if (chord.kind == kMouse && gesture && chord.button == button &&
             modifiers_match(chord.modifiers, modifiers))
             most = std::max(most, std::popcount(chord.modifiers));
     }
     return most;
+}
+
+int BattleCamera::role_press(
+    std::string_view role, uint8_t button, uint8_t modifiers, uint8_t clicks
+) const {
+    const std::size_t slot = role_slot(role);
+    if (slot == State::role_count || unbound(slot))
+        return -1;
+    return press_modifiers(slot, button, modifiers, clicks);
 }
 
 MinimapRole BattleCamera::minimap_role(uint8_t button, uint8_t modifiers) const {

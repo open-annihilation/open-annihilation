@@ -10,6 +10,8 @@
 #include "device_state.hpp"
 #include "tag_actions.hpp"
 #include "engine_settings_state.hpp"
+#include "oa/app/shell/battle_camera.hpp"
+#include "oa/core/player_setup.h"
 #include "oa/core/unit.h"
 #include "oa/sim/gameplay_input/order_cursor.hpp"
 #include "oa/sim/ground_orders/orders.hpp"
@@ -24,11 +26,13 @@
 #include "oa/ui/display_layout.hpp"
 #include "oa/ui/frontend/savegame_dialogs.hpp"
 #include "oa/ui/hud/order_panel.hpp"
+#include "oa/ui/hud/resource_panel.hpp"
 #include "oa/ui/hud/whiteboard.hpp"
 
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
@@ -107,6 +111,13 @@ struct Prepared {
     bool escape_menu = false;
     bool double_click_on_map = false;
     bool settings = false;
+    /// The local player's seat only watches, as a watcher's does.
+    bool watching = false;
+    /// One unit on the factory's queue before the input.
+    bool queued = false;
+    /// The Full 3D view's camera answers.
+    bool full_3d = false;
+    bool photo = false;
     std::string far;
 };
 
@@ -152,6 +163,11 @@ struct Shot {
     bool debug_keys = false;
     std::string console;
     std::string site;
+    std::vector<std::pair<int32_t, int32_t>> marker_places;
+    std::vector<std::pair<int32_t, int32_t>> queued_sites;
+    std::array<float, 2> turn{}; ///< the Full 3D view's turn and tilt
+    int viewed = 0;              ///< the resource panel's row whose view is on show
+    int locked = 0;              ///< the row whose camera is followed
 };
 
 [[noreturn]] void fail(const std::string& what) {
@@ -485,6 +501,14 @@ uint8_t button_named(std::string_view name) {
         return SDL_BUTTON_RIGHT;
     if (name == "middle")
         return SDL_BUTTON_MIDDLE;
+    if (name == "back")
+        return SDL_BUTTON_X1;
+    if (name == "forward")
+        return SDL_BUTTON_X2;
+    if (name == "six")
+        return 6;
+    if (name == "seven")
+        return 7;
     fail("unknown button " + std::string(name));
 }
 
@@ -590,6 +614,14 @@ Prepared parse_setup(std::string_view text) {
             prepared.double_click_on_map = true;
         else if (key == "screen" && value == "settings")
             prepared.settings = true;
+        else if (key == "seat" && value == "watcher")
+            prepared.watching = true;
+        else if (key == "queued" && value == "one")
+            prepared.queued = true;
+        else if (key == "full-3d" && value == "on")
+            prepared.full_3d = true;
+        else if (key == "photo" && value == "open")
+            prepared.photo = true;
         else if (key == "far")
             prepared.far = std::string(value);
         else
@@ -711,6 +743,17 @@ std::string effect_of(const Shot& before, const Shot& after) {
         put("whiteboard", "dots");
     else if (after.lines < before.lines || after.markers < before.markers)
         put("whiteboard", "wiped");
+    else if (after.marker_places != before.marker_places)
+        put("whiteboard", "moved");
+    if (after.queued_sites.size() == before.queued_sites.size() &&
+        after.queued_sites != before.queued_sites)
+        put("queued-site", "moved");
+    if (before.turn != after.turn)
+        put("turn", "moved");
+    if (before.viewed != after.viewed)
+        put("view", "row-" + std::to_string(after.viewed));
+    if (before.locked != after.locked)
+        put("view-lock", after.locked != 0 ? "on" : "off");
     if (before.kill_board != after.kill_board)
         put("kill-board", after.kill_board ? "on" : "off");
     if (before.health_bars != after.health_bars)
@@ -812,6 +855,8 @@ void Runtime::check_key_table() {
         int32_t origin_interface = 0;
         bool origin_wheel = true;
         bool origin_unlocked = false;
+        bool origin_full_3d = false;
+        bool origin_headless = false;
         bool origin_escape_menu = false;
         oa::ui::engine_settings::DoubleClickSelects origin_double_click{};
         bool origin_full_screen = false;
@@ -820,6 +865,7 @@ void Runtime::check_key_table() {
         Extension origin_extension{};
         std::vector<std::pair<uint16_t, uint32_t>> origin_unit_flags;
         std::string site_word;
+        std::array<float, 2> turn_played{}; ///< the turn and the tilt a drag gave the view
 
         explicit Player(Runtime& runtime) : self(runtime) {}
 
@@ -905,21 +951,23 @@ void Runtime::check_key_table() {
             }
         }
 
-        void move_window(float x, float y) {
+        void move_window(float x, float y, float travel_x = 0, float travel_y = 0) {
             SDL_Event event{};
             event.type = SDL_EVENT_MOUSE_MOTION;
             event.motion.windowID = window_id();
             event.motion.x = x;
             event.motion.y = y;
+            event.motion.xrel = travel_x;
+            event.motion.yrel = travel_y;
             dispatch(event);
         }
 
-        void move_canvas(float x, float y) {
+        void move_canvas(float x, float y, float travel_x = 0, float travel_y = 0) {
             float window_x = 0;
             float window_y = 0;
             if (!frame_to_window(self.sdl_.renderer, x, y, &window_x, &window_y))
                 fail(SDL_GetError());
-            move_window(window_x, window_y);
+            move_window(window_x, window_y, travel_x, travel_y);
         }
 
         void pointer_button(uint8_t button, float x, float y, bool down, int clicks) {
@@ -1199,6 +1247,8 @@ void Runtime::check_key_table() {
             origin_interface = game.interface_type;
             origin_wheel = self.engine_settings_state().current.wheel_zoom;
             origin_unlocked = self.engine_settings_state().current.unlocked_camera;
+            origin_full_3d = self.engine_settings_state().current.allow_full_3d;
+            origin_headless = self.options_.headless_check;
             origin_escape_menu = self.engine_settings_state().current.escape_opens_menu;
             origin_double_click = self.engine_settings_state().current.double_click_selects;
             origin_extension = self.extension_;
@@ -1237,6 +1287,34 @@ void Runtime::check_key_table() {
             self.match_zoom_ = origin_zoom;
             self.match_zoom_target_ = origin_zoom_target;
             self.match_build_page_ = 0;
+        }
+
+        /// Seats the local player as a watcher, or back as a player.
+        ///
+        /// @param on whether the seat only watches
+        void set_watching(bool on) {
+            auto& world = self.match_->state();
+            const auto* local = oa::world_player_record(&world, world.game.local_player_index);
+            auto* info = local != nullptr ? oa::world_player_info(&world, local) : nullptr;
+            if (info == nullptr)
+                fail("the local player has no seat");
+            if (on)
+                info->options |= OA_SETUP_OPTION_WATCHER;
+            else
+                info->options &= ~OA_SETUP_OPTION_WATCHER;
+        }
+
+        /// Gives the camera's turning drags to the pointer, or takes them back
+        /// and turns the view to the classic angle. No machine needs a card
+        /// for it: the turn is read before the frame that would draw it, and
+        /// what draws it starts afresh in the next row.
+        ///
+        /// @param on whether the camera turns
+        void set_full_3d(bool on) {
+            self.engine_settings_state().current.allow_full_3d = on || origin_full_3d;
+            self.options_.headless_check = on || origin_headless;
+            self.release_live_renderer();
+            turn_played = {};
         }
 
         void clear_queues() {
@@ -1384,6 +1462,16 @@ void Runtime::check_key_table() {
                 self.close_chat_line();
             if (self.unit_info_panel_)
                 self.press_unit_info_done();
+            if (self.photo_mode())
+                self.leave_photo_mode(false, false);
+            if (self.local_player_watches()) {
+                set_watching(false);
+                self.resource_panel_.viewed_slot = 0;
+                self.resource_panel_.locked_slot = 0;
+                self.resource_panel_.dragging = false;
+                self.switch_watched_view(oa::ui::hud::ViewSwitch::own_view);
+            }
+            set_full_3d(false);
             self.clear_local_selection();
             for (const auto& saved : origin_unit_flags) {
                 auto* unit = self.match_->world().slots[saved.first].unit;
@@ -1426,6 +1514,23 @@ void Runtime::check_key_table() {
                    text.substr(text.size() - suffix.size()) == suffix;
         }
 
+        /// The button that queues one on a build button in the layout played.
+        uint8_t build_add_button() const {
+            for (const int button :
+                 {SDL_BUTTON_LEFT,
+                  SDL_BUTTON_RIGHT,
+                  SDL_BUTTON_MIDDLE,
+                  SDL_BUTTON_X1,
+                  SDL_BUTTON_X2}) {
+                SDL_MouseButtonEvent press{};
+                press.button = static_cast<uint8_t>(button);
+                press.clicks = 1;
+                if (self.build_press(press) == BuildPress::add)
+                    return press.button;
+            }
+            fail("no button queues one on a build button");
+        }
+
         bool click_build_button(bool mex) {
             if (!self.match_hud_)
                 return false;
@@ -1443,20 +1548,11 @@ void Runtime::check_key_table() {
                     gadget.common.x + gadget.common.width / 2,
                     gadget.common.y + gadget.common.height / 2
                 );
-                pointer_button(
-                    SDL_BUTTON_LEFT,
-                    static_cast<float>(point.x),
-                    static_cast<float>(point.y),
-                    true,
-                    1
-                );
-                pointer_button(
-                    SDL_BUTTON_LEFT,
-                    static_cast<float>(point.x),
-                    static_cast<float>(point.y),
-                    false,
-                    1
-                );
+                const uint8_t button = build_add_button();
+                for (const bool down : {true, false})
+                    pointer_button(
+                        button, static_cast<float>(point.x), static_cast<float>(point.y), down, 1
+                    );
                 return self.pending_build_type_ != 0 || self.match_command_ == MatchCommand::build;
             }
             return false;
@@ -1468,7 +1564,7 @@ void Runtime::check_key_table() {
             Gesture site_gesture{};
             site_gesture.shift = true;
             site_gesture.place = "queued-site";
-            site_gesture.button = SDL_BUTTON_LEFT;
+            site_gesture.button = self.match_select_button();
             const auto point = place_point(site_gesture);
             hold_mods(site_gesture, true);
             pointer_button(site_gesture.button, point.first, point.second, true, 1);
@@ -1545,8 +1641,24 @@ void Runtime::check_key_table() {
                 self.whiteboard_.received_x = self.match_camera_x_ + 400;
                 self.whiteboard_.received_y = self.match_camera_z_ + 400;
             }
+            if (prepared.watching) {
+                row_watcher = true;
+                self.extension_.state = [](void*, const Runtime&) -> uint32_t {
+                    return extension_state::local_watcher;
+                };
+                set_watching(true);
+                // The first frame puts the resource panel at its place.
+                settle();
+                if (row.id.rfind("watch.lock-view", 0) == 0) {
+                    self.resource_panel_.viewed_slot = 1;
+                    self.switch_watched_view(oa::ui::hud::ViewSwitch::view_player);
+                }
+            }
+            set_full_3d(prepared.full_3d);
             preassign_group(row.id);
             select_role(prepared.select);
+            if (prepared.queued)
+                click_build_button(false);
             if (prepared.armed == "attack") {
                 const SDL_Scancode attack = self.order_attack_press_scancode();
                 if (attack == SDL_SCANCODE_UNKNOWN)
@@ -1600,6 +1712,8 @@ void Runtime::check_key_table() {
             }
             if (!prepared.far.empty())
                 spawn_far(prepared.far);
+            if (prepared.photo && !self.enter_photo_mode())
+                fail(row.id + " did not open photo mode");
         }
 
         [[nodiscard]] int screenshot_total() const {
@@ -1673,9 +1787,21 @@ void Runtime::check_key_table() {
             shot.megamap = self.megamap_open_;
             shot.lines = static_cast<int>(self.whiteboard_.lines.size());
             shot.markers = static_cast<int>(self.whiteboard_.markers.size());
-            for (const auto& marker : self.whiteboard_.markers)
+            for (const auto& marker : self.whiteboard_.markers) {
                 if (marker.text.empty())
                     ++shot.dots;
+                shot.marker_places.emplace_back(marker.x, marker.y);
+            }
+            std::vector<orders::Match::OrderRecordView> records(32);
+            records.resize(
+                self.match_->queue_records(commander, false, records.data(), records.size())
+            );
+            for (const auto& record : records)
+                if (record.kind == orders::mobile_build_kind)
+                    shot.queued_sites.emplace_back(record.point[0], record.point[2]);
+            shot.turn = turn_played;
+            shot.viewed = self.resource_panel_.viewed_slot;
+            shot.locked = self.resource_panel_.locked_slot;
             shot.editing = self.whiteboard_input_.editing;
             shot.kill_board =
                 (game.graphics_flags & oa::ui::console::graphics_flag::kill_board) != 0;
@@ -1723,16 +1849,8 @@ void Runtime::check_key_table() {
             if (gesture.place == "battlefield" || gesture.place == "queued-site") {
                 // A whiteboard stroke has to start on the battlefield. Open
                 // ground beside a unit can fall outside the overlay.
-                auto point =
-                    gesture.place == "queued-site" || gesture.held == SDL_SCANCODE_BACKSLASH
-                        ? battlefield_centre()
-                        : open_ground();
-                if (gesture.place == "queued-site") {
-                    point.first += 40.0F;
-                    point.second += 40.0F;
-                    clamp_battlefield(point.first, point.second);
-                }
-                return point;
+                return gesture.held == SDL_SCANCODE_BACKSLASH ? battlefield_centre()
+                                                              : open_ground();
             }
             if (gesture.place == "unit") {
                 const auto id = combat != 0 ? combat : commander;
@@ -1766,6 +1884,17 @@ void Runtime::check_key_table() {
             }
             if (gesture.place == "megamap")
                 return battlefield_centre();
+            if (gesture.place == "resource-row") {
+                const auto rows = self.resource_panel_rows_shown();
+                if (self.resource_panel_.x < 0 || rows.count == 0)
+                    fail("the resource panel has no row");
+                const auto point = oa::ui::display_layout::source_to_canvas(
+                    self.match_layout_,
+                    self.resource_panel_.x + oa::ui::hud::kResourcePanelWidth / 2,
+                    self.resource_panel_.y + oa::ui::hud::kResourcePanelRowHeight / 2
+                );
+                return {static_cast<float>(point.x), static_cast<float>(point.y)};
+            }
             fail("unknown place " + gesture.place);
         }
 
@@ -1883,7 +2012,13 @@ void Runtime::check_key_table() {
                 const auto end_x = point.first + 48.0F;
                 const auto end_y = point.second + 8.0F;
                 pointer_button(gesture.button, point.first, point.second, true, 1);
-                move_canvas(end_x, end_y);
+                move_canvas(end_x, end_y, 48.0F, 8.0F);
+                // Pan scrolls for as long as its button is held.
+                if (row.id.rfind("pointer.pan", 0) == 0)
+                    pan_for(300'000'000ULL);
+                turn_played = {
+                    self.camera_->pose().yaw_degrees, self.camera_->pose().pitch_degrees
+                };
                 pointer_button(gesture.button, end_x, end_y, false, 1);
             }
             hold_mods(gesture, false);

@@ -221,7 +221,8 @@ is `bound`:
   them it is left out.
 - `bound`: the game answers whatever chords a layout gives it.
 
-`KeyResolver` takes the same answer through `ResolverFacts::action_use`.
+The answer may depend on the pointer scheme: an action one scheme lacks comes
+back with the other. `KeyResolver` takes the same answer through `ResolverFacts::action_use`.
 
 `takes_chord` says whether a chord can work an action: a `pointer` action is
 read from a mouse button and a `wheel` action from a turn. The key editor and
