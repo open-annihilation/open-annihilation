@@ -85,9 +85,9 @@ def overlay_cases(command, wait):
     )
     # The left-handed preference mirrors MENU.
     yield lambda: check(
-        command, "left-handed finger", fixed_start() + wait + [finger(604, 150), None], None,
+        command, "left-handed finger", fixed_start() + wait + [finger(476, 150), None], None,
         "OA screen oa_touch_tablet scale 1000", "Selected local units:",
-        timeout=180, label_box=(576, 8, 56, 28, GILT),
+        timeout=180, label_box=(448, 8, 56, 28, GILT),
         preferences={"open-annihilation.touch-left-handed": "1"},
     )
     # A move with no grip has neither the queue bit nor a second queued order.
@@ -182,7 +182,7 @@ def finger_cases(command, wait):
     for hand, over in (("right", 96), ("left", 416)):
         yield lambda hand=hand, over=over: check(
             command, f"tablet build buttons, {hand} hand",
-            start + [finger(36 if hand == "right" else 604, 150), None, None, finger(over, 411), None],
+            start + [finger(36 if hand == "right" else 476, 150), None, None, finger(over, 411), None],
             None, SELECTED, "Place ", timeout=180, without=("RetrieveSquad",),
             preferences={"open-annihilation.touch-left-handed": "0" if hand == "right" else "1"},
         )
@@ -229,11 +229,41 @@ def phone_cases(command, wait):
     )
 
 
+def hand_cases(command, wait):
+    """Neither hand's buttons lie on the minimap or the side panel.
+
+    The match draws both in the frame's last 128 columns, and nothing there has the gilt the
+    buttons are filled with. MENU's place in each hand says that the buttons show.
+    """
+    def clear(run, size, frame, hand, menu):
+        name = f"{size[0]}x{size[1]} {hand} hand"
+        pictures = []
+        check(run, name, fixed_start() + wait + [finger(frame[0] // 2, frame[1] // 4), None], None,
+              timeout=180, size=size, extra=("--resolution", f"{size[0]}x{size[1]}"), notes=[],
+              label_box=(*menu, GILT), pictures=pictures,
+              preferences={"open-annihilation.touch-left-handed": "01"[hand == "left"]})
+        body = pictures[0].split(b"\n", 3)[3]
+        first = size[0] - 128 * size[0] // frame[0]
+        gilt = [(x, y) for y in range(size[1]) for x in range(first, size[0])
+                if body[(y * size[0] + x) * 3:(y * size[0] + x) * 3 + 3] == bytes(GILT)]
+        if gilt:
+            sys.exit(f"{name}: a button lies on the minimap or the side panel at {gilt[0]}")
+
+    # MENU for the right hand and for the left, in the window's pixels. Only a window is a phone.
+    for run, size, frame, right, left in (
+            (command, (640, 480), (640, 480), (8, 8, 56, 28), (448, 8, 56, 28)),
+            (windowed(command), (852, 393), (1040, 480), (672, 8, 67, 32), (8, 8, 67, 32)),
+            (command, (1024, 768), (1024, 768), (12, 12, 89, 44), (718, 12, 89, 44)),
+            (command, (1366, 1024), (1366, 1024), (16, 16, 112, 56), (982, 16, 112, 56))):
+        for hand, menu in (("right", right), ("left", left)):
+            yield lambda case=(run, size, frame, hand, menu): clear(*case)
+
+
 def main():
     command = sys.argv[1:]
     wait = [None] * 4
     jobs = [*overlay_cases(command, wait), *finger_cases(command, wait),
-            *phone_cases(command, wait)]
+            *phone_cases(command, wait), *hand_cases(command, wait)]
     with ThreadPoolExecutor(max_workers=4) as pool:
         for done in [pool.submit(job) for job in jobs]:
             done.result()

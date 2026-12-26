@@ -28,8 +28,10 @@ at least 640 by 480 and says nothing of the window. A gamepad before a finger
 uses `oa_pad_hud`. A finger after the pad keeps the touch screen and sets the
 pad badges. Places grow with the frame from the 640 by 480 canvas, at most
 twice, by truncation. A control whose design column is 400 or more stays
-against the right edge. A left-handed player mirrors these controls and
-leaves the side panel on the right. SELECT and INFO are not on the overlay.
+against the right edge. A left-handed player mirrors these controls beside
+the side panel, so none lies on it or on the minimap over it. The match keeps
+both at the right; the controls would follow them to the left
+(`View::panel_left`). SELECT and INFO are not on the overlay.
 
 Nothing lies over the build buttons. The places end above one row of them, so
 a selection moves no button, and `View::floor`, the top of the rows that show,
@@ -101,7 +103,7 @@ and every order shows its whole word.
 
 The test `kingdoms-ui-touch-layouts` checks every place of the three
 screens, in order and in both hands, with its label, the regions, that none
-lies over the build buttons, the ring's twelve items and its area, a finger's
+lies over the build buttons, the side panel or the minimap, the ring's twelve items and its area, a finger's
 gestures, the map's motion, the buttons' lift, help and sound, the nine
 groups, the build ring and its portraits, the sheets, the mouse, the pad map,
 View's tap and layers, and the commands. `native-kingdoms-touch-overlays`

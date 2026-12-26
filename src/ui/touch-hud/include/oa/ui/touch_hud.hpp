@@ -70,6 +70,9 @@ struct Viewport {
     /// The canvas row a design screen's lower controls stay above (DesignScreen::lifted_row):
     /// the top of what the match draws along its bottom. 0 leaves them where the table has them.
     int design_floor{};
+    /// The match has its side panel and minimap at the window's left. A design table is drawn
+    /// with them at the right; its controls and regions change sides with them.
+    bool design_panel_left{};
     /// The match layout the overlays go beside: on a tablet its chrome (left, top, bottom,
     /// hud_width, bottom_bar_y()); on a phone its battlefield is the whole canvas.
     MatchLayout chrome{};
@@ -461,7 +464,8 @@ struct DesignGroups {
     int store_width{}; ///< STORE's width; 0 for none
 };
 
-/// One screen of a design table. A left hand mirrors the controls and leaves the regions.
+/// One screen of a design table. A left hand mirrors the controls in the columns beside the side
+/// panel, and leaves the regions.
 struct DesignScreen {
     std::span<const DesignPlace> controls{}; ///< laid out, and so hit, in this order
     Rect minimap{};                          ///< Frame::minimap in design pixels; empty for none

@@ -116,18 +116,18 @@ constexpr std::array<Place, 12> tablet_places{{
 }};
 /// The tablet screen in a 640 by 480 window, left-handed, at 1000 thousandths.
 constexpr std::array<Place, 12> tablet_left_places{{
-    {hud::Control::menu, 0, {576, 8, 56, 28}, "MENU"},
-    {hud::Control::pause, 0, {576, 40, 56, 28}, "PAUSE"},
-    {hud::Control::speed, 0, {576, 72, 56, 28}, "SPEED"},
-    {hud::Control::chat, 0, {576, 104, 56, 28}, "CHAT"},
-    {hud::Control::centre, 0, {576, 136, 56, 28}, "MONARCH"},
-    {hud::Control::follow, 0, {576, 168, 56, 28}, "FOLLOW"},
-    {hud::Control::next_unit, 0, {576, 200, 56, 28}, "NEXT"},
-    {hud::Control::times_five, 0, {136, 255, 56, 28}, "x5"},
-    {hud::Control::clear, 0, {136, 287, 56, 28}, "CLEAR"},
-    {hud::Control::add, 0, {136, 319, 56, 28}, "ADD"},
-    {hud::Control::queue, 0, {136, 351, 56, 28}, "QUEUE"},
-    {hud::Control::group_store, 0, {512, 351, 56, 28}, "STORE"},
+    {hud::Control::menu, 0, {448, 8, 56, 28}, "MENU"},
+    {hud::Control::pause, 0, {448, 40, 56, 28}, "PAUSE"},
+    {hud::Control::speed, 0, {448, 72, 56, 28}, "SPEED"},
+    {hud::Control::chat, 0, {448, 104, 56, 28}, "CHAT"},
+    {hud::Control::centre, 0, {448, 136, 56, 28}, "MONARCH"},
+    {hud::Control::follow, 0, {448, 168, 56, 28}, "FOLLOW"},
+    {hud::Control::next_unit, 0, {448, 200, 56, 28}, "NEXT"},
+    {hud::Control::times_five, 0, {8, 255, 56, 28}, "x5"},
+    {hud::Control::clear, 0, {8, 287, 56, 28}, "CLEAR"},
+    {hud::Control::add, 0, {8, 319, 56, 28}, "ADD"},
+    {hud::Control::queue, 0, {8, 351, 56, 28}, "QUEUE"},
+    {hud::Control::group_store, 0, {384, 351, 56, 28}, "STORE"},
 }};
 /// The tablet screen in a 1920 by 1080 window, at 2000 thousandths.
 constexpr std::array<Place, 12> tablet_wide_places{{
@@ -162,19 +162,19 @@ constexpr std::array<Place, 13> phone_places{{
 }};
 /// The phone screen in the frame of an 852 by 393 window, left-handed, at 1000 thousandths.
 constexpr std::array<Place, 13> phone_left_places{{
-    {hud::Control::queue, 0, {136, 196, 84, 42}, "QUEUE"},
-    {hud::Control::add, 0, {136, 243, 84, 42}, "ADD"},
-    {hud::Control::clear, 0, {136, 290, 84, 42}, "CLEAR"},
-    {hud::Control::order_slot, 0, {968, 8, 64, 42}, "MOVE"},
-    {hud::Control::order_slot, 1, {968, 55, 64, 42}, "ATTACK"},
-    {hud::Control::order_slot, 2, {968, 102, 64, 42}, "PATROL"},
-    {hud::Control::order_slot, 3, {968, 149, 64, 42}, "GUARD"},
-    {hud::Control::order_slot, 4, {968, 196, 64, 42}, "STOP"},
-    {hud::Control::order_slot, 5, {968, 243, 64, 42}, "HEAL"},
-    {hud::Control::more, 0, {968, 290, 64, 42}, "MORE"},
-    {hud::Control::pause, 0, {136, 55, 84, 42}, "PAUSE"},
-    {hud::Control::menu, 0, {136, 8, 84, 42}, "MENU"},
-    {hud::Control::group_store, 0, {876, 290, 84, 42}, "STORE"},
+    {hud::Control::queue, 0, {8, 196, 84, 42}, "QUEUE"},
+    {hud::Control::add, 0, {8, 243, 84, 42}, "ADD"},
+    {hud::Control::clear, 0, {8, 290, 84, 42}, "CLEAR"},
+    {hud::Control::order_slot, 0, {840, 8, 64, 42}, "MOVE"},
+    {hud::Control::order_slot, 1, {840, 55, 64, 42}, "ATTACK"},
+    {hud::Control::order_slot, 2, {840, 102, 64, 42}, "PATROL"},
+    {hud::Control::order_slot, 3, {840, 149, 64, 42}, "GUARD"},
+    {hud::Control::order_slot, 4, {840, 196, 64, 42}, "STOP"},
+    {hud::Control::order_slot, 5, {840, 243, 64, 42}, "HEAL"},
+    {hud::Control::more, 0, {840, 290, 64, 42}, "MORE"},
+    {hud::Control::pause, 0, {8, 55, 84, 42}, "PAUSE"},
+    {hud::Control::menu, 0, {8, 8, 84, 42}, "MENU"},
+    {hud::Control::group_store, 0, {748, 290, 84, 42}, "STORE"},
 }};
 /// The pad HUD in a 640 by 480 window, at 1000 thousandths.
 constexpr std::array<Place, 3> pad_places{{
@@ -184,9 +184,9 @@ constexpr std::array<Place, 3> pad_places{{
 }};
 /// The pad HUD in a 640 by 480 window, left-handed, at 1000 thousandths.
 constexpr std::array<Place, 3> pad_left_places{{
-    {hud::Control::queue, 0, {562, 351, 70, 28}, "QUEUE"},
-    {hud::Control::add, 0, {496, 351, 62, 28}, "ADD"},
-    {hud::Control::force, 0, {420, 351, 72, 28}, "FORCE"},
+    {hud::Control::queue, 0, {434, 351, 70, 28}, "QUEUE"},
+    {hud::Control::add, 0, {368, 351, 62, 28}, "ADD"},
+    {hud::Control::force, 0, {292, 351, 72, 28}, "FORCE"},
 }};
 
 /// Checks that an overlay holds exactly these controls, in this order, with these texts.
@@ -230,7 +230,7 @@ void tablet_uses_the_design_places() {
     OA_CHECK(overlay.frame.minimap.width == 0);
     OA_CHECK(overlay.frame.status.width == 0);
 
-    // A left hand mirrors the controls. The side panel and the bottom bar stay.
+    // A left hand mirrors the controls beside the side panel, which stays with the bottom bar.
     const Overlay mirror = laid(640, 480, true, false, true);
     expect_places(mirror, tablet_left_places);
     expect_rect(mirror.frame.side_panel, 512, 128, 128, 352);
@@ -592,6 +592,92 @@ void nothing_lies_over_the_build_buttons() {
         for (uint8_t at = 0; at < without.frame.control_count; ++at)
             OA_CHECK(without.frame.controls[at].rect.y == with.frame.controls[at].rect.y);
     }
+}
+
+/// Checks that no button lies on the match's side panel, on its minimap over that or on another
+/// button, on each screen in either hand, with the panel at either side, every group stored and
+/// each sheet open. The match draws both 128 columns wide in a frame of any size.
+void no_button_lies_on_the_panel() {
+    constexpr int panel = 128;
+
+    struct Size {
+        int width{};
+        int height{};
+        bool phone{};
+    };
+
+    // The second is the frame of an 852 by 393 window.
+    constexpr std::array<Size, 4> sizes{{
+        {640, 480},
+        {1040, 480, true},
+        {1024, 768},
+        {1366, 1024},
+    }};
+    const auto walk = [](const Size& size, bool pad_on, bool left, bool panel_left) {
+        const View view{
+            .width = size.width,
+            .height = size.height,
+            .left_handed = left,
+            .finger = !pad_on,
+            .pad = pad_on,
+            .faction = "veringame",
+            .phone = size.phone,
+            .floor = size.height - (480 - bar_top) - build_row,
+            .panel_left = panel_left
+        };
+        int most = 0;
+        for (const hud::Sheet sheet :
+             {hud::Sheet::none, hud::Sheet::speed, hud::Sheet::phone_menu}) {
+            Overlay overlay{};
+            oa::kingdoms::ui::touch::set_groups(overlay, nine_groups());
+            overlay.hud.sheet = sheet;
+            overlay.groups_held = pad_on;
+            oa::kingdoms::ui::touch::refresh(overlay, view);
+            const hud::Frame& frame = overlay.frame;
+            const int first = panel_left ? panel : 0;
+            const int end = panel_left ? size.width : size.width - panel;
+            for (uint8_t at = 0; at < frame.control_count; ++at) {
+                const hud::Rect& rect = frame.controls[at].rect;
+                const bool clear = rect.x >= first && rect.x + rect.width <= end;
+                if (!clear)
+                    std::fprintf(
+                        stderr,
+                        "%dx%d, %s hand, panel %s: control %d is at %d to %d\n",
+                        size.width,
+                        size.height,
+                        left ? "left" : "right",
+                        panel_left ? "left" : "right",
+                        static_cast<int>(frame.controls[at].control),
+                        rect.x,
+                        rect.x + rect.width
+                    );
+                OA_CHECK(clear);
+                for (uint8_t other = 0; other < at; ++other) {
+                    // The wedges of one ring may share corners.
+                    if (frame.controls[at].control == hud::Control::group_wedge &&
+                        frame.controls[other].control == hud::Control::group_wedge)
+                        continue;
+                    const hud::Rect& under = frame.controls[other].rect;
+                    OA_CHECK(
+                        rect.x >= under.x + under.width || under.x >= rect.x + rect.width ||
+                        rect.y >= under.y + under.height || under.y >= rect.y + rect.height
+                    );
+                }
+            }
+            if (sheet == hud::Sheet::none)
+                most = frame.control_count;
+        }
+        return most;
+    };
+    for (const Size& size : sizes)
+        for (const bool pad_on : {false, true}) {
+            const int usual = walk(size, pad_on, false, false);
+            OA_CHECK(usual > 0);
+            // Neither the hand nor the panel's side costs a button.
+            OA_CHECK(walk(size, pad_on, true, false) == usual);
+            OA_CHECK(walk(size, pad_on, false, true) == usual);
+            OA_CHECK(walk(size, pad_on, true, true) == usual);
+        }
 }
 
 /// One player's touch of an overlay, with the time and what lies under the point.
@@ -1448,6 +1534,7 @@ int main() {
     commands_and_events_follow_the_installed_table();
     view_has_a_tap_and_holds_a_layer();
     nothing_lies_over_the_build_buttons();
+    no_button_lies_on_the_panel();
     a_held_finger_opens_the_order_ring();
     an_open_ring_or_sheet_closes();
     a_finger_on_the_field_makes_gestures();

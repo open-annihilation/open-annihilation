@@ -189,6 +189,7 @@ BattleTouch battle_touch_at(const LiveBattle& battle, int32_t x, int32_t y) {
     constexpr uint8_t placement = 14;
     found.placing = state.game.order_mode == placement;
     const auto& field = battle_screen_area(state);
+    found.panel_left = field.x1 > 0;
     found.on_panel = state.network_box() != nullptr || state.unit_info != nullptr || x < field.x1 ||
                      x > field.x2 || y < field.y1 || y > field.y2;
     const auto holds = [&](const formats::gui::Widget& widget) {

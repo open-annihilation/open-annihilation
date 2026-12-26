@@ -53,6 +53,7 @@ ui::touch::View touch_view(const Runtime& runtime, int x, int y) {
         .faction = battle_faction_screen(*runtime.battle),
         .phone = phone,
         .floor = under.floor,
+        .panel_left = under.panel_left,
         .now_ms = runtime.now,
         .hold_ms = runtime.touch_hold_ms,
         .on_panel = under.on_panel,

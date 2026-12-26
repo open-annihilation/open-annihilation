@@ -57,8 +57,10 @@ against it; the drawing reads both. The gamepad dispatcher writes
   the last (`DesignGroups`), and the pad's ring of groups opens above the pad
   screen's lower controls. SPEED's sheet and the phone
   menu's open beside their buttons, on the side with room.
-  A left hand mirrors the controls across the window and leaves the
-  regions. The rings, the leave-out of covered controls and the tip are
+  A left hand mirrors the controls across the columns beside the screen's
+  side panel, or the whole window where it has none, and leaves the regions.
+  With `Viewport::design_panel_left` the side panel and the minimap are at the
+  window's left, and the controls and the other regions start beside them. The rings, the leave-out of covered controls and the tip are
   the computed layouts' own.
 - `GroupTally` counts the player's units by group and by selection and writes
   `HudState::group_counts`, `selected_group` and `has_selection`;

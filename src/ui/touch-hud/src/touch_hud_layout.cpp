@@ -1511,6 +1511,31 @@ Rect design_place(
     return {left, grown(rect.y), grown(rect.width), grown(rect.height)};
 }
 
+/// The columns a design screen's controls keep to.
+struct Columns {
+    int left{};  ///< the first
+    int right{}; ///< the one after the last
+};
+
+/// Returns the columns a design screen's controls keep to: the window beside its side panel, and
+/// beside the minimap over that. The whole window where the screen has no side panel.
+///
+/// @param screen the screen
+/// @param table its design table
+/// @param viewport the window, and the side its panel is on
+/// @param scale design_scale's thousandths
+/// @return the columns
+Columns design_columns(
+    const DesignScreen& screen, const DesignTable& table, const Viewport& viewport, int scale
+) noexcept {
+    if (rects::empty(screen.side_panel))
+        return {0, viewport.width};
+    const int edge = design_place(screen.side_panel, table, viewport, scale).x;
+    if (viewport.design_panel_left)
+        return {viewport.width - edge, viewport.width};
+    return {0, edge};
+}
+
 /// Lays out the open menu sheet of a design screen beside the button that opens it, on the side
 /// with more room: SPEED's, or the phone menu's beside MENU. The row it is centred on is the
 /// button's, kept inside the window and above the match's own controls.
@@ -1570,24 +1595,28 @@ int design_lift(
 /// @param table its design table
 /// @param scale design_scale's thousandths
 /// @param lift design_lift's canvas pixels
+/// @param first design_columns' first column
 void add_design_groups(
     Builder& builder,
     const HudState& state,
     const DesignScreen& screen,
     const DesignTable& table,
     int scale,
-    int lift
+    int lift,
+    int first
 ) noexcept {
     const DesignGroups& groups = screen.groups;
     if (rects::empty(groups.chip))
         return;
     const auto grown = [scale](int length) { return length * scale / 1000; };
     Rect chip = design_place(groups.chip, table, builder.viewport, scale);
+    chip.x += first;
     if (screen.lifted_row > 0 && groups.chip.y >= screen.lifted_row)
         chip.y -= lift;
     const int gap = grown(groups.gap);
     const int store = grown(groups.store_width);
-    const int right = design_place({groups.right, 0, 0, 0}, table, builder.viewport, scale).x;
+    const int right =
+        first + design_place({groups.right, 0, 0, 0}, table, builder.viewport, scale).x;
     int width = 0;
     const int shown = fitting_chips(
         state, chip.x, right, chip.width, gap, store, grown(groups.least_width), width
@@ -1621,28 +1650,36 @@ Frame lay_out_design(
                place.at.y >= screen.lifted_row;
     };
     const int lift = design_lift(screen, table, viewport, scale);
+    const Columns columns = design_columns(screen, table, viewport, scale);
     for (const DesignPlace& place : screen.controls) {
         Rect rect = design_place(place.at, table, viewport, scale);
+        rect.x += columns.left;
         if (lifts(place))
             rect.y -= lift;
         builder.add(place.control, place.index, rect, Layer::base);
     }
-    add_design_groups(builder, state, screen, table, scale, lift);
+    add_design_groups(builder, state, screen, table, scale, lift, columns.left);
     add_design_sheet(builder, state.sheet);
     add_radial(builder, state);
     add_build_ring(builder, state);
     add_group_ring(builder, state);
     if (viewport.left_handed)
-        mirror_frame(builder, 0, viewport.width);
+        mirror_frame(builder, columns.left, columns.right);
     // The regions are placed after the mirror: a left hand moves the controls, not the regions.
-    const auto region = [&](Rect& placed, const Rect& design) {
-        if (!rects::empty(design))
-            placed = design_place(design, table, viewport, scale);
+    // The minimap and the side panel change sides; the others are the field's, and go with it.
+    const auto region = [&](Rect& placed, const Rect& design, bool beside_field) {
+        if (rects::empty(design))
+            return;
+        placed = design_place(design, table, viewport, scale);
+        if (!beside_field)
+            placed.x += columns.left;
+        else if (viewport.design_panel_left)
+            placed = mirror_in(placed, 0, viewport.width);
     };
-    region(builder.frame.minimap, screen.minimap);
-    region(builder.frame.status, screen.status);
-    region(builder.frame.side_panel, screen.side_panel);
-    region(builder.frame.bottom_bar, screen.bottom_bar);
+    region(builder.frame.minimap, screen.minimap, true);
+    region(builder.frame.status, screen.status, false);
+    region(builder.frame.side_panel, screen.side_panel, true);
+    region(builder.frame.bottom_bar, screen.bottom_bar, false);
     leave_out_covered(builder);
     add_tip(builder, state);
     return builder.frame;
@@ -1727,7 +1764,7 @@ GroupRing make_group_ring(const Viewport& viewport) noexcept {
     int mirror_left = 0;
     int mirror_right = 0;
     if (const DesignTable* table = viewport.profile->design) {
-        // At the window's left, above the pad screen's lower controls and the build buttons.
+        // At the left of the controls' columns, above the pad screen's lower controls and the build buttons.
         const int scale = design_scale(viewport);
         const DesignScreen& screen = table->pad;
         int bottom_line = bottom_of(safe);
@@ -1737,12 +1774,13 @@ GroupRing make_group_ring(const Viewport& viewport) noexcept {
             bottom_line =
                 std::min(bottom_line, design_place(screen.groups.chip, *table, viewport, scale).y);
         bottom_line -= design_lift(screen, *table, viewport, scale);
+        const Columns columns = design_columns(screen, *table, viewport, scale);
+        mirror_left = std::max(columns.left, safe.x);
+        mirror_right = std::min(columns.right, right_of(safe));
         centre = {
-            safe.x + builder.px(edge_points) + ring.outer_radius,
+            mirror_left + builder.px(edge_points) + ring.outer_radius,
             bottom_line - builder.px(edge_points) - ring.outer_radius
         };
-        mirror_left = safe.x;
-        mirror_right = right_of(safe);
     } else if (viewport.device == DeviceClass::phone) {
         // Right of the left column, above the group chips.
         const PhoneGeometry geometry = phone_geometry(builder, false);

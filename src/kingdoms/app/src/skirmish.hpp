@@ -279,8 +279,9 @@ struct BattleTouch {
     /// The top row of what the match draws along the bottom of the field: the build buttons
     /// where they show, else the bottom bar. 0 before either is drawn.
     int32_t floor{};
-    bool on_panel{}; ///< the point is on the match's own panels, or a dialog takes every press
-    bool placing{};  ///< a building waits for its site
+    bool panel_left{}; ///< the field starts right of the side panel, rather than at the edge
+    bool on_panel{};   ///< the point is on the match's own panels, or a dialog takes every press
+    bool placing{};    ///< a building waits for its site
 };
 
 /// Tells what is under a finger.

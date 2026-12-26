@@ -1184,6 +1184,7 @@ void refresh(Overlay& overlay, const View& view) noexcept {
     overlay.viewport.px_per_point = static_cast<float>(overlay.scale_milli) / 1000.0f;
     overlay.viewport.device = view.phone ? hud::DeviceClass::phone : hud::DeviceClass::tablet;
     overlay.viewport.design_floor = view.floor;
+    overlay.viewport.design_panel_left = view.panel_left;
     overlay.clock_ms = view.now_ms;
     overlay.hold_ms = view.hold_ms;
     overlay.on_panel = view.on_panel;

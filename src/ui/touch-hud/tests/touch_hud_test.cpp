@@ -1158,7 +1158,7 @@ void radial_items_have_their_slots() {
 // more against the right edge and grows at most three times.
 constexpr std::array<hud::DesignPlace, 2> own_tablet{{
     {Control::menu, 0, {10, 20, 30, 10}},
-    {Control::queue, 0, {160, 20, 30, 10}},
+    {Control::queue, 0, {150, 20, 18, 10}},
 }};
 constexpr std::array<hud::DesignPlace, 2> own_phone{{
     {Control::order_slot, 0, {10, 30, 31, 11}},
@@ -1230,7 +1230,8 @@ void a_design_table_grows_with_the_window() {
 
 /// Checks a design table's three screens: the controls in the table's order, grown and
 /// truncated, the anchored column against the right edge, the regions the screen names and no
-/// other, and a left hand that mirrors the controls and leaves the regions.
+/// other, a left hand that mirrors the controls beside the side panel and leaves the regions,
+/// and a panel at the left that the controls make way for.
 void a_design_table_gives_the_places() {
     // 500 by 200 is twice the canvas down and 100 pixels wider than twice across.
     hud::Viewport viewport = own_viewport(500, 200, hud::DeviceClass::tablet);
@@ -1241,7 +1242,7 @@ void a_design_table_gives_the_places() {
     OA_CHECK(tablet.controls[0].control == Control::menu);
     OA_CHECK(same(tablet.controls[0].rect, {20, 40, 60, 20}));
     OA_CHECK(tablet.controls[1].control == Control::queue);
-    OA_CHECK(same(tablet.controls[1].rect, {420, 40, 60, 20}));
+    OA_CHECK(same(tablet.controls[1].rect, {400, 40, 36, 20}));
     OA_CHECK(same(tablet.side_panel, {440, 80, 60, 120}));
     OA_CHECK(same(tablet.bottom_bar, {0, 180, 340, 20}));
     OA_CHECK(empty(tablet.minimap));
@@ -1251,12 +1252,23 @@ void a_design_table_gives_the_places() {
     const hud::Frame left = hud::lay_out(viewport, state);
     OA_CHECK(left.control_count == 2);
     OA_CHECK(left.controls[0].control == Control::menu);
-    OA_CHECK(same(left.controls[0].rect, {420, 40, 60, 20}));
+    OA_CHECK(same(left.controls[0].rect, {360, 40, 60, 20}));
     OA_CHECK(left.controls[1].control == Control::queue);
-    OA_CHECK(same(left.controls[1].rect, {20, 40, 60, 20}));
+    OA_CHECK(same(left.controls[1].rect, {4, 40, 36, 20}));
     OA_CHECK(same(left.side_panel, {440, 80, 60, 120}));
     OA_CHECK(same(left.bottom_bar, {0, 180, 340, 20}));
+
+    viewport.design_panel_left = true;
+    const hud::Frame both = hud::lay_out(viewport, state);
+    OA_CHECK(same(both.controls[0].rect, {420, 40, 60, 20}));
+    OA_CHECK(same(both.controls[1].rect, {64, 40, 36, 20}));
+    OA_CHECK(same(both.side_panel, {0, 80, 60, 120}));
+    OA_CHECK(same(both.bottom_bar, {60, 180, 340, 20}));
     viewport.left_handed = false;
+    const hud::Frame beside = hud::lay_out(viewport, state);
+    OA_CHECK(same(beside.controls[0].rect, {80, 40, 60, 20}));
+    OA_CHECK(same(beside.controls[1].rect, {460, 40, 36, 20}));
+    viewport.design_panel_left = false;
 
     // The pad HUD has its own screen on either device.
     state.pad.hud = true;
@@ -2572,6 +2584,49 @@ void badges_name_the_pad_buttons() {
     chord.hold = true;
     OA_CHECK(hud::chord_words(chord, pad::GlyphStyle::xbox) == "hold RB");
 }
+
+/// Checks that no button of Total Annihilation's lies on its side column, its bars, a phone's
+/// minimap or another button, in either hand, with every group stored and each sheet.
+void no_button_lies_on_the_panel() {
+    const auto tablet = [](int width, int height) {
+        hud::Viewport viewport{};
+        viewport.width = width;
+        viewport.height = height;
+        viewport.device = hud::classify_device(width, height);
+        viewport.chrome = layout::make_match_layout(width, height);
+        return viewport;
+    };
+    for (hud::Viewport viewport :
+         {tablet(640, 480), phone_852(), tablet(1024, 768), tablet(1366, 1024)}) {
+        for (const bool left_handed : {false, true}) {
+            viewport.left_handed = left_handed;
+            for (const hud::Sheet sheet : {hud::Sheet::none, hud::Sheet::select_menu}) {
+                hud::HudState state = match_state();
+                state.build_page_loaded = true;
+                state.shared_game = true;
+                state.rail_count = 6;
+                state.sheet = sheet;
+                for (std::size_t group = 1; group <= 9; ++group)
+                    state.group_counts[group] = 1;
+                const hud::Frame frame = hud::lay_out(viewport, state);
+                OA_CHECK(count_of(frame, Control::queue) == 1);
+                OA_CHECK(no_overlaps(frame));
+                OA_CHECK(all_inside_safe(frame, viewport));
+                if (viewport.device == hud::DeviceClass::phone) {
+                    OA_CHECK(!empty(frame.minimap));
+                    OA_CHECK(overlaps_no_control(frame, frame.minimap));
+                    continue;
+                }
+                const auto& chrome = viewport.chrome;
+                const int bar = chrome.bottom_bar_y();
+                OA_CHECK(overlaps_no_control(frame, {0, 0, chrome.left, viewport.height}));
+                OA_CHECK(overlaps_no_control(frame, {0, 0, chrome.hud_width, chrome.top}));
+                OA_CHECK(overlaps_no_control(frame, {0, bar, viewport.width, chrome.bottom}));
+            }
+        }
+    }
+}
+
 } // namespace
 
 int main() {
@@ -2594,6 +2649,7 @@ int main() {
     phone_scales_with_pixels_per_point();
     looks_never_move_rectangles();
     left_handed_mirrors_the_controls();
+    no_button_lies_on_the_panel();
     hits_find_the_nearest_control();
     nearest_rect_and_covers();
     radial_keeps_its_slots();

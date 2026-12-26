@@ -18,7 +18,7 @@ namespace oa::kingdoms::ui::touch {
 struct View {
     int width{};           ///< the frame's, in the pixels the events' points are in
     int height{};          ///< the frame's
-    bool left_handed{};    ///< mirror the controls; the side panel stays on the right
+    bool left_handed{};    ///< mirror the controls beside the side panel, which stays
     bool finger{};         ///< a finger has landed in this battle
     bool pad{};            ///< a gamepad is open; a grip key alone does not open it
     const char* faction{}; ///< the battle's faction screen while no overlay shows
@@ -28,7 +28,8 @@ struct View {
     /// The row the lower buttons stay above: the top of the build buttons, or of the bottom bar
     /// where none show. 0 leaves the buttons where the design has them.
     int floor{};
-    uint64_t now_ms{};                                       ///< the time of the event
+    bool panel_left{}; ///< the side panel and the minimap are at the left, not at the right
+    uint64_t now_ms{}; ///< the time of the event
     uint32_t hold_ms{oa::ui::pad_controls::default_hold_ms}; ///< the player's hold delay
     /// The event's point is on the match's own panels, or a dialog holds the battle: a finger
     /// there presses as a mouse does, with no gesture.
