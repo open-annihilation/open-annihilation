@@ -19,6 +19,7 @@
 #include "oa/app/update/receipt.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
+#include "oa/ui/game_switch/game_switch.hpp"
 #include "oa/ui/oa_layer.hpp"
 
 #include <cstdint>
@@ -301,6 +302,27 @@ class UpdateFlow {
     /// pill, the ready prompt and the notices, counts the settled main menu's
     /// frames, and quits a --update-and-quit run when the file is ready.
     void tick();
+
+    /// Starts an entry's wait on first use and checks its half-minute limit.
+    ///
+    /// @param[in,out] began start in milliseconds, zero for a fresh wait
+    /// @return true once the wait has expired
+    [[nodiscard]] static bool entry_timed_out(int64_t& began);
+
+    /// Takes a fresh feed answer for an expansion.
+    ///
+    /// @param answered the worker's snapshot
+    /// @param quiet a run with nobody to answer, which logs an offer and goes on
+    /// @return the offer, a failed check, or leave to go on
+    [[nodiscard]] oa::ui::game_switch::EntryUpdate
+    entry_answer(const update::CheckSnapshot& answered, bool quiet);
+
+    /// Follows an expansion's accepted update through to the restart.
+    ///
+    /// @param action start, poll or cancel the download
+    /// @return the next step and what to tell the player
+    [[nodiscard]] oa::ui::game_switch::EntryUpdate
+    entry_download(oa::ui::game_switch::EntryAction action);
 
     /// Applies --rolled-back-from to the preferences and the state, once.
     ///

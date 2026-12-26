@@ -1421,12 +1421,28 @@
 	it={count} altre unità;
 	}
 
+[{file} in {folder} does not match Kingdoms', so the Boneyards cannot be entered. Copy the game again from your own install or CD to enter.]
+	{
+	de={file} in {folder} stimmt nicht mit der Datei von Kingdoms überein, darum kann The Boneyards nicht betreten werden. Kopiere das Spiel erneut von deiner eigenen Installation oder CD, um hineinzugehen.;
+	fr={file} dans {folder} ne correspond pas à celui de Kingdoms, donc on ne peut pas entrer dans The Boneyards. Copie à nouveau le jeu depuis ta propre installation ou ton CD pour entrer.;
+	es={file} en {folder} no coincide con el de Kingdoms, así que no se puede entrar en The Boneyards. Copia el juego otra vez desde tu propia instalación o CD para entrar.;
+	it={file} in {folder} non corrisponde a quello di Kingdoms, quindi non si può entrare in The Boneyards. Copia di nuovo il gioco dalla tua installazione o dal CD per entrare.;
+	}
+
 [{file} in {folder} does not match Total Annihilation's, so the Boneyards cannot be entered. Copy the game again from your own install or CD to enter.]
 	{
 	de={file} in {folder} stimmt nicht mit der Datei von Total Annihilation überein, darum kann The Boneyards nicht betreten werden. Kopiere das Spiel erneut von deiner eigenen Installation oder CD, um hineinzugehen.;
 	fr={file} dans {folder} ne correspond pas à celui de Total Annihilation, donc on ne peut pas entrer dans The Boneyards. Copie à nouveau le jeu depuis ta propre installation ou ton CD pour entrer.;
 	es={file} en {folder} no coincide con el de Total Annihilation, así que no se puede entrar en The Boneyards. Copia el juego otra vez desde tu propia instalación o CD para entrar.;
 	it={file} in {folder} non corrisponde a quello di Total Annihilation, quindi non si può entrare in The Boneyards. Copia di nuovo il gioco dalla tua installazione o dal CD per entrare.;
+	}
+
+[{file} in {folder} does not match Kingdoms'. The Boneyards plays only Open Annihilation's own copy of the game: copy it from your own install or CD to enter.]
+	{
+	de={file} in {folder} stimmt nicht mit der Datei von Kingdoms überein. The Boneyards spielt nur mit der eigenen Kopie des Spiels von Open Annihilation: Kopiere es von deiner eigenen Installation oder CD, um hineinzugehen.;
+	fr={file} dans {folder} ne correspond pas à celui de Kingdoms. The Boneyards ne joue qu'avec la copie du jeu propre à Open Annihilation : copie-le depuis ta propre installation ou ton CD pour entrer.;
+	es={file} en {folder} no coincide con el de Kingdoms. The Boneyards solo juega con la copia del juego propia de Open Annihilation: cópialo desde tu propia instalación o CD para entrar.;
+	it={file} in {folder} non corrisponde a quello di Kingdoms. The Boneyards gioca solo con la copia del gioco di Open Annihilation: copialo dalla tua installazione o dal CD per entrare.;
 	}
 
 [{file} in {folder} does not match Total Annihilation's. The Boneyards plays only Open Annihilation's own copy of the game: copy it from your own install or CD to enter.]
@@ -1445,12 +1461,28 @@
 	it={file} in {folder} non è di Total Annihilation. The Boneyards avvia e registra le partite solo con i file di Total Annihilation. Esci da The Boneyards e riparalo in Impostazioni › Contenuto del gioco.;
 	}
 
+[{file} in {folder} is not one of Kingdoms' files, so the Boneyards cannot be entered. Remove it to enter.]
+	{
+	de={file} in {folder} ist keine Datei von Kingdoms, darum kann The Boneyards nicht betreten werden. Entferne sie, um hineinzugehen.;
+	fr={file} dans {folder} n'est pas un fichier de Kingdoms, donc on ne peut pas entrer dans The Boneyards. Retire-le pour entrer.;
+	es={file} en {folder} no es un archivo de Kingdoms, así que no se puede entrar en The Boneyards. Quítalo para entrar.;
+	it={file} in {folder} non è un file di Kingdoms, quindi non si può entrare in The Boneyards. Rimuovilo per entrare.;
+	}
+
 [{file} in {folder} is not one of Total Annihilation's files, so the Boneyards cannot be entered. Remove it to enter.]
 	{
 	de={file} in {folder} ist keine Datei von Total Annihilation, darum kann The Boneyards nicht betreten werden. Entferne sie, um hineinzugehen.;
 	fr={file} dans {folder} n'est pas un fichier de Total Annihilation, donc on ne peut pas entrer dans The Boneyards. Retire-le pour entrer.;
 	es={file} en {folder} no es un archivo de Total Annihilation, así que no se puede entrar en The Boneyards. Quítalo para entrar.;
 	it={file} in {folder} non è un file di Total Annihilation, quindi non si può entrare in The Boneyards. Rimuovilo per entrare.;
+	}
+
+[{file} in {folder} is not one of Kingdoms' files. The Boneyards plays only Open Annihilation's own copy of the game: copy it from your own install or CD to enter.]
+	{
+	de={file} in {folder} ist keine Datei von Kingdoms. The Boneyards spielt nur mit der eigenen Kopie des Spiels von Open Annihilation: Kopiere es von deiner eigenen Installation oder CD, um hineinzugehen.;
+	fr={file} dans {folder} n'est pas un fichier de Kingdoms. The Boneyards ne joue qu'avec la copie du jeu propre à Open Annihilation : copie-le depuis ta propre installation ou ton CD pour entrer.;
+	es={file} en {folder} no es un archivo de Kingdoms. The Boneyards solo juega con la copia del juego propia de Open Annihilation: cópialo desde tu propia instalación o CD para entrar.;
+	it={file} in {folder} non è un file di Kingdoms. The Boneyards gioca solo con la copia del gioco di Open Annihilation: copialo dalla tua installazione o dal CD per entrare.;
 	}
 
 [{file} in {folder} is not one of Total Annihilation's files. The Boneyards plays only Open Annihilation's own copy of the game: copy it from your own install or CD to enter.]
@@ -12667,6 +12699,32 @@
 	fr=The Boneyards a besoin de l'identifiant d'installation de {registry}. Tu l'actives et tu continues ?;
 	es=The Boneyards necesita el ID de instalación de {registry}. ¿Lo activas y continúas?;
 	it=The Boneyards ha bisogno dell'ID di installazione di {registry}. Lo attivi e continui?;
+	}
+
+[Checking Kingdoms' files…]
+	{
+	de=Die Dateien von Kingdoms werden geprüft…;
+	fr=Vérification des fichiers de Kingdoms…;
+	it=Controllo dei file di Kingdoms…;
+	es=Comprobando los archivos de Kingdoms…;
+	zh-Hans=正在检查 Kingdoms 的文件…;
+	}
+
+[Checking for a newer Open Annihilation…]
+	{
+	de=Suche nach einer neueren Version von Open Annihilation…;
+	fr=Recherche d'une version plus récente d'Open Annihilation…;
+	it=Ricerca di una versione più recente di Open Annihilation…;
+	es=Buscando una versión más reciente de Open Annihilation…;
+	zh-Hans=正在检查 Open Annihilation 的新版本…;
+	}
+
+[The Boneyards plays Kingdoms without mods. Switch {mod} off and enter the Boneyards?]
+	{
+	de=The Boneyards spielt Kingdoms ohne Mods. Schaltest du {mod} aus und betrittst The Boneyards?;
+	fr=The Boneyards se joue sur Kingdoms sans mods. Tu désactives {mod} et tu entres dans The Boneyards ?;
+	es=The Boneyards juega Kingdoms sin mods. ¿Desactivas {mod} y entras en The Boneyards?;
+	it=The Boneyards gioca a Kingdoms senza mod. Disattivi {mod} ed entri in The Boneyards?;
 	}
 
 [The Boneyards plays Total Annihilation without mods. Switch {mod} off and enter the Boneyards?]

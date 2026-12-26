@@ -166,6 +166,14 @@ class OaScreens {
     /// @return true when one took it
     bool take(const MenuEvent& event);
 
+    /// Starts the online checks once the connection question has passed.
+    void begin_online_entry();
+
+    /// Consumes permission to open the online console.
+    ///
+    /// @return true once after every check passed
+    [[nodiscard]] bool take_online_entry();
+
     /// Opens Settings: over the main menu or a panel of the front end, or
     /// beside a battle's own menu, which opens first from play.
     ///

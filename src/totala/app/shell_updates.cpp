@@ -73,6 +73,8 @@ class ShellUpdates::Game final : public UpdateGame {
 
     [[nodiscard]] bool menu_settled() override { return shell_.scene_.settled; }
 
+    [[nodiscard]] bool asks_itself() const override { return shell_.entry_result_.has_value(); }
+
     void check() override {
         shell_.record_.start(
             options(), shell_.values_, player_place(in_match(), menu_reached()), true
@@ -144,7 +146,9 @@ game_switch::UpdateHooks ShellUpdates::hooks() {
                 ShellUpdates& self = of(context);
                 if (self.scene_.layer != nullptr)
                     self.flow_.press_pill();
-            }
+            },
+        .entry = [](void* context,
+                    game_switch::EntryAction action) { return of(context).entry(action); }
     };
 }
 
@@ -177,9 +181,61 @@ bool ShellUpdates::tick(const game_switch::UpdateScene& scene) {
             });
     flow_.tick();
     const update::CheckPlace place = player_place(scene_.in_match, scene_.at_menu);
-    if (record_.automatic_due(values_, place))
+    if (!entry_result_ && record_.automatic_due(values_, place))
         record_.start(*options_, values_, place, false);
     return closing_;
+}
+
+game_switch::EntryUpdate ShellUpdates::entry(game_switch::EntryAction action) {
+    using game_switch::EntryAction;
+    using game_switch::EntryResult;
+    using game_switch::EntryUpdate;
+    if (action == EntryAction::check) {
+        // The player may have just turned the online features on.
+        entry_result_.reset();
+        if (!read() || !may_check_for_release(*options_, values_) ||
+            update::read_check_mode(values_) == update::CheckMode::never)
+            return {EntryResult::failed};
+        entry_generation_ = record_.checker ? record_.checker->snapshot().generation : 0;
+        game_->check();
+        if (!record_.checker)
+            return {EntryResult::failed};
+        entry_began_ = 0;
+        entry_result_ = EntryResult::waiting;
+    }
+    if (entry_result_ == EntryResult::downloading ||
+        (entry_result_ == EntryResult::offer && action == EntryAction::update)) {
+        EntryUpdate next = flow_.entry_download(action);
+        if (next.result == EntryResult::downloading)
+            entry_result_ = next.result;
+        else
+            entry_result_.reset();
+        return next;
+    }
+    if (action == EntryAction::cancel) {
+        entry_result_.reset();
+        return {EntryResult::cancelled};
+    }
+    // tick() takes the worker's answer for both the entry and the centre.
+    // Neither a saved feed nor an answer from before this request can let
+    // the game in. Keep the offered release until Update or Cancel.
+    if (record_.held.generation > entry_generation_ && !record_.held.remembered) {
+        EntryUpdate next = flow_.entry_answer(record_.held, false);
+        if (next.result != EntryResult::waiting) {
+            if (next.result == EntryResult::offer)
+                entry_result_ = next.result;
+            else
+                entry_result_.reset();
+            return next;
+        }
+    }
+    if (UpdateFlow::entry_timed_out(entry_began_)) {
+        if (record_.checker)
+            record_.checker->cancel();
+        entry_result_.reset();
+        return {EntryResult::failed};
+    }
+    return {EntryResult::waiting};
 }
 
 bool ShellUpdates::paint(settings::Dialog& dialog) {

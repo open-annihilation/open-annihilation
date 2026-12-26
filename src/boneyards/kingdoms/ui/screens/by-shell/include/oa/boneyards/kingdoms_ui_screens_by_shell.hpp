@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The War Room's first consoles as one dialogue of the game's multiplayer
-// screens: the update console's placeholder pass, the login console with the
+// screens: the update console's file checks, the login console with the
 // master server baked into the build, and the registration consoles its
 // Register button opens, over the shared login, update-pass and registration
 // models.
@@ -34,15 +34,16 @@ inline constexpr std::string_view kRegisterDeckScreen = "oa_by_register_deck";
 /// The registration form an account with BetaLoginUX can open in the game.
 inline constexpr std::string_view kRegisterFormScreen = "byregisterconsole";
 
-/// What the Kingdoms update console's list says, in the order the lines appear.
+/// Shows a selection of the required Kingdoms archives, with their sizes in
+/// bytes. Entry has checked the files before the console opens.
 inline constexpr const char* kUpdatePassLines[screens::kUpdatePassLineCount] = {
     "Checking for updates...",
-    "Contacting update server",
-    "Checking boneyards.hpi",
-    "Checking boneyards2.hpi",
-    "Checking the Darien Crusades data",
-    "Checking the Crusades battles",
-    "Checking the Crusades map",
+    "boneyards.hpi: begin verify (file size: 460225)",
+    "boneyards2.hpi: begin verify (file size: 48535)",
+    "Jersey.hpi: begin verify (file size: 67469)",
+    "V2Rocket.hpi: begin verify (file size: 486289)",
+    "V3Rocket.hpi: begin verify (file size: 2735599)",
+    "meta.hpi: begin verify (file size: 2105720)",
     "Update sequence complete",
 };
 

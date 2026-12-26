@@ -2353,7 +2353,7 @@ bool archive_file_name(std::string_view name) noexcept {
 }
 
 std::vector<ContentStrayArchive>
-stray_archives(const fs::path& folder, const bundles::Bundle& bundle) {
+stray_archives(const fs::path& folder, std::span<const bundles::Bundle> table) {
     std::vector<ContentStrayArchive> strays;
     std::error_code failure;
     fs::directory_iterator entries(folder, failure);
@@ -2367,8 +2367,9 @@ stray_archives(const fs::path& folder, const bundles::Bundle& bundle) {
         if (!archive_file_name(name))
             continue;
         bool listed = false;
-        for (const bundles::ContentFile& file : bundle.files)
-            listed = listed || folded_equal(file.copy_name, name);
+        for (const auto& bundle : table)
+            for (const bundles::ContentFile& file : bundle.files)
+                listed = listed || folded_equal(file.copy_name, name);
         if (listed)
             continue;
         ContentStrayArchive stray;
@@ -2401,11 +2402,64 @@ bool played_content_differs(
 }
 
 StockFilesRefusal stock_files_refusal(
-    const ContentCheck& check, const fs::path& user_folder, std::string_view repaired_id
+    const ContentCheck& check,
+    const fs::path& user_folder,
+    std::string_view repaired_id,
+    const fs::path& external_folder
 ) {
     namespace languages = oa::data::languages;
+    namespace prefs = oa::platform::preferences;
+    const auto music = [](std::string_view id) { return id == "music" || id == "kingdoms-music"; };
     StockFilesRefusal refusal;
-    const auto named = [&](std::string_view pattern) {
+    const auto name_file = [&](const ContentBundleCheck& row) {
+        const auto* bundle = bundles::find_bundle(row.id);
+        const bool kingdoms =
+            bundle && bundles::bundle_of_game(*bundle, oa::platform::kingdoms().id, false);
+        refusal.refused = true;
+        refusal.bundle_name = row.english_name;
+        std::string_view pattern;
+        if (!external_folder.empty()) {
+            refusal.folder = external_folder;
+            if (refusal.stray)
+                pattern =
+                    kingdoms
+                        ? "{file} in {folder} is not one of Kingdoms' files. The Boneyards plays "
+                          "only Open Annihilation's own copy of the game: copy it from your own "
+                          "install or CD to enter."
+                        : "{file} in {folder} is not one of Total Annihilation's files. The "
+                          "Boneyards plays only Open Annihilation's own copy of the game: copy "
+                          "it from your own install or CD to enter.";
+            else
+                pattern =
+                    kingdoms
+                        ? "{file} in {folder} does not match Kingdoms'. The Boneyards plays only "
+                          "Open Annihilation's own copy of the game: copy it from your own install "
+                          "or CD to enter."
+                        : "{file} in {folder} does not match Total Annihilation's. The Boneyards "
+                          "plays only Open Annihilation's own copy of the game: copy it from "
+                          "your own install or CD to enter.";
+            // Remove… changes only the player's managed copy.
+            refusal.stray = false;
+        } else if (refusal.stray) {
+            pattern =
+                kingdoms
+                    ? "{file} in {folder} is not one of Kingdoms' files, so the Boneyards cannot "
+                      "be entered. Remove it to enter."
+                    : "{file} in {folder} is not one of Total Annihilation's files, so the "
+                      "Boneyards cannot be entered. Remove it to enter.";
+        } else {
+            if (kingdoms)
+                refusal.folder = prefs::game_files_folder(user_folder, prefs::GameScope::kingdoms);
+            else
+                refusal.folder = bundle ? bundle_folder(user_folder, *bundle) : user_folder;
+            pattern =
+                kingdoms
+                    ? "{file} in {folder} does not match Kingdoms', so the Boneyards cannot be "
+                      "entered. Copy the game again from your own install or CD to enter."
+                    : "{file} in {folder} does not match Total Annihilation's, so the Boneyards "
+                      "cannot be entered. Copy the game again from your own install or CD to "
+                      "enter.";
+        }
         refusal.sentence = replace_token(
             replace_token(languages::interface_text(pattern), "{file}", refusal.file),
             "{folder}",
@@ -2413,33 +2467,21 @@ StockFilesRefusal stock_files_refusal(
         );
     };
     for (const ContentBundleCheck& bundle : check.bundles) {
-        if (bundle.id == "music" || bundle.strays.empty())
+        if (music(bundle.id) || bundle.strays.empty())
             continue;
         const ContentStrayArchive& stray = bundle.strays.front();
-        refusal.refused = true;
         refusal.stray = true;
         refusal.file = stray.name;
         refusal.folder = stray.folder;
         refusal.size = stray.size;
-        refusal.bundle_name = bundle.english_name;
-        named(
-            "{file} in {folder} is not one of Total Annihilation's files, so the Boneyards "
-            "cannot be entered. Remove it to enter."
-        );
+        name_file(bundle);
         return refusal;
     }
     for (const ContentBundleCheck& bundle : check.bundles) {
-        if (bundle.id == "music" || bundle.id == repaired_id || bundle.differing.empty())
+        if (music(bundle.id) || bundle.id == repaired_id || bundle.differing.empty())
             continue;
-        refusal.refused = true;
         refusal.file = bundle.differing.front().copy_name;
-        refusal.bundle_name = bundle.english_name;
-        const bundles::Bundle* known = bundles::find_bundle(bundle.id);
-        refusal.folder = known != nullptr ? bundle_folder(user_folder, *known) : user_folder;
-        named(
-            "{file} in {folder} does not match Total Annihilation's, so the Boneyards cannot "
-            "be entered. Copy the game again from your own install or CD to enter."
-        );
+        name_file(bundle);
         return refusal;
     }
     return refusal;
@@ -2853,7 +2895,7 @@ ContentCheck check_managed_content(
         }
         // An archive the bundle does not list is not mounted, but it is not
         // Total Annihilation's either: it is named, and the bundle differs.
-        reported.strays = stray_archives(folder, bundle);
+        reported.strays = stray_archives(folder, {&bundle, 1});
         for (std::size_t index = 0; index < reported.strays.size(); ++index)
             count_up(reported.files_differ);
         // A record that cannot be stored is hashed again next start. This

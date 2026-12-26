@@ -185,6 +185,13 @@ if(BUILD_TESTING)
         endif()
       endif()
       oa_kingdoms_hosting_checks(native-kingdoms-warroom-entry)
+      oa_add_kingdoms_native_check(native-kingdoms-warroom-update
+        ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_warroom_update.py"
+        $<TARGET_FILE:oa-game>)
+      if(TEST native-kingdoms-warroom-update)
+        set_tests_properties(native-kingdoms-warroom-update PROPERTIES TIMEOUT 600)
+      endif()
       oa_add_kingdoms_native_check(native-kingdoms-houses
         ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_houses.py"

@@ -900,13 +900,13 @@ struct ContentBundleCheck {
 /// Lists the stray archives at the top of a bundle's folder.
 ///
 /// Every regular file there whose name is an archive's (archive_file_name)
-/// and that the bundle does not list, compared without case, is one.
+/// and that none of its bundles list, compared without case, is one.
 ///
-/// @param folder the bundle's folder
-/// @param bundle the bundle
+/// @param folder the folder to check
+/// @param table the bundles that share this folder
 /// @return the strays, in name order; empty when the folder cannot be read
 [[nodiscard]] std::vector<ContentStrayArchive> stray_archives(
-    const std::filesystem::path& folder, const oa::data::content_bundles::Bundle& bundle
+    const std::filesystem::path& folder, std::span<const oa::data::content_bundles::Bundle> table
 );
 
 /// What a start knows about the managed copy.
@@ -960,11 +960,13 @@ struct StockFilesRefusal {
 /// @param check the start's check, or check_game_folder's
 /// @param user_folder the player's folder, which holds the managed copy
 /// @param repaired_id the bundle the caller repairs itself; empty for none
+/// @param external_folder the installation checked in place; empty for a managed copy
 /// @return the refusal; `refused` is false when every file is known
 [[nodiscard]] StockFilesRefusal stock_files_refusal(
     const ContentCheck& check,
     const std::filesystem::path& user_folder,
-    std::string_view repaired_id = {}
+    std::string_view repaired_id = {},
+    const std::filesystem::path& external_folder = {}
 );
 
 /// Checks a game folder that is not Open Annihilation's own copy.

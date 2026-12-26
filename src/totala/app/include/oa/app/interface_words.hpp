@@ -648,6 +648,17 @@ inline constexpr std::string_view interface_words[] = {
     "Delete {file}? This system has no trash.",
     "Move to Trash",
     "Repair…",
+    "{file} in {folder} is not one of Kingdoms' files, so the Boneyards cannot be "
+    "entered. Remove it to enter.",
+    "{file} in {folder} does not match Kingdoms', so the Boneyards cannot be entered. "
+    "Copy the game again from your own install or CD to enter.",
+    "{file} in {folder} is not one of Kingdoms' files. The Boneyards plays only Open "
+    "Annihilation's own copy of the game: copy it from your own install or CD to enter.",
+    "{file} in {folder} does not match Kingdoms'. The Boneyards plays only Open "
+    "Annihilation's own copy of the game: copy it from your own install or CD to enter.",
+    "Checking Kingdoms' files…",
+    "Checking for a newer Open Annihilation…",
+    "The Boneyards plays Kingdoms without mods. Switch {mod} off and enter the Boneyards?",
     "{file} in {folder} is not one of Total Annihilation's files, so the Boneyards cannot be "
     "entered. Remove it to enter.",
     "{file} in {folder} does not match Total Annihilation's, so the Boneyards cannot be entered. "

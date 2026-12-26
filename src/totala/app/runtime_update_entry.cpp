@@ -56,6 +56,10 @@
 namespace oa::app {
 namespace {
 
+using oa::ui::game_switch::EntryAction;
+using oa::ui::game_switch::EntryResult;
+using oa::ui::game_switch::EntryUpdate;
+
 /// How many polls a finished download may stay invisible before the entry stops.
 constexpr int k_entry_polls = 30;
 
@@ -252,7 +256,84 @@ int download_percent(const content::DownloadView& item) {
     return static_cast<int>(percent);
 }
 
+/// What a snapshot says for the decisions in expansion_entry.hpp.
+///
+/// @param answered the snapshot
+/// @return the answer
+FeedAnswer feed_answer(const update::CheckSnapshot& answered) noexcept {
+    switch (answered.state) {
+    case update::CheckState::up_to_date:
+        return FeedAnswer::up_to_date;
+    case update::CheckState::offered:
+        return answered.offer.release != nullptr ? FeedAnswer::newer : FeedAnswer::up_to_date;
+    case update::CheckState::failed:
+    case update::CheckState::cancelled:
+        return FeedAnswer::failed;
+    default:
+        return FeedAnswer::unanswered;
+    }
+}
+
 } // namespace
+
+bool UpdateFlow::entry_timed_out(int64_t& began) {
+    const auto elapsed = std::chrono::steady_clock::now().time_since_epoch();
+    const int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
+    if (began == 0)
+        began = now;
+    return now - began >= k_unanswered_ms;
+}
+
+EntryUpdate UpdateFlow::entry_answer(const update::CheckSnapshot& answered, bool quiet) {
+    switch (decide_update(feed_answer(answered), quiet ? EntryWay::quiet : EntryWay::player)) {
+    case UpdateDecision::ask_update:
+    case UpdateDecision::note:
+        update_->offered_release = answered.offer.release->release;
+        return {EntryResult::offer, answered.offer.release->version_text};
+    case UpdateDecision::ask_retry:
+        return {EntryResult::failed};
+    case UpdateDecision::proceed:
+        return {EntryResult::current};
+    case UpdateDecision::wait:
+        return {EntryResult::waiting};
+    }
+    return {EntryResult::failed};
+}
+
+EntryUpdate UpdateFlow::entry_download(EntryAction action) {
+    if (action == EntryAction::cancel) {
+        take_action(update::Act::cancel_download);
+        return {EntryResult::cancelled};
+    }
+    if (action == EntryAction::update) {
+        if (start_download())
+            return {EntryResult::downloading};
+        open_release_page();
+        return {EntryResult::page};
+    }
+    const update::Centre centre = centre_now();
+    if (centre.stage == update::Stage::ready || centre.stage == update::Stage::scheduled) {
+        take_action(update::Act::install_now);
+        return {EntryResult::restarting};
+    }
+    if (centre.stage == update::Stage::installing)
+        return {EntryResult::restarting};
+    if (centre.stage == update::Stage::page_only || centre.stage == update::Stage::managed) {
+        open_release_page();
+        return {EntryResult::page};
+    }
+    const update::CentreWords words =
+        update::centre_words(centre, oa::ui::library::TextHooks{nullptr, shown_word});
+    const bool failed = update_failed(centre.stage);
+    std::string line = words.status;
+    if (!words.detail.empty())
+        line += (failed ? ". " : "\n") + words.detail;
+    return {
+        failed ? EntryResult::download_failed : EntryResult::downloading,
+        std::move(line),
+        centre.percent
+    };
+}
 
 struct Runtime::EntryState {
     /// Where the entry is inside this file. The public step is derived from it.
@@ -924,24 +1005,10 @@ struct EntryDriver {
         return !runtime.options_.headless_check && !runtime.options_.unattended;
     }
 
-    /// Milliseconds on a clock that does not jump when the machine's clock is set.
+    /// Starts the unanswered wait on its first call and tests the entry's limit.
     ///
-    /// @return milliseconds since that clock's epoch
-    static int64_t steady_ms() {
-        const auto now = std::chrono::steady_clock::now().time_since_epoch();
-        return std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
-    }
-
-    /// Starts the unanswered wait on its first call, then reports when it has run out.
-    ///
-    /// @return true once `k_unanswered_ms` has passed since the wait started
-    bool timed_out() const {
-        Runtime::EntryState& current = state();
-        const int64_t now = steady_ms();
-        if (current.wait_began_ms == 0)
-            current.wait_began_ms = now;
-        return now - current.wait_began_ms >= k_unanswered_ms;
-    }
+    /// @return true once the wait has run out
+    bool timed_out() const { return UpdateFlow::entry_timed_out(state().wait_began_ms); }
 
     /// Forgets the unanswered wait so the next check starts its own.
     void clear_wait() const { state().wait_began_ms = 0; }
@@ -1111,15 +1178,17 @@ struct EntryDriver {
             return true;
         // The checks were already decided. This question names only the install ID.
         const InstallIdFeature feature{true, true};
-        const NamedServices named = named_services(OnlineChecks{true, true}, feature, way());
-        if (named.decision == ServicesDecision::note) {
-            note_question(services_sentence(entry.ask, named.wording, facts.name));
+        const auto named = services_to_confirm(
+            {true, true}, feature, way(), entry.ask, facts.name, [this](std::string_view question) {
+                note_question(question);
+            }
+        );
+        if (!named)
             return true;
-        }
         entry.services_at_download = true;
         entry.services_names_install_id = true;
         entry.phase = Runtime::EntryState::Phase::services_ask;
-        ask_services(named.wording, facts.name);
+        ask_services(named->wording, facts.name);
         return false;
     }
 
@@ -1146,9 +1215,11 @@ struct EntryDriver {
             feature.off = facts.off;
             registry_name = facts.name;
         }
-        const NamedServices named = named_services(checks, feature, way());
-        if (named.decision == ServicesDecision::note)
-            note_question(services_sentence(current.ask, named.wording, registry_name));
+        const auto named = services_to_confirm(
+            checks, feature, way(), current.ask, registry_name, [this](std::string_view question) {
+                note_question(question);
+            }
+        );
         if (!facing_player()) {
             // A quiet run asks nothing, but Open Annihilation's own copy is
             // still refused when its files are not Total Annihilation's.
@@ -1169,12 +1240,12 @@ struct EntryDriver {
             return;
         }
         current.services_known = true;
-        if (named.decision == ServicesDecision::ask) {
+        if (named) {
             current.services_on = false;
             current.services_at_download = false;
-            current.services_names_install_id = named.names_install_id;
+            current.services_names_install_id = named->names_install_id;
             current.phase = Runtime::EntryState::Phase::services_ask;
-            ask_services(named.wording, registry_name);
+            ask_services(named->wording, registry_name);
             return;
         }
         if (!checks.updates && !checks.catalogue) {
@@ -1316,24 +1387,6 @@ struct EntryDriver {
         }
     }
 
-    /// What a snapshot says for the decisions in expansion_entry.hpp.
-    ///
-    /// @param answered the snapshot
-    /// @return the answer
-    static FeedAnswer feed_answer(const update::CheckSnapshot& answered) noexcept {
-        switch (answered.state) {
-        case update::CheckState::up_to_date:
-            return FeedAnswer::up_to_date;
-        case update::CheckState::offered:
-            return answered.offer.release != nullptr ? FeedAnswer::newer : FeedAnswer::up_to_date;
-        case update::CheckState::failed:
-        case update::CheckState::cancelled:
-            return FeedAnswer::failed;
-        default:
-            return FeedAnswer::unanswered;
-        }
-    }
-
     /// Goes on to the mod question, then the package.
     void go_on() const {
         Runtime::EntryState& current = state();
@@ -1353,32 +1406,23 @@ struct EntryDriver {
         Runtime::EntryState& entry = state();
         clear_wait();
         note_feed(answered);
-        const FeedAnswer answer = feed_answer(answered);
-        if (answer == FeedAnswer::newer && runtime.update_ != nullptr)
-            runtime.update_->offered_release = answered.offer.release->release;
-        const std::string version =
-            answer == FeedAnswer::newer ? answered.offer.release->version_text : std::string();
-        switch (decide_update(answer, way())) {
-        case UpdateDecision::proceed:
+        const EntryUpdate next = runtime.update_flow().entry_answer(answered, quiet());
+        if (next.result == EntryResult::current) {
             go_on();
-            return;
-        case UpdateDecision::note:
-            note_question(fill_entry_token(entry.ask.question, "{version}", version));
-            entry.update_declined = true;
-            go_on();
-            return;
-        case UpdateDecision::ask_update:
+        } else if (next.result == EntryResult::offer) {
+            if (quiet()) {
+                note_question(fill_entry_token(entry.ask.question, "{version}", next.text));
+                entry.update_declined = true;
+                go_on();
+                return;
+            }
             entry.phase = Runtime::EntryState::Phase::update_ask;
-            ask_question(EntryQuestion::update, version);
-            return;
-        case UpdateDecision::ask_retry:
+            ask_question(EntryQuestion::update, next.text);
+        } else if (next.result == EntryResult::failed) {
             entry.feed_known = true;
             entry.feed_failed = true;
             entry.phase = Runtime::EntryState::Phase::retry_ask;
             ask_question(EntryQuestion::retry, {});
-            return;
-        case UpdateDecision::wait:
-            return;
         }
     }
 
@@ -1530,10 +1574,10 @@ struct EntryDriver {
             stay();
             return;
         }
-        const bool in_place = runtime.start_update_download();
+        const bool in_place = runtime.update_flow().entry_download(EntryAction::update).result ==
+                              EntryResult::downloading;
         const UpdateEffect effect = apply_update_answer(UpdateAnswer::update, in_place, carry);
         if (effect == UpdateEffect::open_page) {
-            runtime.open_release_page();
             stay();
             return;
         }
@@ -1574,7 +1618,7 @@ struct EntryDriver {
     void cancel_update() const {
         if (state().phase != Runtime::EntryState::Phase::updating)
             return;
-        runtime.take_update_action(update::Act::cancel_download);
+        static_cast<void>(runtime.update_flow().entry_download(EntryAction::cancel));
         keep_one_shot(false);
         stay();
     }
@@ -1584,43 +1628,27 @@ struct EntryDriver {
     /// version with the one-shot entry.
     void watch_update() const {
         Runtime::EntryState& current = state();
-        const update::Centre centre = runtime.update_centre();
-        const update::CentreWords words =
-            update::centre_words(centre, oa::ui::library::TextHooks{nullptr, shown_word});
-        if (centre.stage == update::Stage::ready || centre.stage == update::Stage::scheduled) {
-            runtime.take_update_action(update::Act::install_now);
+        const EntryUpdate next = runtime.update_flow().entry_download(EntryAction::poll);
+        if (next.result == EntryResult::restarting) {
             current.phase = Runtime::EntryState::Phase::restarting;
             current.handling_check = false;
             current.notice.clear();
             dismiss();
             return;
         }
-        if (centre.stage == update::Stage::installing) {
-            current.phase = Runtime::EntryState::Phase::restarting;
-            current.handling_check = false;
-            dismiss();
+        if (next.result == EntryResult::download_failed) {
+            keep_one_shot(false);
+            fail(next.text);
             return;
         }
-        if (update_failed(centre.stage)) {
+        if (next.result == EntryResult::page) {
             keep_one_shot(false);
-            std::string why = words.status;
-            if (!words.detail.empty())
-                why += ". " + words.detail;
-            fail(why);
-            return;
-        }
-        if (centre.stage == update::Stage::page_only || centre.stage == update::Stage::managed) {
-            keep_one_shot(false);
-            runtime.open_release_page();
             stay();
             return;
         }
-        std::string line = words.status;
-        if (!words.detail.empty())
-            line += "\n" + words.detail;
         const int32_t bar =
-            centre.percent >= 0 ? centre.percent * oa::ui::kit::question_progress_whole / 100 : 0;
-        show("expansion-updating", line, bar, false, true);
+            next.percent >= 0 ? next.percent * oa::ui::kit::question_progress_whole / 100 : 0;
+        show("expansion-updating", next.text, bar, false, true);
     }
 
     /// Forgets the one-shot entry and the remembered mod, and saves that.

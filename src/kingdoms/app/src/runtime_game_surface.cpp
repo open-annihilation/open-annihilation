@@ -20,6 +20,7 @@
 #include "oa/app/content/settings.hpp"
 #include "oa/app/package_install/inbox.hpp"
 #include "oa/app/shell/user_folder.hpp"
+#include "oa/app/shell/expansion_entry.hpp"
 #include "oa/app/shell/game_surface.hpp"
 #include "oa/app/shell/picker_feeds.hpp"
 #include "oa/base/threads.hpp"
@@ -94,6 +95,23 @@ using oa::app::SettingsStep;
 using oa::data::languages::interface_text;
 using oa_layer::LayerAnswer;
 using Action = game_switch::Action;
+
+constexpr auto pending_entry = "open-annihilation.kingdoms.expansion.enter-once";
+constexpr auto switched_folder = "open-annihilation.kingdoms.expansion.switched-folder";
+constexpr auto switched_name = "open-annihilation.kingdoms.expansion.switched-name";
+
+/// A recording, check or unattended start never consumes a player's choices.
+bool quiet_entry(const Runtime& runtime) {
+    if (runtime.headless || game_switch::switch_hooks().density.unattended)
+        return true;
+    if (!runtime.launch)
+        return false;
+    const auto words = runtime.launch->command_words;
+    return runtime.launch->frame_limit || !runtime.launch->input_events.empty() ||
+           std::ranges::any_of(words, [](std::string_view word) {
+               return word == "--boneyards-replay" || word.starts_with("--check-");
+           });
+}
 
 /// The layer's name of the Settings screen.
 constexpr std::string_view settings_screen_name = "settings";
@@ -452,6 +470,28 @@ struct OaScreens::Parts {
     std::optional<Look> look{};
     bool over_panel{}; ///< Settings opened over a panel of the front end
     bool switching{};
+
+    // A restart carries an entry only for this game. Neither a visit to the
+    // other game nor a replay consumes it.
+    enum class Entry { idle, asking, files, feed, download, repair, ready };
+    Entry entry_step{};
+    oa::app::ExpansionEntryAsk entry_ask{};
+    bool entry_started{};
+    bool visited{};
+    bool leave_asked{};
+    graphics::Page last_page{graphics::Page::controls};
+    void advance_entry();
+    void check_files();
+    void check_release(game_switch::EntryAction action);
+    void entry_work(Entry step, const char* id, std::string line, int32_t percent = -1);
+    void entry_question(
+        const char* id,
+        oa::app::EntryQuestionLook look,
+        std::function<void()> accept,
+        std::function<void()> cancel = {}
+    );
+    void switch_entry_mod(bool restore);
+    void consider_entry_mod();
     bool touch{};  ///< a finger has touched the screen
     bool pad{};    ///< a gamepad has sent input
     bool finger{}; ///< the pointer is a finger now
@@ -1003,12 +1043,16 @@ bool OaScreens::Parts::take_page_request(graphics::Dialog& dialog, graphics::Dia
 
 game_switch::UpdateScene OaScreens::Parts::update_scene() {
     const bool at_menu = main_marks_shown();
+    // Confirm a newly installed version at the menu, but let the visit it
+    // carried go first, before the ordinary release notes can take focus.
+    const bool resuming =
+        !entry_started && preferences.contains(pending_entry) && !quiet_entry(runtime);
     return {
         .layer = layer.get(),
         .main_menu = static_cast<oa::app::ScreenId>(GamePlace::main_menu),
         .at_menu = at_menu,
-        .settled =
-            at_menu && !layer->modal_shown(false) && layer->find(settings_screen_name) == nullptr,
+        .settled = at_menu && !resuming && !layer->modal_shown(false) &&
+                   layer->find(settings_screen_name) == nullptr,
         .in_match = in_match(),
         // A run without a window opens nothing on the system.
         .opens_pages = runtime.window && oa::app::web_address_available(),
@@ -1084,6 +1128,7 @@ bool OaScreens::Parts::open_settings(bool from_library) {
 oa::app::SettingsHost OaScreens::Parts::settings_host() {
     oa::app::SettingsHost host{};
     host.context = this;
+    host.last_page = [](void* context) { return &of(context).last_page; };
     host.settings = [](void* context) { return &of(context).current; };
     // The shell stores what OK keeps (keep_rows below), so the servers are
     // given no preferences of their own.
@@ -2722,6 +2767,10 @@ void OaScreens::Parts::show(
         // A question that switches games stays until this one closes.
         return !switching;
     };
+    // The next question can reuse this address before the next frame.
+    host.closed = [this](const oa_layer::QuestionScreen& leaving) {
+        std::erase_if(boxes, [&leaving](const Box& box) { return box.screen == &leaving; });
+    };
     auto screen = std::make_unique<oa_layer::QuestionScreen>(
         *layer, layer->view().game_screen, std::move(asked), std::move(host)
     );
@@ -3095,7 +3144,10 @@ std::optional<bool> OaScreens::take_first(const MenuEvent& event) {
     ) {
         return std::nullopt;
     } else {
-        (void)parts.layer->take_input(parts.input_of(event));
+        const bool back = event.kind == MenuEvent::Kind::key && event.key == menu_keys::escape &&
+                          parts.layer->top()->name().starts_with("expansion-");
+        if (!back || !parts.layer->take_pad_action(oa::ui::pad_controls::Action::back))
+            (void)parts.layer->take_input(parts.input_of(event));
     }
     parts.follow_requests();
     if (!modal() && !parts.in_match()) {
@@ -3184,6 +3236,356 @@ bool OaScreens::take(const MenuEvent& event) {
     return answer.taken;
 }
 
+// The checks run over the connection panel. A question owns the input until
+// the player answers it. Work which opens another window starts next frame.
+namespace {
+using game_switch::EntryAction;
+using game_switch::EntryResult;
+} // namespace
+
+void OaScreens::Parts::entry_question(
+    const char* id,
+    oa::app::EntryQuestionLook look,
+    std::function<void()> accept,
+    std::function<void()> cancel
+) {
+    entry_step = Entry::asking;
+    kit::Question question;
+    question.word = id;
+    question.title = "Open Annihilation";
+    question.lead = look.paragraph;
+    question.buttons = {
+        {look.primary_label, true, look.primary_id}, {look.cancel_label, false, look.cancel_id}
+    };
+    question.cancel_button = 1;
+    show(
+        std::move(question),
+        id,
+        [this, accept = std::move(accept), cancel = std::move(cancel)](int32_t button) {
+            entry_step = Entry::idle;
+            if (button == 0)
+                accept();
+            else if (cancel)
+                cancel();
+        }
+    );
+}
+
+void OaScreens::Parts::entry_work(Entry step, const char* id, std::string line, int32_t percent) {
+    const int32_t bar = percent < 0 ? -1 : percent * kit::question_progress_whole / 100;
+    if (auto* screen = static_cast<oa_layer::QuestionScreen*>(layer->find(id))) {
+        auto& question = screen->question();
+        if (question.lead != line || question.progress != bar) {
+            question.lead = std::move(line);
+            question.progress = bar;
+            screen->changed(false);
+        }
+        return;
+    }
+    entry_step = step;
+    kit::Question question;
+    question.word = id;
+    question.title = "Open Annihilation";
+    question.lead = std::move(line);
+    question.progress = bar;
+    question.buttons.push_back({entry_ask.cancel_label, false, "cancel"});
+    show(std::move(question), id, [this](int32_t) {
+        if (entry_step == Entry::feed || entry_step == Entry::download)
+            check_release(EntryAction::cancel);
+        entry_step = Entry::idle;
+    });
+}
+
+void OaScreens::begin_online_entry() {
+    auto& parts = *parts_;
+    auto& runtime = parts.runtime;
+    if (parts.entry_step != Parts::Entry::idle)
+        return;
+    parts.read_preferences();
+    parts.entry_ask = oa::app::entry_prompts(interface_text);
+    auto& entry_ask = parts.entry_ask;
+    entry_ask.quiet = quiet_entry(runtime);
+    const auto way = entry_ask.quiet ? oa::app::EntryWay::quiet : oa::app::EntryWay::player;
+    const bool mod = oa::app::chosen_mod(runtime.profile != nullptr, !runtime.mod_folder.empty());
+    if (mod || !runtime.mod_file.empty()) {
+        const auto words =
+            runtime.launch ? runtime.launch->command_words : std::span<const std::string>{};
+        const bool command = !runtime.mod_file.empty() ||
+                             std::ranges::find(words, "--mod-dir") != words.end() ||
+                             std::ranges::find(words, "--mod") != words.end();
+        std::string name = runtime.profile ? runtime.profile->name : std::string{};
+        if (name.empty() && runtime.profile)
+            name = runtime.profile->id;
+        if (name.empty())
+            name = oa::platform::path_to_utf8(runtime.mod_folder.filename());
+        oa::app::set_entry_mod(
+            entry_ask,
+            oa::app::decide_mod_entry(oa::app::PlayedMod::foreign, way, command),
+            oa::platform::path_to_utf8(runtime.mod_folder),
+            name,
+            "The Boneyards plays Kingdoms without mods. Switch {mod} off and enter the Boneyards?",
+            interface_text
+        );
+        if (entry_ask.mod_command_line || entry_ask.quiet) {
+            if (entry_ask.quiet)
+                std::cerr << "open-annihilation: entry: stopped: " << entry_ask.mod_question
+                          << '\n';
+            else
+                notice_now("expansion-command", "Open Annihilation", entry_ask.mod_question);
+            return;
+        }
+    }
+    const auto checks = oa::app::read_online_checks(parts.preferences);
+    const auto services = oa::app::services_to_confirm(
+        checks, {}, way, entry_ask, {}, [&runtime](const std::string& question) {
+            runtime.pending.emplace_back(
+                "open-annihilation: entry: a player would be asked: " + question
+            );
+        }
+    );
+    if (services) {
+        parts.entry_question(
+            "expansion-services",
+            oa::app::entry_question(oa::app::EntryQuestion::services, entry_ask, {}),
+            [&parts] {
+                const auto& hooks = game_switch::switch_hooks();
+                auto chosen = parts.current;
+                if (chosen.update_check == graphics::UpdateCheck::never)
+                    chosen.update_check = graphics::UpdateCheck::automatically;
+                if (chosen.content_check == graphics::ContentCheck::never)
+                    chosen.content_check = graphics::ContentCheck::automatically;
+                if (hooks.accept_settings)
+                    hooks.accept_settings(hooks.context, chosen, false);
+                oa::app::turn_on_online_checks(parts.preferences);
+                parts.write_preferences();
+                parts.read_settings();
+                parts.check_files();
+            }
+        );
+        return;
+    }
+    parts.check_files();
+}
+
+void OaScreens::Parts::check_files() {
+    if (!entry_ask.quiet && entry_step != Entry::files) {
+        entry_work(
+            Entry::files,
+            "expansion-check-files",
+            std::string(interface_text("Checking Kingdoms' files…"))
+        );
+        return;
+    }
+    if (const auto* screen = layer->find("expansion-check-files"))
+        layer->close(screen);
+    const auto& files = game_switch::switch_hooks().game_content;
+    if (files.entry_files) {
+        const auto problem = files.entry_files(files.context, runtime.folder, entry_ask.quiet);
+        if (!problem.file.empty()) {
+            std::cerr << "open-annihilation: entry: stopped: " << problem.sentence << '\n';
+            if (!entry_ask.quiet)
+                entry_question(
+                    "expansion-files",
+                    {{},
+                     problem.sentence,
+                     std::string(interface_text("Repair…")),
+                     "repair",
+                     entry_ask.cancel_label,
+                     "cancel"},
+                    [this] { entry_step = Entry::repair; }
+                );
+            return;
+        }
+    }
+    if (entry_ask.quiet)
+        entry_step = Entry::ready;
+    else
+        check_release(EntryAction::check);
+}
+
+void OaScreens::Parts::check_release(EntryAction action) {
+    const auto& updates = game_switch::switch_hooks().updates;
+    const auto result = updates.entry ? updates.entry(updates.context, action)
+                                      : game_switch::EntryUpdate{EntryResult::failed};
+    if (result.result == EntryResult::waiting) {
+        entry_work(
+            Entry::feed,
+            "expansion-check-feed",
+            std::string(interface_text("Checking for a newer Open Annihilation…"))
+        );
+        return;
+    }
+    if (result.result == EntryResult::downloading) {
+        entry_work(Entry::download, "expansion-updating", result.text, result.percent);
+        return;
+    }
+    if (action != EntryAction::cancel) {
+        if (const auto* screen = layer->find(
+                entry_step == Entry::download ? "expansion-updating" : "expansion-check-feed"
+            ))
+            layer->close(screen);
+    }
+    entry_step = Entry::idle;
+    switch (result.result) {
+    case EntryResult::current:
+        consider_entry_mod();
+        break;
+    case EntryResult::offer:
+        entry_question(
+            "expansion-update",
+            oa::app::entry_question(oa::app::EntryQuestion::update, entry_ask, result.text),
+            [this] { check_release(EntryAction::update); },
+            [this] { check_release(EntryAction::cancel); }
+        );
+        break;
+    case EntryResult::failed:
+        entry_question(
+            "expansion-retry",
+            oa::app::entry_question(oa::app::EntryQuestion::retry, entry_ask, {}),
+            [this] { check_release(EntryAction::check); }
+        );
+        break;
+    case EntryResult::restarting:
+        preferences[pending_entry] = "1";
+        write_preferences();
+        break;
+    case EntryResult::download_failed:
+        show(notice_of("Open Annihilation", result.text), "expansion-failure", {});
+        break;
+    default:
+        break;
+    }
+}
+
+void OaScreens::Parts::consider_entry_mod() {
+    if (!entry_ask.mod_question.empty()) {
+        entry_question(
+            "expansion-mod",
+            {{},
+             entry_ask.mod_question,
+             entry_ask.mod_switch_label,
+             "switch-off",
+             entry_ask.mod_cancel_label,
+             "cancel"},
+            [this] { switch_entry_mod(false); }
+        );
+        return;
+    }
+    // The Kingdoms console is part of the game. There is no separate package
+    // to fetch while it is absent from the catalogue.
+    entry_step = Entry::ready;
+}
+
+void OaScreens::Parts::switch_entry_mod(bool restore) {
+    const auto& hooks = game_switch::switch_hooks();
+    if (!hooks.restart || !hooks.request.profile)
+        return;
+    const std::string key(data::mods::folder_preference);
+    if (restore) {
+        preferences[key] = preferences.at(switched_folder);
+        preferences.erase(switched_folder);
+        preferences.erase(switched_name);
+    } else {
+        oa::app::EntryCarry carry;
+        (void)oa::app::apply_mod_entry_answer(oa::app::ModAnswer::switch_off, carry);
+        if (carry.pending)
+            preferences[pending_entry] = "1";
+        preferences[switched_folder] = entry_ask.mod_folder;
+        preferences[switched_name] = entry_ask.mod_name;
+        preferences.erase(key);
+    }
+    write_preferences();
+    hooks.restart(hooks.context, runtime.folder);
+    switching = true;
+}
+
+bool OaScreens::take_online_entry() {
+    if (parts_->entry_step != Parts::Entry::ready)
+        return false;
+    parts_->entry_step = Parts::Entry::idle;
+    parts_->visited = true;
+    return true;
+}
+
+void OaScreens::Parts::advance_entry() {
+    if (switching)
+        return;
+    switch (entry_step) {
+    case Entry::files:
+        check_files();
+        return;
+    case Entry::feed:
+    case Entry::download:
+        check_release(EntryAction::poll);
+        return;
+    case Entry::repair:
+        entry_step = Entry::idle;
+        last_page = graphics::Page::game_content;
+        (void)open_settings();
+        return;
+    case Entry::idle:
+        break;
+    default:
+        return;
+    }
+    if ((entry_started && !visited) || runtime.in_war_room || runtime.match ||
+        layer->modal_shown(false) || quiet_entry(runtime) ||
+        !game_switch::current_request().profile)
+        return;
+    if (!entry_started && main_marks_shown()) {
+        entry_started = true;
+        read_preferences();
+        oa::app::EntryCarry carry{preferences.contains(pending_entry)};
+        if (oa::app::take_entry_request(carry)) {
+            preferences.erase(pending_entry);
+            write_preferences();
+            if (open_game_list(runtime) && runtime.opponents) {
+                auto& screens = *runtime.opponents;
+                const auto items = screens.controls();
+                for (std::size_t index = 0; index < items.size(); ++index)
+                    if (same_name(items[index].name.text, "Boneyards")) {
+                        if (screens.activate(index) == multiplayer::Action::online) {
+                            screens.open("selectgame");
+                            runtime.oa_screens->begin_online_entry();
+                        }
+                        break;
+                    }
+            }
+            return;
+        }
+    } else if (!visited)
+        return;
+    visited = false;
+    if (oa::app::decide_mod_leave(preferences.contains(switched_folder), leave_asked) !=
+        oa::app::LeaveDecision::ask)
+        return;
+    leave_asked = true;
+    const auto name = preferences.contains(switched_name) ? preferences.at(switched_name)
+                                                          : preferences.at(switched_folder);
+    kit::Question question;
+    question.word = "expansion-leave";
+    question.title = "Open Annihilation";
+    question.lead =
+        oa::app::fill_entry_token(interface_text("Switch {mod} back on?"), "{mod}", name);
+    question.buttons = {
+        {std::string(interface_text("Switch on")), true, "switch-on"},
+        {std::string(interface_text("Not now")), false, "not-now"}
+    };
+    question.cancel_button = 1;
+    show(std::move(question), "expansion-leave", [this](int32_t button) {
+        const auto effect = oa::app::apply_mod_leave(
+            button == 0 ? oa::app::LeaveAnswer::switch_on : oa::app::LeaveAnswer::not_now
+        );
+        if (effect.switch_on)
+            switch_entry_mod(true);
+        else if (effect.forget) {
+            preferences.erase(switched_folder);
+            preferences.erase(switched_name);
+            write_preferences();
+        }
+    });
+}
+
 bool OaScreens::open_settings() {
     return parts_->open_settings();
 }
@@ -3222,6 +3624,7 @@ bool OaScreens::update() {
         parts.switching = true;
     parts.layer->tick();
     parts.follow_requests();
+    parts.advance_entry();
     if (const bool shown = parts.overlay_shown(); shown != parts.overlay_noted) {
         parts.overlay_noted = shown;
         parts.runtime.pending.emplace_back(shown ? "Keys overlay open" : "Keys overlay closed");

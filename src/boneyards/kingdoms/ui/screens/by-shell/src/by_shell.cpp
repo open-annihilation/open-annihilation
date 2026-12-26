@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The update console's placeholder pass, the login console and the
+// The update console's file checks, the login console and the
 // registration consoles, over the shared login, update-pass and registration
 // models. The multiplayer screens fill and scroll the lists, type in the
 // entries and draw the asterisks; this file says what the lists hold and what

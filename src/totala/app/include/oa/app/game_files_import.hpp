@@ -1094,19 +1094,25 @@ struct KingdomsCopiedFile {
 /// Compares the files of the player's Kingdoms folder with the ones Kingdoms
 /// and the Iron Plague are known by.
 ///
-/// A file the table does not name, such as a saved game, is passed over, and
-/// so is a known file the folder lacks: a copy holds what its source held.
+/// Extra archives at the top of the folder count as strays. Other files
+/// the table does not name, such as saved games, are passed over, and so
+/// are known files the folder lacks, except for online play. Online play
+/// requires all base archives and, if any are present, every archive of
+/// the Iron Plague. Music is skipped online. The first failed check ends
+/// the entry.
 ///
 /// @param folder the player's Kingdoms folder
 /// @param on_progress told after each file; may be null
 /// @param context passed to `on_progress`
 /// @param stop ends the check early; may be null
-/// @return one row a bundle the folder holds files of; none without a playable game
+/// @param online check for online play
+/// @return one row per bundle checked, including the first refusal
 [[nodiscard]] ContentCheck check_kingdoms_folder(
     const fs::path& folder,
     ContentCheckProgress on_progress = nullptr,
     void* context = nullptr,
-    const std::atomic<bool>* stop = nullptr
+    const std::atomic<bool>* stop = nullptr,
+    bool online = false
 );
 
 /// Tells whether a file's name and size are a known file of Kingdoms or the Iron Plague.

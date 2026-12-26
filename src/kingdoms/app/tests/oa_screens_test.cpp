@@ -2115,6 +2115,119 @@ void updates_follow_the_shells_check() {
     OA_CHECK(run.screens.switching());
 }
 
+/// A stored mod is offered only after the release check. Refusing the
+/// switch preserves it. Accepting it remembers exactly one return trip.
+void online_mod_and_return() {
+    constexpr auto mod = "open-annihilation.kingdoms.mod-directory";
+    constexpr auto pending = "open-annihilation.kingdoms.expansion.enter-once";
+    constexpr auto folder = "open-annihilation.kingdoms.expansion.switched-folder";
+    Shell shell("oa-screens-entry", {{mod, "Ridge"}});
+    using game_switch::EntryAction;
+    using game_switch::EntryResult;
+    using game_switch::EntryUpdate;
+    shell.hooks.restart = [](void* context, const fs::path&) {
+        ++static_cast<Shell*>(context)->switches;
+    };
+    shell.hooks.updates.entry = [](void*, EntryAction action) -> EntryUpdate {
+        return {action == EntryAction::check ? EntryResult::waiting : EntryResult::current};
+    };
+    shell.bind();
+    {
+        Run run;
+        run.runtime.headless = false;
+        run.runtime.mod_folder = "Ridge";
+        for (bool accept : {false, true}) {
+            run.screens.begin_online_entry();
+            OA_CHECK(run.shows("expansion-check-files"));
+            (void)run.screens.update();
+            OA_CHECK(run.shows("expansion-check-feed"));
+            (void)run.screens.update();
+            OA_CHECK(run.shows("expansion-mod"));
+            OA_CHECK(run.probe.shows("Kingdoms") && run.probe.shows("Ridge"));
+            OA_CHECK(!run.screens.take_online_entry());
+            if (accept)
+                OA_CHECK(run.probe.press("expansion-mod.switch-off"));
+            else {
+                OA_CHECK(run.probe.pad(PadButton::b));
+                OA_CHECK(!run.screens.switching() && shell.values().at(mod) == "Ridge");
+                OA_CHECK(!shell.values().contains(pending));
+            }
+        }
+        OA_CHECK(run.screens.switching() && shell.switches == 1);
+    }
+    auto values = shell.values();
+    OA_CHECK(!values.contains(mod) && values.contains(folder) && values.contains(pending));
+    // A quiet start leaves the pending visit and the mod untouched.
+    {
+        Run quiet;
+        quiet.screens.begin_online_entry();
+        OA_CHECK(quiet.screens.take_online_entry() && !quiet.screens.take_online_entry());
+        (void)quiet.screens.update();
+        OA_CHECK(!quiet.screens.modal() && shell.values() == values);
+    }
+    // An ordinary return to the menu after the visit asks once, even if
+    // the player comes back to the menu several more times.
+    values.erase(pending);
+    for (bool restore : {false, true}) {
+        prefs::save(shell.profile, values);
+        Run next;
+        next.runtime.headless = false;
+        (void)next.screens.update();
+        OA_CHECK(next.shows("expansion-leave") && next.probe.shows("Ridge"));
+        OA_CHECK(next.probe.key(restore ? keys::enter : keys::escape));
+        (void)next.screens.update();
+        OA_CHECK(!next.shows("expansion-leave") || next.screens.switching());
+        OA_CHECK(!shell.values().contains(folder));
+        OA_CHECK(shell.values().contains(mod) == restore);
+        OA_CHECK(next.screens.switching() == restore);
+    }
+    OA_CHECK(shell.switches == 2);
+}
+
+/// Cancelling the download or opening a release page leaves no request.
+/// A finished install keeps just one request for the new run.
+void online_download() {
+    using game_switch::EntryAction;
+    using game_switch::EntryResult;
+    using game_switch::EntryUpdate;
+    constexpr auto pending = "open-annihilation.kingdoms.expansion.enter-once";
+    Shell shell("oa-screens-online-update", {});
+    for (auto outcome :
+         {EntryResult::page,
+          EntryResult::cancelled,
+          EntryResult::download_failed,
+          EntryResult::restarting}) {
+        shell.hooks.updates.context = &outcome;
+        shell.hooks.updates.entry = [](void* context, EntryAction action) -> EntryUpdate {
+            const auto end = *static_cast<EntryResult*>(context);
+            if (action == EntryAction::check)
+                return {EntryResult::offer, "9.9.9"};
+            if (action == EntryAction::update && end != EntryResult::page)
+                return {EntryResult::downloading, "Downloading", 42};
+            if (end == EntryResult::cancelled)
+                OA_CHECK(action == EntryAction::cancel);
+            return {end, "Download stopped"};
+        };
+        shell.bind();
+        Run run;
+        run.runtime.headless = false;
+        run.screens.begin_online_entry();
+        (void)run.screens.update();
+        OA_CHECK(run.shows("expansion-update") && run.probe.shows("9.9.9"));
+        OA_CHECK(run.probe.pad(PadButton::a));
+        if (outcome != EntryResult::page) {
+            OA_CHECK(run.shows("expansion-updating") && run.probe.shows("Downloading"));
+            if (outcome == EntryResult::cancelled)
+                OA_CHECK(run.probe.key(keys::escape));
+            else
+                (void)run.screens.update();
+        }
+        OA_CHECK(!run.screens.take_online_entry());
+        OA_CHECK(shell.values().contains(pending) == (outcome == EntryResult::restarting));
+        OA_CHECK(run.shows("expansion-failure") == (outcome == EntryResult::download_failed));
+    }
+}
+
 /// Settings lists no row that does nothing in Kingdoms. Restore defaults
 /// leaves the other game's choices as they are.
 void rows_that_do_nothing_are_left_out() {
@@ -2168,6 +2281,8 @@ void cancel_puts_the_sound_back() {
 } // namespace
 
 int main() {
+    online_mod_and_return();
+    online_download();
     the_menu_buttons_open_the_screens();
     a_battle_menus_button_opens_settings();
     every_menu_opens_one_dialog();

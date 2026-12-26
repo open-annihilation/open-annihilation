@@ -1773,7 +1773,8 @@ ContentCheck check_kingdoms_folder(
     const fs::path& folder,
     ContentCheckProgress on_progress,
     void* context,
-    const std::atomic<bool>* stop
+    const std::atomic<bool>* stop,
+    bool online
 ) {
     namespace bundles = oa::data::content_bundles;
 
@@ -1785,17 +1786,22 @@ ContentCheck check_kingdoms_folder(
     };
 
     ContentCheck check;
+    std::vector<bundles::Bundle> table;
+    for (const auto& bundle : bundles::bundles())
+        if (bundles::bundle_of_game(bundle, oa::platform::kingdoms().id, false))
+            table.push_back(bundle);
     std::vector<Held> held;
     std::error_code failure;
-    if (oa::inspect_kingdoms_install(folder).present) {
+    const bool playable = oa::inspect_kingdoms_install(folder).present;
+    if (playable) {
         for (fs::recursive_directory_iterator entry{folder, failure}, end; !failure && entry != end;
              entry.increment(failure)) {
             if (!entry->is_regular_file(failure))
                 continue;
             const auto name = path_to_generic_utf8(entry->path().lexically_relative(folder));
-            for (const auto& bundle : bundles::bundles()) {
-                if (!bundles::bundle_of_game(bundle, oa::platform::kingdoms().id, false))
-                    continue;
+            if (online && kingdoms_part_of(name) == KingdomsPart::music)
+                continue;
+            for (const auto& bundle : table) {
                 const auto known = std::ranges::find_if(bundle.files, [&](const auto& file) {
                     return same_folded(file.copy_name, name);
                 });
@@ -1810,13 +1816,62 @@ ContentCheck check_kingdoms_folder(
     };
     if (!told())
         return check;
-    for (const auto& bundle : bundles::bundles()) {
+    for (const auto& bundle : table) {
         ContentBundleCheck row;
         row.id = bundle.id;
         row.english_name = bundle.english_name;
         row.kind = bundle.kind;
+        if (std::ranges::find(held, &bundle, &Held::bundle) == held.end() &&
+            !(online && bundle.kind == bundles::Kind::base_game))
+            continue;
+        if (bundle.kind == bundles::Kind::base_game) {
+            row.strays = stray_archives(folder, table);
+            // This release installs a file that the archive scan cannot
+            // mount. Only that exact copy belongs beside the game's files.
+            std::erase_if(row.strays, [stop](const ContentStrayArchive& stray) {
+                constexpr uint64_t bytes = 1099;
+                constexpr auto known =
+                    oa::base::sha256::parse_hex(
+                        "c3d104f34139fb98631b3d1056a36e51e03830b49f7747b38732ef16666dce18"
+                    )
+                        .value();
+                if (stray.size != bytes || !same_folded(stray.name, "gog-mod.hpi"))
+                    return false;
+                oa::base::sha256::Digest digest{};
+                uint64_t size = 0;
+                int64_t modified = 0;
+                return hash_whole_file(
+                           stray.folder / path_from_utf8(stray.name), digest, size, modified, stop
+                       ) &&
+                       digest == known;
+            });
+            row.files_differ += static_cast<uint32_t>(row.strays.size());
+        }
+        if (online && row.strays.empty()) {
+            // Reject missing or wrongly sized archives before reading the
+            // full game. A folder that lost its marker fails here too.
+            for (const auto& expected : bundle.files) {
+                if (!archive_file_name(expected.copy_name) ||
+                    expected.copy_name.find('/') != std::string_view::npos)
+                    continue;
+                if (!playable && expected.copy_name != "data.hpi")
+                    continue;
+                const auto file = std::ranges::find(held, &expected, &Held::known);
+                if (file != held.end() && fs::file_size(file->path, failure) == expected.size &&
+                    !failure)
+                    continue;
+                row.differing.push_back({std::string(expected.copy_name)});
+                ++row.files_differ;
+                break;
+            }
+        }
+        check.bundles.push_back(std::move(row));
+        if (online && check.bundles.back().files_differ)
+            return check;
+    }
+    for (auto& row : check.bundles) {
         for (const auto& file : held) {
-            if (file.bundle != &bundle)
+            if (file.bundle->id != row.id)
                 continue;
             if (stop != nullptr && stop->load())
                 return check;
@@ -1832,11 +1887,9 @@ ContentCheck check_kingdoms_folder(
                 row.differing.push_back({std::string(file.known->copy_name)});
             }
             ++check.files_hashed;
-            if (!told())
+            if ((online && row.files_differ) || !told())
                 return check;
         }
-        if (row.file_count > 0)
-            check.bundles.push_back(std::move(row));
     }
     return check;
 }

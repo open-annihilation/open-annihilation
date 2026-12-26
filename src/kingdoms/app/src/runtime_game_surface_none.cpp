@@ -10,7 +10,8 @@
 namespace oa::kingdoms::app {
 
 struct OaScreens::Parts {
-    Runtime& runtime; ///< the run
+    Runtime& runtime;   ///< the run
+    bool enter = false; ///< one quiet visit requested by the connection panel
 };
 
 OaScreens::OaScreens(Runtime& runtime) : parts_(std::make_unique<Parts>(Parts{runtime})) {
@@ -70,6 +71,16 @@ bool OaScreens::hover(const MenuEvent& event) {
 bool OaScreens::take(const MenuEvent& event) {
     const auto key = kit_key_of(event, event.shift);
     return key && marks.key(*key).taken;
+}
+
+void OaScreens::begin_online_entry() {
+    parts_->enter = true;
+}
+
+bool OaScreens::take_online_entry() {
+    const bool enter = parts_->enter;
+    parts_->enter = false;
+    return enter;
 }
 
 bool OaScreens::open_settings() {

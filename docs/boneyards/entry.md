@@ -1,12 +1,45 @@
 # Entering the Boneyards
 
+Total Annihilation's **ENTER** and Kingdoms' **War Room** check the online
+features, game files, Open Annihilation release, mod and Boneyards package
+in that order. The games share the decisions and the update service.
+
+## Kingdoms
+
+Choose multiplayer, then the War Room. The connection question still
+comes first. Cancel a check or decline a question to stay at the connection
+list. **Turn on** enables the disabled update and content checks. Kingdoms
+then checks the archives in the selected game folder against the known
+game files. The Iron Plague counts when present. Music does not. A missing,
+changed or extra archive stops entry before the release check. The message
+names the file and folder. **Repair…** opens Settings at Game Content.
+Copy the game again from your installation or CD to replace changed files.
+
+If the release check fails or takes half a minute, **Try again** asks
+again. A newer release offers **Update** or **Cancel**. The game stays
+out until it is up to date. A release installed by the updater resumes
+entry on the next start. A release offered on its web page needs a manual
+install. A mod selected in Settings offers **Switch off and enter**.
+The game remembers the mod, restarts without it and resumes entry once.
+On leaving, **Switch on** restarts with that mod and **Not now** leaves it
+off. Either answer clears the reminder. A mod specified at launch requires
+starting again without the mod option.
+
+Kingdoms uses the console in its game files while the catalogue has no
+separate package for it. The update console lists the game's archives as
+the bar fills, then gives way to login. Headless and unattended runs,
+game checks and Boneyards recordings skip the questions and leave the
+player's settings and pending visit alone.
+
+## Total Annihilation
+
 The main menu always shows a way into the Boneyards. It looks the same
 whether or not the Boneyards expansion is installed. While `by.ccx` is not
 mounted, the Boneyards' art is drawn from the graphic embedded in the game.
 Once that archive is mounted, it is drawn from the archive, and the picture
 is the same.
 
-## The strip and the ENTER plate
+### The strip and the ENTER plate
 
 The way in takes one of two forms, chosen once a run, as the main menu's
 picture is first loaded:
@@ -124,7 +157,7 @@ the plate's ENTER at the default place; and the same with the place
 40,200 in its profile. Its lines are `boneyards menu modes check: strip:
 ...` and `boneyards menu modes check: button: ...`.
 
-## What ENTER does
+### What ENTER does
 
 ENTER, on the strip or the plate, the B key and starting with `-y` do not
 open the Boneyards at once. The game first makes sure of five things, in

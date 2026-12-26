@@ -830,6 +830,41 @@ void setup_copy_needs_room(const fs::path& root) {
     OA_CHECK(!open_kingdoms_place(root, KingdomsPlace::folder, error) && !error.empty());
 }
 
+/// The online check lists only strays in the game's own folder. A file
+/// wearing the name and size of a shipped archive must also have its bytes.
+///
+/// @param player scratch player folder
+void entry_files(const fs::path& player) {
+    const auto game = kingdoms_copy_folder(player);
+    const auto missing = check_kingdoms_folder(game, nullptr, nullptr, nullptr, true);
+    OA_CHECK(oa::app::stock_files_refusal(missing, player).file == "data.hpi");
+    write_bytes(game / "data.hpi", version_two);
+    write_bytes(game / "IPData.hpi", version_two);
+    write_text(game / "Music" / "track.mp3", "changed music");
+    write_text(game / "gog-mod.hpi", std::string(1099, 'x'));
+    write_bytes(game / "Ridge.UFO", version_two);
+    const auto check = check_kingdoms_folder(game);
+    const auto refused = oa::app::stock_files_refusal(check, player);
+    OA_CHECK(refused.refused && refused.stray);
+    OA_CHECK(refused.file == "Ridge.UFO" && refused.folder == game);
+    OA_CHECK(refused.sentence.find("Kingdoms") != std::string::npos);
+    OA_CHECK(refused.sentence.find("Ridge.UFO") != std::string::npos);
+    OA_CHECK(refused.sentence.find(oa::platform::path_to_utf8(game)) != std::string::npos);
+    OA_CHECK(check.bundles.size() == 2);
+    if (check.bundles.size() != 2)
+        return;
+    const auto& strays = check.bundles.front().strays;
+    OA_CHECK(strays.size() == 2 && strays.back().name == "gog-mod.hpi");
+    OA_CHECK(check.bundles.back().strays.empty());
+
+    oa::app::ContentCheck music;
+    auto& tracks = music.bundles.emplace_back();
+    tracks.id = "kingdoms-music";
+    tracks.differing.push_back({"Music/track.mp3"});
+    tracks.files_differ = 1;
+    OA_CHECK(!oa::app::stock_files_refusal(music, player).refused);
+}
+
 /// The reference install's parts match their known bytes after the setup's copy.
 void reference_setup_copy(const fs::path& install, const fs::path& player) {
     Reports reports;
@@ -848,10 +883,31 @@ void reference_setup_copy(const fs::path& install, const fs::path& player) {
     OA_CHECK(check.bundles.size() == 7);
     for (const auto& part : check.bundles)
         OA_CHECK(part.files_differ == 0);
-    const auto later = oa::app::game_files::check_kingdoms_folder(kingdoms_copy_folder(player));
+    const auto game = kingdoms_copy_folder(player);
+    const auto later = check_kingdoms_folder(game);
+    OA_CHECK(!oa::app::stock_files_refusal(later, player).refused);
     OA_CHECK(later.bundles.size() == 2);
     for (const auto& bundle : later.bundles)
         OA_CHECK(bundle.file_count > 0 && bundle.files_differ == 0);
+    const auto online = [&] {
+        return check_kingdoms_folder(game, nullptr, nullptr, nullptr, true);
+    };
+    // The copy can have other tracks. A partial expansion must still
+    // fail, before spending time reading every archive.
+    OA_CHECK(fs::remove(game / "Music" / "track1.wav"));
+    write_text(game / "Music" / "track1.wav", "changed music");
+    OA_CHECK(!oa::app::stock_files_refusal(online(), player).refused);
+    OA_CHECK(fs::remove(game / "IPMissions.hpi"));
+    const auto partial = online();
+    OA_CHECK(partial.files_hashed == 0);
+    OA_CHECK(oa::app::stock_files_refusal(partial, player).file == "IPMissions.hpi");
+    write_bytes(game / "IPMissions.hpi", version_two);
+    const auto refused = oa::app::stock_files_refusal(online(), player);
+    OA_CHECK(refused.refused && !refused.stray);
+    OA_CHECK(refused.file == "IPMissions.hpi" && refused.folder == game);
+    OA_CHECK(refused.sentence.find("Kingdoms") != std::string::npos);
+    OA_CHECK(fs::remove(game / "Jersey.hpi"));
+    OA_CHECK(oa::app::stock_files_refusal(online(), player).file == "Jersey.hpi");
 }
 
 } // namespace
@@ -873,6 +929,7 @@ int main(int argc, char** argv) {
     candidate_cap(scratch / "cap");
     search_here(scratch / "here");
     setup_copy(scratch / "setup");
+    entry_files(scratch / "entry");
     setup_copy_needs_room(scratch / "room");
     if (data) {
         const bool keep = argc == 4 && std::string_view(argv[2]) == "--copy-to" && *argv[3];

@@ -2058,7 +2058,23 @@ struct GameLibrary {
                 [](void* context, engine::Dialog* dialog, const engine::GameContentStray& stray) {
                     remove_game_content_stray(dialog, stray, kingdoms_content(context));
                 },
-            .finish = [](void*) { finish_game_content(); }
+            .finish = [](void*) { finish_game_content(); },
+            .entry_files = [](void* context,
+                              const fs::path& folder,
+                              bool quiet) -> oa::ui::game_switch::GameFileProblem {
+                const auto user = kingdoms_content(context).folder;
+                const auto copy = game_files::kingdoms_copy_folder(user);
+                std::error_code error;
+                const bool managed =
+                    !user.empty() && (folder == copy || fs::equivalent(folder, copy, error));
+                if (quiet && !managed)
+                    return {};
+                const auto checked =
+                    game_files::check_kingdoms_folder(folder, nullptr, nullptr, nullptr, true);
+                const auto refusal =
+                    stock_files_refusal(checked, user, {}, managed ? fs::path{} : folder);
+                return {refusal.file, refusal.folder, refusal.stray, !managed, refusal.sentence};
+            }
         };
     }
 
@@ -3729,6 +3745,11 @@ void bind_kingdoms_menu(GameTurn& turn) {
     turn.hooks.setup_continues = [] { return setup_continues_in(GameId::kingdoms); };
     turn.hooks.setup_by_keys = [] { return setup_menu_by_keys(); };
     turn.hooks.game_content = loop.games.kingdoms_content_hooks();
+    turn.hooks.restart = [](void* context, const fs::path& folder) {
+        auto& games = *static_cast<GameLibrary*>(context);
+        games.folders[games.playing] = folder;
+        games.ask_for(games.playing);
+    };
     turn.hooks.act_on_package = GameLibrary::act_on_package;
 }
 
@@ -4408,6 +4429,7 @@ int main(int argc, char** argv) {
                 turn.hooks.show_language = nullptr;
                 turn.hooks.game_content = {};
                 turn.hooks.updates = {};
+                turn.hooks.restart = nullptr;
                 turn.hooks.act_on_package = nullptr;
                 game_switch::set_switch_hooks(turn.hooks);
                 end = run_row(game).start(turn);

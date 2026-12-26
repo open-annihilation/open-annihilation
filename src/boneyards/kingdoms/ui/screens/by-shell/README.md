@@ -3,11 +3,11 @@
 The first consoles of a War Room visit, as one dialogue of the game's
 multiplayer screens (`ShellDialogue`, a `WarRoomDialogue`).
 
-- The update console plays the shared placeholder pass
-  (`oa/boneyards/screens/update_pass.hpp`). Its list fills with Kingdoms' own
-  lines while the progress bar rises; the bar is painted through
-  `panel::progress_fill`, which draws it with the toolkit's progress routine.
-  When the pass ends the login console opens.
+- The update console shows six of the archives checked at entry, with their
+  names and sizes in bytes. The shared pass (`oa/boneyards/screens/update_pass.hpp`)
+  fills the list and the bar over 45 frames, then holds both for 15 frames
+  before login opens. The bar uses the toolkit through `panel::progress_fill`.
+  The console needs no further file reads or downloads.
 - The login console works over the shared login model
   (`oa/boneyards/screens/login.hpp`). The name and password are typed in the
   installed entries, the password shown as asterisks (`masked`). The server

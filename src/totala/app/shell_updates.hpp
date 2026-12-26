@@ -73,6 +73,12 @@ class ShellUpdates {
     /// @return true when the game is to close
     [[nodiscard]] bool tick(const oa::ui::game_switch::UpdateScene& scene);
 
+    /// Takes a fresh answer for the game's own update question.
+    ///
+    /// @param action the game's request
+    /// @return what the game must show next
+    [[nodiscard]] oa::ui::game_switch::EntryUpdate entry(oa::ui::game_switch::EntryAction action);
+
     /// Reads the preferences again, which the game and its Settings also write.
     /// A file that cannot be read keeps the values last read, and is logged.
     ///
@@ -93,6 +99,10 @@ class ShellUpdates {
     std::optional<int64_t> read_at_{};         ///< when the preferences were last read
     bool closing_{};                           ///< the game was asked to close
     int status_{};                             ///< the exit status it closes with
+    /// While an expansion asks, the normal update question waits.
+    std::optional<oa::ui::game_switch::EntryResult> entry_result_{};
+    uint64_t entry_generation_{}; ///< last check before the request
+    int64_t entry_began_{};       ///< start of the wait, in milliseconds
 };
 
 } // namespace oa::app

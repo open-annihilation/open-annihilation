@@ -127,6 +127,28 @@ void follow_pointer(Runtime& runtime, const MenuEvent& event) {
         runtime.pending.emplace_back("Notice hit");
 }
 
+/// Opens the console only when all the checks have finished.
+///
+/// @param[in,out] runtime the game on the connection panel
+/// @return true if the screen changed
+bool take_online_entry(Runtime& runtime) {
+    if (!runtime.opponents || !runtime.oa_screens->take_online_entry())
+        return false;
+    auto& screens = *runtime.opponents;
+    const auto entry = offer_war_room(runtime.online_table);
+    if (entry.opened) {
+        runtime.in_war_room = true;
+        if (!screens.in_war_room()) {
+            screens.open("byupdateconsole");
+            runtime.pending.emplace_back("Multiplayer screen byupdateconsole");
+        }
+    } else {
+        screens.open("selectgame");
+        screens.refuse(entry.notice);
+    }
+    return true;
+}
+
 /// A local connection box reads letters only in the entry with the caret.
 const oa::formats::gui::Widget* local_box_entry(const Runtime& runtime) {
     if (!runtime.opponents || runtime.in_war_room || runtime.match)
@@ -621,13 +643,9 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             switch (action) {
             case Action::online:
                 if (runtime.launch->multiplayer == nullptr) {
-                    const WarRoomEntryResult entry = offer_war_room(runtime.online_table);
-                    if (entry.opened) {
-                        runtime.in_war_room = true;
-                    } else {
+                    runtime.oa_screens->begin_online_entry();
+                    if (!take_online_entry(runtime))
                         screens.open("selectgame");
-                        screens.refuse(entry.notice);
-                    }
                 }
                 break;
             case Action::search:
@@ -1056,7 +1074,7 @@ bool receive_input(void* context) {
     const bool had_dialog = runtime.behind_dialog.has_value();
     bool changed = !had_dialog && (runtime.match ? runtime.match->advance(runtime.frames_drawn)
                                                  : runtime.oa_screens->update());
-    changed = toured || changed;
+    changed = take_online_entry(runtime) || toured || changed;
     // A language pack arrives with no event of the player's.
     take_tour_answer(runtime);
     if (!runtime.match && runtime.searching && runtime.opponents) {

@@ -18,6 +18,7 @@
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/kingdoms/ui/language.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
+#include "oa/platform/files.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
@@ -718,27 +719,23 @@ void check_update_pass() {
             })
         );
         // The bar is full from the moment the last line comes, and not before.
-        const bool last_line = texts(list_of(dialogue, "UpdateStatus")).size() ==
-                               static_cast<std::size_t>(screens::kUpdatePassLineCount);
-        OA_CHECK(last_line == (now == shell::kProgressWidth));
+        const auto rows = texts(list_of(dialogue, "UpdateStatus"));
+        OA_CHECK(!rows.empty());
+        const bool last_line = !rows.empty() && rows.back() == "Update sequence complete";
+        OA_CHECK(last_line == (now == 166));
+        OA_CHECK(last_line == (frame >= 45));
         filled = now;
         // The list is drawn again with each rise of the bar, showing its newest row.
         const auto list = list_of(dialogue, "UpdateStatus");
         OA_CHECK(list.revision != revision && list.follows);
         revision = list.revision;
     }
-    OA_CHECK(
-        (texts(list_of(dialogue, "UpdateStatus")) == Rows{
-                                                         "Checking for updates...",
-                                                         "Contacting update server",
-                                                         "Checking boneyards.hpi",
-                                                         "Checking boneyards2.hpi",
-                                                         "Checking the Darien Crusades data",
-                                                         "Checking the Crusades battles",
-                                                         "Checking the Crusades map",
-                                                         "Update sequence complete"
-                                                     })
-    );
+    const auto verified = texts(list_of(dialogue, "UpdateStatus"));
+    OA_CHECK(verified.size() == 8);
+    if (verified.size() == 8) {
+        OA_CHECK(verified[1] == "boneyards.hpi: begin verify (file size: 460225)");
+        OA_CHECK(verified[6] == "meta.hpi: begin verify (file size: 2105720)");
+    }
     dialogue.step();
     OA_CHECK(dialogue.screen() == shell::kLoginScreen);
     OA_CHECK(dialogue.pictures().empty());
@@ -2003,6 +2000,26 @@ void check_rows_beside_bar(
 /// the welcome names the button for registering as the button's own help line
 /// does, and no word goes under a scroll bar.
 void check_login_words(oa::AssetStore& files) {
+    // Read the sizes from the mounted archives, including the Crusades data.
+    Rows expected_updates{"Checking for updates..."};
+    const auto paths = files.mount_paths();
+    constexpr const char* archives[] = {
+        "boneyards.hpi", "boneyards2.hpi", "Jersey.hpi", "V2Rocket.hpi", "V3Rocket.hpi", "meta.hpi"
+    };
+    for (const std::string name : archives) {
+        const auto found = std::ranges::find_if(paths, [&](const auto& path) {
+            const auto file = oa::platform::path_to_utf8(path.filename());
+            return oa::same_archive_file_name(file, name);
+        });
+        OA_CHECK(found != paths.end());
+        if (found != paths.end()) {
+            const auto bytes = std::filesystem::file_size(*found);
+            expected_updates.push_back(
+                name + ": begin verify (file size: " + std::to_string(bytes) + ")"
+            );
+        }
+    }
+    expected_updates.emplace_back("Update sequence complete");
     for (const char* word : {"english", "german", "french", "italian", "spanish"}) {
         language::bind_word(word);
         for (const char* name : {"", "oa_check"}) {
@@ -2022,11 +2039,13 @@ void check_login_words(oa::AssetStore& files) {
                 if (cell.texts.empty() || cell.texts.front().text.text.empty())
                     continue;
                 const std::string& row = cell.texts.front().text.text;
+                OA_CHECK(cell.font.name.text == "times new roman (100).gaf");
                 OA_CHECK(measure(cell.font.name.text.c_str(), row) <= 151);
                 updates += row + ' ';
             }
-            for (const char* text : shell::kUpdatePassLines)
-                OA_CHECK(updates.find(std::string(text) + ' ') != std::string::npos);
+            OA_CHECK(texts(list_of(dialogue, "UpdateStatus")) == expected_updates);
+            for (const std::string& line : expected_updates)
+                OA_CHECK(updates.find(line + ' ') != std::string::npos);
             stage.step(1);
             OA_CHECK(stage.on(shell::kLoginScreen));
             const room::Point button = stage.centre("Register");

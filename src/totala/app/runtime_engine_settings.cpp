@@ -2062,32 +2062,9 @@ Runtime::entry_files_refusal(std::string_view repaired_id, bool check_folder) co
         return {};
     // A folder that is not Open Annihilation's own copy: what is known there
     // is read from the bundle hashes, and the way back is to copy the game.
-    StockFilesRefusal refusal =
-        stock_files_refusal(check_game_folder(options_.game_dir, true), user_folder_, {});
-    if (!refusal.refused)
-        return refusal;
-    refusal.folder = options_.game_dir;
-    std::string sentence(
-        oa::data::languages::interface_text(
-            refusal.stray
-                ? "{file} in {folder} is not one of Total Annihilation's files. The Boneyards "
-                  "plays only Open Annihilation's own copy of the game: copy it from your own "
-                  "install or CD to enter."
-                : "{file} in {folder} does not match Total Annihilation's. The Boneyards plays "
-                  "only Open Annihilation's own copy of the game: copy it from your own install "
-                  "or CD to enter."
-        )
+    return stock_files_refusal(
+        check_game_folder(options_.game_dir, true), user_folder_, {}, options_.game_dir
     );
-    for (const auto& [token, value] :
-         {std::pair<std::string_view, std::string>{"{file}", refusal.file},
-          std::pair<std::string_view, std::string>{"{folder}", path_to_utf8(refusal.folder)}}) {
-        const std::size_t mark = sentence.find(token);
-        if (mark != std::string::npos)
-            sentence.replace(mark, token.size(), value);
-    }
-    refusal.stray = false;
-    refusal.sentence = std::move(sentence);
-    return refusal;
 }
 
 void Runtime::open_game_content_repair() {

@@ -158,6 +158,15 @@ struct WindowDensity {
     bool capture{};    ///< the run captures video
 };
 
+/// Identifies the first file preventing online play.
+struct GameFileProblem {
+    std::string file{};             ///< empty when the files passed
+    std::filesystem::path folder{}; ///< folder holding the file
+    bool stray{};                   ///< Remove… can take the archive away
+    bool external{};                ///< the installation is outside the managed copy
+    std::string sentence{};         ///< the reason in the player's language
+};
+
 /// Settings' Game Content, for a game that leaves its copied files to the
 /// shell. Every function takes `context` back first. They are set together.
 struct GameContentHooks {
@@ -182,6 +191,11 @@ struct GameContentHooks {
     ){};
     /// Stops a check and a copy and waits for both, as the dialog closes.
     void (*finish)(void* context){};
+    /// Checks the installation in play. Quiet runs check the managed copy
+    /// alone. Null when the shell provides no file check.
+    GameFileProblem (*entry_files)(
+        void* context, const std::filesystem::path& folder, bool quiet
+    ){};
 };
 
 /// Where a game stands this frame, for the shell's windows about a new
@@ -198,6 +212,34 @@ struct UpdateScene {
     void (*open_page)(void* game, const std::string& address){};
     /// Shows a folder in the system's file manager.
     void (*open_folder)(void* game, const std::filesystem::path& folder){};
+};
+
+/// What an expansion asks of the game's update centre.
+enum class EntryAction : uint8_t {
+    check,  ///< ask the feed, including on Try again
+    poll,   ///< read the answer or follow a download
+    update, ///< take the offer
+    cancel, ///< stop waiting or discard the download
+};
+
+/// How far the update has taken the entry.
+enum class EntryResult : uint8_t {
+    waiting,         ///< waiting for the feed
+    current,         ///< the game can go on
+    offer,           ///< Update or Cancel
+    failed,          ///< Try again or Cancel
+    downloading,     ///< the player can still cancel
+    download_failed, ///< tell the player why and stay out
+    page,            ///< the release's page opened
+    restarting,      ///< install and start again
+    cancelled,       ///< stay on the menu
+};
+
+/// The update centre's answer for an expansion's own questions.
+struct EntryUpdate {
+    EntryResult result{};
+    std::string text{};  ///< offered version, progress line or download failure
+    int32_t percent{-1}; ///< whole percent, or -1 when unknown
 };
 
 /// A new release, from the check to the install and the way back, for a game
@@ -223,6 +265,8 @@ struct UpdateHooks {
     bool (*focus_pill)(void* context, bool on){};
     /// Opens the update centre, as a press on the pill does.
     void (*press_pill)(void* context){};
+    /// Drives a check the game asks about itself. Null cannot check.
+    EntryUpdate (*entry)(void* context, EntryAction action){};
 };
 
 /// What the shell supplies for the duration of one game.
@@ -276,6 +320,9 @@ struct SwitchHooks {
     void (*bind_options)(void*, oa::ui::settings::GameOptions){};
     /// True once the game has supplied its options.
     bool game_controls{};
+    /// Starts the same game again with the newly stored mod choice. Null
+    /// when a change cannot take effect during this run.
+    void (*restart)(void*, const std::filesystem::path& folder){};
     /// Handles a package action. Play now and Switch off run at once.
     /// Uninstall runs only after the question's Uninstall button: the menu
     /// asks first. `reload` asks the Library to be read again.
