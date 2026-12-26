@@ -244,9 +244,12 @@ def fixed_games(command, scratch, arguments, battle=(None, None), computers=(), 
                 game.wait()
 
 
-def play(command, scratch, arguments, battle=(None, None), computers=(), room=(None, None), pair=0, *, guests=1):
+def play(command, scratch, arguments, battle=(None, None), computers=(), room=(None, None), pair=0, *,
+         guests=1, on_start=None):
     """Plays a fixed-step battle to its end and returns the games' output and log paths."""
     with fixed_games(command, scratch, arguments, battle, computers, room, pair, guests=guests) as (games, logs):
+        if on_start:
+            on_start(games, logs)
         try:
             statuses = [game.wait(timeout=600) for game in games]
         except subprocess.TimeoutExpired:

@@ -374,7 +374,7 @@ struct LanRoom::Room : MatchState {
     std::string problem{};
     uint32_t began{};
     uint32_t load_stamp{};
-    std::chrono::steady_clock::time_point next_load_pass{};
+    std::chrono::duration<double> next_load_pass{};
     std::optional<uint32_t> room_pinged{}; ///< when the open room last measured the way
     const media::video::DisplayTables* load_display{};
     media::video::ClockHooks load_clock{};
@@ -4079,11 +4079,23 @@ bool LanRoom::poll_load(void* owner, uint32_t (*send)(void*)) {
         r.stage = LanStage::loading;
         r.began = sock::host_now_ms(&r.socket);
     }
-    // The loader does mission work between passes. Count that work towards
-    // the pause, and keep servicing a map transfer without a pause.
-    if (!first && !records::net_any_file_slot_pending(r.files.slots))
-        std::this_thread::sleep_until(r.next_load_pass);
-    if (stage() != LanStage::loading || r.expired() || !r.take_frame()) {
+    // Mission work can continue until the next pass. Only the final wait
+    // for acknowledgements sleeps, and a map transfer always gets service.
+    const auto& hooks = r.match.hooks;
+    const auto now = [&] { return std::chrono::duration<double>(hooks.seconds(hooks.context)); };
+    if (stage() != LanStage::loading || r.failed) {
+        r.failed = true;
+        return false;
+    }
+    if (!first && !records::net_any_file_slot_pending(r.files.slots)) {
+        const auto remaining = r.next_load_pass - now();
+        if (remaining > remaining.zero()) {
+            if (!(g.loaded_gate & OA_KINGDOMS_LOADED_GATE_BIT))
+                return true;
+            std::this_thread::sleep_for(remaining);
+        }
+    }
+    if (r.expired() || !r.take_frame()) {
         r.failed = true;
         return false;
     }
@@ -4140,7 +4152,9 @@ bool LanRoom::poll_load(void* owner, uint32_t (*send)(void*)) {
         r.out << '\n';
     }
     constexpr auto load_pause = std::chrono::milliseconds(200);
-    r.next_load_pass = std::chrono::steady_clock::now() + load_pause;
+    r.next_load_pass = now() + load_pause;
+    if (first)
+        r.out << "Kingdoms loading mission" << std::endl;
     return true;
 }
 

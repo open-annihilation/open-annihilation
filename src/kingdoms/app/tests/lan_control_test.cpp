@@ -1657,9 +1657,11 @@ void test_loopback_map_download_over_wire() {
     video::DisplayTables hdisp{}, gdisp{};
     video::Countdowns htimers{}, gtimers{};
     video::video_set_time_scale(hdisp, 30, htimers, {.seconds = running_clock});
-    video::video_set_time_scale(gdisp, 30, gtimers, {.seconds = running_clock});
+    ClockBox clock{};
+    const video::ClockHooks guest_clock{.context = &clock, .seconds = read_clock};
+    video::video_set_time_scale(gdisp, 30, gtimers, guest_clock);
     host.bind_load_clock(hdisp, {.seconds = running_clock});
-    guest.bind_load_clock(gdisp, {.seconds = running_clock});
+    guest.bind_load_clock(gdisp, guest_clock);
     host.bind_transfer_store(nullptr, host_dir);
     guest.bind_transfer_store(nullptr, guest_dir);
     app::LoadProbe::prepare_mission(host);
@@ -1709,6 +1711,24 @@ void test_loopback_map_download_over_wire() {
     OA_CHECK(got == map_bytes);
     std::filesystem::remove_all(temp_root, ec);
     std::puts("loopback 2-room 0x2E download: 1500 bytes received over wire onto disk");
+
+    // The download ran even with the guest's clock held still. Now an
+    // early poll must defer the departure until the next loading pass.
+    OA_CHECK(guest.stage() == app::LanStage::loading);
+    host.leave();
+    OA_CHECK(guest.poll_load(&guest, nullptr));
+    OA_CHECK(guest.host_id() != -1);
+    const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (guest.host_id() != -1 && std::chrono::steady_clock::now() < limit) {
+        clock.seconds += 1.0;
+        if (!guest.poll_load(&guest, nullptr))
+            break;
+    }
+    OA_CHECK(guest.host_id() == -1);
+    OA_CHECK(
+        nodes[1]->log.str().find("The other Kingdoms player left the game.") != std::string::npos
+    );
+    std::puts("loopback: host left during loading, guest notified and wait ended");
 }
 
 /// A machine whose last loading records are held up on the stream already gets the other

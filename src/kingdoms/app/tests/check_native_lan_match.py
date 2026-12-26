@@ -44,10 +44,12 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
+import time
 
-from kingdoms_lan import DRIVERS, SEAT, fail, native_offline, play
+from kingdoms_lan import DRIVERS, SEAT, fail, native_offline, play, text_of
 
 LOADED = re.compile(r"^Kingdoms loaded (\d+) (\d+) starts (\d+) (\d+)$", re.M)
 ATTACK = re.compile(r"^ATTACK slot (\d+) \S+ target slot (\d+)$", re.M)
@@ -65,6 +67,21 @@ PLAYER = re.compile(r"^Kingdoms seat 1 (.+) id \d+ host ", re.M)
 LOADING = re.compile(r"^Loading screen players: (.+) (\d+)%$", re.M)
 PROGRESS = 3  # bytes of a loading progress record
 CLOCK = 9  # bytes of a clock record
+
+
+def hold_loaders(games, logs):
+    """Hold each game after its opening pass so even a fast load spans a progress sample."""
+    deadline = time.monotonic() + 120
+    for game, path in zip(games, logs):
+        while "Kingdoms loading mission" not in text_of(path):
+            if game.poll() is not None or time.monotonic() > deadline:
+                fail("a game did not start loading the mission", logs)
+            time.sleep(0.01)
+        game.send_signal(signal.SIGSTOP)
+    # The display samples every 60 ticks at 30 ticks per second.
+    time.sleep(2.1)
+    for game in games:
+        game.send_signal(signal.SIGCONT)
 
 
 def updates_at(frames, tick):
@@ -140,6 +157,7 @@ def main():
     if args.fight and args.ticks <= ATTACK_TICK:
         sys.exit(f"--fight needs --ticks past the attack tick, {ATTACK_TICK}")
     shutil.rmtree(args.scratch, ignore_errors=True)
+    can_hold = hasattr(signal, "SIGSTOP")
     texts, logs = play(
         command,
         args.scratch,
@@ -148,6 +166,7 @@ def main():
             "--trace-digest", str(folder / f"{name}.trace"),
             *(["--net-record", str(folder / "match.tkd")] if args.record else []),
         ],
+        on_start=hold_loaders if can_hold else None,
     )  # fmt: skip
     for text in texts:
         ran = TICKS.findall(text)
@@ -169,7 +188,8 @@ def main():
         if not other or not rows or any(player != other[1] for player, _ in rows):
             fail(f"the {name} did not show the other player while loading: {rows}", logs)
         shown = [int(percent) for _, percent in rows]
-        if shown[0] != 0 or not any(0 < value < 100 and value in sent for value in shown):
+        intermediate = {value for value in sent if 0 < value < 100}
+        if shown[0] != 0 or ((can_hold or intermediate) and intermediate.isdisjoint(shown)):
             fail(f"the {name} showed {shown} while the other player sent {sent}", logs)
         if "Loading screen: 0% to 100%," not in text:
             fail(f"the {name}'s own loading bar did not run from zero to completion", logs)

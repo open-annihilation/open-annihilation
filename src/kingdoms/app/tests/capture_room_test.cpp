@@ -885,6 +885,9 @@ void drive_side(const Filed& filed, bool hosting) {
     }
     OA_CHECK(saw_opening);
     keep_batch(sent, std::move(opening));
+    // Another mission step at the same instant must not repeat the name finish.
+    OA_CHECK(room.poll_load(&room, send_loaded));
+    OA_CHECK(app::LoadProbe::take_sent(room).empty());
     for (std::size_t index = 1; index < recorded_loads.size(); ++index) {
         const auto& recorded = recorded_loads[index];
         if (recorded.size() < 2) {
@@ -987,6 +990,7 @@ void drive_side(const Filed& filed, bool hosting) {
         if (!filed.host_sent[roster].empty()) {
             app::LoadProbe::game(room).loaded_gate = 0;
             app::LoadProbe::feed(room, filed.host_sent[roster][0]);
+            clock.seconds += 1.0;
             OA_CHECK(room.poll_load(&room, send_loaded));
             const auto acks = of_type(app::LoadProbe::take_sent(room), roster_ack);
             OA_CHECK(!acks.empty());
