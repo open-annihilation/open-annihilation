@@ -55,8 +55,9 @@ one the step selects.
     names under `steamapps/common` (a name with a separator is refused).
     Without an app number the search checks the direct children of
     `steamapps/common` and `steamapps/compatdata/<number>/pfx/drive_c/GOG Games`
-    for the marker files. It skips links to game folders and stops at the
-    candidate limit. Kingdoms uses this search with `data.hpi` and `maps.hpi`.
+    for the marker files. It follows a link to a game folder, so a game moved
+    to another drive is found, and stops at the candidate limit. Kingdoms uses
+    this search with `data.hpi` and `maps.hpi`.
   - each GOG folder: a child holding a `goggame-<id>.info` record (a leading
     dot and any case are accepted) of the descriptor's product, or of any
     product when the descriptor names none. A record that states a different

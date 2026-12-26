@@ -133,7 +133,7 @@ std::optional<std::string> read_bounded(const fs::path& file, std::size_t limit)
 struct FolderListing {
     bool readable{};                    ///< the folder could be listed
     bool holds_archive{};               ///< it holds every marker file, each as its own file
-    std::vector<fs::path> subfolders{}; ///< its folders that are not links, in name order
+    std::vector<fs::path> subfolders{}; ///< the folders asked for, in name order
 };
 
 /// Lists a folder, at most prefix_entries_limit entries.
@@ -144,9 +144,13 @@ struct FolderListing {
 /// @param folder the folder
 /// @param with_subfolders keep its folders too
 /// @param markers the files the folder must hold, matched without regard to case
+/// @param with_links keep links to folders among its folders
 /// @return what it holds
 FolderListing list_folder(
-    const fs::path& folder, bool with_subfolders, std::span<const std::string_view> markers
+    const fs::path& folder,
+    bool with_subfolders,
+    std::span<const std::string_view> markers,
+    bool with_links = false
 ) {
     FolderListing listing;
     std::error_code error;
@@ -169,8 +173,8 @@ FolderListing list_folder(
                 }
             }
         }
-        if (with_subfolders && !entry->is_symlink(kind_error) && entry->is_directory(kind_error) &&
-            !kind_error)
+        if (with_subfolders && (with_links || !entry->is_symlink(kind_error)) &&
+            entry->is_directory(kind_error) && !kind_error)
             listing.subfolders.push_back(entry->path());
     }
     listing.holds_archive = !markers.empty();
@@ -496,12 +500,13 @@ class Search {
     std::vector<Candidate> found_{};              ///< the folders found
 };
 
-/// Checks the immediate children of a Steam games folder by their marker files.
+/// Checks the immediate children of a Steam games folder by their marker files. A game moved
+/// to another drive and linked back is found too, as one with a manifest is.
 ///
 /// @param[in,out] search the search
 /// @param parent the folder holding the games
 void offer_steam_games(Search& search, const fs::path& parent) {
-    for (const fs::path& game : list_folder(parent, true, {}).subfolders) {
+    for (const fs::path& game : list_folder(parent, true, {}, true).subfolders) {
         if (search.full())
             return;
         search.offer(game, Source::steam);

@@ -408,6 +408,16 @@ void check_search(const fs::path& temporary) {
         OA_CHECK(copies.front().source == installs::Source::steam);
         OA_CHECK(copies.front().removable);
     }
+    // A game the player moved to another drive and linked back into the library.
+    const fs::path moved = temporary / "moved" / "Kingdoms";
+    write_file(moved / "data.hpi", "HAPI");
+    write_file(moved / "maps.hpi", "HAPI");
+    fs::create_directory_symlink(moved, steam / "steamapps/common/Moved", link_error);
+    if (!link_error) {
+        const auto linked = installs::find_candidates(roots, {.marker_files = markers});
+        OA_CHECK(linked.size() == 2);
+        OA_CHECK(!linked.empty() && linked.front().folder == canonical_of(moved));
+    }
 
     // Heroic, native and Flatpak: another game's folder and a folder named twice.
     const fs::path heroic_game = home / "Games" / "Heroic" / "Total Annihilation";

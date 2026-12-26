@@ -176,11 +176,15 @@ not found.** Choose **Locate…** and select the folder containing both
 archives. Include the folder names below `steamapps` in your report,
 without sending any game files.
 
-If an older copy won't open, check that `data.hpi` is a version-2
-archive and that `maps.hpi` sits beside it. The `Maps` folder holds
-extra `.kmp` maps. A copy without `Music` can still play. For The Iron
-Plague, check that both `IPData.hpi` and `IPMissions.hpi` are present
-and version 2. Without them you can play the base game.
+Open Annihilation can't play some older copies. It leaves such a copy out of
+the setup's list, or marks it **Incomplete** in the Game files list. If you
+pick one with **Locate…**, it says "Choose a Kingdoms installation with a
+readable data.hpi." You need a newer copy of the game, such as GOG's.
+
+`maps.hpi` must sit beside `data.hpi` for the search to find a folder. The
+`Maps` folder holds extra `.kmp` maps. A copy without `Music` can still
+play. The Iron Plague needs both `IPData.hpi` and `IPMissions.hpi`. If one
+is missing or too old, you can still play the base game.
 
 ### Checking a Kingdoms copy
 
