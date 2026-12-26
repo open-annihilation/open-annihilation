@@ -89,6 +89,7 @@ struct Run {
     /// The mod folder and profile file the start handed to Kingdoms.
     fs::path mod_folder{};
     fs::path mod_file{};
+    bool mod_from_command_line{};
     std::string keys{};
     bool keys_reset{};
     fs::path capture_video{};
@@ -125,6 +126,7 @@ int play(const GameStartFacts& facts) {
     run.frames = facts.frame_limit;
     run.mod_folder = facts.mod_folder;
     run.mod_file = facts.mod_file;
+    run.mod_from_command_line = facts.mod_from_command_line;
     run.keys = facts.keys;
     run.keys_reset = facts.keys_reset;
     run.capture_video = facts.capture_video;
@@ -208,7 +210,7 @@ void explicit_start(const fs::path& root) {
     options.preferences_file.reset();
     run = {};
     OA_CHECK(start_named_game(options, games, {}, {}, choose) == 17);
-    OA_CHECK(run.mod_folder == options.mod_dir);
+    OA_CHECK(run.mod_folder == options.mod_dir && run.mod_from_command_line);
     OA_CHECK(run.mod_file == options.mod_file);
     const auto stored = root / "stored-mod";
     const auto file = root / "mods.conf";
@@ -221,6 +223,7 @@ void explicit_start(const fs::path& root) {
     run = {};
     OA_CHECK(start_named_game(options, games, {}, {}, choose) == 17);
     OA_CHECK(run.mod_folder == fs::absolute(stored).lexically_normal());
+    OA_CHECK(!run.mod_from_command_line);
     OA_CHECK(run.mod_file.empty());
     options.mod_dir = root / "layered";
     run = {};

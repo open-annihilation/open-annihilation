@@ -1870,6 +1870,21 @@ void a_change_of_mod_reloads_the_game() {
         OA_CHECK(shelf.calls == 2 && shelf.action == library::Action::switch_off);
         OA_CHECK(shelf.restarts == 2 && run.screens.switching());
     }
+    {
+        // --mod-dir would bring the same mod back, so Switch off is greyed.
+        app::Launch launch;
+        launch.mod_from_command_line = true;
+        Run run;
+        run.runtime.launch = &launch;
+        run.runtime.folder = shelf.files;
+        run.runtime.mod_folder = shelf.files / "Mods" / "ridge";
+        open(run);
+        const auto button = run.probe.control("library.action.switch-off");
+        OA_CHECK(button && !button->enabled);
+        (void)run.probe.press("library.action.switch-off");
+        OA_CHECK(!run.probe.control("prompt.switch"));
+        OA_CHECK(shelf.calls == 2 && shelf.restarts == 2 && !run.screens.switching());
+    }
     game_switch::set_switch_hooks({});
 }
 

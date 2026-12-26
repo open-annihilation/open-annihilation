@@ -76,6 +76,9 @@ struct GameStartFacts {
     /// preference. Empty when none. The running game mounts it over the game
     /// data before units, maps and menus are read.
     std::filesystem::path mod_folder{};
+    /// True when `--mod-dir` named that folder. It wins over the stored one at
+    /// every start of the run, so the Library cannot change the mod.
+    bool mod_from_command_line{false};
     /// Mutators named by `--mutator`, in the order given, as the player wrote
     /// them. Empty plays none.
     std::vector<std::string> mutators{};

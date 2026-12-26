@@ -20,7 +20,8 @@ the game exits 0 and its standard output:
 
 With --played the game plays the mod, and a brain made for that mod alone is
 installed too. That brain fits then, as does the brain made for both; what is
-made for the game without a mod is marked not compatible.
+made for the game without a mod is marked not compatible. Switch off asks
+nothing, because --mod-dir chose the mod for the whole run.
 
 The check also opens Graphics with a pack installed for each game and removes
 only the Kingdoms pack after confirmation.
@@ -229,8 +230,16 @@ def main(argv=None):
         return Shown("Library", run.stdout, picture.read_bytes())
 
     opened = show()
-    steps.append(opened.press("library.tab.graphics"))
     out = opened.report
+    if played:
+        # --mod-dir would bring the mod back, so Switch off must not ask.
+        for control in ("library.tab.mods", "library.row.tak-ridge", "library.action.switch-off"):
+            steps.append(opened.press(control))
+            opened = show()
+        if "library.action.switch-off" not in opened.controls or "prompt.switch" in opened.controls:
+            opened.fail("Switch off must do nothing while --mod-dir chose the mod")
+        del steps[1:]
+    steps.append(opened.press("library.tab.graphics"))
     missing = []
     for needle in ("library.tab.mods", "Library mods tak-ridge", "Library maps tak-ridge-maps"):
         if needle not in out:

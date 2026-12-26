@@ -61,6 +61,7 @@ std::optional<LocatedInstall> kingdoms_files(
 void set_kingdoms_mod(GameStartFacts& facts, const fs::path& mod_dir, const fs::path& mod_file) {
     facts.mod_file = mod_file;
     facts.mod_folder = mod_dir;
+    facts.mod_from_command_line = !mod_dir.empty();
     if (!mod_dir.empty())
         return;
     try {

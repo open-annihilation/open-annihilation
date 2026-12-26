@@ -1514,6 +1514,8 @@ oa::app::GameSurface OaScreens::Parts::game_surface() {
     game.library_facts = [](void* context, oa::app::LibraryFacts& facts) {
         facts.base_game = oa::data::mod_profile::kingdoms_base_game_id;
         facts.played = listed_mod(of(context).runtime);
+        const auto* launch = of(context).runtime.launch;
+        facts.mod_from_command_line = launch && launch->mod_from_command_line;
         // Every archive in the folder is mounted when the game starts, so an
         // expansion is a part of the game and not a choice.
         facts.content.fixed = true;
@@ -2112,6 +2114,7 @@ void OaScreens::Parts::read_library() {
     const auto request = game_switch::current_request();
     const oa::app::LibraryFacts facts = library_facts();
     inputs.content = facts.content;
+    inputs.mod_from_command_line = facts.mod_from_command_line;
     inputs.version_text = content::this_engine_text();
     if (const auto& updates = game_switch::switch_hooks().updates; updates.note != nullptr)
         if (const std::string note = updates.note(updates.context); !note.empty())
