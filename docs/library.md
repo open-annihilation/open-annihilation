@@ -1539,10 +1539,9 @@ A few things differ:
 - a download never takes the place of a copy that came from a file or from
   another registry. Its row says so; uninstall that copy, then try again;
 - the mod you are playing is not updated. Switch it off first;
-- **Add registry** and **Add mirror** are in Total Annihilation's Library.
-  Kingdoms has both commands too, and both games use the addresses you add.
-  In Kingdoms each mirror you added also has its own **Remove** beside its
-  address. That button leaves the registry and its other mirrors in place.
+- each mirror you added has its own **Remove** beside its address. That
+  button leaves the registry and its other mirrors in place. The registries
+  and mirrors you add in either game are used by both.
 
 Choose **More maps…** in a skirmish or network room to open **Maps**.
 Use **Get**, **Update** or **Uninstall** there. The full game reads packs
