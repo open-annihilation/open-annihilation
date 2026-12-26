@@ -1544,7 +1544,7 @@ class BrainPickerScreen final : public PickerScreen {
         using oa::ui::pad_controls::Action;
         if (menu_) {
             if (action == Action::back)
-                return LayerAnswer::close;
+                return key(kit::Key::escape, 0);
             if (action == Action::default_button)
                 return key(kit::Key::enter, 0);
             if (const auto pressed = focus_key(action))
@@ -1873,7 +1873,7 @@ LayerAnswer BrainPickerScreen::menu_pointer(
                             : kit::pointer_down(state, list_, at);
         const auto size = window_size(frame_);
         if (outcome.control == kit::no_control && !kit::contains({0, 0, size.x, size.y}, at))
-            return LayerAnswer::close;
+            return apply_menu({.kind = brains::BrainMenuAnswer::Kind::close});
     } else if (kind == ScreenInputKind::pointer_up && button == 1)
         outcome = kit::pointer_up(state, list_, at);
     if (outcome.result == kit::PointerResult::none)
@@ -1895,8 +1895,10 @@ LayerAnswer BrainPickerScreen::apply_menu(const brains::BrainMenuAnswer& answer)
     std::ignore = brains::set_every_seat(picker_, menu_->every);
     switch (answer.kind) {
     case Kind::close:
+        layer_.play_sound(oa::app::LayerSound::cancel);
         return LayerAnswer::close;
     case Kind::get_brains:
+        layer_.play_sound(oa::app::LayerSound::accept);
         ending_ = Ending::library;
         return LayerAnswer::close;
     case Kind::options:
@@ -1906,6 +1908,7 @@ LayerAnswer BrainPickerScreen::apply_menu(const brains::BrainMenuAnswer& answer)
         break;
     case Kind::choose:
         std::ignore = brains::select(picker_, answer.choice.brain);
+        layer_.play_sound(oa::app::LayerSound::accept);
         return hand();
     case Kind::level:
         std::ignore = brains::set_level(picker_, answer.choice.level);

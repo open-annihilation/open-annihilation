@@ -203,8 +203,11 @@ under them, so the maps pane keeps a row.
   bottom right where the tile is narrow. It opens the base game chooser
   over the Library. **Change…** is
   greyed during a game, while the command line named the choice for this
-  run, and while the command line chose the run's mod. Kingdoms' tile has
-  no **Change…**: the **Games** tab is where you change to another game.
+  run, and while the command line chose the run's mod. In Kingdoms it
+  lists the full game and the demo, and **Use this game** asks before it
+  switches. When the one you chose is not installed, the **Games** tab
+  opens instead. While the command line chose the game, Kingdoms' tile has
+  no **Change…**.
 - **EXPANSIONS**: one pill for each expansion of that base game. A pill
   that is on is filled. One that is copied and off is outlined, in the
   expansion's name. One that is not copied, and that a registry offers,
@@ -1539,6 +1542,10 @@ the Library puts them, and not those in the **Kingdoms** folder there. That
 folder holds saved games, recordings and any mods you place there yourself.
 Kingdoms' Settings lists those mods beside the ones the Library installed
 ([Kingdoms mods](mods/kingdoms.md)).
+
+The **Brains** button beside a computer player that your machine runs opens
+the [brain menu](playing-with-brains.md#a-computer-seats-brain), in a
+skirmish and in a network room.
 
 ## Which downloads ask first
 

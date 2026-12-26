@@ -75,7 +75,7 @@ SetupPickers& pickers_of(Runtime& runtime) {
 /// @param[out] seats the computer players that have a row
 void fill_seats(
     Runtime& runtime,
-    const LanRoom* network,
+    LanRoom* network,
     std::string_view fallback,
     std::vector<oa::app::SetupSeat>& seats
 ) {
@@ -85,7 +85,11 @@ void fill_seats(
             if (!network->computer(slot) || !network->own_seat(slot))
                 continue;
             seat.name = network->player_name(slot);
-            seat.choice = network->brain_choices[slot];
+            auto& choice = network->brain_choices[slot];
+            // A deliberate choice of the built-in player has a level. A new seat has none.
+            if (choice.brain.empty() && choice.level.empty())
+                choice.brain = fallback;
+            seat.choice = choice;
         } else {
             auto& battle = *runtime.setup_battle;
             if (!setup::computer_seat(battle, slot))
@@ -165,7 +169,7 @@ bool room_setup_shown(Runtime& runtime, oa::app::SetupShown& shown) {
             packages_folder(runtime) / std::string(oa::data::brain_library::brains_folder_name)
         );
         pickers.default_brain.clear();
-        if (room == BattleRoom::skirmish && runtime.preferences_file) {
+        if (runtime.preferences_file) {
             const auto values = oa::platform::preferences::load(*runtime.preferences_file);
             if (const auto* brain =
                     oa::app::content::installed_default_brain(values, pickers.installed)) {

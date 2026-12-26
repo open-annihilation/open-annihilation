@@ -90,6 +90,7 @@ FIRST_ON, FIRST_OFF = click(530, 170), click(504, 170)  # the first row's switch
 OTHER_ON = click(530, 220)  # the switch of the first row not played, under one that is
 USE_MUTATORS, CANCEL_MUTATORS = click(509, 377), click(435, 377)
 DOWN, RIGHT = lan.key((81, 0x40000051)), lan.key((79, 0x4000004F))
+UP = lan.key((82, 0x40000052))
 ENTER, ESCAPE = lan.key((40, 13)), lan.key((41, 27))
 BRAIN_DETAILS = click(372, 384)
 SECOND_LEVEL, HOLD_ON = click(175, 205), click(114, 257)
@@ -203,6 +204,21 @@ def seat_levels(command, folder):
     return ""
 
 
+def default_in_network(command, folder):
+    """The default brain plays a new computer of a network room, but not one given the built-in player."""
+    steps = lan.live_steps(True, ready=600)
+    moves = [click(*lan.COMPUTER_ROWS["join"]), click(*lan.COMPUTER_ROWS["host"]),
+             click(32, 137), UP, ENTER]  # fmt: skip
+    steps.update({300 + 4 * at: move for at, move in enumerate(moves)})
+    problem, host, _guest = room(command, folder, 4, steps, ("Kingdoms host listening",), brain=True,
+                                 options='"open-annihilation.brain.default" "ridge-walker"\n')
+    problem = problem or lacks(host, "Room brain 4 builtin",
+                               "brain match: seat 3 ridge-walker 1.0 level patrol")
+    if not problem and "brain match: seat 4 ridge-walker" in host:
+        return "the default brain took the seat given the built-in player"
+    return problem
+
+
 def button_shows(command, folder):
     """The room's picture differs under the brain button, and only a brain puts one there."""
     pictures = []
@@ -258,7 +274,7 @@ def wait_for(found, seconds, processes):
     return False
 
 
-def room(command, folder, number, steps, opened, *, brain=False):
+def room(command, folder, number, steps, opened, *, brain=False, options=""):
     """Plays a host and a guest until both matches are on; the problem and the two logs.
 
     steps are the host's by frame, and opened are the lines of its log the
@@ -276,6 +292,7 @@ def room(command, folder, number, steps, opened, *, brain=False):
                 [*command, "--user-folder", str(folder / f"{name}-user")], folder / name, name,
                 buttons, [], {**lan.DRIVERS, "OA_KINGDOMS_BIND_ADDRESS": address,
                               "OA_KINGDOMS_JOIN_ADDRESS": host_address}, frames=MANY_FRAMES,
+                options=options if name == "host" else "",
             )  # fmt: skip
             games.append((process, log, path))
             if name == "host" and not wait_for(
@@ -350,7 +367,7 @@ def main():
     if not command:
         sys.exit("give the game after --")
     shutil.rmtree(args.scratch, ignore_errors=True)
-    checks = (picks, cancels, seat_levels, button_shows, speaks, set_before, set_after)
+    checks = (picks, cancels, seat_levels, default_in_network, button_shows, speaks, set_before, set_after)
     # Only Linux gives each game an address of its own.
     with ThreadPoolExecutor(len(checks) if sys.platform.startswith("linux") else 1) as pool:
         runs = []

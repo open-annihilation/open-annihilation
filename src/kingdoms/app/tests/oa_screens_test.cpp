@@ -298,6 +298,8 @@ void choose_the_other_edition() {
             OA_CHECK(run.probe.press("library.active.change"));
             OA_CHECK(run.probe.press(other));
             OA_CHECK(run.probe.press("library.base.use"));
+            OA_CHECK(run.marked("game-switch.cancel") && !run.screens.switching());
+            OA_CHECK(run.probe.press("game-switch.play"));
             OA_CHECK(run.screens.switching());
         }
     }

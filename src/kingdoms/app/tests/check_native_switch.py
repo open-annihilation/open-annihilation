@@ -192,7 +192,7 @@ def choose_demo(game, archive, size):
                    XDG_CONFIG_HOME=str(root / "config"), SDL_VIDEO_DRIVER="dummy",
                    SDL_AUDIO_DRIVER="dummy", OA_NOTE_LIBRARY="1")
         for control in ("library.tab.active", "library.active.change", "library.base.kingdoms-demo",
-                        "library.base.use", None):
+                        "library.base.use", "game-switch.play", None):
             prefs.write_text(native_offline.preferences_text() +
                              '"open-annihilation.last-game" "kingdoms"\n', encoding="utf-8")
             script.write_text(json.dumps({"steps": [
