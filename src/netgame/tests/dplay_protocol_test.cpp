@@ -44,7 +44,30 @@ struct Node {
     /// near_source instead of source; null for none.
     const Node* near{};
     Address near_source{};
+    /// Where a machine that advertises its router's address and port listens
+    /// on its own network; port 0 for a machine found by its ports alone.
+    Address listens_stream{};
+    Address listens_datagram{};
 };
+
+bool same_endpoint(const Address& a, const Address& b) {
+    return std::memcmp(a.ip, b.ip, sizeof a.ip) == 0 && a.port == b.port;
+}
+
+/// Tells whether a message to an endpoint reaches a machine.
+///
+/// @param node The machine.
+/// @param to Endpoint the message goes to.
+/// @param stream True for a stream message, false for a datagram.
+/// @return True when it does.
+bool reached_at(const Node& node, const Address& to, bool stream) {
+    const EngineConfig& config = node.engine.config;
+    const Address& advertised = stream ? config.stream : config.datagram;
+    const Address& listens = stream ? node.listens_stream : node.listens_datagram;
+    if (listens.port == 0)
+        return advertised.port == to.port;
+    return same_endpoint(listens, to) || same_endpoint(advertised, to);
+}
 
 /// Returns the address a machine's messages arrive from at another.
 ///
@@ -63,6 +86,7 @@ struct Wire {
         Address from;
         bool stream = false;
         Bytes bytes;
+        Address dest{}; ///< endpoint it was sent to
     };
 
     std::vector<Packet> in_flight;
@@ -75,17 +99,9 @@ struct IoContext {
     Node* self = nullptr;
 };
 
-/// A host that listens on 10.0.0.1:2300 and advertises its router's address and port; null for none.
-Node* g_routed_host = nullptr;
-
 Node* node_for(const Address& to, bool stream) {
-    if (g_routed_host != nullptr && stream && to.port == 2300 && to.ip[0] == 10)
-        return g_routed_host;
-    if (g_routed_host != nullptr && to.port != 2301)
-        return nullptr;
     for (Node* n : g_wire->nodes)
-        if (n != nullptr &&
-            (stream ? n->engine.config.stream.port : n->engine.config.datagram.port) == to.port)
+        if (n != nullptr && reached_at(*n, to, stream))
             return n;
     return nullptr;
 }
@@ -96,7 +112,7 @@ bool mem_send_stream(void* context, const Address& to, const uint8_t* bytes, std
     if (target == nullptr)
         return false;
     g_wire->in_flight.push_back(
-        {target, source_toward(*self, target), true, Bytes(bytes, bytes + size)}
+        {target, source_toward(*self, target), true, Bytes(bytes, bytes + size), to}
     );
     g_wire->sent.push_back(g_wire->in_flight.back());
     return true;
@@ -104,12 +120,12 @@ bool mem_send_stream(void* context, const Address& to, const uint8_t* bytes, std
 
 bool mem_send_datagram(void* context, const Address& to, const uint8_t* bytes, std::size_t size) {
     Node* self = static_cast<Node*>(context);
-    g_wire->sent.push_back({nullptr, self->source, false, Bytes(bytes, bytes + size)});
+    g_wire->sent.push_back({nullptr, self->source, false, Bytes(bytes, bytes + size), to});
     for (Node* n : g_wire->nodes)
         if (n != nullptr && n != self &&
-            (n->engine.config.enum_port == to.port || n->engine.config.datagram.port == to.port))
+            (n->engine.config.enum_port == to.port || reached_at(*n, to, false)))
             g_wire->in_flight.push_back(
-                {n, source_toward(*self, n), false, Bytes(bytes, bytes + size)}
+                {n, source_toward(*self, n), false, Bytes(bytes, bytes + size), to}
             );
     return true;
 }
@@ -2049,66 +2065,386 @@ void a_machine_that_moves_is_heard_after_a_silence() {
     g_wire = nullptr;
 }
 
-/// A host that advertises its router's address and port is joined at its own from the same network.
+// ---- machines that advertise their router ----
+
+constexpr Address router_stream{{203, 0, 113, 5}, 21193};
+constexpr Address router_datagram{{203, 0, 113, 5}, 21194};
+
+/// Makes a machine that listens on ports 2300 and 2350 of its own network and advertises its router.
+///
+/// @param last_octet Last number of its own address, 10.0.0.x.
+/// @param stream Stream endpoint it advertises.
+/// @param datagram Datagram endpoint it advertises.
+/// @param seed Engine seed.
+/// @return The machine.
+std::unique_ptr<Node> make_routed_node(
+    uint8_t last_octet, const Address& stream, const Address& datagram, uint32_t seed
+) {
+    auto n = make_node(last_octet, stream.port, seed);
+    n->engine.config.stream = stream;
+    n->engine.config.datagram = datagram;
+    n->listens_stream = Address{{10, 0, 0, last_octet}, 2300};
+    n->listens_datagram = Address{{10, 0, 0, last_octet}, 2350};
+    return n;
+}
+
+/// Tells where a machine places another one: what it tells others, and where it sends.
+///
+/// @param e Engine holding the players.
+/// @param id The other machine's system player.
+/// @param advertised_stream Stream endpoint expected in its entry.
+/// @param advertised_datagram Datagram endpoint expected in its entry.
+/// @param stream Endpoint streams are expected to go to.
+/// @param datagram Endpoint datagrams are expected to go to.
+/// @return True when all four match.
+bool places(
+    const Engine& e,
+    uint32_t id,
+    const Address& advertised_stream,
+    const Address& advertised_datagram,
+    const Address& stream,
+    const Address& datagram
+) {
+    const EnginePlayer* p = engine_find_player(&e, id);
+    return p != nullptr && same_endpoint(p->info.stream, advertised_stream) &&
+           same_endpoint(p->info.datagram, advertised_datagram) &&
+           same_endpoint(p->stream_route, stream) && same_endpoint(p->datagram_route, datagram);
+}
+
+// A host that advertises its router's address and port is joined at its own
+// from the same network, and at the router's from outside. Another machine
+// it lists stays where the list says.
 void a_host_behind_the_same_router_is_joined_at_its_own_port() {
     current_test = "a_host_behind_the_same_router_is_joined_at_its_own_port";
     Wire wire;
     g_wire = &wire;
-    auto host = make_node(1, 2300, 7);
+    auto host = make_routed_node(1, router_stream, router_datagram, 7);
     auto client = make_node(2, 2301, 9);
+    auto other = make_node(4, 21195, 11);
     wire.nodes[0] = host.get();
     wire.nodes[1] = client.get();
-    client->engine.io.local_address = mem_local_address;
-
-    SessionDesc desc{};
-    std::memcpy(desc.application_guid, application_guid, 16);
-    desc.max_players = 4;
-    CHECK(engine_host(&host->engine, desc, "Game", "", 0) == result::ok);
-    uint32_t host_player = 0;
-    CHECK(engine_create_player(&host->engine, "h", "h", nullptr, 0, 0, &host_player) == result::ok);
-    // The host listens on 2300 and 2350, and says 203.0.113.5:21193.
-    const uint8_t router[4] = {203, 0, 113, 5};
-    std::memcpy(host->engine.config.stream.ip, router, 4);
-    host->engine.config.stream.port = 21193;
+    wire.nodes[3] = other.get();
+    uint32_t host_player = 0, client_player = 0, other_system = 0;
+    CHECK(host_with_player(host.get(), session_flag::migrate_host, &host_player));
+    // 3.1c lists itself under the address its headers carry.
     for (auto& p : host->engine.players)
         if (p.used && p.info.has_addresses) {
-            std::memcpy(p.info.stream.ip, router, 4);
-            std::memcpy(p.info.datagram.ip, router, 4);
-            p.info.stream.port = 21193;
-            p.info.datagram.port = 21194;
+            p.info.stream = router_stream;
+            p.info.datagram = router_datagram;
         }
-    g_routed_host = host.get();
+    // Another machine behind that router, which the host hears through it.
+    const Address other_stream{{203, 0, 113, 5}, 21195};
+    const Address other_datagram{{203, 0, 113, 5}, 21196};
+    other->source = Address{{203, 0, 113, 5}, 0};
+    other->engine.config.stream = other_stream;
+    other->engine.config.datagram = other_datagram;
+    CHECK(request_id(host.get(), other.get(), system_request, 0, &other_system) == result::ok);
+    request_admission(host.get(), other.get(), other_system, 0);
 
-    Guid app{};
-    std::memcpy(app.bytes, application_guid, 16);
-    const uint8_t host_ip[4] = {10, 0, 0, 1};
-    CHECK(engine_enum_sessions(&client->engine, app, host_ip, 0) == result::ok);
-    deliver_all(0);
+    CHECK(join_with_player(client.get(), &client_player));
     CHECK(client->engine.session_count == 1);
-    const Address& at = client->engine.sessions[0].host;
-    CHECK(at.ip[0] == 10 && at.ip[3] == 1 && at.port == 2300);
-    CHECK(
-        engine_join(&client->engine, client->engine.sessions[0].instance, nullptr, 0) == result::ok
-    );
+    CHECK(same_endpoint(client->engine.sessions[0].host, host->listens_stream));
+    CHECK(same_endpoint(client->engine.name_server, host->listens_stream));
+    CHECK(places(
+        client->engine,
+        host->engine.system_id,
+        router_stream,
+        router_datagram,
+        host->listens_stream,
+        host->listens_datagram
+    ));
+    CHECK(places(
+        client->engine, other_system, other_stream, other_datagram, other_stream, other_datagram
+    ));
+    for (uint32_t flags : {0u, send_guaranteed})
+        CHECK(say(client.get(), client_player, flags));
     deliver_all(0);
-    CHECK(engine_join_status(&client->engine) == result::ok);
-    const EnginePlayer* server = engine_find_player(&client->engine, client->engine.name_server_id);
-    CHECK(server != nullptr);
-    if (server != nullptr) {
-        CHECK(server->info.stream.ip[0] == 10 && server->info.stream.port == 2300);
-        CHECK(server->info.datagram.ip[0] == 10 && server->info.datagram.port == 2350);
-    }
+    CHECK(heard_data(&host->engine, client_player) == 2);
 
     // Heard from the Internet, the router's port is the one to answer.
     host->source = Address{{203, 0, 113, 5}, 0};
-    auto outsider = make_node(3, 2301, 13);
-    wire.nodes[1] = outsider.get();
-    CHECK(engine_enum_sessions(&outsider->engine, app, router, 0) == result::ok);
+    auto outsider = make_node(3, 2303, 13);
+    wire.nodes[2] = outsider.get();
+    CHECK(
+        engine_enum_sessions(&outsider->engine, game_application(), router_stream.ip, 0) ==
+        result::ok
+    );
     deliver_all(0);
     CHECK(outsider->engine.session_count == 1);
-    CHECK(outsider->engine.sessions[0].host.ip[0] == 203);
-    CHECK(outsider->engine.sessions[0].host.port == 21193);
-    g_routed_host = nullptr;
+    CHECK(same_endpoint(outsider->engine.sessions[0].host, router_stream));
+    g_wire = nullptr;
+}
+
+// A host sends to a joiner on its own network there, and tells players on
+// the Internet, whether they came before or after, what the joiner
+// advertises: a port its router forwards unchanged, or one the router chose.
+void a_joiner_behind_the_hosts_router_is_listed_as_it_advertises() {
+    current_test = "a_joiner_behind_the_hosts_router_is_listed_as_it_advertises";
+    for (const uint16_t port : {uint16_t{2300}, uint16_t{21193}}) {
+        const Address stream{{203, 0, 113, 5}, port};
+        const Address datagram{
+            {203, 0, 113, 5}, static_cast<uint16_t>(port == 2300 ? 2350 : port + 1)
+        };
+        Wire wire;
+        g_wire = &wire;
+        auto host = make_node(1, 2302, 151);
+        auto near = make_routed_node(2, stream, datagram, 153);
+        auto before = make_node(3, 2303, 155);
+        auto after = make_node(4, 2304, 157);
+        before->source = Address{{198, 51, 100, 7}, 0};
+        after->source = Address{{198, 51, 100, 8}, 0};
+        wire.nodes[0] = host.get();
+        wire.nodes[1] = near.get();
+        wire.nodes[2] = before.get();
+        wire.nodes[3] = after.get();
+        uint32_t host_player = 0, before_player = 0, after_player = 0, id = 0;
+        CHECK(host_with_player(host.get(), session_flag::migrate_host, &host_player));
+        CHECK(join_with_player(before.get(), &before_player));
+
+        CHECK(request_id(host.get(), near.get(), system_request, 0, &id) == result::ok);
+        CHECK(same_endpoint(wire.sent.back().dest, near->listens_stream));
+        const Bytes admission = built([&](uint8_t* out, std::size_t cap) {
+            PlayerInfo player{};
+            player.id = id;
+            player.system_id = id;
+            player.flags = player_flag::system_player;
+            player.has_addresses = true;
+            player.stream = stream;
+            player.datagram = datagram;
+            return encode_player_message(
+                stream,
+                command::add_forward_request,
+                0,
+                player,
+                "",
+                host->engine.desc.reserved[0],
+                out,
+                cap
+            );
+        });
+        feed(host.get(), near->source, true, admission);
+        CHECK(count_sent(command::super_enum_players_reply, near.get()) == 1);
+        CHECK(same_endpoint(wire.sent.back().dest, near->listens_stream));
+        deliver_all(0);
+        CHECK(
+            places(host->engine, id, stream, datagram, near->listens_stream, near->listens_datagram)
+        );
+        CHECK(places(before->engine, id, stream, datagram, stream, datagram));
+        CHECK(join_with_player(after.get(), &after_player));
+        CHECK(places(after->engine, id, stream, datagram, stream, datagram));
+
+        // The host reaches the joiner on the local network, both ways of
+        // sending, and what the joiner sends counts as hearing from it.
+        for (const bool guaranteed : {false, true}) {
+            wire.sent.clear();
+            CHECK(say(host.get(), host_player, guaranteed ? send_guaranteed : 0));
+            const Address& expected = guaranteed ? near->listens_stream : near->listens_datagram;
+            CHECK(std::count_if(wire.sent.begin(), wire.sent.end(), [&](const auto& packet) {
+                      return same_endpoint(packet.dest, expected);
+                  }) == 1);
+            for (const auto& packet : wire.sent)
+                CHECK(!same_endpoint(packet.dest, guaranteed ? stream : datagram));
+        }
+        const uint32_t chatter = engine_find_player(&host->engine, id)->chatter_count;
+        feed(host.get(), near->source, true, built([&](uint8_t* out, std::size_t cap) {
+                 return encode_ping(stream, command::ping_reply, id, 0, out, cap);
+             }));
+        CHECK(engine_find_player(&host->engine, id)->chatter_count == chatter + 1);
+        g_wire = nullptr;
+    }
+}
+
+// Only a sender's own entry, in a message from a private address whose
+// header names a public one, is reached at the address it came from. A port
+// a machine can listen on is kept, any other gives way to the first of its
+// range.
+void an_announced_machine_is_reached_where_its_message_came_from() {
+    current_test = "an_announced_machine_is_reached_where_its_message_came_from";
+
+    struct Case {
+        Address source;
+        Address header;
+        Address stream; ///< the entry's endpoints
+        Address datagram;
+        Address stream_route; ///< port 0 for the entry's own endpoints
+        Address datagram_route;
+    };
+
+    constexpr Address none{};
+    constexpr Address lan{{10, 0, 0, 1}, 0};
+    constexpr Address lan_stream{{10, 0, 0, 1}, 2300};
+    constexpr Address lan_datagram{{10, 0, 0, 1}, 2350};
+    const auto at = [](uint8_t a, uint8_t b, uint8_t c, uint8_t d, uint16_t port) {
+        return Address{{a, b, c, d}, port};
+    };
+    const auto from = [&](uint8_t a, uint8_t b, bool local) {
+        return Case{
+            at(a, b, 1, 20, 0),
+            router_stream,
+            router_stream,
+            router_datagram,
+            local ? at(a, b, 1, 20, 2300) : none,
+            local ? at(a, b, 1, 20, 2350) : none
+        };
+    };
+    const Case cases[] = {
+        {lan, router_stream, router_stream, router_datagram, lan_stream, lan_datagram},
+        // Ports in their ranges are kept, up to the last; the next is not.
+        {lan,
+         at(203, 0, 113, 5, 2305),
+         at(203, 0, 113, 5, 2305),
+         at(203, 0, 113, 5, 2355),
+         at(10, 0, 0, 1, 2305),
+         at(10, 0, 0, 1, 2355)},
+        {lan,
+         at(203, 0, 113, 5, 2400),
+         at(203, 0, 113, 5, 2400),
+         at(203, 0, 113, 5, 2400),
+         at(10, 0, 0, 1, 2400),
+         at(10, 0, 0, 1, 2400)},
+        {lan,
+         at(203, 0, 113, 5, 2401),
+         at(203, 0, 113, 5, 2401),
+         at(203, 0, 113, 5, 2401),
+         lan_stream,
+         lan_datagram},
+        // A stream port is no datagram port.
+        {lan,
+         at(203, 0, 113, 5, 2310),
+         at(203, 0, 113, 5, 2310),
+         at(203, 0, 113, 5, 2311),
+         at(10, 0, 0, 1, 2310),
+         lan_datagram},
+        // Another machine's entry: another port of the router, another address.
+        {lan, router_stream, at(203, 0, 113, 5, 21195), at(203, 0, 113, 5, 21196), none, none},
+        {lan, router_stream, at(198, 51, 100, 7, 21193), at(198, 51, 100, 7, 21194), none, none},
+        // A header that names no router.
+        {lan, lan_stream, lan_stream, lan_datagram, none, none},
+        {lan,
+         at(192, 168, 1, 20, 4000),
+         at(192, 168, 1, 20, 4000),
+         at(192, 168, 1, 20, 4001),
+         none,
+         none},
+        {lan, at(127, 0, 0, 1, 4000), at(127, 0, 0, 1, 4000), at(127, 0, 0, 1, 4001), none, none},
+        {lan,
+         at(169, 254, 1, 20, 4000),
+         at(169, 254, 1, 20, 4000),
+         at(169, 254, 1, 20, 4001),
+         none,
+         none},
+        // The private ranges and their neighbours.
+        from(10, 255, true),
+        from(172, 16, true),
+        from(172, 31, true),
+        from(192, 168, true),
+        from(9, 255, false),
+        from(11, 0, false),
+        from(172, 15, false),
+        from(172, 32, false),
+        from(192, 167, false),
+        from(192, 169, false),
+    };
+    Wire wire;
+    g_wire = &wire;
+    auto host = make_node(1, 2300, 161);
+    auto client = make_node(2, 2301, 163);
+    wire.nodes[0] = host.get();
+    wire.nodes[1] = client.get();
+    uint32_t host_player = 0, client_player = 0;
+    CHECK(host_with_player(host.get(), session_flag::migrate_host, &host_player));
+    CHECK(join_with_player(client.get(), &client_player));
+    constexpr uint32_t announced = 0x7001;
+    for (const Case& c : cases) {
+        for (auto& p : client->engine.players) {
+            if (p.used && p.info.id == announced)
+                p = EnginePlayer{};
+            // The announcement is taken only from a machine of the session.
+            if (p.used && p.info.id == host->engine.system_id)
+                p.stream_source = c.source;
+        }
+        feed(client.get(), c.source, true, built([&](uint8_t* out, std::size_t cap) {
+                 PlayerInfo player{};
+                 player.id = announced;
+                 player.system_id = announced;
+                 player.flags = player_flag::system_player;
+                 player.has_addresses = true;
+                 player.stream = c.stream;
+                 player.datagram = c.datagram;
+                 return encode_player_message(
+                     c.header, command::create_player, 0, player, nullptr, 0, out, cap
+                 );
+             }));
+        const bool local = c.stream_route.port != 0;
+        const bool placed = places(
+            client->engine,
+            announced,
+            c.stream,
+            c.datagram,
+            local ? c.stream_route : c.stream,
+            local ? c.datagram_route : c.datagram
+        );
+        if (!placed)
+            std::fprintf(stderr, "case %d\n", static_cast<int>(&c - cases));
+        CHECK(placed);
+    }
+
+    // An entry without an address is the sender's when its port is.
+    for (auto& p : client->engine.players)
+        if (p.used && p.info.id == announced)
+            p = EnginePlayer{};
+    feed(client.get(), lan, true, built([&](uint8_t* out, std::size_t cap) {
+             PlayerInfo player{};
+             player.id = announced;
+             player.system_id = announced;
+             player.flags = player_flag::system_player;
+             player.has_addresses = true;
+             player.stream.port = router_stream.port;
+             player.datagram.port = router_datagram.port;
+             return encode_player_message(
+                 router_stream, command::create_player, 0, player, nullptr, 0, out, cap
+             );
+         }));
+    const EnginePlayer* unnamed = engine_find_player(&client->engine, announced);
+    CHECK(unnamed != nullptr && same_endpoint(unnamed->stream_route, lan_stream));
+    CHECK(unnamed != nullptr && same_endpoint(unnamed->datagram_route, lan_datagram));
+    g_wire = nullptr;
+}
+
+// A machine that takes the host's place and advertises its router is sent
+// to on the local network from then on.
+void a_new_name_server_behind_the_same_router_is_reached_at_its_own_port() {
+    current_test = "a_new_name_server_behind_the_same_router_is_reached_at_its_own_port";
+    Wire wire;
+    g_wire = &wire;
+    auto host = make_node(1, 2302, 171);
+    auto next = make_node(2, 2301, 173);
+    auto client = make_node(3, 2303, 175);
+    wire.nodes[0] = host.get();
+    wire.nodes[1] = next.get();
+    wire.nodes[2] = client.get();
+    uint32_t host_player = 0, next_player = 0, client_player = 0;
+    CHECK(host_with_player(host.get(), session_flag::migrate_host, &host_player));
+    CHECK(join_with_player(next.get(), &next_player));
+    CHECK(join_with_player(client.get(), &client_player));
+    const uint32_t id = next->engine.system_id;
+    feed(client.get(), next->source, true, built([&](uint8_t* out, std::size_t cap) {
+             return encode_i_am_name_server(
+                 router_stream,
+                 client->engine.system_id,
+                 id,
+                 player_flag::system_player | player_flag::name_server | player_flag::in_group,
+                 router_stream,
+                 router_datagram,
+                 out,
+                 cap
+             );
+         }));
+    const Address stream{{10, 0, 0, 2}, 2300};
+    const Address datagram{{10, 0, 0, 2}, 2350};
+    CHECK(client->engine.name_server_id == id);
+    CHECK(same_endpoint(client->engine.name_server, stream));
+    CHECK(places(client->engine, id, router_stream, router_datagram, stream, datagram));
     g_wire = nullptr;
 }
 
@@ -2142,6 +2478,9 @@ int main() {
     machines_behind_one_router_play_from_unadvertised_addresses();
     a_machine_that_moves_is_heard_after_a_silence();
     a_host_behind_the_same_router_is_joined_at_its_own_port();
+    a_joiner_behind_the_hosts_router_is_listed_as_it_advertises();
+    an_announced_machine_is_reached_where_its_message_came_from();
+    a_new_name_server_behind_the_same_router_is_reached_at_its_own_port();
     if (failures != 0) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

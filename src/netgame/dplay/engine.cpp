@@ -115,14 +115,18 @@ bool names_router(const Address& header, const Address& source) {
 ///
 /// @param port Port advertised.
 /// @param first First port of DirectPlay's range, the one a machine takes when it is free.
+/// @param last Last port of the range.
 /// @return The port itself when a machine can listen on it, else first.
-uint16_t local_port(uint16_t port, uint16_t first) {
-    return port >= first && port <= stream_port_last ? port : first;
+uint16_t local_port(uint16_t port, uint16_t first, uint16_t last) {
+    return port >= first && port <= last ? port : first;
 }
 
 /// Returns where to answer the machine a message came from: the header's
 /// port at the address the message arrived from, or the header's address
 /// when the arrival address is unknown (0.0.0.0).
+///
+/// A port of the sender's router gives way to one the sender listens on;
+/// see names_router and local_port.
 ///
 /// The header carries the sender's own view of its address, which behind
 /// address translation is one this machine cannot reach; the address a
@@ -136,7 +140,7 @@ Address sender_endpoint(const Address& header, const Address& source) {
     if (!address_ip_is_zero(source))
         std::memcpy(a.ip, source.ip, 4);
     if (names_router(header, source))
-        a.port = local_port(header.port, stream_port_first);
+        a.port = local_port(header.port, stream_port_first, stream_port_last);
     return a;
 }
 
@@ -156,22 +160,43 @@ bool reserved_for_sender(const EnginePlayer& p, const Address& source) {
            same_ip(p.reserved_for, source);
 }
 
-/// Puts a machine's own endpoints in place of its router's, in what it says about itself.
+/// Tells whether a player entry is the sender's own and names its router.
 ///
 /// The entry is the sender's when it carries the header's port, at the
-/// header's address or at none. Another machine's entry is left alone.
+/// header's address or at none. Another machine's entry is not.
 ///
-/// @param[in,out] info Player whose endpoints are read from the message, or kept.
+/// @param info Player entry read from the message.
 /// @param header Endpoint the message header names.
 /// @param source Address the message arrived from.
-void use_local_endpoints(PlayerInfo& info, const Address& header, const Address& source) {
-    if (!names_router(header, source) || info.stream.port != header.port ||
-        (!address_ip_is_zero(info.stream) && !same_ip(info.stream, header)))
+/// @return True when the sender is reached at source instead of where the entry says.
+bool own_entry_names_router(const PlayerInfo& info, const Address& header, const Address& source) {
+    return names_router(header, source) && info.stream.port == header.port &&
+           (address_ip_is_zero(info.stream) || same_ip(info.stream, header));
+}
+
+/// Records where a machine says it is, and where this machine sends to it.
+///
+/// The two differ only for a machine on this one's network that names its
+/// router. What it says is what other machines are told.
+///
+/// @param[in,out] player The machine's or the player's entry.
+/// @param in Player entry read from the message; it has addresses.
+/// @param header Endpoint the message header names.
+/// @param source Address the message arrived from.
+void set_endpoints(
+    EnginePlayer& player, const PlayerInfo& in, const Address& header, const Address& source
+) {
+    player.info.stream = resolve(in.stream, source);
+    player.info.datagram = resolve(in.datagram, source);
+    player.stream_route = player.info.stream;
+    player.datagram_route = player.info.datagram;
+    if (!own_entry_names_router(in, header, source))
         return;
-    std::memcpy(info.stream.ip, source.ip, 4);
-    std::memcpy(info.datagram.ip, source.ip, 4);
-    info.stream.port = local_port(info.stream.port, stream_port_first);
-    info.datagram.port = local_port(info.datagram.port, datagram_port_first);
+    std::memcpy(player.stream_route.ip, source.ip, sizeof source.ip);
+    std::memcpy(player.datagram_route.ip, source.ip, sizeof source.ip);
+    player.stream_route.port = local_port(in.stream.port, stream_port_first, stream_port_last);
+    player.datagram_route.port =
+        local_port(in.datagram.port, datagram_port_first, datagram_port_last);
 }
 
 Address own_stream(const Engine* e) {
@@ -223,7 +248,7 @@ bool send_to_remote_systems(Engine* e, std::size_t size, uint32_t except) {
     bool ok = size != 0;
     for (const auto& p : e->players)
         if (p.used && !p.local && is_system(p.info) && p.info.id != except)
-            ok = send_stream(e, p.info.stream, size) && ok;
+            ok = send_stream(e, p.stream_route, size) && ok;
     return ok;
 }
 
@@ -443,7 +468,7 @@ void become_name_server(Engine* e) {
             e->scratch,
             sizeof e->scratch
         );
-        (void)send_stream(e, p.info.stream, n);
+        (void)send_stream(e, p.stream_route, n);
     }
     post_host(e);
 }
@@ -496,10 +521,12 @@ void remove_player(Engine* e, EnginePlayer* p) {
     post_destroy_player(e, info);
 }
 
+// header: endpoint the header of the message that lists the player names.
 // announce: post the player-created system message (not for the roster a
 // joiner receives, which the game reads by enumerating players).
-EnginePlayer*
-add_remote_player(Engine* e, const PlayerInfo& in, const Address& source, bool announce) {
+EnginePlayer* add_remote_player(
+    Engine* e, const PlayerInfo& in, const Address& header, const Address& source, bool announce
+) {
     EnginePlayer* p = find_player(e, in.id);
     if (p != nullptr)
         return p;
@@ -517,10 +544,8 @@ add_remote_player(Engine* e, const PlayerInfo& in, const Address& source, bool a
     p->info.flags &= ~player_flag::local;
     if (is_system(in))
         p->info.system_id = in.id;
-    if (in.has_addresses) {
-        p->info.stream = resolve(in.stream, source);
-        p->info.datagram = resolve(in.datagram, source);
-    }
+    if (in.has_addresses)
+        set_endpoints(*p, in, header, source);
     if (!is_system(in)) {
         ++e->desc.current_players;
         if (announce)
@@ -572,7 +597,7 @@ void announce_player(Engine* e, const EnginePlayer& p, uint32_t except) {
 /// that already has the player keeps the one it has.
 ///
 /// @param[in,out] e Engine sending.
-/// @param to Stream endpoint carried by the new machine's system player.
+/// @param to Where this machine sends streams to the new one.
 /// @quirk The announcement is the one the game's own players already
 ///     exchange. A separate verification of a recent player belongs to a
 ///     later version of the session protocol, and a peer from the game
@@ -634,7 +659,7 @@ void heard_from(EnginePlayer* system) {
 /// @param endpoint The endpoint the message's sender answers at.
 void heard_from_endpoint(Engine* e, const Address& endpoint) {
     for (auto& p : e->players)
-        if (p.used && !p.local && is_system(p.info) && address_equal(p.info.stream, endpoint))
+        if (p.used && !p.local && is_system(p.info) && address_equal(p.stream_route, endpoint))
             heard_from(&p);
 }
 
@@ -715,7 +740,7 @@ void run_ping_timer(Engine* e, uint32_t now) {
         const std::size_t n = encode_ping(
             own_stream(e), command::ping, e->system_id, now, e->scratch, sizeof e->scratch
         );
-        (void)send_stream(e, p.info.stream, n);
+        (void)send_stream(e, p.stream_route, n);
     }
     // Dropping a machine can change the name server, and with it who is
     // watched, so the drops follow the scan.
@@ -739,15 +764,16 @@ EnginePlayer* machine_of(Engine* e, EnginePlayer* p) {
     return system != nullptr ? system : p;
 }
 
-/// Tells whether an address is one a machine is known by: one it advertises, or the one its streams arrive
-/// from.
+/// Tells whether an address is one a machine is known by: one it advertises, one it is reached at, or the one
+/// its streams arrive from.
 ///
 /// @param machine The machine's entry.
 /// @param source Address a message arrived from; 0.0.0.0, an unknown one, passes.
 /// @return True when it is.
 bool known_address(const EnginePlayer& machine, const Address& source) {
     return address_ip_is_zero(source) || same_ip(source, machine.stream_source) ||
-           same_ip(source, machine.info.stream) || same_ip(source, machine.info.datagram);
+           same_ip(source, machine.info.stream) || same_ip(source, machine.info.datagram) ||
+           same_ip(source, machine.stream_route) || same_ip(source, machine.datagram_route);
 }
 
 /// Tells whether an address is a known one of any other machine in the session.
@@ -973,9 +999,7 @@ void host_add_forward_request(Engine* e, const Message& m, const Address& source
         (void)send_stream(e, reply, n);
         return;
     }
-    PlayerInfo joiner = m.player;
-    use_local_endpoints(joiner, m.reply_to, source);
-    EnginePlayer* p = add_remote_player(e, joiner, source, true);
+    EnginePlayer* p = add_remote_player(e, m.player, m.reply_to, source, true);
     if (p == nullptr)
         return;
     p->info.flags |= player_flag::in_group;
@@ -996,7 +1020,7 @@ void host_add_forward_request(Engine* e, const Message& m, const Address& source
         e->scratch,
         sizeof e->scratch
     );
-    (void)send_stream(e, p->info.stream, n);
+    (void)send_stream(e, p->stream_route, n);
 }
 
 // ---- peer handlers ----
@@ -1058,15 +1082,14 @@ void peer_roster(Engine* e, const Message& m, const Address& source) {
     copy_name(e->password, m.password);
     e->desc.current_players = 0;
     for (uint32_t i = 0; i < m.roster_count; ++i) {
-        PlayerInfo in = m.roster[i];
+        const PlayerInfo& in = m.roster[i];
         if (in.id == e->system_id)
             continue;
-        use_local_endpoints(in, m.reply_to, source);
-        EnginePlayer* p = add_remote_player(e, in, source, false);
+        EnginePlayer* p = add_remote_player(e, in, m.reply_to, source, false);
         if (p != nullptr && (in.flags & player_flag::name_server) != 0) {
             e->name_server_id = in.id;
             if (in.has_addresses)
-                e->name_server = p->info.stream;
+                e->name_server = p->stream_route;
         }
     }
     e->state = EngineState::open_client;
@@ -1134,9 +1157,7 @@ void handle_control(Engine* e, const Message& m, const Address& source, uint32_t
         if ((is_open(e) || e->state == EngineState::joining) &&
             may_announce(e, m.player, source, now)) {
             const bool known = find_player(e, m.player.id) != nullptr;
-            PlayerInfo announced = m.player;
-            use_local_endpoints(announced, m.reply_to, source);
-            EnginePlayer* p = add_remote_player(e, announced, source, true);
+            EnginePlayer* p = add_remote_player(e, m.player, m.reply_to, source, true);
             if (p != nullptr && p->reserved)
                 p->reserved = false;
             if (m.command == command::add_forward) {
@@ -1149,7 +1170,7 @@ void handle_control(Engine* e, const Message& m, const Address& source, uint32_t
             // players go straight to it. An application player's
             // announcement does not answer, so the two do not bounce it.
             if (!known && p != nullptr && is_system(p->info))
-                send_local_application_players(e, p->info.stream);
+                send_local_application_players(e, p->stream_route);
         }
         return;
     case command::delete_player:
@@ -1180,7 +1201,7 @@ void handle_control(Engine* e, const Message& m, const Address& source, uint32_t
         const std::size_t n = encode_ping(
             own_stream(e), command::ping_reply, m.player_id, m.tick, e->scratch, sizeof e->scratch
         );
-        (void)send_stream(e, sys->info.stream, n);
+        (void)send_stream(e, sys->stream_route, n);
         return;
     }
     case command::ping_reply:
@@ -1204,14 +1225,10 @@ void handle_control(Engine* e, const Message& m, const Address& source, uint32_t
             if (p.used && is_system(p.info))
                 p.info.flags &= ~player_flag::name_server;
         server->info.flags |= player_flag::name_server;
-        if (m.player.has_addresses && m.player.stream.port != 0) {
-            PlayerInfo named = m.player;
-            use_local_endpoints(named, m.reply_to, source);
-            server->info.stream = resolve(named.stream, source);
-            server->info.datagram = resolve(named.datagram, source);
-        }
+        if (m.player.has_addresses && m.player.stream.port != 0)
+            set_endpoints(*server, m.player, m.reply_to, source);
         e->name_server_id = server->info.id;
-        e->name_server = server->info.stream;
+        e->name_server = server->stream_route;
         e->awaiting_name_server = false;
         return;
     }
@@ -1720,9 +1737,9 @@ uint32_t engine_send(
 
     const auto send_to = [&](const EnginePlayer& system) {
         if (guaranteed)
-            return send_stream(e, system.info.stream, n);
+            return send_stream(e, system.stream_route, n);
         return e->io.send_datagram != nullptr &&
-               e->io.send_datagram(e->io.context, system.info.datagram, e->scratch, n);
+               e->io.send_datagram(e->io.context, system.datagram_route, e->scratch, n);
     };
     if (to_id == all_players_id) {
         bool ok = true;
