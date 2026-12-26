@@ -176,6 +176,9 @@ class GeometryFull : public OutOfRoom {
 struct FogStrength {
     float unseen{0.35F}; ///< its brightness, 1 in sight
     bool greys{true};    ///< it takes the grey palette, and not black, as it darkens
+    /// Ground never mapped counts as out of sight too, so that ground greys as
+    /// it fades to black.
+    bool unmapped_greys{true};
 
     [[nodiscard]] bool operator==(const FogStrength&) const = default;
 };
@@ -183,13 +186,17 @@ struct FogStrength {
 /// Returns what the frame's fog makes of ground out of sight.
 ///
 /// @param fog the game's look of the fog
-/// @param dithered the fog clears every other pixel instead
+/// @param sight the frame's sight: whether ground out of sight is shaded, and
+///     whether the fog clears every other pixel instead
 /// @return its strength
-FogStrength fog_strength(const present::FogLook& fog, bool dithered) noexcept {
+FogStrength fog_strength(const present::FogLook& fog, const full::SightView& sight) noexcept {
     constexpr float darkest = 256;
     if (fog.explored == present::ExploredLook::darkened)
-        return {1 - static_cast<float>(fog.darkness) / darkest, false};
-    return {dithered ? 0.5F : 0.35F, true};
+        return {1 - static_cast<float>(fog.darkness) / darkest, false, false};
+    const bool shades = present::world_renderer::view_greys(
+        {sight.line_of_sight, sight.mapping, sight.shared_bits}
+    );
+    return {sight.dithered ? 0.5F : 0.35F, true, shades};
 }
 
 /// What the fog shows of each sight cell, as fog_at reads it, held for a
@@ -214,97 +221,141 @@ struct FogCells {
     }
 };
 
-/// Interpolates fog inside known ground and fades to black before unknown
-/// cells.
+/// The brightness of the sight cells a point lies between, by what each shows.
+struct FogShades {
+    float black{}; ///< a cell never mapped
+    float grey{};  ///< a cell out of sight
+    float seen{1}; ///< a cell in sight
+};
+
+/// The ground's brightness, as the fog darkens it.
+constexpr FogShades lit_shades(float unseen) noexcept {
+    return {0, unseen, 1};
+}
+
+/// Blends the four sight cells about a point, each in full at its middle, as
+/// the view from above fades each fog tile from corner to corner. The edge of
+/// the known ground so lies where it does from above: it fades from the middle
+/// of its last cell to the middle of the next, and all beyond is black.
 ///
 /// @param fog_at_point the fog at a painted map point, as fog_at gives it
 /// @param width the sight's cells across
 /// @param height its cells down
 /// @param x a painted map column
 /// @param y a painted map row
-/// @param unseen the brightness of ground out of sight
-/// @return the brightness, 0 for unknown ground to 1 in sight
+/// @param shades what each cell adds
+/// @return the blend, from the least of the shades to the most
 template <typename FogAt>
-float fog_brightness(
-    const FogAt& fog_at_point, int32_t width, int32_t height, float x, float y, float unseen
+float fog_blend(
+    const FogAt& fog_at_point, int32_t width, int32_t height, float x, float y, FogShades shades
 ) {
+    if (width <= 0 || height <= 0)
+        return fog_at_point(0, 0) == Fog::black ? shades.black : shades.seen;
     constexpr int32_t fog_edge = present::world_renderer::fog_cell_pixels;
     constexpr float edge = fog_edge;
-    constexpr float last_cell_inset = 0.001F;
-    if (width > 0 && height > 0) {
-        x = std::clamp(x, 0.0F, width * edge - last_cell_inset);
-        y = std::clamp(y, 0.0F, height * edge - last_cell_inset);
-    }
-    if (fog_at_point(static_cast<int32_t>(std::floor(x)), static_cast<int32_t>(std::floor(y))) ==
-        Fog::black)
-        return 0;
     const auto sample = [&](int32_t column, int32_t row) {
-        if (width <= 0 || height <= 0)
-            return 1.0F;
-        column = std::clamp(column, 0, width - 1);
-        row = std::clamp(row, 0, height - 1);
         const auto fog = fog_at_point(
-            static_cast<int32_t>((column + 0.5F) * edge), static_cast<int32_t>((row + 0.5F) * edge)
+            std::clamp(column, 0, width - 1) * fog_edge, std::clamp(row, 0, height - 1) * fog_edge
         );
-        return fog == Fog::black ? 0.0F : fog == Fog::grey ? unseen : 1.0F;
+        return fog == Fog::black ? shades.black : fog == Fog::grey ? shades.grey : shades.seen;
     };
-    const float grid_x = x / edge - 0.5F;
-    const float grid_y = y / edge - 0.5F;
-    const auto column = static_cast<int32_t>(std::floor(grid_x));
-    const auto row = static_cast<int32_t>(std::floor(grid_y));
-    const auto smooth = [](float value) { return value * value * (3 - 2 * value); };
-    const float dx = smooth(grid_x - column);
-    const float dy = smooth(grid_y - row);
-    float value = std::lerp(
+    // Past the map's edge the last cells go on.
+    const float grid_x = std::clamp(x / edge - 0.5F, 0.0F, static_cast<float>(width - 1));
+    const float grid_y = std::clamp(y / edge - 0.5F, 0.0F, static_cast<float>(height - 1));
+    const auto column = static_cast<int32_t>(grid_x);
+    const auto row = static_cast<int32_t>(grid_y);
+    const float dx = grid_x - static_cast<float>(column);
+    const float dy = grid_y - static_cast<float>(row);
+    return std::lerp(
         std::lerp(sample(column, row), sample(column + 1, row), dx),
         std::lerp(sample(column, row + 1), sample(column + 1, row + 1), dx),
         dy
     );
-    // Unknown cells retain solid black material. Fade the known side to zero
-    // at their edges so interpolation never illuminates undiscovered ground.
-    const auto home_x = static_cast<int32_t>(std::floor(x / edge));
-    const auto home_y = static_cast<int32_t>(std::floor(y / edge));
-    float edge_fade = 1;
-    for (int32_t z = home_y - 1; z <= home_y + 1; ++z)
-        for (int32_t c = home_x - 1; c <= home_x + 1; ++c) {
-            if (c < 0 || z < 0 || c >= width || z >= height ||
-                fog_at_point(c * fog_edge, z * fog_edge) != Fog::black)
-                continue;
-            const float distance_x = std::max({c * edge - x, x - (c + 1) * edge, 0.0F});
-            const float distance_y = std::max({z * edge - y, y - (z + 1) * edge, 0.0F});
-            edge_fade = std::min(
-                edge_fade,
-                std::clamp(std::hypot(distance_x, distance_y) / (edge * 0.5F), 0.0F, 1.0F)
-            );
-        }
-    return value * edge_fade;
 }
 
-/// Interpolates fog inside known ground and fades to black before unknown cells.
-float brightness_at(const full::SightView& sight, float x, float y, float unseen) {
+/// fog_blend over the frame's sight.
+float fog_blend(const full::SightView& sight, float x, float y, FogShades shades) {
     // With neither visibility restriction, every sample is seen, including
     // samples beyond the sight grid, so interpolation is uniformly one.
     if (!sight.mapping && !sight.line_of_sight)
-        return 1.0F;
-    return fog_brightness(
+        return shades.seen;
+    return fog_blend(
         [&sight](int32_t column, int32_t row) { return fog_at(sight, column, row); },
         sight.width,
         sight.height,
         x,
         y,
-        unseen
+        shades
     );
 }
 
-/// brightness_at from the fog's cells held for the frame.
-float brightness_at(const FogCells& fog, float x, float y, float unseen) {
-    return fog_brightness(
+/// fog_blend over the fog's cells held for the frame.
+float fog_blend(const FogCells& fog, float x, float y, FogShades shades) {
+    return fog_blend(
         [&fog](int32_t column, int32_t row) { return fog.at(column, row); },
         fog.width,
         fog.height,
         x,
         y,
-        unseen
+        shades
+    );
+}
+
+/// Returns the brightness the fog leaves a painted map point.
+///
+/// @param sight the frame's sight, or its fog's cells (FogCells)
+/// @param x a painted map column
+/// @param y a painted map row
+/// @param unseen the brightness of ground out of sight
+/// @return the brightness, 0 for unknown ground to 1 in sight
+template <typename Sight>
+float brightness_at(const Sight& sight, float x, float y, float unseen) {
+    return fog_blend(sight, x, y, lit_shades(unseen));
+}
+
+/// Tells whether all of a sight cell's ground is black: it was never mapped,
+/// and neither was a cell beside it, whose ground fades into it (fog_blend).
+///
+/// Nothing fades past the sight's own cells.
+///
+/// @param fog_at_point the fog at a painted map point, as fog_at gives it
+/// @param width the sight's cells across
+/// @param height its cells down
+/// @param x a painted map column in the cell
+/// @param y a painted map row in it
+template <typename FogAt>
+bool wholly_black(const FogAt& fog_at_point, int32_t width, int32_t height, int32_t x, int32_t y) {
+    constexpr int32_t fog_edge = present::world_renderer::fog_cell_pixels;
+    if (fog_at_point(x, y) != Fog::black)
+        return false;
+    if (x < 0 || y < 0 || x / fog_edge >= width || y / fog_edge >= height)
+        return true;
+    for (int32_t row = y - fog_edge; row <= y + fog_edge; row += fog_edge)
+        for (int32_t column = x - fog_edge; column <= x + fog_edge; column += fog_edge)
+            if (fog_at_point(column, row) != Fog::black)
+                return false;
+    return true;
+}
+
+/// wholly_black over the frame's sight.
+bool wholly_black(const full::SightView& sight, int32_t x, int32_t y) {
+    return wholly_black(
+        [&sight](int32_t column, int32_t row) { return fog_at(sight, column, row); },
+        sight.width,
+        sight.height,
+        x,
+        y
+    );
+}
+
+/// wholly_black over the fog's cells held for the frame.
+bool wholly_black(const FogCells& fog, int32_t x, int32_t y) {
+    return wholly_black(
+        [&fog](int32_t column, int32_t row) { return fog.at(column, row); },
+        fog.width,
+        fog.height,
+        x,
+        y
     );
 }
 
@@ -315,7 +366,7 @@ float brightness_at(const FogCells& fog, float x, float y) {
 
 /// brightness_at at the strength of the frame's fog.
 float brightness_at(const Inputs& in, float x, float y) {
-    return brightness_at(in.sight, x, y, fog_strength(in.fog, in.sight.dithered).unseen);
+    return brightness_at(in.sight, x, y, fog_strength(in.fog, in.sight).unseen);
 }
 
 /// The ground's fog at a painted map point: how much of it is known, and how
@@ -343,22 +394,21 @@ GroundFog fog_of_ground(
     // Black mixes into what is there: the ground keeps its own colours.
     if (!strength.greys)
         return {brightness, 0};
+    // Grey and black fade apart, as from above.
+    const FogShades out_of_sight{strength.unmapped_greys ? 1.0F : 0.0F, 1, 0};
     GroundFog ground;
     ground.known = brightness >= 1   ? 1
                    : brightness <= 0 ? 0
                                      : brightness_at(sight, painted_x, painted_y, 1);
-    ground.grey =
-        ground.known > 0
-            ? std::clamp(
-                  (ground.known - brightness) / (ground.known * (1 - strength.unseen)), 0.0F, 1.0F
-              )
-            : 0;
+    ground.grey = ground.known > 0 && brightness < 1
+                      ? fog_blend(sight, painted_x, painted_y, out_of_sight)
+                      : 0;
     return ground;
 }
 
 GroundFog fog_of_ground(const Inputs& in, float painted_x, float painted_y, float brightness) {
     return fog_of_ground(
-        in.sight, fog_strength(in.fog, in.sight.dithered), painted_x, painted_y, brightness
+        in.sight, fog_strength(in.fog, in.sight), painted_x, painted_y, brightness
     );
 }
 
@@ -2469,7 +2519,7 @@ uint64_t terrain_tile_key(const Inputs& in, int32_t tile_x, int32_t tile_y) {
     const auto tile = map.tile_indices.at(
         static_cast<std::size_t>(tile_y / tile_edge) * map.tile_width + tile_x / tile_edge
     );
-    const auto fog = fog_at(in.sight, tile_x, tile_y) == Fog::black ? Fog::black : Fog::seen;
+    const auto fog = wholly_black(in.sight, tile_x, tile_y) ? Fog::black : Fog::seen;
     return static_cast<uint64_t>(tile) * 3 + static_cast<uint64_t>(fog);
 }
 
@@ -2780,7 +2830,7 @@ bool terrain_demand_matches(
         return std::all_of(black, black + tiles, [](uint8_t value) { return value == 0; });
     for (uint32_t row = 0; row < map.tile_height; ++row)
         for (uint32_t column = 0; column < map.tile_width; ++column) {
-            const auto now = fog_at(in.sight, column * tile_edge, row * tile_edge) == Fog::black;
+            const auto now = wholly_black(in.sight, column * tile_edge, row * tile_edge);
             if (black[static_cast<std::size_t>(row) * map.tile_width + column] != uint8_t(now))
                 return false;
         }
@@ -2827,7 +2877,7 @@ void remember_terrain_demand(
             for (uint32_t row = 0; row < map.tile_height; ++row)
                 for (uint32_t column = 0; column < map.tile_width; ++column)
                     black[static_cast<std::size_t>(row) * map.tile_width + column] =
-                        fog_at(in.sight, column * tile_edge, row * tile_edge) == Fog::black;
+                        wholly_black(in.sight, column * tile_edge, row * tile_edge);
         cache.key = key;
         cache.valid = true;
     } catch (const std::bad_alloc&) {
@@ -2963,9 +3013,10 @@ bool note_ground_source(GroundSource& source, const Inputs& in, const Scene& sce
     note(source.sight_height, in.sight.height);
     note(source.mapping, in.sight.mapping);
     note(source.dithered, in.sight.dithered);
-    const auto strength = fog_strength(in.fog, in.sight.dithered);
+    const auto strength = fog_strength(in.fog, in.sight);
     note(source.unseen, strength.unseen);
     note(source.greys, strength.greys);
+    note(source.unmapped_greys, strength.unmapped_greys);
     note(source.water_surface, in.water_surface);
     note(source.water_sample, in.water_surface ? in.water_surface->sample_number() : 0);
     note(source.contained_views, in.ground_holds_contained_views);
@@ -3467,7 +3518,7 @@ GroundDraw ground_draw(const GroundSource& source) {
          source.sight_width,
          source.sight_height,
          source.mapping,
-         {source.unseen, source.greys}},
+         {source.unseen, source.greys, source.unmapped_greys}},
         screen_ground_margin + source.picture_margin
     };
     draw.cliff = cliff_picture(source, draw.cells);
@@ -3686,7 +3737,7 @@ void draw_ground_rows(
             const auto emit_tile = [&](const GroundPolygon& clipped, int32_t tx, int32_t ty) {
                 if (clipped.count < 3)
                     return;
-                if (!wall || cells.at(tx, ty) == Fog::black) {
+                if (!wall || wholly_black(cells, tx, ty)) {
                     emit_piece(clipped, tx, ty, -1);
                     return;
                 }
@@ -4016,7 +4067,7 @@ class PackingTiles {
             static_cast<std::size_t>(tile_y / tile_edge) * draw_.source.tile_width +
             tile_x / tile_edge
         );
-        const auto fog = draw_.cells.at(tile_x, tile_y) == Fog::black ? Fog::black : Fog::seen;
+        const auto fog = wholly_black(draw_.cells, tile_x, tile_y) ? Fog::black : Fog::seen;
         const uint64_t key = static_cast<uint64_t>(tile) * 3 + static_cast<uint64_t>(fog);
         // A tile's texels are reused by all four height cells and every
         // repeated tile: tiles_ holds each key's square once it is found.
@@ -4124,7 +4175,7 @@ class BandTiles {
         const auto tile = source.tile_indices.at(
             static_cast<std::size_t>(tile_y / tile_edge) * source.tile_width + tile_x / tile_edge
         );
-        const auto fog = draw_.cells.at(tile_x, tile_y) == Fog::black ? Fog::black : Fog::seen;
+        const auto fog = wholly_black(draw_.cells, tile_x, tile_y) ? Fog::black : Fog::seen;
         const uint64_t key = static_cast<uint64_t>(tile) * 3 + static_cast<uint64_t>(fog);
         // The cells of a row meet the same tile one after another.
         if (key == last_key_ && !band_.tiles.empty())
@@ -4620,7 +4671,8 @@ bool drawn_alike(const GroundSource& a, const GroundSource& b) {
            a.tile_indices == b.tile_indices && a.step == b.step && a.distant == b.distant &&
            a.fog_divisions == b.fog_divisions && a.fog == b.fog && a.sight_width == b.sight_width &&
            a.sight_height == b.sight_height && a.mapping == b.mapping && a.dithered == b.dithered &&
-           a.unseen == b.unseen && a.greys == b.greys && a.contained_views == b.contained_views &&
+           a.unseen == b.unseen && a.greys == b.greys && a.unmapped_greys == b.unmapped_greys &&
+           a.contained_views == b.contained_views &&
            (!a.contained_views || a.float_control == b.float_control);
 }
 
@@ -12013,7 +12065,7 @@ PaintedBox scenery_box(const Inputs& in, const SpriteDraw& sprite, const SpriteA
     );
 }
 
-/// Tells whether any ground of a painted part of the map is known.
+/// Tells whether any ground of a painted part of the map shows.
 bool any_mapped(const Inputs& in, const PaintedBox& box) {
     if (!in.sight.mapping)
         return true;
@@ -12023,7 +12075,7 @@ bool any_mapped(const Inputs& in, const PaintedBox& box) {
     };
     for (int32_t y = std::max(0, cell(box.top)); y <= cell(box.bottom); y += fog_edge)
         for (int32_t x = std::max(0, cell(box.left)); x <= cell(box.right); x += fog_edge)
-            if (fog_at(in.sight, x, y) != Fog::black)
+            if (!wholly_black(in.sight, x, y))
                 return true;
     return false;
 }
@@ -12106,7 +12158,7 @@ bool sprite_drawn(const Inputs& in, const SpriteDraw& sprite, bool light_mask, b
             std::min({bottom, crop_bottom, float(in.map->attribute_height * cell_edge)});
         for (int32_t row = first_y; row < last_y && !mapped; row += cell_edge)
             for (int32_t column = first_x; column < last_x; column += cell_edge)
-                if (fog_at(in.sight, column, row) != Fog::black) {
+                if (!wholly_black(in.sight, column, row)) {
                     mapped = true;
                     break;
                 }
@@ -12857,7 +12909,7 @@ struct CardFog {
 CardFog card_fog(const Inputs& in, const SceneryCard& card, const CardCorner& corner) {
     if (!in.sight.mapping && !in.sight.line_of_sight)
         return {};
-    const auto strength = fog_strength(in.fog, in.sight.dithered);
+    const auto strength = fog_strength(in.fog, in.sight);
     const auto level = [&](float x, float y, float known) {
         return known > 0 ? brightness_at(in, x, y) / known : 0.0F;
     };
@@ -13471,7 +13523,7 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
         // view leaves a blended feature's fog to the cell it is drawn in.
         const bool scenery = sprite.on_map && !sprite.shadow && !light_mask;
         const bool ground_fog = scenery && !blended_sprites[index] && sprite.frame != nullptr &&
-                                given.width == 0 && fog_strength(in.fog, in.sight.dithered).greys;
+                                given.width == 0 && fog_strength(in.fog, in.sight).greys;
         std::optional<AtlasRect> grey_rect;
         if (ground_fog) {
             auto& cached_grey = grey_frames[sprite.frame];

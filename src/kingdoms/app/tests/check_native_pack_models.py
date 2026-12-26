@@ -373,9 +373,9 @@ OWNER_SHADES = {0: ((165, 195, 255), (57, 81, 132)), 1: ((255, 73, 0), (148, 0, 
 # plate, and in the second the computer's own hall stands there.
 TURNED_VIEWS = {
     "finished": ([HALL_NOTE, LODESTONE_NOTE],
-                 "df832c1b023077b2cd32e9fac10749431aa2e3355785155a0d1695be2fb434ab"),
+                 "553183359e46bffb2cd20ee75511e23ed6e4f85bb879e8970b7d874a0a40e887"),
     "other owner": ([HALL_NOTE, LODESTONE_NOTE],
-                    "1b25e675b5715b2c83be88a058741ee43900fbe76166cecd48ffaebfa442ac08"),
+                    "90c2c0237076549ecf2ba260cfb623336e7d7983c5a143d3e266789a6ce9e5c5"),
 }
 
 # Each view's frame in Software without the pack, recorded as the ones above.

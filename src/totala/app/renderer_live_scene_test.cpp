@@ -18,6 +18,7 @@
 #include "oa/test/allocation_refusal.hpp"
 #include "oa/test/check.hpp"
 #include "oa/present/rle.hpp"
+#include "oa/present/world_renderer/world_fog.hpp"
 #include "oa/platform/job_pool.hpp"
 #include "oa/sim/unit_movement/terrain.hpp"
 
@@ -37,6 +38,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <unordered_map>
 #include <vector>
@@ -1841,7 +1843,132 @@ void contained_camera_ground() {
     OA_CHECK(triangles(crowded.scene) == triangles(fresh.scene));
 }
 
-/// Known sight boundaries interpolate, while every unknown terrain sample remains black.
+/// The turned ground fades at the edges of sight as the view from above does:
+/// black and grey at each point are what the corners of its fog tile give, so
+/// no ground shows that is black from above, and a unit past the edge of the
+/// known ground does not show, however near it stands.
+void edge_of_sight_as_from_above() {
+    namespace wr = oa::present::world_renderer;
+    constexpr int32_t cells = 8;
+    constexpr int32_t side = cells * tile_edge;
+    constexpr float level = 0.001F;
+    // From never mapped (.) through seen before (o) to in sight (#).
+    constexpr std::array<std::string_view, cells> rows{
+        "........",
+        "...oo...",
+        "..ooooo.",
+        "..o###..",
+        ".oo####.",
+        "..o##...",
+        ".....#..",
+        "........"
+    };
+    for (const bool line_of_sight : {true, false})
+        for (const bool darkened : {false, true}) {
+            Fixture fixture;
+            fixture.map.attribute_width = fixture.map.attribute_height = 2 * cells;
+            fixture.map.tile_width = fixture.map.tile_height = cells;
+            fixture.map.attributes.assign(std::size_t{4} * cells * cells, {});
+            fixture.map.tile_indices.assign(std::size_t{cells} * cells, 0);
+            oa::sim::visibility_state::PlayerSightGrid sight;
+            sight.width = sight.height = cells;
+            for (const auto row : rows)
+                for (const char cell : row) {
+                    sight.coverage.push_back(cell == '#' ? 1 : 0);
+                    sight.player_bits.push_back(cell == '.' ? 0 : viewer_bit);
+                }
+            sight.viewpoint_player = static_cast<uint8_t>(std::countr_zero(viewer_bit));
+            auto& inputs = fixture.inputs;
+            inputs.sight.coverage = sight.coverage;
+            inputs.sight.player_bits = sight.player_bits;
+            inputs.sight.width = inputs.sight.height = cells;
+            inputs.sight.line_of_sight = line_of_sight;
+            inputs.right = inputs.bottom = side;
+            constexpr float unseen = 0.5F;
+            if (darkened) {
+                inputs.fog.explored = oa::present::ExploredLook::darkened;
+                inputs.fog.darkness = 0x80;
+            }
+            const auto grid = wr::build_fog_grid(
+                sight,
+                sight.viewpoint_player,
+                sight.coverage,
+                {line_of_sight, true},
+                0,
+                0,
+                side,
+                side
+            );
+            // The black and the grey a tile's corners give a point in it.
+            const auto from_above = [&](float x, float y) {
+                const float across = (x - static_cast<float>(grid.offset_x)) / tile_edge;
+                const float down = (y - static_cast<float>(grid.offset_z)) / tile_edge;
+                const auto column = static_cast<int32_t>(across);
+                const auto row = static_cast<int32_t>(down);
+                const auto& tile = grid.at(column, row);
+                const float u = across - static_cast<float>(column);
+                const float v = down - static_cast<float>(row);
+                std::array<float, 3> hidden{};
+                for (const auto& [corner, share] :
+                     {std::pair{wr::fog_corner_top_left, (1 - u) * (1 - v)},
+                      {wr::fog_corner_top_right, u * (1 - v)},
+                      {wr::fog_corner_bottom_left, (1 - u) * v},
+                      {wr::fog_corner_bottom_right, u * v}}) {
+                    const bool black = (tile.unmapped & corner) != 0;
+                    const bool grey = (tile.unseen & corner) != 0;
+                    hidden[0] += black ? share : 0;
+                    hidden[1] += grey ? share : 0;
+                    hidden[2] += black ? share : grey ? share * unseen : 0;
+                }
+                return hidden;
+            };
+            OA_CHECK(live::build(inputs, fixture.scene, fixture.error));
+            const auto& vertices = fixture.scene.vertices;
+            std::size_t fading = 0;
+            for (std::size_t first = 0; first < fixture.scene.terrain_vertex_count; first += 3) {
+                bool black = true;
+                for (std::size_t at = first; at < first + 3; ++at) {
+                    const auto& vertex = vertices[at];
+                    const auto hidden = from_above(vertex.x, vertex.z);
+                    const float shown = 1 - (darkened ? hidden[2] : hidden[0]);
+                    OA_CHECK(std::abs(vertex.terrain_known - shown) < level);
+                    if (!darkened && shown > level)
+                        OA_CHECK(std::abs(vertex.terrain_grey - hidden[1]) < level);
+                    black = black && hidden[0] > 1 - level;
+                    fading += hidden[0] > 0.1F && hidden[0] < 0.9F;
+                }
+                if (black) {
+                    const std::array<uint8_t, 4> nothing{0, 0, 0, 255};
+                    OA_CHECK(triangle_color(fixture.scene, first) == nothing);
+                }
+            }
+            OA_CHECK(fading > 100);
+            // A step into the last known cell, and a step past it.
+            constexpr int32_t edge = 7 * tile_edge;
+            constexpr int32_t row = 4 * tile_edge + tile_edge / 2;
+            constexpr int32_t fixed = 65536;
+            inputs.unit_marker_pixels = 4;
+            inputs.clip_width = inputs.clip_height = side;
+            constexpr float middle = side / 2.0F;
+            OA_CHECK(
+                oa::app::renderer_live_camera::projection(
+                    {30, -20, true}, {middle, 0, middle, middle, middle, 1}, inputs.clip_projection
+                )
+            );
+            for (const auto& [x, drawn] :
+                 {std::pair{edge - 1, true}, {edge, false}, {edge + 1, false}}) {
+                oa::Unit unit{};
+                unit.id = 7;
+                unit.position = {x * fixed, 0, row * fixed};
+                fixture.draws.unit_markers = {oa::app::unit_marker_draw(&unit, unit.position)};
+                OA_CHECK(live::build(inputs, fixture.scene, fixture.error));
+                OA_CHECK(fixture.scene.unit_ranges.empty() != drawn);
+            }
+        }
+}
+
+/// Known sight boundaries interpolate to the middle of the first unknown cell, and
+/// every terrain sample beyond it remains black.
 void smooth_fog_boundary() {
     Fixture fixture;
     fixture.map.attribute_width = 6;
@@ -1865,7 +1992,8 @@ void smooth_fog_boundary() {
     OA_CHECK(brightness(16) > brightness(32));
     OA_CHECK(brightness(32) > brightness(48));
     OA_CHECK(brightness(48) > brightness(64));
-    OA_CHECK(brightness(64) == 0);
+    OA_CHECK(brightness(64) > brightness(80));
+    OA_CHECK(brightness(80) == 0);
     OA_CHECK(
         std::any_of(
             fixture.scene.vertices.begin(), fixture.scene.vertices.end(), [](const auto& vertex) {
@@ -1881,7 +2009,7 @@ void smooth_fog_boundary() {
         const float x = (fixture.scene.vertices[first].x + fixture.scene.vertices[first + 1].x +
                          fixture.scene.vertices[first + 2].x) /
                         3;
-        if (x >= 64) {
+        if (x >= 80) {
             const std::array<uint8_t, 4> black{0, 0, 0, 255};
             OA_CHECK(triangle_color(fixture.scene, first) == black);
         }
@@ -1949,7 +2077,7 @@ void terrain_zoom_detail() {
         const float centre = (fixture.scene.vertices[i].x + fixture.scene.vertices[i + 1].x +
                               fixture.scene.vertices[i + 2].x) /
                              3;
-        if (centre >= 64)
+        if (centre >= 80)
             OA_CHECK(triangle_color(fixture.scene, i)[0] == 0);
     }
 }
@@ -6234,7 +6362,12 @@ void terrain_demand_exact_sources() {
 void terrain_demand_fog_sources() {
     TerrainDemandPair pair;
     auto& fixture = pair.fixture;
-    const auto tile = fixture.map.tile_width * 40 + 40;
+    // The marker's tile is black all over only when none beside it is known.
+    const auto map_about = [&](uint16_t players) {
+        for (uint32_t row = 39; row <= 41; ++row)
+            for (uint32_t column = 39; column <= 41; ++column)
+                pair.mapped[fixture.map.tile_width * row + column] = players;
+    };
     OA_CHECK(pair.build() == 0);
     OA_CHECK(pair.build() == 1);
     std::fill(pair.coverage.begin(), pair.coverage.end(), 0);
@@ -6245,19 +6378,19 @@ void terrain_demand_fog_sources() {
     std::fill(pair.coverage.begin(), pair.coverage.end(), viewer_bit);
     OA_CHECK(pair.build() == 1);
 
-    pair.mapped[tile] = 0;
+    map_about(0);
     OA_CHECK(pair.build() == 0);
     OA_CHECK(fixture.scene.unit_ranges.empty());
     OA_CHECK(pair.build() == 1);
     constexpr uint16_t ally_bit = 2;
-    pair.mapped[tile] = ally_bit;
+    map_about(ally_bit);
     OA_CHECK(pair.build() == 1);
     fixture.inputs.sight.shared_bits = ally_bit;
     fixture.inputs.sight.mapped_bits = viewer_bit | ally_bit;
     OA_CHECK(pair.build() == 0);
     OA_CHECK(fixture.scene.unit_ranges.size() == 1);
     OA_CHECK(pair.build() == 1);
-    pair.mapped[tile] = viewer_bit;
+    map_about(viewer_bit);
     fixture.inputs.sight.shared_bits = 0;
     fixture.inputs.sight.mapped_bits = viewer_bit;
     OA_CHECK(pair.build() == 1);
@@ -6266,7 +6399,7 @@ void terrain_demand_fog_sources() {
     OA_CHECK(pair.build() == 0);
     ++fixture.inputs.sight.width;
     OA_CHECK(pair.build() == 0);
-    pair.mapped[tile] = 0;
+    map_about(0);
     OA_CHECK(pair.build() == 0);
     fixture.inputs.sight.mapping = false;
     OA_CHECK(pair.build() == 0);
@@ -12066,7 +12199,7 @@ void underwater_features() {
                 const auto& vertex = fixture.scene.vertices[i];
                 OA_CHECK(vertex.terrain_size == -6);
                 const float painted_y = vertex.z - (vertex.height - 0.05F) * 0.5F;
-                if (vertex.x >= 66 && painted_y >= 8 && painted_y <= 24) {
+                if (vertex.x >= 80 && painted_y >= 8 && painted_y <= 24) {
                     OA_CHECK(vertex.terrain_known == 0);
                     OA_CHECK(vertex.terrain_grey == 0);
                     black = true;
@@ -13458,6 +13591,7 @@ int main() {
     terrain_beyond_picture();
     ground_kept_while_moving();
     contained_camera_ground();
+    edge_of_sight_as_from_above();
     smooth_fog_boundary();
     terrain_zoom_detail();
     particle_zoom_detail();

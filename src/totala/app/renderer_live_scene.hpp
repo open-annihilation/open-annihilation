@@ -156,6 +156,7 @@ struct GroundSource {
     bool dithered{};
     float unseen{};         ///< the brightness of ground out of sight
     bool greys{};           ///< which the grey palette shows, and not black
+    bool unmapped_greys{};  ///< ground greys as it fades to ground never mapped
     bool contained_views{}; ///< contained camera pictures may share this ground
     /// Where the map's picture shows its water art, which each ground
     /// vertex takes (Vertex::water_art), and the sample of it the ground

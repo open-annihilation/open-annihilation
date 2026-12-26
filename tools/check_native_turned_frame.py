@@ -26,7 +26,7 @@ import native_offline
 
 # The leafy plant at the lower left faces the camera, and the outline of the
 # chosen commander lies on the ground. The game holds the outline to that.
-FRAME = "turned frame: 512x416 yaw 25 pitch -20 zoom 1.5 by the processor, digest e40baaed0f760988"
+FRAME = "turned frame: 512x416 yaw 25 pitch -20 zoom 1.5 by the processor, digest c9ded0c35f4b14b3"
 COMMANDER = "turned commander: 360,186..406,247"
 PICKS = ("turned pick: 60,50 is ground 128,86,1675", "turned pick: 256,200 is ground 301,86,1738",
          "turned pick: 400,90 is ground 348,86,1611", "turned pick: 130,330 is ground 273,85,1876",

@@ -53,22 +53,22 @@ TALL = (276, 0, 24, 16, "6c3865e1a911af66555f551faa1ed20c57bbacb1db96a60c2fd9f19
 
 # The whole battlefield left of the panel and above the build buttons, at the
 # tick the bolt strikes the ground two notches of zoom nearer.
-ZOOM = (0, 0, 512, 380, "ae6ce50cfa5263e80e8be2fe1e159459d5da44686cfc7bd63768c431e958dc77")
+ZOOM = (0, 0, 512, 380, "f076c504db57aa57b3ce321549b466760290d3a11d7bba866fa0c58810b99adf")
 ZOOM_TICKS = 245
 
 # Per Mare Per Terras, seed 7: two standing stones, a lodestone and two more
 # features east of the king. The view from above ends west of all five.
 # The stones follow the terrain height at their feet in the turned view.
-REACH = (404, 160, 84, 120, "ce8c69e00c960c18890148ce01a4717d773bc0708cd02bb25ce458b606e3772b")
+REACH = (404, 160, 84, 120, "347c0bdd96b092215630d146081d331ad0afb396b4d158e8b34fa2ae9949eab2")
 
 # Mithril Run, seed 7, turned by 30 and tilted 30 down: the bush, and the two
 # stones with the fire between them, south of the king.
-BUSH = (376, 234, 70, 64, "4e07e186ded79658703ca1ecbfdb71323035977b68161a2aa66155f4d7f30be7")
-STONES = (170, 244, 184, 94, "348f083c66039134a1fb87006dcbd0d562bf03c9a9dd3ebeb06aaf119d706e88")
+BUSH = (376, 234, 70, 64, "ef00df0c2b8ac68fa19972d285fb71037afb511377514976a43dd14ec0d66d78")
+STONES = (170, 244, 184, 94, "822e81625683f555671af2bc3d8cbf629b657bdd4e33528e20916473f76d993b")
 # The bottom of Terror Hamlet, seed 7, where the king walks to: a dead tree
 # whose roots reach over the map's edge, a rock, and what is below the edge.
-TREE = (8, 224, 120, 136, "426fe14e4b3e9b3938724ec8d4f3e505cdde9a56a2a0923305b2982db991ade4")
-ROCK = (140, 114, 46, 48, "a0b7a38104550b733d55c5464f3559b54efd70ddf962106dfd16cc9f8faf6907")
+TREE = (8, 224, 120, 136, "2480f9ff10cc80d6926c3031c57a5c55f43259a81b91b7ddb4c59cd7d3720845")
+ROCK = (140, 114, 46, 48, "4cd7fbbdcff62efa2519c8646fb092e5dadd61ac6f82e625f7d1384f4847e26e")
 BELOW = (30, 352, 40, 40)
 EDGE_WALK = (54, 30, 217)
 EDGE_TICKS = 1500

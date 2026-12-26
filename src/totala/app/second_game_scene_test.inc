@@ -988,12 +988,14 @@ void scenery_meets_the_ground_at_its_foot() {
     OA_CHECK(std::abs(one[2] - both[2]) < level && std::abs(one[3] - both[3]) < level);
 }
 
-/// Nothing shows before ground nobody has seen, whatever the turn and tilt,
-/// and what shows before known ground shows, wherever its place is.
+/// Nothing shows before ground that is black from above, half a cell past the
+/// known ground, whatever the turn and tilt, and what shows before known ground
+/// shows, wherever its place is.
 void scenery_takes_the_fog_of_its_ground() {
     using As = SceneryStage::As;
     constexpr std::size_t across = SceneryStage::cells / 2;
     constexpr float level = 0.01F;
+    constexpr float black_from = 144;
     // Where a point shows on the level ground.
     const auto over = [](const SceneryStage& stage, const oa::app::renderer_live_gpu::Vertex& at) {
         const auto& toward = stage.fixture.inputs.view_direction;
@@ -1011,15 +1013,16 @@ void scenery_takes_the_fog_of_its_ground() {
                         stage.known.begin() + static_cast<std::ptrdiff_t>(cell), 4, uint16_t{0}
                     );
                 const auto& vertices = stage.fixture.scene.vertices;
-                // On known ground beside it, and on unknown ground beside known.
-                for (const int32_t x : {124, 132}) {
+                // Where the known ground fades, and beside what is black.
+                for (const int32_t x : {132, 140}) {
                     const auto first = stage.draw(static_cast<float>(yaw), pitch, {x, 0, 128}, as);
                     float brightest_unknown = 0, brightest_known = 0;
                     for (std::size_t at = first; at < vertices.size(); ++at) {
                         const float shown = as == As::map_feature ? vertices[at].terrain_known
                                                                   : vertices[at].brightness;
-                        auto& most = over(stage, vertices[at])[0] > 128 + level ? brightest_unknown
-                                                                                : brightest_known;
+                        auto& most = over(stage, vertices[at])[0] > black_from + level
+                                         ? brightest_unknown
+                                         : brightest_known;
                         most = std::max(most, shown);
                     }
                     OA_CHECK(brightest_unknown == 0);
@@ -1053,7 +1056,7 @@ void open_buildings_have_backs() {
 }
 
 /// A building can stand on known ground while its entrance reaches into
-/// black fog. Only the part over unexplored ground disappears.
+/// black fog. Only the part over ground that is black from above disappears.
 void building_at_the_edge_of_sight() {
     SceneryStage stage([](int, int) { return 0; });
     auto& fixture = stage.fixture;
@@ -1070,27 +1073,32 @@ void building_at_the_edge_of_sight() {
     SingleWall model(fixture, alternate_index);
     constexpr int32_t fixed = SceneryStage::fixed;
     model.unit.position = {112 * fixed, 0, 112 * fixed};
-    // One corner of the wall crosses into the next column.
+    // The ground from the fifth column on is unknown, and black from the
+    // middle of that. One corner of the wall reaches past it.
+    constexpr std::size_t across = SceneryStage::cells / 2;
     live::BoundTestInputs bound(fixture.inputs);
     fixture.draws.meshes[0].structure = true;
     auto& piece = fixture.draws.mesh_pieces[0];
     std::vector<oa::present::scene::FixedPoint> points(piece.points.begin(), piece.points.end());
-    points[1].x = 32 * fixed;
+    points[1].x = 33 * fixed;
     piece.points = points;
-    stage.known[3 * (SceneryStage::cells / 2) + 4] = 0;
+    for (std::size_t cell = 4; cell < stage.known.size(); cell += across)
+        std::fill_n(stage.known.begin() + static_cast<std::ptrdiff_t>(cell), 4, uint16_t{0});
     OA_CHECK(live::build(bound.get(), fixture.scene, fixture.error));
     const auto wall = std::span(fixture.scene.vertices).subspan(fixture.scene.terrain_vertex_count);
     OA_CHECK(wall.size() > 3);
     float nearest = 0;
     for (const auto& vertex : wall) {
-        OA_CHECK(vertex.x >= 128 ? vertex.brightness == 0 : vertex.brightness > 0);
+        OA_CHECK(vertex.x >= 144 ? vertex.brightness == 0 : vertex.brightness > 0);
         nearest = std::max(nearest, vertex.x);
     }
-    OA_CHECK(nearest >= 128 && nearest <= 129);
+    OA_CHECK(nearest >= 144 && nearest <= 145);
 
-    // Both ends are visible. The whole middle column is unexplored even
-    // where no corner lands in it. Sample the interiors as the card does.
-    points[1].x = 64 * fixed;
+    // Both ends are visible. The two middle columns are unexplored even
+    // where no corner lands in them. Sample the interiors as the card does.
+    for (std::size_t cell = 6; cell < stage.known.size(); cell += across)
+        std::fill_n(stage.known.begin() + static_cast<std::ptrdiff_t>(cell), 2, viewer_bit);
+    points[1].x = 96 * fixed;
     points[2].y = 16 * fixed;
     OA_CHECK(live::build(bound.get(), fixture.scene, fixture.error));
     const auto wide = std::span(fixture.scene.vertices).subspan(fixture.scene.terrain_vertex_count);
@@ -1105,9 +1113,9 @@ void building_at_the_edge_of_sight() {
                 const float x = (a.x * u + b.x * v + c.x * w) / steps;
                 const float light =
                     (a.brightness * u + b.brightness * v + c.brightness * w) / steps;
-                if (x < 128)
+                if (x < 144)
                     left = left || light > 0;
-                else if (x >= 160)
+                else if (x >= 176)
                     right = right || light > 0;
                 else
                     leak = std::max(leak, light);
@@ -1117,7 +1125,9 @@ void building_at_the_edge_of_sight() {
     OA_CHECK(leak == 0);
 
     // The wall's ends stand high, but through the middle we look down
-    // into the unexplored row. The same ray keeps x and z - height.
+    // into the unexplored row, and the wall fades as the ground it hides
+    // there does. The same ray keeps x and z - height.
+    points[1].x = 64 * fixed;
     SceneryStage dip([](int column, int) { return column >= 8 && column <= 10 ? 0 : 16; });
     auto& valley = dip.fixture;
     setup(valley);
@@ -1155,10 +1165,11 @@ void building_at_the_edge_of_sight() {
         return std::pair{front, light};
     };
     const auto [depth, ground] = light_at(terrain, 136, 92);
-    OA_CHECK(std::abs(depth - 92) < tolerance && ground == 0);
-    OA_CHECK(light_at(face, 136, 92).second == 0);
-    OA_CHECK(light_at(face, 120, 92).second > 0);
-    OA_CHECK(light_at(face, 164, 94).second > 0);
+    constexpr float near = 0.03F;
+    OA_CHECK(std::abs(depth - 92) < tolerance && ground > 0 && ground < 0.7F);
+    OA_CHECK(std::abs(light_at(face, 136, 92).second - ground) < near);
+    OA_CHECK(light_at(face, 120, 92).second > ground + near);
+    OA_CHECK(light_at(face, 164, 94).second > ground + near);
 }
 
 /// A model painted to be seen from the south faces the camera at every turn,
