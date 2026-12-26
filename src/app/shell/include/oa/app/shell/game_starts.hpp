@@ -72,12 +72,11 @@ struct GameStartFacts {
     std::filesystem::path play_demo{};
     /// File named by `--net-record`, empty when that option was not given.
     std::filesystem::path net_record{};
-    /// The Kingdoms mod folder: `--mod-dir` when given, else the stored
-    /// preference. Empty when none. The running game mounts it over the game
-    /// data before units, maps and menus are read.
+    /// The Kingdoms mod folder, empty for `--base-game` or no selection.
+    /// The game mounts it before units, maps and menus are read.
     std::filesystem::path mod_folder{};
-    /// True when `--mod-dir` named that folder. It wins over the stored one at
-    /// every start of the run, so the Library cannot change the mod.
+    /// `--mod-dir` or `--base-game` chose this run's mod, so the Library
+    /// cannot change it.
     bool mod_from_command_line{false};
     /// Mutators named by `--mutator`, in the order given, as the player wrote
     /// them. Empty plays none.

@@ -50,6 +50,8 @@ struct NamedStart {
     fs::path game_files_source{};
     /// --mod-dir, empty when this start did not name one.
     fs::path mod_dir{};
+    /// --base-game skips the stored mod for this run.
+    bool base_game{};
     /// --mod, empty when this start did not name a profile file.
     fs::path mod_file{};
     /// Library specs for a brain match, empty when this start did not name any.
@@ -220,6 +222,13 @@ void explicit_start(const fs::path& root) {
     options.mod_dir.clear();
     options.mod_file.clear();
     options.preferences_file = file;
+    options.base_game = true;
+    run = {};
+    OA_CHECK(start_named_game(options, games, {}, {}, choose) == 17);
+    OA_CHECK(run.mod_folder.empty() && run.mod_from_command_line);
+    OA_CHECK(prefs::load(file) == values);
+
+    options.base_game = false;
     run = {};
     OA_CHECK(start_named_game(options, games, {}, {}, choose) == 17);
     OA_CHECK(run.mod_folder == fs::absolute(stored).lexically_normal());

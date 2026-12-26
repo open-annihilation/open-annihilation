@@ -4048,8 +4048,9 @@ int main(int argc, char** argv) {
         "--match-ticks, --seed, --trace-digest, --give-orders, --resolution, --play-demo, "
         "--net-record, "
         "--mutator, --no-mutators, --user-folder, --host, --join, --player-name, --game-name, "
-        "--game-password, --mod, --mod-dir, --check-map-side, --brain-match, --brain-levels, "
-        "--brain-sides, --brain-map, --language, --keys, --keys-reset, --capture-video, "
+        "--game-password, --mod, --mod-dir, --base-game, --check-map-side, --brain-match, "
+        "--brain-levels, --brain-sides, --brain-map, --language, --keys, --keys-reset, "
+        "--capture-video, "
         "--check-first-run, --update-channel, --update-feed, --update-key, "
         "--update-install-folder, --update-and-quit, --updated-from, --rolled-back-from, "
         "--roll-back-reason, --data-dir, --fark, --fark-address, --fark-file, --open and "
@@ -4167,6 +4168,7 @@ int main(int argc, char** argv) {
     listed_options.push_back("--game-password");
     listed_options.push_back("--mod");
     listed_options.push_back("--mod-dir");
+    listed_options.push_back("--base-game");
     listed_options.push_back("--check-map-side");
     listed_options.push_back("--brain-match");
     listed_options.push_back("--brain-levels");

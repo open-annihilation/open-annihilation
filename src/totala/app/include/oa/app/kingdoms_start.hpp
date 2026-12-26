@@ -41,8 +41,8 @@ using ChooseFolder = std::function<bool(const ImportPaths&, LocatedInstall&)>;
     const KingdomsFolders& options, const GameFilesHooks& hooks, const ChooseFolder& choose
 );
 
-/// Sets the mod a Kingdoms start plays: the folder `--mod-dir` named, else the
-/// one the preferences remember, and the profile file `--mod` named.
+/// Uses the command line's folder (empty for `--base-game`) or, when the
+/// command line left the choice open, the folder the preferences remember.
 /// Preferences that cannot be read name no folder.
 ///
 /// @param[in,out] facts the start, which names the preferences
@@ -140,6 +140,7 @@ template <class Command, class Choose>
         .match_height = size_match ? options.match_height : 0,
         .play_demo = net_options().play_demo,
         .net_record = net_options().net_record,
+        .mod_from_command_line = !options.mod_dir.empty() || options.base_game,
         .mutators = options.mutators,
         .mutator_versions = options.mutator_versions,
         .no_mutators = options.no_mutators,

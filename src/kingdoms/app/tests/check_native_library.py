@@ -274,6 +274,28 @@ def main(argv=None):
         removed.fail("Uninstall must remove only the Kingdoms pack")
     if "Dialog value library.tab.graphics Graphics (0)" not in removed.report:
         removed.fail("Graphics must be empty after removal")
+    if not played:
+        preferences = home / "mods.conf"
+        preferences.write_text(
+            "open-annihilation-preferences 1\n"
+            f'"open-annihilation.kingdoms.mod-directory" {json.dumps(mod.as_posix())}\n',
+            encoding="utf-8")
+        command += ["--preferences-file", str(preferences), "--base-game"]
+        steps[:] = [BOOKS, opened.press("library.tab.mods")]
+        plain = show()
+        for control in ("library.row.tak-ridge", "library.action.play-now"):
+            steps.append(plain.press(control))
+            plain = show()
+        resolved = "mod profile tak-ridge 1.0 resolved"
+        if resolved in plain.report or "library.action.play-now" not in plain.controls:
+            plain.fail("--base-game must keep the plain game in play")
+        if "prompt.switch" in plain.controls:
+            plain.fail("Play now must do nothing under --base-game")
+        command.pop()
+        steps[:] = [BOOKS]
+        resumed = show()
+        if resolved not in resumed.report:
+            resumed.fail("The next start must play the saved mod")
     return 0
 
 

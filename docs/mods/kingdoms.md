@@ -16,7 +16,9 @@ played, or else the Library's.
 
 Choosing a row and pressing OK stores that folder. The next start plays it.
 No Mod clears the stored folder. A start that passes `--mod` or `--mod-dir`
-keeps that choice for the run.
+keeps that choice for the run. Use `--base-game` to play without the stored
+mod for one run. The Library explains the command-line choice and disables
+Play now and Switch off. The next ordinary start uses the stored mod again.
 
 The stored key is `open-annihilation.kingdoms.mod-directory`, the same key
 the Library uses for a Kingdoms mod folder. Settings does not keep a second
