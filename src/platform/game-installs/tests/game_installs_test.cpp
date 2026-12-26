@@ -131,12 +131,20 @@ void check_search_roots() {
     const fs::path home = "/home/deck";
     const installs::SearchRoots roots = installs::search_roots_under(home);
     OA_CHECK(roots.home == home);
-    OA_CHECK(roots.steam_roots.size() == 3);
+    OA_CHECK(roots.steam_roots.size() == 5);
     OA_CHECK(roots.steam_roots[0] == home / ".local" / "share" / "Steam");
     OA_CHECK(roots.steam_roots[1] == home / ".steam" / "steam");
     OA_CHECK(
         roots.steam_roots[2] ==
         home / ".var" / "app" / "com.valvesoftware.Steam" / ".local" / "share" / "Steam"
+    );
+    OA_CHECK(
+        std::ranges::find(roots.steam_roots, home / ".steam" / "debian-installation") !=
+        roots.steam_roots.end()
+    );
+    OA_CHECK(
+        std::ranges::find(roots.steam_roots, home / "snap/steam/common/.local/share/Steam") !=
+        roots.steam_roots.end()
     );
     OA_CHECK(roots.heroic_configs.size() == 2);
     OA_CHECK(roots.heroic_configs[0] == home / ".config" / "heroic");
@@ -386,6 +394,20 @@ void check_search(const fs::path& temporary) {
         manifest(298030, "TA Flatpak")
     );
     make_game_folder(flatpak_game, "TOTALA1.HPI");
+
+    // A game without a Steam id shares the same library list, including the card named twice.
+    const fs::path on_card = sd_card / "steamapps/common/Total Annihilation Kingdoms";
+    write_file(on_card / "DATA.HPI", "HAPI");
+    write_file(on_card / "Maps.hpi", "HAPI");
+    write_file(steam / "steamapps/common/Kingdoms/data.hpi", "HAPI");
+    constexpr std::string_view markers[]{"data.hpi", "maps.hpi"};
+    const auto copies = installs::find_candidates(roots, {.marker_files = markers});
+    OA_CHECK(copies.size() == 1);
+    if (!copies.empty()) {
+        OA_CHECK(copies.front().folder == canonical_of(on_card));
+        OA_CHECK(copies.front().source == installs::Source::steam);
+        OA_CHECK(copies.front().removable);
+    }
 
     // Heroic, native and Flatpak: another game's folder and a folder named twice.
     const fs::path heroic_game = home / "Games" / "Heroic" / "Total Annihilation";

@@ -735,35 +735,6 @@ void offer_candidates(
         );
 }
 
-/// Offers a Kingdoms folder sitting in a Steam library's common folder, with no app number.
-///
-/// @param[in,out] found the folders already offered
-/// @param[in,out] seen canonical paths already offered
-/// @param steam_root Steam's folder
-void offer_steam_common(
-    std::vector<LocatedInstall>& found,
-    std::unordered_set<std::string>& seen,
-    const fs::path& steam_root
-) {
-    std::error_code error;
-    const fs::path common = steam_root / "steamapps" / "common";
-    fs::directory_iterator entries(common, error);
-    if (error)
-        return;
-    for (const fs::directory_iterator end; !error && entries != end; entries.increment(error)) {
-        if (!entries->is_directory(error))
-            continue;
-        if (holds_markers(entries->path(), kingdoms_markers))
-            offer_folder(
-                found,
-                seen,
-                entries->path(),
-                std::string(oa::platform::kingdoms().id),
-                "your Steam library"
-            );
-    }
-}
-
 /// Walks a bottle's drive for a Kingdoms folder and offers the first one.
 ///
 /// @param[in,out] found the folders already offered
@@ -894,13 +865,11 @@ void offer_bottles(
         ),
         oa::platform::total_annihilation().id
     );
-    installs::InstallDescriptor kingdoms{};
+    auto kingdoms = installs::descriptor_of(oa::platform::kingdoms());
     kingdoms.marker_files = kingdoms_markers;
     offer_candidates(
         found, seen, installs::find_candidates(roots, kingdoms), oa::platform::kingdoms().id
     );
-    for (const fs::path& steam : roots.steam_roots)
-        offer_steam_common(found, seen, steam);
     offer_bottles(found, seen, roots.home);
     return found;
 }

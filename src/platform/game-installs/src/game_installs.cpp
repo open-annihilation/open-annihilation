@@ -496,17 +496,49 @@ class Search {
     std::vector<Candidate> found_{};              ///< the folders found
 };
 
-/// Searches the Steam libraries of one Steam folder: the folder itself and every library its
-/// lists name, each one's manifest of the descriptor's app and the folder it names. An app
-/// number of zero looks up nothing.
+/// Checks the immediate children of a Steam games folder by their marker files.
+///
+/// @param[in,out] search the search
+/// @param parent the folder holding the games
+void offer_steam_games(Search& search, const fs::path& parent) {
+    for (const fs::path& game : list_folder(parent, true, {}).subfolders) {
+        if (search.full())
+            return;
+        search.offer(game, Source::steam);
+    }
+}
+
+/// Looks for games installed without a Steam manifest, including GOG games installed
+/// through a non-Steam shortcut. Check only the GOG games folder in each Proton prefix
+/// so startup never has to walk every game's Windows drive.
+///
+/// @param[in,out] search the search
+/// @param apps the library's steamapps folder
+void search_steam_shortcuts(Search& search, const fs::path& apps) {
+    offer_steam_games(search, apps / steam_common_folder);
+    if (search.full())
+        return;
+    for (const fs::path& id : list_folder(apps / "compatdata", true, {}).subfolders) {
+        if (search.full())
+            return;
+        if (name_of(id).find_first_not_of("0123456789") != std::string::npos)
+            continue;
+        const fs::path prefix = id / "pfx";
+        const fs::path drive = prefix / prefix_drive_folder;
+        const fs::path games = drive / "GOG Games";
+        if (real_directory(prefix) && real_directory(drive) && real_directory(games))
+            offer_steam_games(search, games);
+    }
+}
+
+/// Searches Steam's own library and every library its lists name. A game with an app
+/// number needs a matching manifest. For other games the marker files identify the folder.
 ///
 /// @param[in,out] search the search
 /// @param root Steam's folder
 /// @param[in,out] libraries the libraries already searched, canonical
 void search_steam(Search& search, const fs::path& root, std::vector<fs::path>& libraries) {
     const uint32_t app = search.steam_app();
-    if (app == 0)
-        return;
     std::error_code error;
     if (!fs::is_directory(root, error))
         return;
@@ -530,6 +562,10 @@ void search_steam(Search& search, const fs::path& root, std::vector<fs::path>& l
             continue;
         libraries.push_back(std::move(canonical));
         const fs::path apps = library / steam_apps_folder;
+        if (app == 0) {
+            search_steam_shortcuts(search, apps);
+            continue;
+        }
         const auto manifest = read_bounded(apps / manifest_name, library_file_limit);
         if (!manifest)
             continue;
@@ -572,6 +608,8 @@ roots_with(const fs::path& home, const fs::path& data_home, const fs::path& conf
         data_home / "Steam",
         home / ".steam" / "steam",
         flatpak / "com.valvesoftware.Steam" / ".local" / "share" / "Steam",
+        home / ".steam" / "debian-installation",
+        home / "snap" / "steam" / "common" / ".local" / "share" / "Steam",
     };
     roots.gog_roots = {home / "GOG Games"};
     roots.heroic_configs = {
@@ -882,7 +920,7 @@ SearchRoots default_search_roots() {
 std::vector<Candidate> find_candidates(const SearchRoots& roots, const InstallDescriptor& game) {
     Search search(roots, game);
     std::vector<fs::path> libraries;
-    if (game.steam_app_id != 0)
+    if (!game.marker_files.empty())
         for (const fs::path& root : roots.steam_roots)
             search_steam(search, root, libraries);
     for (const fs::path& root : roots.gog_roots)

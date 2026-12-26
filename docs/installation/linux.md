@@ -283,5 +283,12 @@ command, still takes the screenshots and films.
 
 ## Kingdoms
 
+Open Annihilation checks the libraries listed by native, Debian, Flatpak
+and Snap installations of Steam. This includes a GOG copy installed
+through Proton in its usual GOG Games folder.
+We've inferred the [Kingdoms folder layout](../game-files.md#kingdoms-in-a-steam-library).
+Please tell us if yours is not found. You can use **Locate…** to choose
+the folder with `data.hpi` and `maps.hpi`.
+
 [Kingdoms](../kingdoms/README.md) says what plays today.
 [The Atlas](../kingdoms/atlas.md) is opened from Settings › Games.

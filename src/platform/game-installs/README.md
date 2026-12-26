@@ -29,9 +29,11 @@ one the step selects.
 `oa/platform/game_installs.hpp` (namespace `oa::platform::game_installs`):
 
 - `search_roots_under(home)` gives the usual places under a home folder:
-  Steam's folders (`~/.local/share/Steam`, `~/.steam/steam` and Flatpak
-  Steam's `~/.var/app/com.valvesoftware.Steam/.local/share/Steam`), `~/GOG
-  Games`, Heroic's config folders (`~/.config/heroic` and Flatpak Heroic's),
+  Steam's folders (`~/.local/share/Steam`, `~/.steam/steam`,
+  `~/.steam/debian-installation`, Flatpak's
+  `~/.var/app/com.valvesoftware.Steam/.local/share/Steam` and Snap's
+  `~/snap/steam/common/.local/share/Steam`), `~/GOG Games`,
+  Heroic's config folders (`~/.config/heroic` and Flatpak Heroic's),
   the folders whose children are Wine prefixes (`~/Games` for Lutris, then
   `~/.local/share/bottles/bottles` and Flatpak Bottles' bottles), and
   `/run/media`, where removable drives such as an SD card mount. A Steam
@@ -47,12 +49,14 @@ one the step selects.
   the registry names. Elsewhere none.
 - `find_candidates(roots, game)` returns every folder holding every marker
   file of `game` (matched without regard to case), in this order:
-  - each Steam folder's libraries, when the descriptor names a Steam id:
-    the folder itself and every library its `steamapps/libraryfolders.vdf`
-    and `config/libraryfolders.vdf` name (never a guessed path), each
-    library's app manifest named after that id
-    (`steamapps/appmanifest_<id>.acf`) and the folder its `installdir`
-    names under `steamapps/common` (a name with a separator is refused);
+  - Steam's own folder and every library its `steamapps/libraryfolders.vdf`
+    and `config/libraryfolders.vdf` name. A game with an app number needs a
+    matching `steamapps/appmanifest_<id>.acf` and the folder its `installdir`
+    names under `steamapps/common` (a name with a separator is refused).
+    Without an app number the search checks the direct children of
+    `steamapps/common` and `steamapps/compatdata/<number>/pfx/drive_c/GOG Games`
+    for the marker files. It skips links to game folders and stops at the
+    candidate limit. Kingdoms uses this search with `data.hpi` and `maps.hpi`.
   - each GOG folder: a child holding a `goggame-<id>.info` record (a leading
     dot and any case are accepted) of the descriptor's product, or of any
     product when the descriptor names none. A record that states a different
@@ -153,7 +157,10 @@ in what order, each folder once, the removable mark, `TOTALA1.HPI` in any
 case and the `most_candidates` limit; and it feeds each reader well-formed
 and malformed text (cut short, an extra close, a key with no value, too deep,
 bad escapes, a lone surrogate, a missing comma). `windows_search_roots` is
-checked from folders given in place of the registry.
+checked from folders given in place of the registry. The card also holds a
+game with two markers and no app number. `kingdoms-game-files-import` checks
+the desktop library lists and opens both a base game under Proton and a
+copy with The Iron Plague in a second library.
 
 ## Limitations
 

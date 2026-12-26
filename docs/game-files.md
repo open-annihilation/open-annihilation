@@ -138,13 +138,12 @@ replacements take effect from the next start of Open Annihilation, and
 
 ## TA: Kingdoms
 
-A Kingdoms folder is brought in the same way. The search looks for both
-games: Total Annihilation by its own marker, Kingdoms by `data.hpi` and
-`maps.hpi` together. It looks in Steam libraries (including a Kingdoms
-folder in `steamapps/common` that has no app number), GOG Galaxy's registry
-and library, Heroic, Lutris, Bottles, and, under the home folder, CrossOver
-and Whisky bottles. A folder that only carries a game's name is not
-offered. On a desktop, `--game kingdoms` without a game folder or an
+Open Annihilation looks for `data.hpi` and `maps.hpi` together in the
+same folder. Uppercase and lowercase letters both work. The search covers
+Steam libraries, GOG Galaxy's registry and library, Heroic, Lutris, Bottles
+and, under your home folder, CrossOver and Whisky bottles.
+
+On a desktop, `--game kingdoms` without a game folder or an
 environment override opens [the setup](first-run.md#the-game) for Kingdoms
 alone. **Locate…** plays the chosen folder where it is and remembers it;
 **Copy from a disc or installer** copies it. On iPhone and iPad,
@@ -162,6 +161,28 @@ copy of the whole install, movies included, is about 1 GB. Every start
 accepts the folder when `data.hpi` is a version-2 archive, the same check
 the copy has to pass. While a disk image, an application or an installer is
 checked, the screen says **Looking at the file**, not the folder.
+
+### Kingdoms in a Steam library
+
+Open Annihilation checks the game folders in `steamapps/common` in each
+library Steam lists, including libraries on another drive or an SD card.
+If you installed the GOG copy through a non-Steam shortcut with Proton,
+it also checks `steamapps/compatdata/<number>/pfx/drive_c/GOG Games`.
+The number belongs to the shortcut. You don't need to look it up.
+
+We've inferred this layout from Steam's library lists and the GOG copy.
+We haven't verified a Steam release of Kingdoms. **Tell us if yours is
+not found.** Choose **Locate…** and select the folder containing both
+archives. Include the folder names below `steamapps` in your report,
+without sending any game files.
+
+If an older copy won't open, check that `data.hpi` is a version-2
+archive and that `maps.hpi` sits beside it. The `Maps` folder holds
+extra `.kmp` maps. A copy without `Music` can still play. For The Iron
+Plague, check that both `IPData.hpi` and `IPMissions.hpi` are present
+and version 2. Without them you can play the base game.
+
+### Checking a Kingdoms copy
 
 The native check `native-kingdoms-game-files` uses a new home and a scripted
 folder pick. It checks the seven rows and the Iron Plague label, taps Copy

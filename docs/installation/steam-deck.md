@@ -414,5 +414,12 @@ Steam Deck package's `steam-deck` folder changes.
 
 ## Kingdoms
 
+Open Annihilation checks Steam's libraries on internal storage and on a
+microSD card that Steam lists. It can also find a GOG copy installed
+under GOG Games through Proton.
+We've inferred the [Kingdoms folder layout](../game-files.md#kingdoms-in-a-steam-library).
+Please tell us if yours is not found. You can use **Locate…** to choose
+the folder with `data.hpi` and `maps.hpi`.
+
 [Kingdoms](../kingdoms/README.md) says what plays today.
 [The Atlas](../kingdoms/atlas.md) is opened from Settings › Games.

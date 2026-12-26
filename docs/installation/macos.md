@@ -198,5 +198,11 @@ show you the app in Finder.
 
 ## Kingdoms
 
+Open Annihilation checks the libraries listed by Steam in
+`~/Library/Application Support/Steam`.
+We've inferred the [Kingdoms folder layout](../game-files.md#kingdoms-in-a-steam-library).
+Please tell us if yours is not found. You can use **Locate…** to choose
+the folder with `data.hpi` and `maps.hpi`.
+
 [Kingdoms](../kingdoms/README.md) says what plays today.
 [The Atlas](../kingdoms/atlas.md) is opened from Settings › Games.

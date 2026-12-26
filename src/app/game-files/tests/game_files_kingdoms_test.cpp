@@ -376,6 +376,93 @@ void both_games(const fs::path& root) {
     OA_CHECK(!offered(found, whisky_link, "kingdoms", "Whisky"));
 }
 
+/// Finds and opens Kingdoms on a second drive through each desktop's Steam library list.
+///
+/// @param root a folder this check owns
+void steam_libraries(const fs::path& root) {
+    namespace installs = oa::platform::game_installs;
+    const fs::path home = root / "home";
+    const auto windows = installs::windows_search_roots(
+        {.program_files_x86 = root / "Program Files (x86)", .steam_folder = root / "Valve"}
+    );
+    const auto linux_roots = installs::search_roots_under(home);
+    const fs::path clients[]{
+        root / "Valve",
+        root / "Program Files (x86)/Steam",
+        home / "Library/Application Support/Steam",
+        home / ".local/share/Steam",
+        home / ".steam/steam",
+        home / ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+        home / "snap/steam/common/.local/share/Steam",
+    };
+    InstallSearchPlaces places;
+    places.steam_roots = windows.steam_roots;
+    places.steam_roots.push_back(home / "Library/Application Support/Steam");
+    places.steam_roots.insert(
+        places.steam_roots.end(), linux_roots.steam_roots.begin(), linux_roots.steam_roots.end()
+    );
+    const fs::path library = root / "Second drive";
+    const fs::path common = library / "steamapps/common";
+    const fs::path game = common / "Total Annihilation Kingdoms";
+    write_bytes(game / "DaTa.HPI", version_two);
+    write_bytes(game / "MAPS.HPI", version_two);
+    write_bytes(game / "ipdata.HPI", version_two);
+    write_bytes(game / "IpMissions.hpi", version_two);
+    write_bytes(game / "mUsIc/track1.wav", plain_bytes);
+    write_bytes(game / "mApS/extra.KMP", version_two);
+    write_bytes(game / "launcher.dll", plain_bytes);
+    write_bytes(common / "Kingdoms/data.hpi", version_two);
+    write_bytes(common / "Kingdoms/Maps/maps.hpi", version_two);
+    write_bytes(common / "Other/totala1.hpi", version_one);
+    const auto path = oa::platform::path_to_generic_utf8(library);
+    for (const auto& client : clients) {
+        const auto list = client / "steamapps/libraryfolders.vdf";
+        write_text(list, "\"libraryfolders\" { \"1\" { \"path\" \"" + path + "\" } }");
+        const auto found = locate_game_folders(places);
+        OA_CHECK(found.size() == 1);
+        OA_CHECK(offered(found, game, "kingdoms", "your Steam library"));
+        OA_CHECK(fs::remove(list));
+    }
+
+    // A non-Steam shortcut has its own numbered Proton folder. Older lists name the
+    // library directly, and the base game needs neither the expansion nor music.
+    const fs::path debian = home / ".steam/debian-installation";
+    write_text(
+        debian / "config/libraryfolders.vdf", "\"LibraryFolders\" { \"1\" \"" + path + "\" }"
+    );
+    const auto drive = library / "steamapps/compatdata/3456789012/pfx/drive_c";
+    const auto base = drive / "GOG Games/Total Annihilation Kingdoms";
+    write_bytes(base / "data.hpi", version_two);
+    write_bytes(base / "maps.hpi", version_two);
+    write_bytes(drive / "users/backup/data.hpi", version_two);
+    write_bytes(drive / "users/backup/maps.hpi", version_two);
+    const auto found = locate_game_folders(places);
+    OA_CHECK(found.size() == 2);
+    OA_CHECK(offered(found, base, "kingdoms", "your Steam library"));
+    OA_CHECK(offered(found, game, "kingdoms", "your Steam library"));
+    for (const auto& row : found) {
+        KingdomsReport report;
+        const auto kind = describe_kingdoms_place(row.folder, report);
+        OA_CHECK(kind == KingdomsPlace::folder);
+        OA_CHECK(report.runtime_accepts);
+        // Only the two base archives count, even beside a launcher.
+        OA_CHECK(part_of(report, KingdomsPart::base).files == 2);
+        const bool expanded = row.folder == fs::canonical(game);
+        OA_CHECK(part_of(report, KingdomsPart::iron_plague).present == expanded);
+        OA_CHECK(part_of(report, KingdomsPart::music).present == expanded);
+        OA_CHECK(part_of(report, KingdomsPart::maps).present == expanded);
+        std::string error;
+        OA_CHECK(open_kingdoms_place(row.folder, kind, error) != nullptr);
+        OA_CHECK(error.empty());
+        if (!expanded) {
+            write_bytes(base / "data.hpi", version_one);
+            OA_CHECK(describe_kingdoms_place(row.folder, report) == KingdomsPlace::none);
+            OA_CHECK(!open_kingdoms_place(row.folder, kind, error));
+            OA_CHECK(error == "This folder does not hold a Kingdoms installation.");
+        }
+    }
+}
+
 /// Fills a bottle drive with empty folders, then a Kingdoms folder last in name order.
 ///
 /// The walk counts the drive, each empty folder, the parent, then Kingdoms, so Kingdoms is
@@ -925,6 +1012,7 @@ int main(int argc, char** argv) {
     OA_CHECK(!kingdoms_copy_fits(1, UINT64_MAX));
     each_part(scratch / "parts");
     both_games(scratch / "search");
+    steam_libraries(scratch / "steam");
     bottle_bound(scratch / "bound");
     candidate_cap(scratch / "cap");
     search_here(scratch / "here");

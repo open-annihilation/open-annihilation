@@ -60,7 +60,7 @@ enum class Source : uint8_t {
 /// `marker_files` must stay valid for the search. A folder a store records under the game's name,
 /// without every marker file, is not offered.
 struct InstallDescriptor {
-    /// The game's app number on Steam. Zero looks up no Steam manifest.
+    /// The game's app number on Steam. Zero searches by marker files alone.
     uint32_t steam_app_id{};
     /// The product number in goggame-<id>.info. Empty accepts any product whose folder holds the
     /// marker files.
@@ -110,7 +110,7 @@ struct Candidate {
 /// The places looked in.
 struct SearchRoots {
     std::filesystem::path home{}; ///< the player's home folder
-    /// Steam's own folders (native, ~/.steam/steam, Flatpak, and on macOS and Windows the
+    /// Steam's own folders (native, Debian, Flatpak, Snap, and on macOS and Windows the
     /// installation the system reports).
     std::vector<std::filesystem::path> steam_roots{};
     /// GOG's library folders and application folders.
@@ -127,7 +127,8 @@ struct SearchRoots {
 };
 
 /// Returns the usual places under a home folder: ~/.local/share/Steam, ~/.steam/steam,
-/// ~/.var/app/com.valvesoftware.Steam/.local/share/Steam; ~/GOG Games; ~/.config/heroic and
+/// ~/.var/app/com.valvesoftware.Steam/.local/share/Steam, ~/.steam/debian-installation,
+/// ~/snap/steam/common/.local/share/Steam; ~/GOG Games; ~/.config/heroic and
 /// ~/.var/app/com.heroicgameslauncher.hgl/config/heroic; ~/Games (Lutris), then
 /// ~/.local/share/bottles/bottles and ~/.var/app/com.usebottles.bottles/data/bottles/bottles
 /// (Bottles); and /run/media. A Steam Deck uses these places, so a library on a card is found
@@ -190,9 +191,10 @@ struct WindowsInstallPlaces {
 [[nodiscard]] std::vector<std::filesystem::path> heroic_install_paths(std::string_view text);
 /// Returns every folder of `game` found from the roots.
 ///
-/// Steam libraries come first (every path read from libraryfolders.vdf, never guessed): the
-/// manifest named for the descriptor's Steam id, then the folder its installdir names, and only
-/// when that folder holds every marker file. Then GOG's folders: a folder holding a
+/// Steam libraries come first, including those named in libraryfolders.vdf. A Steam id
+/// selects the folder its manifest names. Without an id, check the games under steamapps/common
+/// and each numbered Proton prefix's GOG Games. Every marker file must be present.
+/// Then GOG's folders: a folder holding a
 /// goggame-<id>.info record of the descriptor's product (any product when the descriptor names
 /// none) whose gameId, when the record states one, is that product, and a macOS application
 /// wrapper. The record sits in the outer application's Contents/Resources. The application GOG
