@@ -997,16 +997,6 @@ void Runtime::LibraryHost::rebuild(Runtime& runtime) {
     ++model_revision;
 }
 
-void Runtime::LibraryHost::wait_turn(MutatorCheck waiting) {
-    for (MutatorCheck& queued : work.checks_waiting) {
-        if (queued.id == waiting.id && queued.kind == waiting.kind) {
-            queued = std::move(waiting);
-            return;
-        }
-    }
-    work.checks_waiting.push_back(std::move(waiting));
-}
-
 bool Runtime::LibraryHost::hand_to_worker(MutatorCheck prepared) {
     checking_id = prepared.id;
     checking_kind = prepared.kind;
@@ -1040,7 +1030,7 @@ void Runtime::LibraryHost::begin_mutator_check(Runtime& runtime, std::string_vie
     {
         base::threads::LockGuard guard(work.mutex);
         if (check_open) {
-            wait_turn(MutatorCheck{std::string(id), {}, {}});
+            content::wait_turn(work.checks_waiting, MutatorCheck{std::string(id), {}, {}});
             return;
         }
     }
@@ -1068,7 +1058,7 @@ void Runtime::LibraryHost::begin_brain_check(Runtime& runtime, std::string_view 
             MutatorCheck waiting;
             waiting.kind = CheckKind::brain;
             waiting.id = std::string(id);
-            wait_turn(std::move(waiting));
+            content::wait_turn(work.checks_waiting, std::move(waiting));
             return;
         }
     }
@@ -1094,7 +1084,7 @@ void Runtime::LibraryHost::enqueue_prepared_check(Runtime& runtime, MutatorCheck
     {
         base::threads::LockGuard guard(work.mutex);
         if (check_open) {
-            wait_turn(std::move(prepared));
+            content::wait_turn(work.checks_waiting, std::move(prepared));
             return;
         }
     }

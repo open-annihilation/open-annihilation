@@ -388,6 +388,11 @@ inline constexpr std::string_view fact_network = "Network";
 inline constexpr std::string_view network_learned = "Uses a learned network ({size})";
 /// The summary a brain's compatible check keeps. The Checked fact fills it in.
 inline constexpr std::string_view fits_this_game = "it fits this game";
+/// Why a check failed: a package in the checked list does not read.
+inline constexpr std::string_view check_mutator_unreadable =
+    "The mutator or a prerequisite could not be read.";
+/// Why a brain's check failed: the game's sides do not read.
+inline constexpr std::string_view check_sides_unreadable = "Could not read the side definitions.";
 inline constexpr std::string_view size_with_download = "{size} · {download} to download";
 inline constexpr std::string_view size_download_short = "{download} to download";
 inline constexpr std::string_view base_supported = "Total Annihilation 3.1c";

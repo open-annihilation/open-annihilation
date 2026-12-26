@@ -101,6 +101,13 @@ namespace content {
 [[nodiscard]] MutatorCheckOutcome
 run_check(const MutatorCheck& job, const std::atomic<bool>& cancel);
 
+/// Queues a check behind the running one, in place of a waiting check of the
+/// same id and kind, so only the newest choice of a package is checked.
+///
+/// @param[in,out] waiting the checks that have not started, oldest first
+/// @param job the check
+void wait_turn(std::vector<MutatorCheck>& waiting, MutatorCheck job);
+
 /// Makes a worker job that reads the package, resolves the default seat and runs fits.
 ///
 /// @param facts the game and mod the brain sees

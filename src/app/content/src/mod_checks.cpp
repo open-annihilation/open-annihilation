@@ -203,6 +203,16 @@ dry_run_work(mutators::DryRunJob job, std::string id) {
     };
 }
 
+void wait_turn(std::vector<MutatorCheck>& waiting, MutatorCheck job) {
+    for (MutatorCheck& queued : waiting) {
+        if (queued.id == job.id && queued.kind == job.kind) {
+            queued = std::move(job);
+            return;
+        }
+    }
+    waiting.push_back(std::move(job));
+}
+
 std::function<std::optional<library::Verdict>(const std::atomic<bool>&)> brain_check_work(
     data::brain_facts::GameFacts facts,
     std::string summary,

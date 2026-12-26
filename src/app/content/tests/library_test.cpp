@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The Library's package identities, expansion chooser and download footer.
+// The Library's package identities, expansion chooser, download footer and waiting checks.
 #include "oa/app/content/library.hpp"
+#include "oa/app/content/mod_checks.hpp"
 #include "oa/test/check.hpp"
 
 namespace {
@@ -176,6 +177,28 @@ void test_failure(content::DownloadFailure failure, bool retryable) {
     }
 }
 
+/// A second choice of a waiting package takes its place; another package or kind waits its turn.
+void test_waiting_checks() {
+    const auto check = [](const char* id, oa::app::CheckKind kind, uint8_t loadout) {
+        oa::app::MutatorCheck job;
+        job.id = id;
+        job.kind = kind;
+        job.key.emplace();
+        job.key->loadout[0] = loadout;
+        return job;
+    };
+    using Kind = oa::app::CheckKind;
+    std::vector<oa::app::MutatorCheck> waiting;
+    content::wait_turn(waiting, check("range", Kind::mutator, 1));
+    content::wait_turn(waiting, check("speed", Kind::mutator, 2));
+    content::wait_turn(waiting, check("range", Kind::brain, 3));
+    content::wait_turn(waiting, check("range", Kind::mutator, 4));
+    std::vector<uint8_t> order;
+    for (const auto& job : waiting)
+        order.push_back(job.key->loadout[0]);
+    OA_CHECK((order == std::vector<uint8_t>{4, 2, 3}));
+}
+
 } // namespace
 
 int main() {
@@ -191,5 +214,6 @@ int main() {
     test_failure(content::DownloadFailure::install_id_off, false);
     test_failure(content::DownloadFailure::not_offered, false);
     test_failure(content::DownloadFailure::unreachable, true);
+    test_waiting_checks();
     return oa::test::check_exit_status();
 }

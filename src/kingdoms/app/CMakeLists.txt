@@ -1440,6 +1440,16 @@ if(BUILD_TESTING)
     if(TEST native-kingdoms-lan-captures)
       set_tests_properties(native-kingdoms-lan-captures PROPERTIES TIMEOUT 400)
     endif()
+    # A guest downloads the room's map while a mod and a mutator made for it are played.
+    if(UNIX)
+      oa_add_kingdoms_native_check(native-kingdoms-room-map ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_room_map.py"
+        --scratch "${oa_kingdoms_checks}/room-map"
+        -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)
+    endif()
+    if(TEST native-kingdoms-room-map)
+      set_tests_properties(native-kingdoms-room-map PROPERTIES TIMEOUT 300)
+    endif()
     # A network battle's menu, Control, statistics and the list of games after it.
     if(UNIX)
       oa_add_kingdoms_native_check(native-kingdoms-network-menu ${Python3_EXECUTABLE}
@@ -1474,7 +1484,8 @@ if(BUILD_TESTING)
     oa_kingdoms_hosting_checks(native-kingdoms-lan-match native-kingdoms-lan-computers
       native-kingdoms-lan-beaten native-kingdoms-map-scripts
       native-kingdoms-lan-failure native-kingdoms-lan-players native-kingdoms-lan-captures
-      native-kingdoms-headless-click native-kingdoms-network-menu native-kingdoms-watch-question)
+      native-kingdoms-headless-click native-kingdoms-room-map
+      native-kingdoms-network-menu native-kingdoms-watch-question)
 
     # Actual placement comes from the seeded pool and the filtered unit table.
     # A separate ground capture remains available before battle composition.

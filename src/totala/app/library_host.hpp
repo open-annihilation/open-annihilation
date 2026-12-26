@@ -1198,12 +1198,6 @@ struct Runtime::LibraryHost {
 
   private:
 
-    /// Queues a check behind the running one, in place of a waiting check
-    /// of the same id and kind. The caller holds `work.mutex`.
-    ///
-    /// @param waiting the check
-    void wait_turn(MutatorCheck waiting);
-
     /// Puts one check on the worker. The caller rebuilds the model.
     ///
     /// @param prepared the id, the work and the key

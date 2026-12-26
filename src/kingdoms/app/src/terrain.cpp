@@ -337,7 +337,15 @@ std::string check_terrain(
     };
     if (lan && !ui::screens_skirmish::network_map_present(store, name, user_folder)) {
         if (auto error = fetch_network_map(
-                store, *lan, name, user_folder, mutators, mutators_folder, no_mutators, seed
+                store,
+                *lan,
+                name,
+                user_folder,
+                mutators,
+                mutators_folder,
+                no_mutators,
+                seed,
+                profile
             );
             !error.empty())
             return error;

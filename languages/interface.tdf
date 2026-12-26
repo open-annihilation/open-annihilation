@@ -3909,6 +3909,14 @@
 	it=Impossibile controllare · controllato {when};
 	}
 
+[Could not read the side definitions.]
+	{
+	de=Die Definitionen der Seiten konnten nicht gelesen werden.;
+	fr=Les définitions des camps n'ont pas pu être lues.;
+	es=No se pudieron leer las definiciones de los bandos.;
+	it=Non è stato possibile leggere le definizioni delle fazioni.;
+	}
+
 [Couldn't download]
 	{
 	de=Herunterladen fehlgeschlagen;
@@ -13707,6 +13715,14 @@
 	fr=Le mod a été retiré parce qu'une extension dont il a besoin est éteinte. Le jeu se joue avec No Mod.;
 	es=El mod se quitó porque una expansión que necesita está apagada. El juego se juega con No Mod.;
 	it=Il mod è stato tolto perché un'espansione che gli serve è spenta. Il gioco va con No Mod.;
+	}
+
+[The mutator or a prerequisite could not be read.]
+	{
+	de=Der Mutator oder ein von ihm benötigter Mutator konnte nicht gelesen werden.;
+	fr=Le mutateur ou un mutateur dont il a besoin n'a pas pu être lu.;
+	es=No se pudo leer el mutador o uno que necesita.;
+	it=Non è stato possibile leggere il mutatore o uno di cui ha bisogno.;
 	}
 
 [The mutators this was made with cannot be read.]

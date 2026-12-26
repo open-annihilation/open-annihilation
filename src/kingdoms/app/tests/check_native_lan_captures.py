@@ -49,6 +49,10 @@ ACT = 6000  # the first frame of the battle's keys, after the last of the host's
 PAUSE, FASTER, SLOWER = (72, 1073741896), (46, 61), (45, 45)  # scancode and keycode
 CTRL, MONARCH, DESTRUCT = (224, 1073742048), (16, 109), (7, 100)
 PACKAGE = " Adamantine Gate.kmp"
+# The host opens the map chooser, goes to the end of its list, where packages stand, and takes that map.
+CHOOSE_PACKAGE = {300: click(140, 434), 330: key((77, 1073741901)), 360: click(502, 411)}
+# The guest answers the room's message about the map with the message's own button, over the room's.
+ANSWER_MESSAGE = {MESSAGE_ANSWER: click(500, 308)}
 REQUEST = "2e040101" + "MAPS\\ adamantine gate.KMP".encode().hex() + "00"
 PART = 512
 
@@ -181,18 +185,10 @@ def map_package(command, scratch, pair):
     package = Path(os.environ["OA_KINGDOMS_GAME_DIR"]) / "Maps" / PACKAGE
     size = package.stat().st_size
     games = linked_game(scratch / "host-game", PACKAGE), linked_game(scratch / "join-game")
-    # Open the map chooser, go to the end of its list, where packages stand, and take that map.
-    steps = {
-        300: click(140, 434),
-        330: key((77, 1073741901)),
-        360: click(502, 411),
-    }
-    # The message's own button, over the room's.
-    answers = {MESSAGE_ANSWER: click(500, 308)}
     problem, paths = battle(
         command, scratch, pair,
         lambda host, guest: PLAYING.search(text_of(host)) and PLAYING.search(text_of(guest)),
-        steps, answers, games,
+        CHOOSE_PACKAGE, ANSWER_MESSAGE, games,
     )  # fmt: skip
     if problem:
         return problem, paths

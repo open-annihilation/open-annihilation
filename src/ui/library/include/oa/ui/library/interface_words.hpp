@@ -147,6 +147,8 @@ inline constexpr std::string_view interface_words[] = {
     words::fact_network,
     words::network_learned,
     words::fits_this_game,
+    words::check_mutator_unreadable,
+    words::check_sides_unreadable,
     words::made_for,
     words::blocked_prerequisite,
     words::chip_not_compatible,

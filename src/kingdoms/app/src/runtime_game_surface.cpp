@@ -68,7 +68,6 @@
 #include <bit>
 #include <chrono>
 #include <cmath>
-#include <deque>
 #include <iostream>
 #include <thread>
 
@@ -341,7 +340,7 @@ struct PackageChecks {
     std::atomic<bool> cancel{};
     std::atomic<bool> finished{};
     std::optional<MutatorCheck> active{};
-    std::deque<MutatorCheck> waiting{};
+    std::vector<MutatorCheck> waiting{};
     oa::app::MutatorCheckOutcome outcome{};
     uint64_t generation{};
     content::CheckPackages installed{};
@@ -367,7 +366,7 @@ struct PackageChecks {
         if (active || waiting.empty())
             return;
         active = std::move(waiting.front());
-        waiting.pop_front();
+        waiting.erase(waiting.begin());
         cancel.store(false);
         finished.store(false);
         if (!oa::base::threads::start_thread(
@@ -379,17 +378,9 @@ struct PackageChecks {
                 },
                 this
             )) {
+            // Nothing ran, so nothing is kept and the row can be checked again.
             outcome = {};
-            outcome.id = active->id;
-            outcome.key = active->key;
-            outcome.brain_key = active->brain_key;
-            const std::string reason(interface_text("The check could not start."));
-            if (active->key) {
-                outcome.record.emplace();
-                outcome.record->reason = reason;
-            } else {
-                outcome.brain = library::Verdict{library::Verdict::State::failed, reason};
-            }
+            outcome.cancelled = true;
             finished.store(true);
         }
     }
@@ -1939,8 +1930,7 @@ library::Verdict OaScreens::Parts::mutator_verdict(
     const auto list = oa_layer::resolve_shown_list(listing, id, on, &checks.digests, changed);
     if (!list)
         return {
-            State::failed,
-            std::string(interface_text("The mutator or a prerequisite could not be read."))
+            State::failed, std::string(interface_text(library::words::check_mutator_unreadable))
         };
     const mut::VerdictKey key{mut::loadout_digest(mut::loadout_of(*list)), mod, OA_ENGINE_VERSION};
     if (checks.pending(key, &MutatorCheck::key))
@@ -1963,7 +1953,7 @@ library::Verdict OaScreens::Parts::mutator_verdict(
         request.id = id;
         request.key = key;
         request.work = content::dry_run_work(std::move(job), request.id);
-        checks.waiting.push_back(std::move(request));
+        content::wait_turn(checks.waiting, std::move(request));
         checks.start();
         return {State::checking};
     }
@@ -1995,7 +1985,7 @@ library::Verdict OaScreens::Parts::brain_verdict(const library::Installed& row, 
             )) {
             checks.brains[row.key] = {
                 key,
-                {State::failed, std::string(interface_text("Could not read the side definitions."))}
+                {State::failed, std::string(interface_text(library::words::check_sides_unreadable))}
             };
         } else {
             MutatorCheck request;
@@ -2010,7 +2000,7 @@ library::Verdict OaScreens::Parts::brain_verdict(const library::Installed& row, 
                 library_host.model.inputs.content.enabled,
                 std::string(library::shown(library_host.model.text, library::words::fits_this_game))
             );
-            checks.waiting.push_back(std::move(request));
+            content::wait_turn(checks.waiting, std::move(request));
             checks.start();
             return {State::checking};
         }

@@ -326,9 +326,11 @@ std::string fetch_network_map(
     const std::vector<oa::data::mutators::ResolvedMutator>& mutators,
     const std::filesystem::path& mutators_folder,
     bool no_mutators,
-    std::optional<uint32_t> seed
+    std::optional<uint32_t> seed,
+    const oa::data::mod_profile::ModProfile* played_profile
 ) {
     auto setup = std::make_unique<Setup>(store, lan.state());
+    setup->saved_mod = played_mod_of(played_profile);
     auto& game = setup->game;
     auto& selected = setup->selected;
     if (map.size() >= sizeof(selected.mission_name))

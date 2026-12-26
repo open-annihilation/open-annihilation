@@ -633,6 +633,7 @@ void set_battle_screenshots(LiveBattle& battle, const std::filesystem::path& fol
 /// @param mutators_folder the installed mutator packages
 /// @param no_mutators play none
 /// @param seed the run's seed, if one was given
+/// @param played_profile the mod profile this run plays, or null; the mutators are applied to it
 /// @return empty once the map is saved, or why the match cannot start
 [[nodiscard]] std::string fetch_network_map(
     AssetStore& store,
@@ -642,7 +643,8 @@ void set_battle_screenshots(LiveBattle& battle, const std::filesystem::path& fol
     const std::vector<oa::data::mutators::ResolvedMutator>& mutators,
     const std::filesystem::path& mutators_folder,
     bool no_mutators,
-    std::optional<uint32_t> seed
+    std::optional<uint32_t> seed,
+    const oa::data::mod_profile::ModProfile* played_profile
 );
 
 /// Checks the seats, definitions and empty unit pool before match start.
