@@ -23,6 +23,7 @@ namespace {
 
 using oa::kingdoms::app::host_settings;
 using oa::kingdoms::app::LanRoom;
+using oa::kingdoms::app::LanStage;
 using oa::kingdoms::app::LoadProbe;
 using oa::kingdoms::app::next_side;
 using oa::kingdoms::netgame::launch::net_get_online_launch_block;
@@ -4833,6 +4834,22 @@ void check_the_lock() {
     *net_get_online_launch_block() = {};
 }
 
+/// A launch that leaves the options open still sets the unit limit itself.
+void check_the_unit_limit() {
+    std::ostringstream log;
+    LanRoom opened(true, log);
+    LanRoom launched(true, log);
+    FrontendMissionSetup setup{};
+    setup.max_units = 250;
+    OA_CHECK(launched.launch_rules(setup));
+    OA_CHECK(opened.may_choose_rules() && opened.may_choose_units());
+    OA_CHECK(launched.may_choose_rules() && !launched.may_choose_units());
+    LoadProbe::reach(launched, LanStage::seated);
+    OA_CHECK(!launched.choose_units(100).empty());
+    OA_CHECK(launched.settings().unit_modulus == 250);
+    LoadProbe::reach(launched, LanStage::idle);
+}
+
 } // namespace
 
 int main() {
@@ -4842,5 +4859,6 @@ int main() {
     check_a_guest_and_creon();
     check_the_balance();
     check_the_lock();
+    check_the_unit_limit();
     return oa::test::check_exit_status();
 }

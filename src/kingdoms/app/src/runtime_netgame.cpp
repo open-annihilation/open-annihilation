@@ -893,7 +893,7 @@ std::optional<bool> step_unit_limit(Runtime& runtime, int32_t key) {
     namespace panel = ui::gui::panel;
     auto& root = runtime.panel_root;
     const auto* track = panel::find(root, units_slider_name);
-    if (!track || !runtime.room_open() || !runtime.pad_focus || !runtime.lan->may_choose_rules())
+    if (!track || !runtime.room_open() || !runtime.pad_focus || !runtime.lan->may_choose_units())
         return {};
     const auto parts =
         panel::slider_at(root, static_cast<std::size_t>(track - root.children.data()));

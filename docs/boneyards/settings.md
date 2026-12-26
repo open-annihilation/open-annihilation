@@ -84,9 +84,10 @@ In Kingdoms, the War Room and the Darien Crusades use the unit limit
 the service sends for the battle. The host and every guest play with
 the same limit, even if their own settings are lower. The room holds
 positive limits to 20 through 500 units per player. If the service
-omits the limit, the unmodified game uses 250. This leaves the player's
-skirmish and LAN choices and the limits in campaign missions and saved
-games unchanged.
+omits the limit, the unmodified game uses 250. The host cannot move the
+unit slider in such a room, even when the battle leaves the other
+settings open. This leaves the player's skirmish and LAN choices and the
+limits in campaign missions and saved games unchanged.
 
 The Profile setting below applies to Total Annihilation.
 

@@ -325,9 +325,12 @@ class LanRoom {
     /// @param seat this machine's player, or a computer player it seated; any other is left alone
     /// @return empty on success or the reason the change failed
     [[nodiscard]] std::string choose_team(uint8_t team, uint8_t seat = 0);
-    /// Tells whether this machine's player changes the unit limit and the other settings:
+    /// Tells whether this machine's player changes the settings other than the unit limit:
     /// a host whose launch does not lock the options.
     [[nodiscard]] bool may_choose_rules() const;
+    /// Tells whether this machine's player changes the unit limit: a host who may change the
+    /// other settings, in a room no launch opened. The service sets a launched battle's limit.
+    [[nodiscard]] bool may_choose_units() const;
     /// Returns the highest unit limit the room offers: the unit limit in Settings, or the
     /// original game's highest while one of its players is seated.
     [[nodiscard]] int32_t unit_ceiling() const;

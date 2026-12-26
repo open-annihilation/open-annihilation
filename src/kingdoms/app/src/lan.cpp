@@ -3134,17 +3134,18 @@ bool LanRoom::may_choose_rules() const {
     return may_choose_map();
 }
 
+bool LanRoom::may_choose_units() const {
+    return may_choose_rules() && !room->launched;
+}
+
 int32_t LanRoom::unit_ceiling() const {
     return room->unit_ceiling();
 }
 
 std::string LanRoom::choose_units(int32_t units) {
     auto& r = *room;
-    if (!may_choose_rules() || !r.rows_open())
+    if (!may_choose_units() || !r.rows_open())
         return "Only the host can set the unit limit before play.";
-    // Even when the host can change other options, the service sets this one.
-    if (r.launched)
-        return {};
     r.info[r.local].unit_modulus_low =
         static_cast<uint16_t>(ui::frontend::room_units(units, r.unit_ceiling()));
     if (!r.publish())

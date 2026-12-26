@@ -461,7 +461,7 @@ void prepare_room(Runtime& runtime, const LanRoom& room, const data::defs_sides:
     }
     root.children = std::move(fields);
     panel::place_slider(
-        root, units.range, units.position, units_slider_name, room.may_choose_rules()
+        root, units.range, units.position, units_slider_name, room.may_choose_units()
     );
     // A guest reads the host's number: the track stays lit and the rest is out of use.
     if (auto* track = panel::find(root, units_slider_name); track != nullptr && units.range > 0)

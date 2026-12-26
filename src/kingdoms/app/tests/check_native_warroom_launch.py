@@ -28,7 +28,8 @@ winner's last click once the scores are on screen.
   leave the battle by the battle menu's Exit, then Main Menu. Each stands in
   the War Room, still signed in. Leaving sends no final score report.
 - idle: the guest never makes ready, so the host's Play starts nothing and
-  both stay in the room.
+  both stay in the room. The launch leaves the options open, yet the host's
+  press on the unit limit's slider changes nothing.
 - leave: a joiner leaves the War Room while it looks for its host, promptly,
   and stays out when the host then opens the room.
 - emptied: the joiner leaves the open battle room. The joiner is back in the
@@ -139,6 +140,7 @@ PLAY = (560, 430)
 PREVIOUS = (79, 432)
 READY = (76, 69)
 CHAT = (150, 378)
+MORE_UNITS = (538, 226)  # the arrow at the right end of the unit limit's slider
 # The War Room's own way in: the connection screen's control, then the login
 # console once the update console's pass of sixty frames is over.
 OPPONENTS, BONEYARDS = (518, 300), (450, 43)
@@ -852,10 +854,14 @@ def play_rehost(args):
 
 
 def play_idle(args):
-    """A host that presses Play before its guest is ready starts nothing."""
-    presses = {frame: click(*PLAY) for frame in range(900, 1500, 60)}
+    """A host that presses Play before its guest is ready starts nothing.
+
+    The options are open, but the unit limit stays the service's.
+    """
+    presses = {860: click(*MORE_UNITS)} | {frame: click(*PLAY) for frame in range(900, 1500, 60)}
+    unlocked = (("<I:lockOptions=1>", "<I:lockOptions=0>"),)
     sides = [
-        start_side(args, "idle", role, frames=1800, steps=steps, headless=False)
+        start_side(args, "idle", role, frames=1800, steps=steps, headless=False, changes=unlocked)
         for role, steps in (("host", presses), ("join", None))
     ]
     deadline = time.monotonic() + args.timeout
@@ -866,6 +872,7 @@ def play_idle(args):
             "online battle room": BATTLE_ROOM in text,
             "no button counted": HOST_PLAYED not in text and GUEST_READY not in text,
             "no battle": BATTLE_TICK.search(text) is None,
+            "the unit limit's slider is out of use": "\nUnit limit " not in text,
             "no score report": not score_lines(text),
             # The guest may outlive its host, and then it leaves the room it was left in.
             "nobody left while both were there": left_battles(text.partition(HOST_GONE)[0], 0),
