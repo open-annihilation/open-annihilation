@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Get the host's packages and update a guest's own mutator from a local registry."""
+"""Get the host's packages and update a guest's or host's own mutator from a local registry."""
 
 from contextlib import ExitStack, closing
 import json
@@ -248,6 +248,37 @@ def guest_update(game, root, installed, registry, release, command):
         run.quit()
 
 
+def host_update(game, root, installed, registry):
+    """A host updates the mutator its command line named, and the guest hears of the new release."""
+    folder = root / "host-update"
+    shelf = Shelf(game, folder / "host", None)
+    registry.add_to(shelf.user)
+    guest_user = folder / "guest" / "user"
+    for user in (shelf.user, guest_user):
+        shutil.copytree(installed, user / "Mutators" / MUTATOR)
+    addresses = lan.addresses(12)
+    with ExitStack() as cleanup:
+        run = cleanup.enter_context(OneRun(shelf, "--mutator", MUTATOR, addresses=(addresses[0],) * 2))
+        run.connect()
+        opponent, host_game, _ = lan.HOST_BUTTONS
+        run.player.click(*opponent)
+        run.player.reach("selectgame")
+        run.player.click(*host_game)
+        run.player.reach("hostgame")
+        run.client.ask("input", events=lan.type_keys("\t\thost\tmatch\r"))
+        run.player.reach("battlemenumulti")
+        guest = room_player(cleanup, game, folder / "guest", guest_user, "1280x960", "guest", addresses)
+        wait_for_agreement(run.player)
+        run.update_mutator("more-maps")
+
+        def told(_):
+            guest.game.take_output()
+            return f"This machine has another release of the host's mutator {MUTATOR}." in guest.game.lines
+
+        guest.until("the host's new release", told, seconds=20)
+        print("The host's update reached its guest.", flush=True)
+
+
 def main(tool, game, root):
     """Install both releases on the host only and use isolated guest folders."""
     mutator = next(package for package in room_packages(root / "packages") if package[1] == "oamut")
@@ -281,6 +312,11 @@ def main(tool, game, root):
             except Failure as error:
                 failures.append(f"guest update {'command' if command else 'picker'}: {error}")
                 print(failures[-1], flush=True)
+        try:
+            host_update(game, root, host.user / "Mutators" / MUTATOR, registry)
+        except Failure as error:
+            failures.append(f"host update: {error}")
+            print(failures[-1], flush=True)
         if failures:
             sys.exit("\n".join(failures))
 

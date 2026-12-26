@@ -2729,6 +2729,14 @@ bool OaScreens::Parts::take_in(const install::PackageKind& kind) {
                     item = std::move(*updated);
                 }
             }
+            // The guests of a host's room hear of the new release, as from the picker.
+            if (lan && !guest && !runtime.war_room_launch_active) {
+                runtime.lan->set_loadout(
+                    runtime.profile.get(), runtime.mutators, runtime.mutators_folder
+                );
+                if (auto problem = runtime.lan->resend_loadout(); !problem.empty())
+                    (void)connection_error(runtime, std::move(problem));
+            }
         }
     }
     if (kind.name == "oalang")
