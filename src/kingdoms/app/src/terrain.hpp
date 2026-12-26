@@ -12,6 +12,7 @@
 #include "oa/present/materials/lighting.hpp"
 #include "oa/kingdoms/session/demo.hpp"
 #include "oa/kingdoms/ui/screens_options.hpp"
+#include "oa/kingdoms/ui/screens_skirmish.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -200,19 +201,26 @@ struct MapMeasure {
     std::size_t starts{}; ///< players it has a start for, zero for a chapter's map
 };
 
-/// Lists the names and captions of installed packs made for the active game.
+/// Lists the installed packs' maps made for Kingdoms.
 ///
 /// @param packages the player's package folder
 /// @param expansion whether Iron Plague is available
-/// @return each map's room name and its title, size and player count
-[[nodiscard]] std::vector<std::pair<std::string, std::string>>
+/// @return each map's room name and caption: its title, with its size and player
+///         count, or with what it needs when it cannot be played now
+[[nodiscard]] std::vector<ui::screens_skirmish::PackMap>
 pack_maps(const std::filesystem::path& packages, bool expansion);
 
-/// What the room, save loader and recording player say for a missing map.
-/// @param id the pack's id
-/// @param stem the map in that pack
-/// @return the installation hint
-[[nodiscard]] std::string missing_pack_message(std::string_view id, std::string_view stem);
+/// Tells why a pack's map cannot be played on this machine.
+///
+/// The room, the save loader and the recording player say it in the player's
+/// language. The map's files are not opened.
+///
+/// @param packages the player's package folder
+/// @param name the map name
+/// @param expansion whether Iron Plague is available
+/// @return the sentence, empty for an ordinary map or a pack that can be opened
+[[nodiscard]] std::string
+pack_map_problem(const std::filesystem::path& packages, std::string_view name, bool expansion);
 
 /// Selects the pack layer for a map, clearing the previous selection.
 ///

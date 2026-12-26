@@ -4,6 +4,8 @@
 // The installed message boxes use the same desktop and frame path as the menu.
 #include "input_script.hpp"
 #include "oa/base/text.hpp"
+#include "oa/data/languages.hpp"
+#include "oa/data/languages/interface_text.hpp"
 #include "oa/kingdoms/app/menu_input.hpp"
 #include "oa/kingdoms/app/multiplayer_fixture.hpp"
 #include "lan.hpp"
@@ -39,6 +41,7 @@
 #include <fstream>
 #include <initializer_list>
 #include <iostream>
+#include <iterator>
 #include <memory>
 #include <set>
 #include <span>
@@ -3725,9 +3728,281 @@ void modal(const fs::path& folder, const fs::path& scratch) {
 
 } // namespace
 
+/// The engine's own words in one language, from the catalogue the game ships, while it lives.
+class ShownWords {
+  public:
+
+    explicit ShownWords(std::string_view tag) {
+        std::ifstream file(OA_INTERFACE_WORDS, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(file), {}};
+        const auto* language = oa::data::languages::find_by_tag(tag);
+        OA_CHECK(!text.empty() && catalogue_.add(text) && language != nullptr);
+        if (language != nullptr)
+            oa::data::languages::set_interface_language(&catalogue_, *language);
+    }
+
+    ~ShownWords() {
+        const auto* english = oa::data::languages::find_by_tag("en");
+        oa::data::languages::set_interface_language(nullptr, *english);
+    }
+
+    ShownWords(const ShownWords&) = delete;
+    ShownWords& operator=(const ShownWords&) = delete;
+
+  private:
+
+    oa::data::languages::InterfaceText catalogue_{};
+};
+
+#if defined(__linux__)
+/// A host is told, in German, that the player of the original game who sits down cannot play
+/// a map pack. The room stays open, also once that player is ready, until the host chooses
+/// another map. The box spells the sentence as it does the game's own words.
+void a_guest_that_plays_no_packs(const fs::path& folder) {
+    const auto address = tests::loopback_address;
+    constexpr std::string_view packed = "00Glen@glens", plain = "Varro Passage";
+    Runtime game;
+    game.folder = folder;
+    game.headless = game.skip_intro = game.cinema.muted = true;
+    auto hooks = game.game_hooks();
+    if (!hooks.create(hooks.context) || !game.frame) {
+        OA_CHECK(false);
+        return;
+    }
+    bind_lan(game);
+    fixture::bind_chat_font(game.session, *game.store);
+    fixture::bind_measures(game.session, *game.store);
+    game.options.set_text("InterfaceOptions", "Language", "german");
+    show_interface_language(game);
+    const ShownWords german("de");
+    game.computer_names.reset();
+    const auto send = [&](const MenuEvent& event) {
+        game.cinema.input.push_back(event);
+        OA_CHECK(hooks.receive_input(hooks.context));
+    };
+    const auto click = [&](int x, int y) {
+        for (const auto kind : {Kind::move, Kind::press, Kind::release})
+            send({kind, x, y});
+    };
+    click(518, 300);
+    game.room_maps = oa::kingdoms::ui::screens_skirmish::map_names(*game.store, false, nullptr);
+    game.room_maps.emplace_back(packed);
+    const auto maps = game.room_maps;
+    std::ostringstream host_log, guest_log;
+    game.lan = std::make_unique<LanRoom>(true, host_log);
+    auto& host = *game.lan;
+    OA_CHECK(host.name("Elsin", "Packs") && host.addresses(address(75), ""));
+    OA_CHECK(host.connect(game.room_maps).empty());
+    std::atomic<bool> ready{}, leave{};
+    std::thread joining([&] {
+        LanRoom guest(false, guest_log);
+        OA_CHECK(guest.name("Kirenna", "Packs") && guest.addresses(address(76), address(75)));
+        std::string error;
+        for (int attempt = 0; attempt < 40 && !guest.selection() && error.empty(); ++attempt)
+            error = guest.search();
+        OA_CHECK(guest.selection() != nullptr);
+        if (error.empty())
+            error = guest.connect(maps);
+        while (error.empty() && !leave) {
+            error = guest.poll(true);
+            if (error.empty() && guest.stage() == LanStage::seated && ready.exchange(false))
+                error = guest.toggle_guest_ready();
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        OA_CHECK(error.empty());
+    });
+    game.headless = false;
+    const auto until = [&](auto done) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        while (game.lan && !done() && std::chrono::steady_clock::now() < deadline) {
+            (void)runtime_calls::poll_room(game);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        return game.lan && done();
+    };
+    const auto told = [&] {
+        for (const auto& field : game.message_box.root.children)
+            if (field.name.text == "Message")
+                return field.texts.at(static_cast<size_t>(field.state)).text.text;
+        return std::string{};
+    };
+    const auto play_through = [&] {
+        // Both rooms are of this engine. Once the guest has answered the host's record, the
+        // host takes its player for one of the original game, which sends none.
+        OA_CHECK(until([&] {
+            return host.stage() == LanStage::seated &&
+                   host_log.str().find("Kingdoms guest loadout agrees") != std::string::npos;
+        }));
+        LoadProbe::note_engine_peer(host, false);
+        OA_CHECK(!game.requester && host.choose_map(packed).empty());
+        if (!until([&] { return game.requester != nullptr; })) {
+            OA_CHECK(!"the host was not told");
+            return;
+        }
+        const std::string sentence = "Der andere Spieler spielt das Originalspiel, das keine "
+                                     "Kartenpakete spielen kann. W\u00e4hle eine andere Karte.";
+        OA_CHECK(told() == sentence);
+        send({Kind::move, 115, 117});
+        const auto shown = part_digest(*game.composed, message_part);
+        click(500, 310);
+        OA_CHECK(!game.requester && game.room_open());
+        // The game's own words are Windows-1252, where this letter is one byte.
+        std::string own = sentence;
+        own.replace(own.find("\u00e4"), 2, "\xe4");
+        for (const auto& [text, same] :
+             {std::pair{own, true}, {std::string(own).replace(own.find('\xe4'), 1, "a"), false}}) {
+            OA_CHECK(runtime_calls::compose_menu(game));
+            OA_CHECK(runtime_calls::show_message(game, {"ok", text, "german"}));
+            send({Kind::move, 115, 117});
+            OA_CHECK((part_digest(*game.composed, message_part) == shown) == same);
+            click(500, 310);
+        }
+        // The player's ready mark starts nothing and closes nothing.
+        ready = true;
+        constexpr uint8_t ready_mark = 0x20;
+        const auto marked = [&] { return (host.info(1).session_flags & ready_mark) != 0; };
+        OA_CHECK(until(marked));
+        for (int turn = 0; turn < 100; ++turn) {
+            (void)runtime_calls::poll_room(game);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        OA_CHECK(game.lan && game.room_open() && !game.requester && game.problem.empty());
+        if (!game.lan)
+            return;
+        namespace face = oa::kingdoms::ui::gui::toolkit_ops::face;
+        OA_CHECK(host.stage() == LanStage::seated && !host.may_start());
+        OA_CHECK(shown_control(game, "Play")->state == face::disabled);
+        OA_CHECK(host.choose_map(plain).empty());
+        if (!until(marked) || !until([&] { return host.may_start(); }))
+            OA_CHECK(!"the room did not go on with another map");
+        OA_CHECK(!game.requester);
+        // The other sentences of a missing map.
+        const auto missing = [&](std::string_view map) {
+            oa::base::text::copy_terminated(LoadProbe::info(host, 0).map_name, map);
+            OA_CHECK(runtime_calls::report_missing_map(game) && game.requester);
+            const auto text = told();
+            click(500, 310);
+            return text;
+        };
+        OA_CHECK(
+            missing("lost island")
+                .ends_with(
+                    " Kopiere die zus\u00e4tzlichen Karten \u00fcber Einstellungen > Spielinhalt > "
+                    "Erneut kopieren von..."
+                )
+        );
+        LoadProbe::note_engine_peer(host, true);
+        OA_CHECK(missing("lost@glens") == "Installiere das Kartenpaket glens, um lost zu spielen.");
+    };
+    play_through();
+    leave = true;
+    joining.join();
+}
+#endif
+
+/// A map that needs Iron Plague stays in both lists while it is off: its row is grey and says
+/// what it needs, in the player's language. Taking it says why it cannot be played.
+void maps_that_need_iron_plague(const fs::path& folder, const fs::path& scratch) {
+    const auto pack = scratch / "packs" / "Maps" / "glens";
+    fs::create_directories(pack / "maps");
+    std::ofstream(pack / "oamap.yaml", std::ios::binary)
+        << "oamap: 1\nid: \"glens\"\nname: \"Glens\"\nversion: \"1.0\"\n"
+           "author: {name: \"Ada\"}\n"
+           "packaging: {revision: 1, date: \"2026-11-01\", packager: \"Ada\"}\n"
+           "supportedGames: [\"kingdoms\"]\nrequiredExpansions: [\"iron-plague\"]\n"
+           "maps:\n  - stem: \"00Glen\"\n    name: \"Glen\"\n    size: \"5x5\"\n"
+           "    players: 2\n    files: [maps/00Glen.ota, maps/00Glen.tnt]\n";
+    for (const char* extension : {"ota", "tnt"})
+        std::ofstream(pack / "maps" / (std::string("00Glen.") + extension)) << ' ';
+
+    struct Words {
+        const char* language{};
+        const char* tag{};
+        const char* playable{};
+        const char* row{};
+        const char* reason{};
+    };
+
+    constexpr std::array words{
+        Words{
+            "english",
+            "en",
+            "Glen (5x5, 2 players)",
+            "Glen (needs Iron Plague)",
+            "Needs Iron Plague, which is off."
+        },
+        Words{
+            "german",
+            "de",
+            "Glen (5x5, 2 Spieler)",
+            "Glen (braucht Iron Plague)",
+            "Braucht Iron Plague, und das ist aus."
+        }
+    };
+    namespace screens = oa::kingdoms::ui::screens_skirmish;
+    for (const auto& expected : words) {
+        Runtime game;
+        game.folder = folder;
+        game.headless = game.skip_intro = game.cinema.muted = true;
+        auto hooks = game.game_hooks();
+        if (!hooks.create(hooks.context) || !game.frame) {
+            OA_CHECK(false);
+            return;
+        }
+        game.options.set_text("InterfaceOptions", "Language", expected.language);
+        show_interface_language(game);
+        const ShownWords shown(expected.tag);
+        const auto listed = pack_maps(scratch / "packs", true);
+        OA_CHECK(listed.size() == 1);
+        OA_CHECK(!listed.empty() && listed[0].caption == expected.playable && !listed[0].blocked);
+        for (const auto page : {screens::Page::room, screens::Page::choose_map}) {
+            screens::Battle battle;
+            screens::Setup setup(*game.store, battle, game.player_profiles, game.options);
+            setup.set_pack_maps(pack_maps(scratch / "packs", false), [&](std::string_view name) {
+                return select_pack_map(*game.store, scratch / "packs", name, false);
+            });
+            OA_CHECK(setup.open(page) && setup.selection() != "00Glen@glens");
+            OA_CHECK(setup.open(page, "00Glen@glens") && setup.selection() == "00Glen@glens");
+            const auto& controls = setup.panel().children;
+            const auto words_of = [](const oa::formats::gui::Widget& control) {
+                const auto at = static_cast<std::size_t>(control.state);
+                return at < control.texts.size() ? control.texts[at].text.text : std::string{};
+            };
+            const auto row = std::ranges::find_if(controls, [&](const auto& control) {
+                return words_of(control) == expected.row;
+            });
+            OA_CHECK(row != controls.end() && row->text_colour.kind == 3);
+            OA_CHECK(std::ranges::count_if(controls, [](const auto& control) {
+                         return control.text_colour.kind == 3 &&
+                                control.text_colour.component[0] == 128;
+                     }) == 1);
+            const auto take = std::ranges::find_if(controls, [&](const auto& control) {
+                return control.name.text == (page == screens::Page::room ? "Play" : "OK");
+            });
+            OA_CHECK(take != controls.end());
+            // It is said every time, and Choose Map goes on.
+            for (int time = 0; time < 2 && take != controls.end(); ++time) {
+                const auto at = static_cast<std::size_t>(take - controls.begin());
+                OA_CHECK(setup.click(at, take->x, take->y) == screens::Outcome::refused);
+                OA_CHECK(setup.refusal() == expected.reason);
+                OA_CHECK(setup.page() == page && setup.selection() == "00Glen@glens");
+            }
+        }
+    }
+}
+
 int main(int argc, char** argv) {
     scripts();
     const auto folder = oa::test::require_kingdoms_game_directory("message box navigation");
+    if (argc == 2 && std::string_view(argv[1]) == "map-packs") {
+        const auto packs = oa::test::make_scratch_directory("kingdoms-dialog-packs");
+#if defined(__linux__)
+        a_guest_that_plays_no_packs(folder);
+#endif
+        maps_that_need_iron_plague(folder, packs);
+        fs::remove_all(packs);
+        return oa::test::check_exit_status();
+    }
     oa::AssetStore store(folder);
     (void)store.discover(oa::kingdoms_discovery_plan());
     initials(store);

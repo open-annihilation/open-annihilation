@@ -301,13 +301,11 @@ bool room_map_present(const Runtime& runtime, std::string_view name) {
 }
 
 bool list_room_maps(Runtime& runtime) {
-    auto maps = setup::map_names(
-        *runtime.store,
-        false,
-        runtime.played_side(),
-        runtime.user_folder,
-        pack_maps(packages_folder(runtime), iron_plague_installed(runtime))
-    );
+    // Choose Map also lists the packs' maps that cannot be played now. The room has none.
+    auto packs = pack_maps(packages_folder(runtime), iron_plague_installed(runtime));
+    std::erase_if(packs, [](const auto& map) { return map.blocked; });
+    auto maps =
+        setup::map_names(*runtime.store, false, runtime.played_side(), runtime.user_folder, packs);
     if (maps.empty() || maps.size() > INT32_MAX) {
         fail(runtime, "Could not list the installed maps.");
         return false;

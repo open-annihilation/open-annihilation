@@ -33,6 +33,13 @@ namespace oa::kingdoms::ui::screens_skirmish {
 struct Battle;
 struct PlayerProfiles;
 
+/// A map of an installed map pack, as the lists show it.
+struct PackMap {
+    std::string name{};    ///< the name the room sends, `<stem>@<pack id>`
+    std::string caption{}; ///< what its row reads
+    bool blocked{};        ///< it cannot be played now, so its row is grey
+};
+
 /// Lists the available maps by internal name.
 ///
 /// A ground file whose header names a side past the one this game plays is
@@ -46,14 +53,14 @@ struct PlayerProfiles;
 /// @param map_side the played profile's side, or null for the side the original game ships
 /// @param downloads folder that keeps the maps other players sent, or empty; read for a
 ///        network game only
-/// @param packs installed pack names paired with their captions
+/// @param packs the installed packs' maps
 /// @return map names in list order
 [[nodiscard]] std::vector<std::string> map_names(
     const AssetStore& store,
     bool local,
     const oa::data::limits::MapSide* map_side = nullptr,
     const std::filesystem::path& downloads = {},
-    const std::vector<std::pair<std::string, std::string>>& packs = {}
+    const std::vector<PackMap>& packs = {}
 );
 
 /// Lists the map packages as a network game names them: by the package's file name.
@@ -202,11 +209,11 @@ class Setup {
     ~Setup();
 
     /// Supplies the installed pack maps before opening a map list.
-    /// @param entries map names paired with their captions
-    /// @param select mounts the named map for its preview, or releases it for an empty name
+    /// @param entries the packs' maps
+    /// @param select mounts the named map for its preview, or releases it for an empty name;
+    ///        it returns why a map cannot be played, which keeps the map from being taken
     void set_pack_maps(
-        std::vector<std::pair<std::string, std::string>> entries,
-        std::function<std::string(std::string_view)> select
+        std::vector<PackMap> entries, std::function<std::string(std::string_view)> select
     );
 
     /// Opens the requested screen with the current map or player selected.
@@ -242,7 +249,7 @@ class Setup {
     /// @return current selection
     [[nodiscard]] std::string selection() const;
 
-    /// Returns why the room refused to start the battle.
+    /// Returns why the room refused to start the battle or to take the chosen map.
     /// @return the sentence in the player's language, valid until the next click
     [[nodiscard]] std::string_view refusal() const;
 

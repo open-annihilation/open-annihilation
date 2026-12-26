@@ -4,6 +4,7 @@
 
 """Play an installed map as a game file and from a signed local map pack."""
 
+from contextlib import ExitStack
 import os
 from pathlib import Path
 import shutil
@@ -11,12 +12,16 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 from zipfile import ZipFile
 
 from check_native_library_registry import (
-    BOOKS, GET, MAPS, MAPS_NAME, PLAY_THE_MACHINE, REFRESH, Shelf, UNINSTALL, UPDATE, offers, packs, require)
+    BOOKS, GET, MAPS, MAPS_NAME, PLAY_THE_MACHINE, REFRESH, Shelf, UNINSTALL, UPDATE, environment, offers, packs,
+    require)
+from check_native_pickers import room_player
 from battle_steps import check, click, key
 from check_native_battle_room import DIALOG_OVERVIEW, MAP_OVERVIEW, box, room
+import check_native_fark as fark
 from check_native_lan_captures import battle, linked_game
 from check_native_lan_match import check_recordings
 from check_native_match_trace import digests
@@ -31,6 +36,9 @@ ENTER = key(13, 40)
 STEPS = [None, PLAY_THE_MACHINE, FIRST]
 GAME = Path(os.environ["OA_KINGDOMS_GAME_DIR"])
 PACKAGE = " Alchemist Glen.kmp"
+CHOOSE = [lan.click(140, 434), FIRST, lan.click(502, 411)]  # the first map in Choose Map
+SCREEN = (0, 0, 640, 480)
+GREY = (132, 132, 132)  # the letters of a map that cannot be played, in the 16-bit frame
 
 
 def publish(registry, folder, release):
@@ -84,6 +92,94 @@ def previews(command, select):
     return box(single, MAP_OVERVIEW), box(pictures[0], DIALOG_OVERVIEW)
 
 
+def releases(game, folder, older, second):
+    """Update the host's pack in an open room: the guest is told, and is not ready before its own update."""
+    pair, listed = lan.addresses(0), fark.listed
+    with ExitStack() as cleanup:
+        players = []
+        for name in ("host", "guest"):
+            user = folder / name / "home" / older.name
+            shutil.copytree(older, user)
+            homes = {key: value for key, value in environment(user.parent).items()
+                     if key in ("HOME", "CFFIXED_USER_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME")}
+            player = room_player(cleanup, game, folder / name, user, "640x480", name, pair, homes=homes)
+            player.until(f"{name} room", lambda _: "oa.more-maps" in listed(player.client), seconds=20)
+            players.append(player)
+        host, guest = players
+
+        def ready_in(lines):
+            return any(f"kingdoms room {NAME} players".lower() in said.lower() for said in lines)
+
+        def ready(start=0):
+            host.game.take_output()
+            return ready_in(host.game.lines[start:])
+
+        def line(_):
+            return listed(guest.client).get("oa.get-map-text", {}).get("text")
+
+        def update(name, player):
+            for control in ("more-maps", REFRESH, f"library.row.{packs.REGISTRY}.{MAPS}", UPDATE):
+                control = "oa." + control
+                player.until(control, lambda _: listed(player.client).get(control, {}).get("enabled"), seconds=20)
+                fark.hits.click_named(player.client, control)
+            manifest = folder / name / "home" / older.name / "Maps" / MAPS / "oamap.yaml"
+            player.until(f"{name}'s update", lambda _: manifest.read_bytes() == second, seconds=20)
+            for _ in range(4):
+                if "oa.library" not in player.screen()["dialogs"]:
+                    return
+                player.key(41)  # Escape
+                time.sleep(0.5)
+            raise fark.Failure(f"{name}'s Library stayed open")
+
+        host.click(140, 434)
+        host.key(74)  # Home
+        host.click(502, 411)
+        guest.click(*lan.JOIN_BUTTONS[-1])
+        host.until("a ready guest with the same release", lambda _: ready(), seconds=20)
+        fark.expect("line about the same release", line(None), None)
+        update("host", host)
+        guest.until("line about another release", line, seconds=20)
+        fark.expect("line", line(None), f"You have release 1 of {MAPS_NAME}; the host plays release 2.")
+        host.game.take_output()
+        before = len(host.game.lines)
+        guest.click(*lan.JOIN_BUTTONS[-1])
+        update("guest", guest)
+        guest.until("no line about the host's release", lambda _: not line(None), seconds=20)
+        host.game.take_output()
+        fark.expect("ready with another release", ready_in(host.game.lines[before:]), False)
+        guest.click(*lan.JOIN_BUTTONS[-1])
+        host.until("a ready guest with the new release", lambda _: ready(before), seconds=20)
+    print("The guest was told of the host's release 2, and was ready again once it had that release.", flush=True)
+
+
+def needs_iron_plague(base, older):
+    """The map of a pack that needs Iron Plague is grey while it is off, and nothing starts on it."""
+    manifest = older / "Maps" / MAPS / "oamap.yaml"
+    with manifest.open("a", encoding="utf-8") as file:
+        file.write('requiredExpansions: ["iron-plague"]\n')
+    command = [*base, "--user-folder", str(older)]
+    down, off = key(1073741905, 81), {"PretendNoExpansion": 1, "IronPlagueNoticeFolder": GAME}
+    # The row below is selected, so the map's own row has no highlight over its letters.
+    on, without = (box(room(command, name, FIRST, down, preferences=chosen), SCREEN)
+                   for name, chosen in (("Iron Plague on", None), ("Iron Plague off", off)))
+    letters = sum(now == GREY != before for before, now in zip(on, without))
+    if letters < 100:
+        sys.exit(f"The map that needs Iron Plague has {letters} grey pixels with it off")
+    check(command, "refused map", [*STEPS, click(563, 432), None], None, "Message box ok", preferences=off,
+          without=("Skirmish battle at tick",))
+    check(command, "refused network map", [None, FIRST, click(502, 411), None], None, "Message box ok",
+          menu="choosemap", preferences=off, without=("Selected ",))
+    print("The map that needs Iron Plague is grey and cannot be taken.", flush=True)
+
+
+def pack_presses():
+    """The host takes the pack's map. The guest closes a message and presses Ready, again and again."""
+    presses = {}
+    for frame in range(600, 6000, 60):
+        presses |= {frame: lan.click(500, 308), frame + 30: lan.click(*lan.JOIN_BUTTONS[-1])}
+    return dict(zip((300, 330, 360), CHOOSE)), presses
+
+
 def play(game, root, shelf):
     """Compare every update, load a save, and play a room and its recordings."""
     base = [game, "--game", "kingdoms", "--skip-intro", "--mute", "--headless-check"]
@@ -113,23 +209,20 @@ def play(game, root, shelf):
     check(command, "load pack map", resume, None, "Restored chapter at tick ", f"Terrain: {NAME}",
           profile_home=root)
     ticks = 120
-    choose = [lan.click(140, 434), FIRST, lan.click(502, 411)]
     texts, logs = lan.play(command, root, lambda folder, _: [
         "--seed", "7", "--match-ticks", str(ticks), "--net-record", str(folder / "match.tkd")],
-        room=(choose, None))
+        room=(CHOOSE, None))
     if not all(f"terrain: {NAME.lower()}" in text.lower() for text in texts):
         lan.fail("the room did not play the pack", logs)
     print("Room and recordings matched", check_recordings(command, root, texts, logs, ticks), flush=True)
     # The guest closes the message and presses Ready, again and again: the host
     # can choose the map before or after the first press. It is told each time,
     # and the host, who presses Play each second, has nobody to start with.
-    presses = {}
-    for frame in range(600, 6000, 60):
-        presses |= {frame: lan.click(500, 308), frame + 30: lan.click(*lan.JOIN_BUTTONS[-1])}
+    choose, presses = pack_presses()
     missing = f"Kingdoms room message: Install map pack {MAPS}"
     problem, paths = battle(
         base, root / "missing", 0, lambda host, guest: lan.text_of(guest).count(missing) > 1,
-        dict(zip((300, 330, 360), choose)), presses, arguments=(user, ()))
+        choose, presses, arguments=(user, ()))
     if not problem and any(f"kingdoms room {NAME} players".lower() in lan.text_of(path).lower() for path in paths):
         problem = "a guest without the pack was ready"
     if problem:
@@ -161,10 +254,15 @@ def main(tool, game, root):
         first = publish(registry, source, 1)
         got = shelf.walk("installed map", *steps, GET)
         require(got, manifest.is_file() and manifest.read_bytes() == first, "Get did not install the map")
+        older = root / "older"
+        shutil.copytree(shelf.user, older)
         second = publish(registry, source, 2)
         updated = shelf.walk("updated map", *steps, UPDATE)
         require(updated, manifest.read_bytes() == second, "Update did not replace the map")
         command, resume = play(game, root, shelf)
+        base = [game, "--game", "kingdoms", "--skip-intro", "--mute", "--headless-check"]
+        releases(game, root / "releases", older, second)
+        needs_iron_plague(base, older)
         opening = [PLAY_THE_MACHINE, None, click(92, 12), None]
         more = shelf.play("More maps", opening)
         require(more, MAPS in more.last, "More maps did not open Maps")

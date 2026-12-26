@@ -8,7 +8,7 @@
 #include "oa/kingdoms/netgame/launch.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "runtime_calls.hpp"
-#include "oa/data/map_pack/map_name.hpp"
+#include "oa/data/languages/interface_text.hpp"
 
 namespace oa::kingdoms::app {
 
@@ -769,15 +769,56 @@ bool drive_war_room_launch(Runtime& runtime) {
     return true;
 }
 
+/// Shows what the room says about its map in the message box, over the room.
+///
+/// @param[in,out] runtime the run, with its room open
+/// @param text the sentence in the player's language
+/// @return false when the message cannot be shown
+static bool show_map_message(Runtime& runtime, std::string text) {
+    runtime.pending.push_back("Kingdoms room message: " + text);
+    return compose_menu(runtime) &&
+           show_message(runtime, {"ok", std::move(text), runtime.options.language()});
+}
+
+/// What the room tells its host about a map that a guest's game cannot play.
+///
+/// @return the sentence in the player's language, empty when there is nothing to say
+static std::string pack_notice(const LanRoom& lan) {
+    if (lan.guest_cannot_play_pack())
+        return std::string(
+            oa::data::languages::interface_text(
+                "The other player plays the original game, which cannot play map packs. Choose "
+                "another map."
+            )
+        );
+    return {};
+}
+
+/// The host's map and what the room says about it, which the player is told once.
+static std::string told_map(const LanRoom& lan) {
+    return std::string(lan.host_info().map_name) + '\n' + pack_notice(lan);
+}
+
 bool report_missing_map(Runtime& runtime) {
     auto& lan = *runtime.lan;
     const std::string map = lan.host_info().map_name;
-    if (map.empty() || map == runtime.room_map)
+    if (map.empty() || told_map(lan) == runtime.room_map)
         return true;
-    runtime.room_map = map;
+    runtime.room_map = told_map(lan);
+    std::string text = pack_notice(lan);
     // Nobody answers a message in a scripted match.
-    if (runtime.match_ticks || room_map_present(runtime, map))
+    if (runtime.match_ticks || (text.empty() && room_map_present(runtime, map)))
         return true;
+    if (text.empty()) {
+        text = pack_map_problem(packages_folder(runtime), map, iron_plague_installed(runtime));
+        // The open room has a line and a button of its own for a pack. A launched room has none.
+        if (!text.empty() && lan.host_loadout() && !runtime.war_room_launch_active) {
+            runtime.pending.push_back("Kingdoms room message: " + text);
+            return true;
+        }
+    }
+    if (!text.empty())
+        return show_map_message(runtime, std::move(text));
     data::languages::TranslationTable words{};
     if (!data::languages::load_translation_table(
             &words, *runtime.store, runtime.options.language().c_str()
@@ -785,20 +826,16 @@ bool report_missing_map(Runtime& runtime) {
         fail(runtime, "The message catalogue could not be loaded.");
         return false;
     }
-    std::string text = data::languages::translate(&words, "MAP_DOESNT_EXIST");
+    text = data::languages::translate(&words, "MAP_DOESNT_EXIST");
     if (const auto at = text.find("%s"); at != std::string::npos)
         text.replace(at, 2, map);
-    if (const auto packed = oa::data::map_pack::split_pack_map_name(map))
-        text = missing_pack_message(packed->id, packed->stem);
-    else if (lan.info(lan.game().local_seat).host)
-        text += " Use Settings > Game Content > Copy again from... to copy the extra maps.";
-    runtime.pending.push_back("Kingdoms room message: " + text);
-    // A pack has its own line and action on the open room. Keep the game's
-    // message and its file exchange for a map supplied by the host.
-    if (lan.host_loadout() && oa::data::map_pack::split_pack_map_name(map))
-        return true;
-    return compose_menu(runtime) &&
-           show_message(runtime, {"ok", std::move(text), runtime.options.language()});
+    if (lan.info(lan.game().local_seat).host)
+        text.append(" ").append(
+            oa::data::languages::interface_text(
+                "Use Settings > Game Content > Copy again from... to copy the extra maps."
+            )
+        );
+    return show_map_message(runtime, std::move(text));
 }
 
 } // namespace runtime_calls
@@ -809,7 +846,7 @@ namespace {
 ///
 /// @param lan the open room
 /// @return the host's settings, then one line for each player: row, name, side, team, colour
-///     and ready mark
+///     and ready mark, and last what the room says about the host's map
 std::string room_rows(const LanRoom& lan) {
     constexpr uint8_t ready_flag = 0x20;
     const auto& host = lan.host_info();
@@ -826,7 +863,7 @@ std::string room_rows(const LanRoom& lan) {
             rows += ' ' + std::to_string(shown);
         rows += '\n';
     }
-    return rows;
+    return rows + pack_notice(lan);
 }
 
 /// Shows each player's latest round trip in the room's rows.
@@ -1199,7 +1236,7 @@ bool poll_room(Runtime& runtime) {
     // View Map follows the host even when the guest has no files for the new map.
     // The missing-map message covers the updated viewer until the guest answers.
     if (runtime.skirmish) {
-        if (host || runtime.room_map == lan.host_info().map_name)
+        if (host || runtime.room_map == told_map(lan))
             return false;
         return open_room_map(runtime);
     }

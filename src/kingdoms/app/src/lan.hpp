@@ -314,6 +314,9 @@ class LanRoom {
     /// Without this no map has one.
     /// @param has_script answers for a map's name as the room writes it
     void bind_map_scripts(std::function<bool(std::string_view)> has_script);
+    /// Tells a host that a player of the original game sits before a map pack's map, which
+    /// that game cannot play. The room stays open, and the battle cannot start on this map.
+    [[nodiscard]] bool guest_cannot_play_pack() const;
     /// Rebinds the room's list after an install or removal in the Library.
     /// @param maps installed names until the next change or the end of the room
     void set_maps(std::span<const std::string> maps);

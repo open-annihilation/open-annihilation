@@ -672,6 +672,9 @@ inline constexpr std::string_view interface_words[] = {
     "can start.",
     "Your game files differ from Kingdoms', so this battle cannot start. Leave it and repair "
     "them in Settings.",
+    "Install map pack {pack} to play {map}.",
+    "The other player plays the original game, which cannot play map packs. Choose another map.",
+    "Use Settings > Game Content > Copy again from... to copy the extra maps.",
     "Checking for a newer Open Annihilation…",
     "Fetching the Boneyards… {percent}%",
     "The package could not be installed.",

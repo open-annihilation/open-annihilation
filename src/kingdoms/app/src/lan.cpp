@@ -310,6 +310,7 @@ struct LanRoom::Room : MatchState {
     std::function<bool(const wire::PresenceMapPack&)> has_release{};
     bool lacking{};    ///< the last build of the host's list failed
     bool wrong_pack{}; ///< this guest has another release of the selected pack
+    bool repacked{};   ///< the host's pack may have changed: the guests must hear of it
 
     /// A guest must have the selected pack before it can mark itself ready.
     bool missing_pack() const {
@@ -1162,7 +1163,8 @@ struct LanRoom::Room : MatchState {
         return record;
     }
 
-    /// The host's record to one guest: its mod, its profile and its whole mutator list.
+    /// The host's record to one guest: its mod, its profile, its whole mutator list and
+    /// its map's pack.
     bool send_host_agreement(uint32_t to) {
         auto record = identity_record();
         if (!own_mutators.empty()) {
@@ -1191,6 +1193,21 @@ struct LanRoom::Room : MatchState {
             }
         }
         return send_agreement(record, to);
+    }
+
+    /// Waits for each guest's answer again before the host can start.
+    /// @return true when the room is open to a changed record
+    bool await_agreements() {
+        if (!hosting || stage < LanStage::opening || stage >= LanStage::starting)
+            return false;
+        problem.clear();
+        for (uint8_t slot = remote; slot < seat_limit; ++slot)
+            if (engine_seat[slot])
+                peer_room[slot].reset();
+        if (stage == LanStage::ready)
+            stage = LanStage::seated;
+        began = sock::host_now_ms(&socket);
+        return true;
     }
 
     /// Sends the host's record to every seated player whose machine runs Open Annihilation.
@@ -1399,9 +1416,10 @@ struct LanRoom::Room : MatchState {
                           (!guest->mutators || guest->mutators->built);
                 continue;
             }
+            // The room stays open: the host is told, and can choose another map.
             if (oa::data::map_pack::split_pack_map_name(info[local].map_name))
-                problem = "The other player plays the original game, which cannot play map packs.";
-            else if (!own_mutators.empty())
+                return false;
+            if (!own_mutators.empty())
                 problem =
                     "The other player plays the original game, which cannot play with mutators.";
             else if (profile)
@@ -2732,6 +2750,8 @@ struct LanRoom::Room : MatchState {
         joined = false;
         if (!serve_room())
             return false;
+        if (std::exchange(repacked, false) && !send_host_agreements())
+            return false;
         if (std::exchange(recoloured, false)) {
             records::net_send_player_setup(match);
             if (!flush())
@@ -2895,16 +2915,8 @@ std::pair<std::string, std::string> LanRoom::waiting_for_mutators() const {
 
 std::string LanRoom::resend_loadout() {
     auto& r = *room;
-    if (!r.hosting || r.stage < LanStage::opening || r.stage >= LanStage::starting)
-        return {};
-    r.problem.clear();
-    for (uint8_t slot = Room::remote; slot < seat_limit; ++slot)
-        if (r.engine_seat[slot])
-            r.peer_room[slot].reset();
-    if (r.stage == LanStage::ready)
-        r.stage = LanStage::seated;
-    r.began = sock::host_now_ms(&r.socket);
-    return r.send_host_agreements() ? std::string{} : "The mutators could not be sent.";
+    return !r.await_agreements() || r.send_host_agreements() ? std::string{}
+                                                             : "The mutators could not be sent.";
 }
 
 std::span<const oa::data::mutators::ResolvedMutator> LanRoom::match_mutators() const {
@@ -3217,10 +3229,24 @@ void LanRoom::bind_map_scripts(std::function<bool(std::string_view)> has_script)
     room->has_script = std::move(has_script);
 }
 
+bool LanRoom::guest_cannot_play_pack() const {
+    const auto& r = *room;
+    if (!r.hosting || !oa::data::map_pack::split_pack_map_name(r.info[Room::local].map_name))
+        return false;
+    for (uint8_t slot = Room::remote; slot < seat_limit; ++slot)
+        if (r.other_person(slot) && !r.engine_seat[slot])
+            return true;
+    return false;
+}
+
 void LanRoom::set_maps(std::span<const std::string> maps) {
     room->maps = maps;
     room->check_pack();
-    // The next poll tells the others.
+    // The next poll tells the others. The Library may have changed the map's pack.
+    if (room->hosting && room->installed_pack &&
+        oa::data::map_pack::split_pack_map_name(room->info[Room::local].map_name) &&
+        room->await_agreements())
+        room->repacked = true;
     if (room->unready_without_packages())
         room->recoloured = true;
 }

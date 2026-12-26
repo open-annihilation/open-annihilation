@@ -174,7 +174,10 @@ registry's Kingdoms pack. They and the replay checks share the registry in
 `native-kingdoms-map-packs` installs and updates a map from a signed local
 catalogue, compares 3,000 updates with the same map in the game's own file,
 and plays the map in a room. It checks the previews, a save, both recordings,
-a guest without the pack and what removing the pack does to loading.
+a guest without the pack, a guest with an older release of it, a map that
+needs Iron Plague while it is off, and what removing the pack does to loading.
+`kingdoms-app-map-pack-rooms-data` seats a player of the original game before
+a pack's map, and reads the sentences about map packs in German.
 
 `native-kingdoms-library-expansions`
 (`src/kingdoms/app/tests/check_native_library_expansions.py`) reads the

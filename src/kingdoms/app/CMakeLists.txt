@@ -765,10 +765,15 @@ if(BUILD_TESTING)
     oa-kingdoms-ui-screens-ingame-menus
     oa-kingdoms-ui-screens-dialogs oa-app-automation-input oa-formats-gui oa-formats-hpi
     oa-kingdoms-ui-screens-movies oa-audio-output oa-ui-key-bindings oa-ui-first-run oa-ui-settings
-    oa-kingdoms-ui-shell oa-platform-shims oa-platform-preferences oa-base-bytes
+    oa-kingdoms-ui-shell oa-platform-shims oa-platform-preferences oa-base-bytes oa-data-languages
     oa-test-game-data oa-test-support ${oa_kingdoms_app_test_pattern} oa-options)
   add_test(NAME kingdoms-app-dialogs-data COMMAND oa-kingdoms-app-dialogs-test)
   oa_kingdoms_game_data_tests(kingdoms-app-dialogs-data)
+  target_compile_definitions(oa-kingdoms-app-dialogs-test PRIVATE
+    "OA_INTERFACE_WORDS=\"${PROJECT_SOURCE_DIR}/languages/interface.tdf\"")
+  # A host's room and the lists of maps with a map pack's map that cannot be played.
+  add_test(NAME kingdoms-app-map-pack-rooms-data COMMAND oa-kingdoms-app-dialogs-test map-packs)
+  oa_kingdoms_game_data_tests(kingdoms-app-map-pack-rooms-data)
   set_tests_properties(kingdoms-app-dialogs-data PROPERTIES TIMEOUT 180)
 
   add_executable(oa-kingdoms-app-finish-test tests/finish_test.cpp)

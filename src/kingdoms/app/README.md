@@ -295,6 +295,19 @@ map with the Kingdoms terrain reader. A room previews that map and releases
 its files. A battle keeps the files until it ends. **More maps** opens Maps
 in the Library, and closing the Library refreshes the room's maps.
 
+A map that needs Iron Plague while it is off stays in both lists, grey, with
+what it needs in place of its size. Choosing it says why, and a room does not
+take it.
+
+A network host names its map's pack in the room record, and a guest compares
+that with its own. A guest without the pack, or with another release of it,
+cannot be ready. A line in the room says which release each player has. GET
+MAP installs the host's when the guest's catalogue lists it, and an update in
+**More maps** does otherwise. When the host updates the pack from **More maps**, the
+guests hear of it at once. When a player of the original game sits before a
+pack's map, the room tells the host to choose another one. The room stays open,
+and Play stays grey until then.
+
 ### Mutators and brains of a battle room
 
 `src/runtime_setup_pickers.cpp` tells the OA layer which battle room shows and where its buttons stand, in the room's 640x480 pixels: Mutators over the player rows, and Brains left of the name of each computer player. A box over the room dims them with it and they take no press until it closes, and the online battle room has none. Play the Machine and the network room both offer Brains for the computer players seated on this machine, and a new one starts with the default brain. No seat has a Brains button while no brain is installed. The Brains folder is listed as a room opens. The pad and Tab reach the buttons after the room's own controls, and A or Enter presses one. `native-kingdoms-pickers` ([tests/check_native_pickers.py](tests/check_native_pickers.py)) makes the choices with the pointer and plays them, alone and between two machines.

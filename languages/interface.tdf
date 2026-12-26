@@ -35346,6 +35346,30 @@
 	it=sarà rifiutato tra %d secondi;
 	}
 
+[Install map pack {pack} to play {map}.]
+	{
+	de=Installiere das Kartenpaket {pack}, um {map} zu spielen.;
+	fr=Installe le pack de cartes {pack} pour jouer {map}.;
+	es=Instala el paquete de mapas {pack} para jugar {map}.;
+	it=Installa il pacchetto di mappe {pack} per giocare {map}.;
+	}
+
+[The other player plays the original game, which cannot play map packs. Choose another map.]
+	{
+	de=Der andere Spieler spielt das Originalspiel, das keine Kartenpakete spielen kann. Wähle eine andere Karte.;
+	fr=L'autre joueur joue au jeu d'origine, qui ne peut pas jouer les packs de cartes. Choisis une autre carte.;
+	es=El otro jugador usa el juego original, que no puede jugar paquetes de mapas. Elige otro mapa.;
+	it=L'altro giocatore usa il gioco originale, che non può giocare i pacchetti di mappe. Scegli un'altra mappa.;
+	}
+
+[Use Settings > Game Content > Copy again from... to copy the extra maps.]
+	{
+	de=Kopiere die zusätzlichen Karten über Einstellungen > Spielinhalt > Erneut kopieren von...;
+	fr=Utilise Réglages > Contenu du jeu > Copier encore depuis... pour copier les cartes supplémentaires.;
+	es=Usa Ajustes > Contenido del juego > Copiar otra vez desde... para copiar los mapas adicionales.;
+	it=Usa Impostazioni > Contenuto del gioco > Copia di nuovo da... per copiare le mappe aggiuntive.;
+	}
+
 [Quit Open Annihilation?]
 	{
 	de=Open Annihilation beenden?;

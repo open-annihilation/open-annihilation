@@ -22,7 +22,10 @@ when someone plays in a window.
 `Setup::set_pack_maps` supplies both lists with installed pack names and
 captions. The room sends the qualified name and shows the map title, size
 and player count. The normal preview reader draws the selected pack map
-while the application mounts it.
+while the application mounts it. A map marked blocked has a grey row. When
+the application names a reason a map cannot be played, Play and the chooser's
+OK return `Outcome::refused`, `refusal` gives that reason, and the screen stays
+open. A list never opens on a blocked map by itself.
 
 The local list combines maps from the installation and separate packages
 by internal name. It lists each name once, in case-insensitive order,

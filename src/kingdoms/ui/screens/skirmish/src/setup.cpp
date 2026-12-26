@@ -345,11 +345,11 @@ std::vector<std::string> map_names(
     bool local,
     const oa::data::limits::MapSide* map_side,
     const std::filesystem::path& downloads,
-    const std::vector<std::pair<std::string, std::string>>& packs
+    const std::vector<PackMap>& packs
 ) {
     std::vector<std::string> result;
     for (const auto& entry : packs)
-        result.push_back(entry.first);
+        result.push_back(entry.name);
     for (const auto& file : store.find("maps\\*.ota")) {
         auto name = file.name.substr(0, file.name.rfind('.'));
         if (local && store.provider("maps/" + name + ".tnt").kind == ProviderKind::none)
@@ -444,15 +444,23 @@ struct Setup::State {
     Room room{};
     Dialogs dialogs;
     std::vector<std::string> maps{};
-    std::vector<std::pair<std::string, std::string>> packs{};
+    std::vector<PackMap> packs{};
     std::function<std::string(std::string_view)> select_pack{};
+    std::string pack_problem{}; ///< why the selected pack's map cannot be played
+    bool pack_refused{};        ///< the last click or key asked for that map
+
+    /// @return the pack's map with this name, null for any other map
+    const PackMap* pack_named(std::string_view name) const {
+        const auto found = std::ranges::find_if(packs, [&](const auto& entry) {
+            return same_archive_file_name(entry.name, name);
+        });
+        return found == packs.end() ? nullptr : &*found;
+    }
 
     /// Keeps the room's map key separate from the title and dimensions shown.
     std::string caption(std::string_view name) const {
-        for (const auto& [key, label] : packs)
-            if (same_archive_file_name(key, name))
-                return label;
-        return map_caption(store, words, name);
+        const auto* pack = pack_named(name);
+        return pack ? pack->caption : map_caption(store, words, name);
     }
 
     const oa::data::limits::MapSide* map_side{};
@@ -508,16 +516,14 @@ struct Setup::State {
 
     void select(int32_t index) {
         selected = index;
-        const auto pack = std::ranges::find_if(packs, [&](const auto& entry) {
-            return same_archive_file_name(entry.first, maps[index]);
-        });
-        const bool packed = pack != packs.end() && select_pack;
-        const auto problem = packed ? select_pack(maps[index]) : std::string{};
-        if (problem.empty())
+        const auto* pack = pack_named(maps[index]);
+        const bool packed = pack && select_pack;
+        pack_problem = packed ? select_pack(maps[index]) : std::string{};
+        if (pack_problem.empty())
             preview.read(store, maps[index], map_side, downloads);
         else {
             preview = {};
-            preview.description = problem;
+            preview.description = pack_problem;
         }
         if (auto* list = find_deep(root(), "MapList"))
             list->selection = selected;
@@ -528,7 +534,7 @@ struct Setup::State {
             match.capacity = preview.capacity;
         }
         if (auto* label = find_deep(root(), "TextLine")) {
-            auto text = packed ? pack->second + "\n" + preview.description
+            auto text = packed ? pack->caption + "\n" + preview.description
                                : map_briefing(store, maps[index], downloads);
             if (wrap)
                 wrap(*label, text);
@@ -583,6 +589,9 @@ struct Setup::State {
             auto line = *label;
             line.y = row.top;
             gui::panel::caption(line, &names == &maps ? caption(names[i]) : names[i]);
+            if (const auto* pack = &names == &maps ? pack_named(names[i]) : nullptr;
+                pack && pack->blocked)
+                line.text_colour = {3, {128, 128, 128, 255}};
             if (info && line.state >= 0 && static_cast<size_t>(line.state) < line.texts.size()) {
                 constexpr int32_t align_left = 1;
                 line.texts[static_cast<size_t>(line.state)].alignment = align_left;
@@ -640,10 +649,21 @@ struct Setup::State {
                 append(child);
     }
 
+    /// Keeps the screen open over a pack's map that cannot be played.
+    Outcome refuse_pack() {
+        pack_refused = true;
+        // The chooser ended with the press that took the map.
+        if (page == Page::choose_map && !dialogs.open_map(dialog, false, maps[selected]))
+            return Outcome::failed;
+        refresh();
+        return Outcome::refused;
+    }
+
     Outcome dialog_result(DialogAction action) {
         switch (action) {
         case DialogAction::accept:
-            return Outcome::accepted;
+            return page == Page::choose_map && !pack_problem.empty() ? refuse_pack()
+                                                                     : Outcome::accepted;
         case DialogAction::main_menu:
             return Outcome::back;
         case DialogAction::cancel:
@@ -777,8 +797,7 @@ void Setup::start_battle() {
 }
 
 void Setup::set_pack_maps(
-    std::vector<std::pair<std::string, std::string>> entries,
-    std::function<std::string(std::string_view)> select
+    std::vector<PackMap> entries, std::function<std::string(std::string_view)> select
 ) {
     state_->packs = std::move(entries);
     state_->select_pack = std::move(select);
@@ -836,6 +855,12 @@ bool Setup::open(Page page, std::string_view current) {
         });
         if (page == Page::view_map && !current.empty() && selected == s.maps.end())
             return false;
+        // A map that cannot be played is never what a list opens on by itself.
+        if (selected == s.maps.end())
+            selected = std::ranges::find_if(s.maps, [&](const auto& name) {
+                const auto* pack = s.pack_named(name);
+                return !pack || !pack->blocked;
+            });
         const auto index =
             selected == s.maps.end() ? 0 : static_cast<int32_t>(selected - s.maps.begin());
         if (page != Page::room &&
@@ -893,6 +918,7 @@ int32_t Setup::list_row(size_t index, int32_t x, int32_t y) const {
 Outcome Setup::click(size_t index, int32_t x, int32_t y, bool twice) {
     auto& s = *state_;
     s.clear_focus();
+    s.pack_refused = false;
     if (index >= s.sources.size())
         return Outcome::stay;
     auto& w = *s.sources[index];
@@ -914,6 +940,9 @@ Outcome Setup::click(size_t index, int32_t x, int32_t y, bool twice) {
     if (s.page != Page::room)
         return s.dialog_result(s.dialogs.click(w, twice));
 
+    // A map that cannot be played was not read, so the room cannot judge its size.
+    if (w.name.text == "Play" && !s.pack_problem.empty())
+        return s.refuse_pack();
     const auto action = s.room.click(w, x - w.x, y - w.y);
     if (action == Action::previous)
         return Outcome::back;
@@ -928,7 +957,7 @@ Outcome Setup::click(size_t index, int32_t x, int32_t y, bool twice) {
 }
 
 std::string_view Setup::refusal() const {
-    return state_->room.notice();
+    return state_->pack_refused ? state_->pack_problem : state_->room.notice();
 }
 
 bool Setup::press(size_t index, int32_t x, int32_t y) {
@@ -1003,6 +1032,7 @@ bool Setup::navigate_maps(const std::function<bool(KingdomsListBox&)>& navigate)
 
 Outcome Setup::key(int32_t code, gui::LineModifiers held) {
     auto& s = *state_;
+    s.pack_refused = false;
     constexpr auto keys = gui::toolkit_rules::keys();
     if (code == keys.tab)
         s.clear_focus();

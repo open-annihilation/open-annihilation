@@ -490,8 +490,10 @@ bool prepare_captions(Runtime& runtime);
 /// Shows the selected instance using the list row and labels from the installed screen.
 void show_listing(Runtime& runtime);
 
-/// Tells a guest once when the host chooses a missing map. The guest can still
-/// ready and receive the map when the match loads.
+/// Tells a player once when the room's map cannot be played: a guest without it or with
+/// another release of its map pack, or a host whose guest plays the original game before a
+/// pack's map. A guest without a map that is in no pack can still ready and receive it when
+/// the match loads.
 /// @param[in,out] runtime the run with the room or View Map open
 /// @return false when the message cannot be shown
 bool report_missing_map(Runtime& runtime);

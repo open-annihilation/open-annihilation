@@ -13,7 +13,8 @@ model textures, the game's own terrain pictures, DDS pictures, a `.kmp`
 wrapper or a mission script. Kingdoms gets, updates and plays its packs from
 its own Library ([in Kingdoms](../library.md#downloads-in-kingdoms)). While
 you are playing Total Annihilation the map stays in the list and is greyed.
-Kingdoms' map lists leave out the packs it cannot play. GET MAP, in Total
+Kingdoms' map lists leave out the packs made for another game, and grey a
+map that needs Iron Plague while it is off. GET MAP, in Total
 Annihilation's battle room, offers a pack the local player does not have. It does not filter that
 offer by which game the pack is for. An original Kingdoms client in
 the same game is unaffected: it never sends a pack record, so nobody is
@@ -342,5 +343,10 @@ battle room says so with the missing-map line, naming the map as
 `isle_of_ashes@archipelago`, and they cannot ready up, as for any map they
 lack. Packs change nothing that 3.1c sends or expects. An original Kingdoms
 client never sends or sees GET MAP. It would ask the host for the map's file,
-which a pack does not have, so a Kingdoms host closes the room and says why
-when that player is ready.
+which a pack does not have, so the room tells a Kingdoms host to choose
+another map. The room stays open, and the battle cannot start on that map.
+
+In Kingdoms' battle room a guest without the host's pack, or with another
+release of it, is told so in a line above the chat and cannot be ready. GET MAP
+beside the line installs the host's release when the guest's catalogue lists
+it. Otherwise refresh and update the pack in More maps.

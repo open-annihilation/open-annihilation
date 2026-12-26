@@ -25,6 +25,7 @@
 #include "oa/app/brain_match.hpp"
 #include "oa/app/content/map_packs.hpp"
 #include "oa/app/package_install/oamap.hpp"
+#include "oa/data/languages/interface_text.hpp"
 #include "oa/data/map_pack/map_name.hpp"
 #include "oa/kingdoms/ui/screens_campaign.hpp"
 #include "oa/app/shell/graphics_packs.hpp"
@@ -33,7 +34,9 @@
 
 #include <algorithm>
 #include <array>
+#include <initializer_list>
 #include <iostream>
+#include <optional>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -237,6 +240,16 @@ std::string map_stem(std::string_view path) {
 
 namespace {
 
+using oa::data::languages::interface_text;
+
+/// Fills the holes of a sentence in the player's language.
+std::string worded(
+    std::string_view text,
+    std::initializer_list<std::pair<std::string_view, std::string_view>> fields
+) {
+    return oa::app::fill_map_message(std::string(interface_text(text)), fields);
+}
+
 /// Opens the same Maps directory used by the Library.
 oa::app::MapPacks installed_packs(const std::filesystem::path& packages) {
     return oa::app::MapPacks(
@@ -264,24 +277,50 @@ oa::app::MapListVerdict pack_requirements(const oa::app::PackMap& map, bool expa
 
 } // namespace
 
-std::vector<std::pair<std::string, std::string>>
+std::vector<ui::screens_skirmish::PackMap>
 pack_maps(const std::filesystem::path& packages, bool expansion) {
-    std::vector<std::pair<std::string, std::string>> result;
+    std::vector<ui::screens_skirmish::PackMap> result;
     if (packages.empty())
         return result;
     const auto packs = installed_packs(packages);
     for (const auto& map : packs.maps()) {
-        if (pack_requirements(map, expansion).block == oa::app::MapListBlock::ask_files)
-            result.emplace_back(
-                map.name,
-                map.title + " (" + map.size + ", " + std::to_string(map.players) + " players)"
+        const auto verdict = pack_requirements(map, expansion);
+        if (verdict.block == oa::app::MapListBlock::ask_files)
+            result.push_back(
+                {map.name,
+                 map.title + " (" + map.size + ", " +
+                     worded("{count} players", {{"count", std::to_string(map.players)}}) + ")"}
+            );
+        else if (verdict.block == oa::app::MapListBlock::needs_expansion)
+            result.push_back(
+                {map.name,
+                 map.title + " (" +
+                     worded("needs {name}", {{"name", interface_text(verdict.name)}}) + ")",
+                 true}
             );
     }
     return result;
 }
 
-std::string missing_pack_message(std::string_view id, std::string_view stem) {
-    return "Install map pack " + std::string(id) + " to play " + std::string(stem) + ".";
+std::string
+pack_map_problem(const std::filesystem::path& packages, std::string_view name, bool expansion) {
+    const auto split = oa::data::map_pack::split_pack_map_name(name);
+    if (!split)
+        return {};
+    const auto packs = installed_packs(packages);
+    const auto* map = packages.empty() ? nullptr : packs.find(name, true);
+    if (!map)
+        return worded(
+            "Install map pack {pack} to play {map}.", {{"pack", split->id}, {"map", split->stem}}
+        );
+    const auto verdict = pack_requirements(*map, expansion);
+    if (verdict.block == oa::app::MapListBlock::ask_files)
+        return {};
+    if (verdict.block == oa::app::MapListBlock::needs_expansion)
+        return worded("Needs {name}, which is off.", {{"name", interface_text(verdict.name)}});
+    return verdict.demo
+               ? std::string(interface_text("This map is for the TA demo."))
+               : worded("This map is for {name}.", {{"name", interface_text(verdict.name)}});
 }
 
 std::string select_pack_map(
@@ -289,16 +328,13 @@ std::string select_pack_map(
 ) {
     if (store.pack_layer_mounted())
         std::ignore = store.unmount_pack_layer();
-    const auto split = oa::data::map_pack::split_pack_map_name(name);
-    if (!split)
-        return {};
+    if (auto problem = pack_map_problem(packages, name, expansion);
+        !problem.empty() || !oa::data::map_pack::split_pack_map_name(name))
+        return problem;
     const auto packs = installed_packs(packages);
-    const auto* map = packages.empty() ? nullptr : packs.find(name, true);
+    const auto* map = packs.find(name, true);
     if (!map)
-        return missing_pack_message(split->id, split->stem);
-    const auto verdict = pack_requirements(*map, expansion);
-    if (verdict.block != oa::app::MapListBlock::ask_files)
-        return oa::app::map_list_explanation(verdict, "Kingdoms");
+        return {};
     namespace fit = oa::data::map_fit;
     std::optional<fit::GameNames> names;
     const auto result =
