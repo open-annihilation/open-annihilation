@@ -3248,7 +3248,8 @@ oa_layer::QuestionScreen* OaScreens::Parts::push_question(
 }
 
 void OaScreens::Parts::ask_switch() {
-    auto asked = library::switch_game_question(library::GameSlot::totala, library_host.model.text);
+    auto asked =
+        library::switch_game_question(library::GameSlot::totala, true, library_host.model.text);
     const auto confirm = asked.primary_button;
     show(std::move(asked), "oa_confirm_switch", [this, confirm](int32_t button) {
         if (button == confirm)

@@ -28,10 +28,16 @@ inline constexpr std::string_view ok_button_id = "ok";
 
 /// Asks before Play leaves the current game. Cancel starts marked.
 ///
+/// Only a full game reached from the other game is asked about with the
+/// sentence on what closes. A demo, or the full game of the demo played, is
+/// asked about by its name alone.
+///
 /// @param target the installed game the player chose
+/// @param from_kingdoms the game being left is Kingdoms or its demo
 /// @param text how texts are looked up
 /// @return the same question for Settings and the Library
-[[nodiscard]] oa::ui::kit::Question switch_game_question(GameSlot target, const TextHooks& text);
+[[nodiscard]] oa::ui::kit::Question
+switch_game_question(GameSlot target, bool from_kingdoms, const TextHooks& text);
 
 /// Makes SWITCH OFF's question: the Switch Mod question of No Mod, the game
 /// played with no mod. Its title, what it asks of No Mod, and CANCEL then

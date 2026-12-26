@@ -394,12 +394,17 @@ so the screens and the tests share its words.
   kit's default, so automation lists `oa.prompt.not-now`,
   `oa.prompt.update` and `oa.prompt.body`.
 
-### The questions about the mod played
+### The questions about the game and the mod played
 
 `mod_questions.hpp` holds what the app asks and tells over the Library
-about the mod the game plays, as kit questions whose word is the kit's
-default (`oa.prompt.<id>` to automation):
+about the game and the mod it plays, as kit questions. Those about the mod
+have the kit's default word (`oa.prompt.<id>` to automation):
 
+- `switch_game_question(target, from_kingdoms)`: what Play on Games and in
+  Kingdoms' Settings asks before it leaves the game (`oa.game-switch.<id>`),
+  with Cancel (`cancel`), marked at first, and Play (`play`), primary. A full
+  game reached from the other game is told which game closes; a demo, and the
+  full game of the demo played, is asked about by its name alone;
 - `switch_off_question()`: Switch off's **SWITCH MOD**, "Switch to No Mod
   now? The game reloads its data for the new mod and returns to the main
   menu. Your other settings are kept.", with Cancel (`cancel`), marked

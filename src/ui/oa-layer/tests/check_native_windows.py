@@ -7,6 +7,7 @@
 from contextlib import closing
 import os
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 
@@ -42,6 +43,31 @@ def library(player, home, game):
     player.click(x + width - 2, y + height // 2)
     expect("More opens", "oa.library.action.open-folder" in listed(client), True)
     print(game, "More", more, "opens beside Back", back)
+
+
+def play_question(player, game):
+    """What Play on a game asks, with the Library open on Games."""
+    hits.click_named(player.client, f"oa.library.games.{game}.play")
+    return listed(player.client)["oa.game-switch.body"]["text"]
+
+
+def demo(player):
+    """From its demo, Kingdoms' full game must not be said to close the other game."""
+    client = player.client
+    hits.click_named(client, "oa.button")
+    hits.click_named(client, "oa.library.tab.games")
+    play_question(player, "kingdoms-demo")
+    hits.click_named(client, "oa.game-switch.play")
+    player.reach("mainmenu1", [])
+    hits.click_named(client, "oa.button")
+    hits.click_named(client, "oa.library.tab.games")
+    for game, asked in (("kingdoms", "Total Annihilation: Kingdoms"), ("totala", "Kingdoms closes. ")):
+        body = play_question(player, game)
+        print("In the demo, Play on", game, "asks:", body)
+        expect(f"Play on {game} says '{asked}'", asked in body, True)
+        expect(f"Play on {game} says that Total Annihilation closes",
+               "Total Annihilation closes" in body, False)
+        hits.click_named(client, "oa.game-switch.cancel")
 
 
 def dialogs(player, game):
@@ -110,7 +136,18 @@ def check(native, tool, name, part):
         elif part == "welcome":
             args.append("--first-run")
         directory = os.environ["OA_KINGDOMS_GAME_DIR" if name == "kingdoms" else "OA_GAME_DIR"]
-        game = automation.Game(native, directory, home, args, variables={"OA_NOTE_LIBRARY": "1"})
+        variables = {"OA_NOTE_LIBRARY": "1"}
+        stored = ""
+        if part == "demo":
+            # A game the command line chose leaves no Play to press, so the preferences choose it.
+            args = args[2:]
+            stored = '"open-annihilation.last-game" "totala"\n'
+            variables.update(HOME=str(home), XDG_CONFIG_HOME=str(home / "config"),
+                             XDG_DATA_HOME=str(home / "offline-data"))
+            installed = user / "Games/kingdoms-demo"
+            installed.mkdir(parents=True)
+            shutil.copyfile(Path(os.environ["OA_KINGDOMS_DEMO_DIR"]) / "demo.hpi", installed / "demo.hpi")
+        game = automation.Game(native, directory, home, args, stored=stored, variables=variables)
         try:
             with closing(connect(game)) as client:
                 player = Player(client, game)
@@ -123,6 +160,8 @@ def check(native, tool, name, part):
                         updates(player)
                     elif part == "dialogs":
                         dialogs(player, name)
+                    elif part == "demo":
+                        demo(player)
                     else:
                         library(player, home, name)
                 client.ask("quit")

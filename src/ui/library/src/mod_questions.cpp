@@ -13,35 +13,47 @@
 #include <utility>
 
 namespace oa::ui::library {
+namespace {
 
-oa::ui::kit::Question switch_game_question(GameSlot target, const TextHooks& text) {
+/// Returns the name Games lists a game under.
+[[nodiscard]] std::string_view game_name_of(GameSlot game) {
+    switch (game) {
+    case GameSlot::totala_demo:
+        return words::game_totala_demo;
+    case GameSlot::kingdoms:
+        return words::game_kingdoms;
+    case GameSlot::kingdoms_demo:
+        return words::game_kingdoms_demo;
+    case GameSlot::totala:
+        break;
+    }
+    return words::active_game_name;
+}
+
+} // namespace
+
+oa::ui::kit::Question
+switch_game_question(GameSlot target, bool from_kingdoms, const TextHooks& text) {
     oa::ui::kit::Question asked;
     asked.word = "game-switch";
-    switch (target) {
-    case GameSlot::totala:
+    if (target == GameSlot::totala && from_kingdoms) {
         asked.title = shown(text, "Switch to Total Annihilation?");
         asked.lead = shown(
             text,
             "Kingdoms closes. Total Annihilation starts at its main menu. Each game keeps its own "
             "settings, saved games and recordings."
         );
-        break;
-    case GameSlot::kingdoms:
+    } else if (target == GameSlot::kingdoms && !from_kingdoms) {
         asked.title = shown(text, "Switch to Total Annihilation: Kingdoms?");
         asked.lead = shown(
             text,
             "Total Annihilation closes. Total Annihilation: Kingdoms starts at its main menu. Each "
             "game keeps its own settings, saved games and recordings."
         );
-        break;
-    case GameSlot::totala_demo:
-    case GameSlot::kingdoms_demo:
+    } else {
+        // A small window cuts a long title, so the name stands under a short one.
         asked.title = shown(text, words::game_play);
-        asked.lead = shown(
-            text,
-            target == GameSlot::totala_demo ? words::game_totala_demo : words::game_kingdoms_demo
-        );
-        break;
+        asked.lead = shown(text, game_name_of(target));
     }
     asked.buttons = {
         {std::string(shown(text, words::action_cancel)), false, "cancel"},

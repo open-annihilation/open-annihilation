@@ -1894,6 +1894,14 @@ void games_are_the_first_section() {
             click(library, state, list, "library.games.totala-demo.play").game ==
             lib::GameSlot::totala_demo
         );
+        // From a demo to its own full game, the other game is not what closes.
+        const auto lead = [](lib::GameSlot target, bool from_kingdoms) {
+            return lib::switch_game_question(target, from_kingdoms, {}).lead;
+        };
+        OA_CHECK(lead(lib::GameSlot::totala, true).starts_with("Kingdoms closes."));
+        OA_CHECK(lead(lib::GameSlot::totala, false) == "Total Annihilation");
+        OA_CHECK(lead(lib::GameSlot::kingdoms, false).starts_with("Total Annihilation closes."));
+        OA_CHECK(lead(lib::GameSlot::kingdoms, true) == "Total Annihilation: Kingdoms");
         library.inputs.games.only_section = true;
         library.inputs.games.command_line_chose = true;
         list = lay_out();

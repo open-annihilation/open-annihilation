@@ -1276,6 +1276,12 @@ if(BUILD_TESTING)
               ENVIRONMENT "OA_GAME_DIR=${OA_GAME_DIR}")
           endif()
         endforeach()
+        if(IS_DIRECTORY "${OA_GAME_DIR}" AND EXISTS "${oa_kingdoms_demo}/demo.hpi")
+          add_test(NAME native-games-windows-demo COMMAND ${Python3_EXECUTABLE}
+            "${window_check}" $<TARGET_FILE:oa-game> $<TARGET_FILE:oa-tool> totala demo)
+          set_tests_properties(native-games-windows-demo PROPERTIES TIMEOUT 120
+            ENVIRONMENT "OA_GAME_DIR=${OA_GAME_DIR};OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR};OA_KINGDOMS_DEMO_DIR=${oa_kingdoms_demo}")
+        endif()
         if(IS_DIRECTORY "${OA_GAME_DIR}")
           add_test(NAME native-games-rollback-library COMMAND ${Python3_EXECUTABLE}
             "${rollback_check}" $<TARGET_FILE:oa-game> --totala-dir "${OA_GAME_DIR}")

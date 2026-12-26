@@ -489,7 +489,11 @@ LayerAnswer LibraryScreen::apply(const library::ScreenResult& result) {
         const auto target = *result.game;
         const auto& row = host_->model.inputs.games.rows.at(static_cast<std::size_t>(target));
         if (row.installed && !row.installing) {
-            auto asked = library::switch_game_question(target, host_->model.text);
+            const auto& rows = host_->model.inputs.games.rows;
+            const bool from_kingdoms =
+                rows[static_cast<std::size_t>(library::GameSlot::kingdoms)].playing ||
+                rows[static_cast<std::size_t>(library::GameSlot::kingdoms_demo)].playing;
+            auto asked = library::switch_game_question(target, from_kingdoms, host_->model.text);
             QuestionScreen::Host answers;
             answers.answer =
                 [layer, host = host_, target, confirm = asked.primary_button](int32_t button) {
