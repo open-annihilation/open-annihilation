@@ -256,7 +256,7 @@ Details brain_details(const Picker& picker, const Brain& brain) {
     return shown;
 }
 
-/// The choice as a seat, without a version.
+/// The choice as a seat.
 ///
 /// @param picker the picker
 /// @return the seat
@@ -272,13 +272,19 @@ SeatShown choice_shown(const Picker& picker) {
         shown.level = picker.choice.level;
         return shown;
     }
-    shown.name = brain->name.empty() ? brain->id : brain->name;
-    shown.level = detail::level_name(*brain, picker.choice.level);
-    shown.full_awareness = brain->full_awareness;
-    return shown;
+    return brain_shown(*brain, picker.choice.level);
 }
 
 } // namespace
+
+SeatShown brain_shown(const Brain& brain, std::string_view level) {
+    return {
+        brain.name.empty() ? brain.id : brain.name,
+        brain.version,
+        detail::level_name(brain, level),
+        brain.full_awareness
+    };
+}
 
 std::vector<Row> rows(const Picker& picker) {
     std::vector<Row> listed;

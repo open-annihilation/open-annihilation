@@ -279,6 +279,12 @@ void open(Picker& picker, Inputs inputs);
 /// @return the choice a seat would store
 [[nodiscard]] Choice result(const Picker& picker);
 
+/// Resolves the words of an installed brain and one of its levels for a seat.
+/// @param brain the picker's entry, in the language shown
+/// @param level the level id
+/// @return the seat's names, falling back to ids where needed
+[[nodiscard]] SeatShown brain_shown(const Brain& brain, std::string_view level);
+
 /// Writes a seat as its screen shows it.
 ///
 /// "Built-in · Hard" for the built-in player, "Steady Commander · Firm"

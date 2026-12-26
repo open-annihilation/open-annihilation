@@ -16,6 +16,9 @@
 #include "oa/app/shell/picker_feeds.hpp"
 #include "oa/data/brain_library/library.hpp"
 #include "oa/data/languages/interface_text.hpp"
+#include "oa/kingdoms/present/output.hpp"
+#include "oa/ui/brain_picker/text.hpp"
+#include "oa/ui/kit/text.hpp"
 #include "oa/ui/library/text.hpp"
 #include "oa/ui/oa_layer/family_ring.hpp"
 #include "oa/ui/oa_layer/picker_lists.hpp"
@@ -32,9 +35,12 @@ struct SetupPickers {
     layer::MutatorListHold mutator_hold{};        ///< the mutator list's catalogue and pictures
     layer::BrainListHold brain_hold{};            ///< the brain list's pictures
     oa::data::brain_library::Listing installed{}; ///< the player's Brains folder, listed
-    std::string default_brain{};                  ///< chosen when the room opened
-    bool shown{};                                 ///< a room showed when it was last asked
-    oa::app::BrainPickerFeed brain_feed{};        ///< where the brain picker reads
+    std::vector<brains::Brain> listed{}; ///< names from the same catalogue as the seat menu
+    uint64_t language{};
+    std::array<std::optional<oa::netgame::PresenceBrain>, OA_KINGDOMS_PLAYER_COUNT> labels{};
+    std::string default_brain{};           ///< chosen when the room opened
+    bool shown{};                          ///< a room showed when it was last asked
+    oa::app::BrainPickerFeed brain_feed{}; ///< where the brain picker reads
 };
 
 namespace {
@@ -43,7 +49,7 @@ namespace {
 /// room's pixels.
 constexpr oa::ui::kit::Rect kMutatorsButton{444, 2, 140, 18};
 /// The brain button of the first player row, left of the row's name.
-constexpr oa::ui::kit::Rect kBrainButton{2, 62, 60, 18};
+constexpr oa::ui::kit::Rect kBrainButton{2, 61, 60, 21};
 /// From one player row to the next.
 constexpr int32_t kRowHeight = 22;
 /// The player rows a battle room has.
@@ -67,19 +73,56 @@ SetupPickers& pickers_of(Runtime& runtime) {
     return *runtime.setup_pickers;
 }
 
+/// A seat occupies the same spot whether it takes a press or only shows a name.
+pad_menus::Stop seat_button(int32_t slot) {
+    return {
+        "oa." + std::string(layer::setup_seat_control) + std::to_string(slot),
+        kBrainButton.x,
+        kBrainButton.y + kRowHeight * slot,
+        kBrainButton.width,
+        kBrainButton.height
+    };
+}
+
+/// Names a local choice in the picker's language. With no explicit level
+/// the match starts the first level in the package.
+oa::netgame::PresenceBrain seat_brain(const SetupPickers& pickers, const brains::Choice& choice) {
+    if (choice.brain.empty())
+        return {};
+    const auto& list = pickers.listed;
+    const auto found = std::ranges::find(list, choice.brain, &brains::Brain::id);
+    if (found == list.end() || !found->unfit.empty() || found->levels.empty())
+        return {};
+    const auto& level = choice.level.empty() ? found->levels.front().id : choice.level;
+    const auto face = brains::brain_shown(*found, level);
+    return {0, found->id, face.name, face.version, level, face.level, face.full_awareness};
+}
+
 /// Lists the computer players run on this machine.
 ///
 /// @param[in,out] runtime the session
 /// @param network the connection, null for a skirmish
-/// @param fallback the default for new computer seats
+/// @param[in,out] pickers the installed brains, default and seat labels
 /// @param[out] seats the computer players that have a row
 void fill_seats(
     Runtime& runtime,
     LanRoom* network,
-    std::string_view fallback,
+    SetupPickers& pickers,
     std::vector<oa::app::SetupSeat>& seats
 ) {
+    const auto& fallback = pickers.default_brain;
     for (uint8_t slot = 0; slot < kRows; ++slot) {
+        auto& label = pickers.labels[slot];
+        label.reset();
+        if (network) {
+            if (const auto* remote = network->remote_brain(slot)) {
+                // A remote label has no button in the input or focus lists.
+                label = *remote;
+                continue;
+            }
+        }
+        if (pickers.installed.brains.empty())
+            continue;
         oa::app::SetupSeat seat;
         if (network) {
             if (!network->computer(slot) || !network->own_seat(slot))
@@ -101,9 +144,12 @@ void fill_seats(
             seat.name.assign(std::begin(name), std::ranges::find(name, '\0'));
             seat.choice = battle.brain_choices[slot];
         }
+        label = seat_brain(pickers, seat.choice);
+        if (network)
+            network->publish_brain(slot, *label);
         seat.slot = slot;
-        seat.button = kBrainButton;
-        seat.button.y += kRowHeight * slot;
+        const auto place = seat_button(slot);
+        seat.button = {place.x, place.y, place.width, place.height};
         seats.push_back(std::move(seat));
     }
 }
@@ -114,13 +160,16 @@ void fill_seats(
 /// @param shown the room's setup
 /// @param[out] stops the buttons
 void list_stops(const oa::app::SetupShown& shown, std::vector<pad_menus::Stop>& stops) {
-    const auto add = [&stops](std::string name, const oa::ui::kit::Rect& place) {
-        stops.push_back({std::move(name), place.x, place.y, place.width, place.height});
-    };
-    add("oa." + std::string(layer::setup_mutators_control), shown.mutators_button);
+    const auto& place = shown.mutators_button;
+    stops.push_back(
+        {"oa." + std::string(layer::setup_mutators_control),
+         place.x,
+         place.y,
+         place.width,
+         place.height}
+    );
     for (const auto& seat : shown.seats)
-        add("oa." + std::string(layer::setup_seat_control) + std::to_string(seat.slot),
-            seat.button);
+        stops.push_back(seat_button(seat.slot));
 }
 
 /// Lists the brains for the picker (BrainPickerFeed::brains).
@@ -195,13 +244,13 @@ bool room_setup_shown(Runtime& runtime, oa::app::SetupShown& shown) {
     // The computer player's level is the room's, not the seat's. The picker
     // names the levels Easy, Medium and Hard itself, in the language shown.
     shown.level_fixed = true;
-    if (!pickers.installed.brains.empty())
-        fill_seats(
-            runtime,
-            room == BattleRoom::network ? runtime.lan.get() : nullptr,
-            pickers.default_brain,
-            shown.seats
-        );
+    if (opened || pickers.language != oa::data::languages::interface_generation()) {
+        pickers.language = oa::data::languages::interface_generation();
+        pickers.listed = kingdoms_brain_list(&runtime);
+    }
+    fill_seats(
+        runtime, room == BattleRoom::network ? runtime.lan.get() : nullptr, pickers, shown.seats
+    );
     list_stops(shown, runtime.setup_stops);
     return true;
 }
@@ -216,11 +265,11 @@ std::string draw_room_buttons(Runtime& runtime, Frame& frame) {
     constexpr int32_t lamp_size = 13;
     // The dark ground of the room's boxes.
     constexpr int32_t ground_kind = 3, ground_colour[] = {0, 0, 0, 190};
-    if (drawn_room(runtime) == BattleRoom::none)
+    if (drawn_room(runtime) == BattleRoom::none || runtime.setup_stops.empty())
         return {};
-    Widget buttons;
-    for (const auto& place : runtime.setup_stops) {
-        const bool mutators = place.name == "oa." + std::string(layer::setup_mutators_control);
+    const auto draw = [&](const pad_menus::Stop& place, const oa::netgame::PresenceBrain* brain) {
+        Widget buttons;
+        const bool mutators = !brain;
         if (runtime.pad_focus && runtime.pad_focus->name == place.name &&
             shown_room(runtime) != BattleRoom::none && !runtime.oa_screens->modal()) {
             const oa::ui::kit::Colour ink = oa::ui::kit::colour::focus;
@@ -234,31 +283,66 @@ std::string draw_room_buttons(Runtime& runtime, Frame& frame) {
         Widget ground;
         ground.kind = Kind::framed_window;
         ground.fill_client = 1;
-        ground.x = place.x;
-        ground.y = place.y;
+        ground.x = brain ? 0 : place.x;
+        ground.y = brain ? 0 : place.y;
         ground.width = place.width;
         ground.height = place.height;
         ground.colour.kind = ground_kind;
         std::ranges::copy(ground_colour, std::begin(ground.colour.component));
         Widget label;
         label.kind = Kind::static_widget;
-        label.x = place.x + inset;
-        label.y = place.y;
+        label.x = ground.x + inset;
+        label.y = ground.y;
         label.width = place.width - 2 * inset;
         label.height = place.height;
         label.state_count = 1;
         label.font.name.text = "times new roman (100).gaf";
-        if (mutators)
-            label.width -= margin + lamp_size;
-        ui::gui::panel::caption(
-            label,
-            oa::data::languages::interface_text(mutators ? words::tab_mutators : words::tab_brains),
-            alignment
-        );
         buttons.children.push_back(std::move(ground));
+        if (brain) {
+            // Give each line the full width. The room font draws the kit's
+            // ellipsis as three full stops, including when measuring it.
+            const auto stops = [](std::string_view text) {
+                constexpr auto mark = oa::ui::kit::ellipsis;
+                return text.ends_with(mark)
+                           ? std::string(text.substr(0, text.size() - mark.size())) + "..."
+                           : std::string(text);
+            };
+            const auto measure = [&](std::string_view text) {
+                return runtime.pictures.text_width(
+                    *runtime.store, frame, label.font.name.text, stops(text)
+                );
+            };
+            const auto line = [&](std::string_view text) {
+                constexpr int32_t top_left = 5;
+                ui::gui::panel::caption(
+                    label, stops(oa::ui::kit::fit(text, label.width, measure)), top_left
+                );
+                buttons.children.push_back(label);
+                label.y += label.height;
+            };
+            label.height /= 2;
+            using oa::data::languages::interface_text;
+            // Kingdoms has no difficulty, so its own computer player has no level to show.
+            if (brain->id.empty()) {
+                line(interface_text(brains::words::built_in));
+            } else {
+                line(brain->name);
+                line(brain->level);
+            }
+            // Some letters and their shadows extend below the font's line
+            // height. Clip them to this row, including in other scripts.
+            Frame button(place.width, place.height);
+            present::output::draw_picture(button, frame, -place.x, -place.y);
+            auto drawn =
+                draw_controls(*runtime.store, buttons, button, runtime.pictures, runtime.version);
+            present::output::draw_picture(frame, button, place.x, place.y);
+            return drawn.problem;
+        }
+        label.width -= margin + lamp_size;
+        ui::gui::panel::caption(
+            label, oa::data::languages::interface_text(words::tab_mutators), alignment
+        );
         buttons.children.push_back(std::move(label));
-        if (!mutators)
-            continue;
         // Lit while the room has a mutator, as a setting's lamp is.
         Widget lamp;
         lamp.kind = Kind::check_box;
@@ -274,8 +358,19 @@ std::string draw_room_buttons(Runtime& runtime, Frame& frame) {
             picture.frame = shown;
         }
         buttons.children.push_back(std::move(lamp));
+        return draw_controls(*runtime.store, buttons, frame, runtime.pictures, runtime.version)
+            .problem;
+    };
+    if (auto problem = draw(runtime.setup_stops.front(), nullptr); !problem.empty())
+        return problem;
+    const auto& labels = pickers_of(runtime).labels;
+    for (uint8_t slot = 0; slot < kRows; ++slot) {
+        if (labels[slot]) {
+            if (auto problem = draw(seat_button(slot), &*labels[slot]); !problem.empty())
+                return problem;
+        }
     }
-    return draw_controls(*runtime.store, buttons, frame, runtime.pictures, runtime.version).problem;
+    return {};
 }
 
 std::vector<picker::Chosen> room_mutators(const Runtime& runtime) {

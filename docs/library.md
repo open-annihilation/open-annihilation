@@ -1550,9 +1550,9 @@ folder holds saved games, recordings and any mods you place there yourself.
 Kingdoms' Settings lists those mods beside the ones the Library installed
 ([Kingdoms mods](mods/kingdoms.md)).
 
-The **Brains** button beside a computer player that your machine runs opens
-the [brain menu](playing-with-brains.md#a-computer-seats-brain), in a
-skirmish and in a network room.
+In a skirmish or a network room, the button beside a computer player you
+add shows its brain and level. Press it to open the
+[brain menu](playing-with-brains.md#a-computer-seats-brain).
 
 ## Which downloads ask first
 

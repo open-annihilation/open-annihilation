@@ -324,6 +324,9 @@ struct LanRoom::Room : MatchState {
     // The seats of computer players that other machines run. A machine's own
     // player joins first, so a later player from the same machine is a computer.
     std::array<bool, seat_limit> remote_computer{};
+    // Only labels cross the network. The choices that start scripts stay on their owner.
+    std::array<std::optional<wire::PresenceBrain>, seat_limit> brain_labels{};
+    std::array<std::array<bool, seat_limit>, seat_limit> brain_sent{}; ///< computer, then recipient
     // Keep the session id and colour reserved even when the loader needs the
     // row empty. These players have no army or owner clock.
     std::array<uint32_t, seat_limit> registering{};
@@ -746,6 +749,9 @@ struct LanRoom::Room : MatchState {
         std::ranges::fill(seat.setup_checksums, 0u);
         for (auto& other : game.players)
             other.setup_checksums[slot] = 0;
+        brain_labels[slot].reset();
+        for (auto& recipients : brain_sent)
+            recipients[slot] = false;
         setup_from[slot] = colour_from[slot] = false;
         std::memcpy(seat.name, long_name, sizeof seat.name);
         engine_seat[slot] = controller == mirrored && identity::engine_named(short_name, seat.name);
@@ -1238,9 +1244,47 @@ struct LanRoom::Room : MatchState {
         return problem.empty();
     }
 
-    /// Reads one agreement record. A record with the engine field belongs to
-    /// the room; one without it carries one of the loaded data's digests, in
-    /// the order exchange_units sends them.
+    /// Reads a single computer's label. A new computer can arrive before the
+    /// room has assigned machine groups, so check the session's owner directly.
+    bool take_brain(std::span<const uint8_t> bytes, uint8_t from) {
+        if (!other_person(from))
+            return false;
+        wire::PresenceBrain brain;
+        std::span<const uint8_t> field;
+        if (wire::find_presence_field(
+                bytes.data(), bytes.size(), wire::PresenceTag::computer_brains, &field
+            )) {
+            auto names = wire::decode_presence_brains(field);
+            if (!names || names->size() != 1)
+                return false;
+            brain = std::move(names->front());
+        } else if (
+            wire::find_presence_field(
+                bytes.data(), bytes.size(), wire::PresenceTag::computers, &field
+            ) &&
+            field.size() == sizeof(uint32_t) + 1 && field.back() == 0
+        ) {
+            brain.player = base::bytes::load_le32(field.data());
+        } else {
+            return false;
+        }
+        const auto slot = seat_of(brain.player);
+        // A late label for a computer that left must not close the room.
+        if (slot == seat_limit)
+            return true;
+        if (!other_player(slot) || !remote_computer[slot])
+            return false;
+        const auto* owner =
+            wire::dplay::engine_find_player(&socket.engine, game.players[from].directplay_id);
+        const auto* computer = wire::dplay::engine_find_player(&socket.engine, brain.player);
+        if (!owner || !computer || owner->info.system_id != computer->info.system_id)
+            return false;
+        brain_labels[slot] = std::move(brain);
+        return true;
+    }
+
+    /// Reads the room agreement, a computer's label or one of the loaded
+    /// data's digests, in the order exchange_units sends them.
     ///
     /// @param from the sender's seat
     bool take_agreement(std::span<const uint8_t> bytes, uint8_t from) {
@@ -1250,7 +1294,7 @@ struct LanRoom::Room : MatchState {
             return false;
         if (!record.engine) {
             if (!record.sim_hash)
-                return false;
+                return take_brain(bytes, from);
             auto& count = peer_data_count[from];
             if (count >= peer_data[from].size())
                 return false;
@@ -3197,6 +3241,55 @@ uint8_t LanRoom::seat_team(uint8_t seat) const {
 
 bool LanRoom::own_seat(uint8_t seat) const {
     return room->own_seat(seat);
+}
+
+void LanRoom::publish_brain(uint8_t seat, wire::PresenceBrain brain) {
+    auto& r = *room;
+    if (!computer(seat) || !own_seat(seat) || r.stage < LanStage::seated ||
+        r.stage >= LanStage::starting)
+        return;
+    brain.player = r.game.players[seat].directplay_id;
+    auto& sent = r.brain_sent[seat];
+    if (r.brain_labels[seat] != brain) {
+        r.brain_labels[seat] = brain;
+        sent.fill(false);
+    }
+    for (uint8_t peer = Room::remote; peer < seat_limit; ++peer) {
+        if (sent[peer] || !r.other_person(peer) || !r.engine_seat[peer])
+            continue;
+        // One seat per record so even the longest names fit. A computer
+        // without a brain has no level in Kingdoms: its field ends in zero.
+        uint8_t bytes[wire::presence_record_max_bytes], value[wire::presence_record_max_bytes];
+        std::size_t size{}, written{}, count{};
+        if (wire::encode_presence({}, bytes, sizeof bytes, &size) != wire::WireError::ok)
+            return;
+        auto tag = wire::PresenceTag::computer_brains;
+        if (brain.id.empty()) {
+            tag = wire::PresenceTag::computers;
+            base::bytes::store_le32(value, brain.player);
+            value[sizeof brain.player] = 0;
+            written = sizeof brain.player + 1;
+        } else if (
+            wire::encode_presence_brains({&brain, 1}, value, sizeof value, &written, &count) !=
+            wire::WireError::ok
+        ) {
+            return;
+        }
+        if (wire::append_presence_field(bytes, size, sizeof bytes, tag, {value, written}, &size) !=
+            wire::WireError::ok)
+            return;
+        // Leave all other channels, including broadcasts, untouched.
+        auto& channel = r.directed[peer];
+        wire::send_channel_flush(&channel, r.send_time, true, {&r, Room::emit});
+        sent[peer] = r.queue(r.local_id, r.game.players[peer].directplay_id, {bytes, size}) != 0;
+        wire::send_channel_flush(&channel, r.send_time, true, {&r, Room::emit});
+    }
+}
+
+const wire::PresenceBrain* LanRoom::remote_brain(uint8_t seat) const {
+    if (!room->other_player(seat) || !room->remote_computer[seat] || !room->brain_labels[seat])
+        return nullptr;
+    return &*room->brain_labels[seat];
 }
 
 bool LanRoom::computer(uint8_t seat) const {

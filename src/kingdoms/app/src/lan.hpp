@@ -9,6 +9,7 @@
 #include "oa/kingdoms/platform/options.hpp"
 #include "oa/kingdoms/ui/frontend/lobby.hpp"
 #include "oa/kingdoms/ui/frontend/messages.hpp"
+#include "oa/netgame/transport/presence.hpp"
 #include "oa/ui/brain_picker/model.hpp"
 
 #include <array>
@@ -348,6 +349,14 @@ class LanRoom {
     [[nodiscard]] std::string choose_rule(std::string_view name, bool ticked);
     /// Choices of computer players run here, kept only for this connection.
     std::array<oa::ui::brain_picker::Choice, OA_KINGDOMS_PLAYER_COUNT> brain_choices{};
+    /// Sends a local computer's label once to each engine peer, and again on a change.
+    /// @param seat the computer's row
+    /// @param brain the picker names, empty for the built-in player
+    void publish_brain(uint8_t seat, oa::netgame::PresenceBrain brain);
+    /// Looks up a label supplied by another computer player's owner.
+    /// @param seat the row on this machine
+    /// @return the label, or null when the owner has sent none
+    [[nodiscard]] const oa::netgame::PresenceBrain* remote_brain(uint8_t seat) const;
     /// Tells whether a computer player, of this machine or another, has a row.
     /// @param seat the row, from 0
     [[nodiscard]] bool computer(uint8_t seat) const;

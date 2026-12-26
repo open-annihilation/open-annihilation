@@ -59,7 +59,14 @@ built-in player on purpose.
 
 ## A computer seat's brain
 
-On the skirmish setup, when a brain is installed, each **Computer** row's
+In **Kingdoms**, install a brain and open **Play the Machine** or a
+network room. The button to the left of each computer player you add
+shows its brain on the first line and its level on the second. A name
+that doesn't fit ends in "...". Press the button to open the brain menu.
+Choose **Built-in computer player** to go back to the game's own player,
+which has no levels in Kingdoms: its button reads **Built-in** alone.
+
+In **Total Annihilation**, when a brain is installed, each **Computer** row's
 own Player button names the seat's brain: **Computer**, the room's own
 word, for the built-in player, or the brain's name, cut with "..." where
 it is longer than the button. A notch at the button's right end marks it.
@@ -136,7 +143,11 @@ players are the built-in player.
 ## Network games
 
 The player who adds a computer seat chooses its brain, and only that
-machine runs it. In the battle room a computer row keeps 3.1c's name,
+machine runs it. In Kingdoms, other Open Annihilation players see the
+same brain and level beside that computer even if they haven't installed
+the brain. Only the player who added the computer can open its menu.
+
+In Total Annihilation's battle room a computer row keeps 3.1c's name,
 "AI:{owner}".
 
 With no brain installed, the row is 3.1c's own: its Resolution and Mem

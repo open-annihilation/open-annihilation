@@ -219,7 +219,7 @@ void the_room_draws_its_buttons(World& world) {
     auto& runtime = world.runtime;
     const auto* buttons = world.layer->find("setup-buttons");
     OA_CHECK(buttons != nullptr && buttons->display_list().items.empty());
-    constexpr int32_t left = 2, top = 84, width = 60, height = 18, row = 22;
+    constexpr int32_t left = 2, top = 83, width = 60, height = 21, row = 22;
     constexpr uint16_t white = 0x7fff;
     namespace words = oa::data::languages;
     words::InterfaceText catalogue;
@@ -263,6 +263,80 @@ void the_room_draws_its_buttons(World& world) {
     words::set_interface_language(nullptr, words::english());
 }
 
+/// The installed font supplies the letters of each line, including the three
+/// stops after a long name. Changing level leaves the first line alone.
+void check_seat(World& world, std::string_view level) {
+    auto& runtime = world.runtime;
+    app::Frame actual(640, 480), expected(640, 480);
+    constexpr int32_t left = 2, top = 83, width = 60, height = 21;
+    constexpr uint16_t white = 0x7fff;
+    std::fill_n(actual.pixels(), actual.pixel_count(), white);
+    OA_CHECK(calls::draw_room_buttons(runtime, actual).empty());
+    const auto ground = actual.pixels()[top * actual.stride() + left];
+    std::fill_n(expected.pixels(), expected.pixel_count(), ground);
+    const std::string font = "times new roman (100).gaf";
+    const std::string cut = "Ridge...";
+    oa::formats::gui::Widget words;
+    for (const auto& line : {cut, std::string(level)}) {
+        auto& label = words.children.emplace_back();
+        label.kind = oa::formats::gui::Kind::static_widget;
+        label.x = left + 3;
+        label.y = top + (words.children.size() == 1 ? 0 : 10);
+        label.width = 54;
+        label.height = 10;
+        label.state_count = 1;
+        label.font.name.text = font;
+        oa::kingdoms::ui::gui::panel::caption(label, line, 5);
+    }
+    OA_CHECK(app::draw_controls(*runtime.store, words, expected, runtime.pictures).problem.empty());
+    for (int y = top; y < top + height; ++y) {
+        const auto* want = expected.pixels() + expected.stride() * y + left;
+        const auto* got = actual.pixels() + actual.stride() * y + left;
+        OA_CHECK(std::equal(want, want + width, got));
+    }
+}
+
+/// The same settings go to a player of the original game with either brain.
+/// An engine peer gets the choice separately, once per change.
+void seat_messages(World& world) {
+    using Probe = app::LoadProbe;
+    auto& runtime = world.runtime;
+    runtime.in_room = true;
+    const auto records = [&](bool engine, bool choose) {
+        runtime.lan = std::make_unique<app::LanRoom>(true, std::cout);
+        auto& room = *runtime.lan;
+        Probe::note_engine_peer(room, engine);
+        Probe::arm(room, 100, 200);
+        Probe::reach(room, app::LanStage::seated);
+        (void)Probe::take_sent(room);
+        auto& game = Probe::game(room);
+        auto& computer = game.players[2];
+        computer.occupied = 1;
+        computer.status = 2;
+        computer.directplay_id = 300;
+        computer.player_info = 3;
+        ++game.player_count;
+        Probe::info(room, 2) = Probe::info(room, 0);
+        if (choose) {
+            calls::set_room_brain(runtime, 2, {.brain = "ridge-walker", .level = "second"}, false);
+            world.layer->tick();
+        }
+        Probe::publish_setup(room);
+        const auto sent = Probe::take_sent(room);
+        world.layer->tick();
+        OA_CHECK(Probe::take_sent(room).empty());
+        return sent;
+    };
+    const auto plain = records(false, false);
+    OA_CHECK(!plain.empty());
+    OA_CHECK(records(false, true) == plain);
+    const auto named = records(true, true);
+    OA_CHECK(named.size() == plain.size() + 1);
+    runtime.lan.reset();
+    runtime.in_room = false;
+    world.layer->tick();
+}
+
 /// A computer player's brain button opens the picker on the installed
 /// brains, and USE THIS gives that seat the brain, level and option.
 void a_brain_is_chosen(World& world) {
@@ -273,7 +347,7 @@ void a_brain_is_chosen(World& world) {
     OA_CHECK(!world.find("oa.mutators"));
     world.open_room();
     OA_CHECK(!world.find("oa.brain-seat.0"));
-    OA_CHECK(stands_at(world.find("oa.brain-seat.1"), 2, 84, 60, 18));
+    OA_CHECK(stands_at(world.find("oa.brain-seat.1"), 2, 83, 60, 21));
     OA_CHECK(!world.find("oa.brain-seat.2"));
     the_room_draws_its_buttons(world);
 
@@ -292,9 +366,11 @@ void a_brain_is_chosen(World& world) {
     world.click("oa.brain-menu.row.ridge-walker");
     OA_CHECK(battle.brains[1] == "ridge-walker");
     OA_CHECK(battle.brain_choices[1].level == "patrol");
+    check_seat(world, "Patrol");
     world.click("oa.brain-seat.1");
     world.click("oa.brain-menu.level.next");
     OA_CHECK(battle.brain_choices[1].level == "second");
+    check_seat(world, "Second");
     world.click("oa.brain-menu.level.previous");
     OA_CHECK(battle.brain_choices[1].level == "patrol");
     world.click("oa.brain-menu.every-seat");
@@ -352,7 +428,7 @@ void keys_reach_the_buttons(World& world) {
     world.press(Kind::key, app::menu_keys::tab);
     OA_CHECK(!ring_shown());
     OA_CHECK(focus() == "oa.brain-seat.1");
-    OA_CHECK(runtime.pad_focus && runtime.pad_focus->x == 2 && runtime.pad_focus->y == 84);
+    OA_CHECK(runtime.pad_focus && runtime.pad_focus->x == 2 && runtime.pad_focus->y == 83);
 
     runtime.pending.clear();
     world.press(Kind::key, app::menu_keys::enter);
@@ -527,6 +603,7 @@ int main() {
         install_brain(user);
         a_brain_is_chosen(world);
         rooms_without_a_choice(world);
+        seat_messages(world);
 #if defined(__linux__)
         // Only Linux routes a loopback address of the test's own.
         a_launched_battle_keeps_the_launch(world);

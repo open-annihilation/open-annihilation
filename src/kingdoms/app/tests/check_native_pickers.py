@@ -11,7 +11,8 @@ made from the main menu with the pointer and keys:
   and an option that are not its defaults. The match that Play starts reports
   all of them and the seat plays its brain;
 - the same pickers closed with CANCEL leave nothing in the match;
-- a computer player's button shows in the room only with a brain installed;
+- a local computer player's button shows only with a brain installed. Its
+  name and level also show for a guest without the brain at both sizes;
 - the buttons speak the language the command line names, as the room does;
 - two machines, the host's list chosen before the guest joins;
 - two machines, the host's list changed once the guest is in the room, and then
@@ -21,6 +22,7 @@ made from the main menu with the pointer and keys:
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 import os
 from pathlib import Path
 import re
@@ -30,6 +32,7 @@ import sys
 import time
 
 from battle_steps import ppm_pixel
+import check_native_fark as fark
 import kingdoms_lan as lan
 from kingdoms_lan import click, native_offline
 
@@ -85,7 +88,7 @@ PLAY, PREVIOUS = click(563, 432), click(80, 432)
 # The buttons over a room, and the controls of the two pickers at 640x480.
 MUTATORS_BUTTON = click(536, 15)
 BRAIN_BUTTON = click(32, 93)
-BRAIN_PLACE = (2, 84, 60, 18)
+BRAIN_PLACE = (2, 83, 60, 21)
 FIRST_ON, FIRST_OFF = click(530, 170), click(504, 170)  # the first row's switch
 OTHER_ON = click(530, 220)  # the switch of the first row not played, under one that is
 USE_MUTATORS, CANCEL_MUTATORS = click(509, 377), click(435, 377)
@@ -201,6 +204,88 @@ def seat_levels(command, folder):
                                    "brain match: seat 3 ridge-walker 1.0 level second")
         if problem or "ridge-walker" in guest:
             return f"{size} network: {problem or 'guest played the host brain'}"
+    return ""
+
+
+def seat_labels(command, folder):
+    """Read the same third row in a skirmish, on the host and on a guest without the brain."""
+    for size in ("640x480", "1920x1080"):
+        host_address, guest_address = lan.addresses(5)
+        with ExitStack() as cleanup:
+            def open_room(name):
+                home = folder / size / name
+                install(home / "user", name != "guest")
+                args = ["--game", "kingdoms", "--resolution", size, "--user-folder", str(home / "user")]
+                address = guest_address if name == "guest" else host_address
+                if name != "skirmish":
+                    steps = lan.live_steps(name == "host")
+                    lan.script(home / "join.json", {k: v for k, v in steps.items() if k < 120})
+                    args += ["--input-events", str(home / "join.json"), "--frames", str(MANY_FRAMES)]
+                game = fark.automation.Game(
+                    command[0], os.environ["OA_KINGDOMS_GAME_DIR"], home, args, keeps_data=False,
+                    variables={"HOME": str(home), "OA_KINGDOMS_BIND_ADDRESS": address,
+                               "OA_KINGDOMS_JOIN_ADDRESS": host_address},
+                )
+                cleanup.callback(game.stop)
+                client = fark.connect(game)
+                cleanup.callback(client.close)
+                player = fark.Player(client, game)
+                if name == "skirmish":
+                    player.reach("mainmenu1")
+                    player.click(121, 298)
+                player.until(name + " room", lambda _: "oa.mutators" in fark.listed(client))
+                return player
+
+            def ink(player):
+                # Stay inside the ground: a scaled border can include the room behind it.
+                _, pixels = fark.pictured(player.client, region=[3, 106, 58, 18], space="game")
+                return bytes(value > 150 for value in pixels[::3])
+
+            def choose(player, level):
+                player.click(32, 115)
+                if level == "Built-in":
+                    player.key(fark.UP)
+                    player.key(fark.ENTER)
+                elif level == "Patrol":
+                    player.key(fark.DOWN)
+                    player.key(fark.ENTER)
+                else:
+                    player.key(fark.RIGHT)
+                    player.key(fark.ESCAPE)
+                player.client.ask("input", events=[{"kind": "pointer_move", "x": 400, "y": 310}])
+                return ink(player)
+
+            try:
+                single = open_room("skirmish")
+                single.click(*lan.COMPUTER_ROWS["join"])
+                built_in = ink(single)
+                patrol = choose(single, "Patrol")
+                second = choose(single, "Second")
+                half = len(patrol) // 2
+                if (patrol[:half] == built_in[:half] or patrol[:half] != second[:half] or
+                        patrol[half:] == second[half:] or not any(second[:half]) or not any(second[half:])):
+                    return f"{size}: the name and level did not change independently"
+                # Scaled letters of the first line can reach the half, so look at the last third.
+                if not any(built_in[:half]) or any(built_in[-(len(built_in) // 3):]):
+                    return f"{size}: the built-in player, which has no level, does not show its name alone"
+                host = open_room("host")
+                guest = open_room("guest")
+
+                def joined(_):
+                    host.game.take_output()
+                    return "Kingdoms guest loadout agrees" in host.game.lines
+
+                host.until("guest agreement", joined)
+                host.click(*lan.COMPUTER_ROWS["join"])
+                host.until("host computer", lambda _: "oa.brain-seat.2" in fark.listed(host.client))
+                for level, expected in (("Patrol", patrol), ("Second", second), ("Built-in", built_in)):
+                    if choose(host, level) != expected:
+                        return f"{size}: the host did not draw the choice for {level}"
+                    guest.until(level, lambda _: ink(guest) == expected)
+                    if "oa.brain-seat.2" in fark.listed(guest.client):
+                        return f"{size}: the guest can change the host's computer"
+            except fark.Failure as error:
+                return f"{size}: {error}"
     return ""
 
 
@@ -367,7 +452,8 @@ def main():
     if not command:
         sys.exit("give the game after --")
     shutil.rmtree(args.scratch, ignore_errors=True)
-    checks = (picks, cancels, seat_levels, default_in_network, button_shows, speaks, set_before, set_after)
+    checks = (picks, cancels, seat_levels, seat_labels, default_in_network, button_shows, speaks,
+              set_before, set_after)
     # Only Linux gives each game an address of its own.
     with ThreadPoolExecutor(len(checks) if sys.platform.startswith("linux") else 1) as pool:
         runs = []
