@@ -35,6 +35,7 @@
 // scrolled list.
 
 #include "oa/app/runtime.hpp"
+#include "device_state.hpp"
 #include "oa_layer_check.hpp"
 #include "touch_state.hpp"
 
@@ -643,6 +644,36 @@ void Runtime::check_keys_overlay() {
     close_overlay();
     frames(2);
     require(match_clock_steps(), "the clock stopped after the overlay closed");
+
+    say_step("holding Page Up and Rotate while placing the tower");
+    {
+        const auto saved = engine_settings();
+        auto chosen = saved;
+        chosen.repeat_delay_ms = 200;
+        chosen.repeat_rate = 10;
+        apply_engine_settings(chosen);
+        arm_building(tower);
+        build_facing_ = view_rules::BuildFacing::south;
+        build_tool_.spacing = 0;
+        device_state::hold_key(SDL_SCANCODE_X, true);
+        key_event(true, SDLK_X, SDL_SCANCODE_X, SDL_KMOD_NONE);
+        key_event(true, SDLK_PAGEUP, SDL_SCANCODE_PAGEUP, SDL_KMOD_NONE);
+        key_event(true, SDLK_SLASH, SDL_SCANCODE_SLASH, SDL_KMOD_NONE);
+        require(build_tool_.spacing == 1, "Page Up did not increase spacing");
+        require(build_facing_ == view_rules::BuildFacing::east, "Rotate did not face east");
+        SDL_Delay(350);
+        advance_input_actions(running);
+        key_event(false, SDLK_SLASH, SDL_SCANCODE_SLASH, SDL_KMOD_NONE);
+        key_event(false, SDLK_PAGEUP, SDL_SCANCODE_PAGEUP, SDL_KMOD_NONE);
+        device_state::hold_key(SDL_SCANCODE_X, false);
+        key_event(false, SDLK_X, SDL_SCANCODE_X, SDL_KMOD_NONE);
+        require(build_tool_.spacing == 3, "two Page Up repeats did not increase spacing twice");
+        require(build_facing_ == view_rules::BuildFacing::west, "two turns did not face west");
+        build_tool_.spacing = 0;
+        build_facing_ = view_rules::BuildFacing::south;
+        disarm();
+        apply_engine_settings(saved);
+    }
 
     say_step("Tab walks EDIT KEYS…, the close mark and the list; Enter opens oa.key-editor");
     {

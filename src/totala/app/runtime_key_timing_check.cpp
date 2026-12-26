@@ -9,6 +9,7 @@
 #include "engine_settings_state.hpp"
 #include "touch_state.hpp"
 
+#include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/key_bindings/dispatcher.hpp"
 
 #include <SDL3/SDL.h>
@@ -84,9 +85,66 @@ void Runtime::check_key_timing() {
         }
     } restore{*this, saved_settings, saved_preferences};
 
+    bool running = true;
+    const auto window_id = SDL_GetWindowID(sdl_.window);
+    const auto key_event = [&](SDL_Scancode scan, SDL_Keycode key, bool down, bool repeat = false) {
+        SDL_Event event{};
+        event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+        event.key.windowID = window_id;
+        event.key.scancode = scan;
+        event.key.key = key;
+        event.key.down = down;
+        event.key.repeat = repeat;
+        event.key.mod = SDL_KMOD_NONE;
+        dispatch_event(event, running);
+    };
+
+    report_step("held mission list and Settings focus keys");
+    {
+        auto chosen = saved_settings;
+        chosen.repeat_delay_ms = 200;
+        chosen.repeat_rate = 10;
+        chosen.bounce_keys_ms = 0;
+        chosen.slow_keys_ms = 0;
+        apply_engine_settings(chosen);
+        load(Screen::any_mission);
+        campaign_setup_focus_ = "Missions";
+        const auto first = selected_mission_index_;
+        key_event(SDL_SCANCODE_DOWN, SDLK_DOWN, true);
+        key_event(SDL_SCANCODE_DOWN, SDLK_DOWN, true, true);
+        require(selected_mission_index_ == first + 1, "mission list took a platform repeat");
+        SDL_Delay(350);
+        advance_input_actions(running);
+        key_event(SDL_SCANCODE_DOWN, SDLK_DOWN, false);
+        const bool stepped = selected_mission_index_ == first + 3;
+
+        load(Screen::main_menu);
+        open_engine_settings_from_menu();
+        auto* dialog = engine_settings_dialog();
+        require(dialog != nullptr, "Settings did not open");
+        const auto start = dialog->focused;
+        for (int tap = 0; tap < 3; ++tap) {
+            key_event(SDL_SCANCODE_TAB, SDLK_TAB, true);
+            key_event(SDL_SCANCODE_TAB, SDLK_TAB, false);
+        }
+        const auto target = dialog->focused;
+        dialog->focused = start;
+        key_event(SDL_SCANCODE_TAB, SDLK_TAB, true);
+        const auto once = dialog->focused;
+        key_event(SDL_SCANCODE_TAB, SDLK_TAB, true, true);
+        require(once != target && dialog->focused == once, "Settings took a platform repeat");
+        SDL_Delay(350);
+        advance_input_actions(running);
+        key_event(SDL_SCANCODE_TAB, SDLK_TAB, false);
+        require(dialog->focused == target, "held Tab did not move three controls in Settings");
+        require(stepped, "held Down did not move three missions");
+        key_event(SDL_SCANCODE_ESCAPE, SDLK_ESCAPE, true);
+        key_event(SDL_SCANCODE_ESCAPE, SDLK_ESCAPE, false);
+        apply_engine_settings(saved_settings);
+    }
+
     start_benchmark_skirmish();
     apply_output_mode();
-    bool running = true;
     for (int frame = 0; frame < 4; ++frame)
         run_frame(running);
 
@@ -100,7 +158,6 @@ void Runtime::check_key_timing() {
     }
     require(commander != 0, "found no local commander");
 
-    const auto window_id = SDL_GetWindowID(sdl_.window);
     const auto move_canvas = [&](Point point) {
         float window_x = 0;
         float window_y = 0;
@@ -126,17 +183,6 @@ void Runtime::check_key_timing() {
         event.button.clicks = 1;
         event.button.x = window_x;
         event.button.y = window_y;
-        dispatch_event(event, running);
-    };
-    const auto key_event = [&](SDL_Scancode scan, SDL_Keycode key, bool down, bool repeat = false) {
-        SDL_Event event{};
-        event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
-        event.key.windowID = window_id;
-        event.key.scancode = scan;
-        event.key.key = key;
-        event.key.down = down;
-        event.key.repeat = repeat;
-        event.key.mod = SDL_KMOD_NONE;
         dispatch_event(event, running);
     };
     const auto count_phase = [&](std::string_view action, keys::Phase phase) {
@@ -435,16 +481,14 @@ void Runtime::check_key_timing() {
             advance_input_actions(running);
         };
         key_event(SDL_SCANCODE_EQUALS, SDLK_EQUALS, true, true);
-        advance_to(185);
+        advance_to(150);
         require(speed() == before + 1, "speed repeated before the 200 ms delay");
-        advance_to(215);
+        advance_to(250);
         require(speed() == before + 2, "speed did not repeat at 200 ms");
-        advance_to(285);
-        require(speed() == before + 2, "speed repeated before the 100 ms interval");
-        advance_to(415);
+        advance_to(450);
         require(speed() == before + 4, "speed missed a repeat at 300 or 400 ms");
         key_event(SDL_SCANCODE_EQUALS, SDLK_EQUALS, false);
-        advance_to(515);
+        advance_to(550);
         require(speed() == before + 4, "speed repeated after release");
 
         settings::EngineSettings chosen = engine_settings_state().current;

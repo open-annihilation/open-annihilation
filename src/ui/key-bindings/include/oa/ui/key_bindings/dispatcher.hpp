@@ -51,8 +51,8 @@ struct Contexts {
 /// presses, long presses and repeating keys are timed. The caller counts the time.
 ///
 /// A zero `double_press_ms`, `repeat_delay_ms` or `repeat_rate` is kept by
-/// `clamped`: the caller decides what zero means. The app uses the system's
-/// double-click time and the system's key repeat.
+/// `clamped`. Two zero repeat settings use platform repeats. One zero
+/// uses 500 ms for the delay or 10 repeats per second for the rate.
 struct Timings {
     uint32_t slow_keys_ms{
         0
@@ -65,8 +65,8 @@ struct Timings {
     uint32_t long_press_ms = 500; ///< how long a `:hold` chord waits
     uint32_t repeat_delay_ms{
         0
-    }; ///< a repeating key waits this long before its first repeat; 0 uses the system's
-    uint32_t repeat_rate{0}; ///< repeats per second after that delay; 0 uses the system's
+    }; ///< milliseconds before the first repeat; 0 with a chosen rate means 500 ms
+    uint32_t repeat_rate{0}; ///< repeats per second; 0 with a chosen delay means 10
 };
 
 /// The shortest slow-keys wait, in milliseconds.
@@ -294,7 +294,7 @@ class Dispatcher {
     /// bounce keys, a down of the same key within `bounce_keys_ms` of its last
     /// accepted release is dropped, and so is that down's release. Mouse
     /// buttons, the wheel and keys fed while text is being typed are never
-    /// held back or dropped. When a repeat delay and a repeat rate are both
+    /// held back or dropped. When a repeat delay or a repeat rate is
     /// set, a platform repeat is not turned into `repeated`.
     ///
     /// @param event the key, button or wheel

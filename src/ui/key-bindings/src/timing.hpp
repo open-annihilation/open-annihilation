@@ -32,6 +32,7 @@ struct KeyClock {
     bool swallow_up{};         ///< the next release belongs to a press that was dropped
     bool down_accepted{};      ///< the current down was accepted, so its release starts a window
     bool repeat_on{};          ///< the player's own repeat is running for this key
+    uint32_t remainder{};      ///< fraction of a millisecond in units of 1 / rate
     uint64_t next_repeat_ms{}; ///< when the next repeat is due
 };
 
@@ -61,8 +62,8 @@ void clear_clocks(KeyClocks& clocks) noexcept;
 [[nodiscard]] KeyFate
 consider_key(KeyClocks& clocks, const Timings& timings, bool text_entry, const InputEvent& event);
 
-/// Remembers an accepted key down, and arms the player's repeat when both a
-/// delay and a rate are set.
+/// Remembers an accepted key down, and arms the player's repeat when a
+/// delay or a rate is set.
 ///
 /// @param clocks the clocks
 /// @param timings the timings in use
@@ -80,17 +81,14 @@ void note_accepted_down(KeyClocks& clocks, const Timings& timings, const InputEv
 
 /// Reports whether the player's own repeat is in use.
 ///
-/// Both the delay and the rate have to be set. Either one at zero leaves the
-/// platform's repeats to pass through.
-///
 /// @param timings the timings in use
-/// @return true when both are set
+/// @return true when either the delay or the rate is set
 [[nodiscard]] bool custom_repeat(const Timings& timings) noexcept;
 
-/// How many milliseconds pass between the player's repeats.
+/// Moves the deadline forward by one repeat interval.
 ///
-/// @param timings the timings in use; `repeat_rate` is not zero
-/// @return `1000 / repeat_rate`, or zero when the rate is zero
-[[nodiscard]] uint32_t repeat_interval_ms(const Timings& timings) noexcept;
+/// @param clock the repeating key
+/// @param timings the timings in use
+void step_repeat(KeyClock& clock, const Timings& timings) noexcept;
 
 } // namespace oa::ui::key_bindings

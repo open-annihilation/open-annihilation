@@ -2971,6 +2971,7 @@ if(OA_BUILD_PLATFORM)
         "  unit:\n"
         "    Rotations: units.build-facings\n"
         "hacks:\n"
+        "  ui.build-tools: true\n"
         "  ui.build-preview: true\n"
         "  units.build-rotation: true\n")
       add_test(NAME keys-overlay-clean COMMAND ${CMAKE_COMMAND} -E rm -rf

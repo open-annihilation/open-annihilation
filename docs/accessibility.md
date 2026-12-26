@@ -162,10 +162,11 @@ the key it left does not. On the multiplayer screens and in the lobby, a
 letter you move a focus key onto still types in a text field, and shows no
 ring there.
 
-On the multiplayer screens and in the lobby's consoles, a held focus key
-repeats at your Key repeat delay and Key repeat rate. Left at System, it
-repeats at the system's pace. On every other screen a held focus key
-repeats at the system's pace.
+Held focus, list and page keys follow Key repeat delay and Key repeat
+rate in menus, including Settings, the Library and multiplayer screens.
+The same settings apply to repeating commands in battle. Leave both at
+System to use the system's timing. Set just the delay for 10 repeats a
+second, or just the rate for a 500 ms delay.
 
 ## The keyboard
 

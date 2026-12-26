@@ -963,6 +963,12 @@ class Runtime final : public menu::Host,
     /// @return true when the tools took the event
     bool handle_build_tool_key(const SDL_Event& event);
 
+    /// Applies the placement commands of one press or one scheduled repeat.
+    ///
+    /// @param events the actions for this step
+    /// @return true when the tools took the step
+    bool handle_build_tool_key(std::span<const oa::ui::key_bindings::ActionEvent> events);
+
     /// Returns the facings the pending building may be placed in, as
     /// match_rules::build_facing bits: those the match lets its type take
     /// (Match::build_facings), so the cursor, the preview and the order
@@ -5962,17 +5968,14 @@ class Runtime final : public menu::Host,
     /// @return the move, or none
     [[nodiscard]] MenuMove ring_move(const ScreenInput& input) const;
 
-    /// Hands each repeated focus move to the package screens as a key press.
+    /// Identifies navigation that follows the player's repeat settings.
     ///
-    /// The dispatcher's own repeats follow the player's repeat delay and rate.
-    /// Only the key a screen that reads the layout took as a focus move
-    /// (ScreenServices::bound_focus_action) is repeated this way: a screen
-    /// that reads the keys themselves, such as Open Annihilation's own
-    /// screens, already takes the platform's repeats of a held key. Each one
-    /// is offered alone, so the screen reads that move and no other key's.
-    /// Accept, Press and anything that is not a focus move are left to the
-    /// frame. The events the frame kept are put back when this returns.
-    /// [runtime_screen_input.cpp]
+    /// @param action a menu or screen action
+    /// @return true for focus, list, section and page moves
+    static bool repeats_menu_move(std::string_view action);
+
+    /// Offers each scheduled move alone to its screen. Restores the frame's
+    /// events afterwards. [runtime_screen_input.cpp]
     void deliver_menu_repeats();
 
     /// Exchanges the action events the frame kept with `replacement`.
@@ -6036,7 +6039,7 @@ class Runtime final : public menu::Host,
     bool delivering_menu_repeats_{};
     // The key of the last press a screen took as a focus move after asking
     // ScreenServices::bound_focus_action, or 0. deliver_menu_repeats hands
-    // on this key's repeats only. The player's next press sets it again.
+    // this key's repeats to that package. The next press sets it again.
     uint32_t menu_repeat_key_{};
     // The overlays the extensions registered (register_screens).
     std::vector<OverlayDesc> extension_overlays_;

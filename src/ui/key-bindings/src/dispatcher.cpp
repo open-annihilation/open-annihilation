@@ -1492,9 +1492,6 @@ void accept_control(
 void emit_custom_repeats(DispatcherState& state, Fed& fed, uint64_t now_ms) {
     if (!custom_repeat(state.timings))
         return;
-    const uint32_t interval = repeat_interval_ms(state.timings);
-    if (interval == 0)
-        return;
     for (HeldKey& held : state.keys) {
         if (!held.slot.down)
             continue;
@@ -1521,7 +1518,7 @@ void emit_custom_repeats(DispatcherState& state, Fed& fed, uint64_t now_ms) {
                     started.context
                 );
             }
-            clock.next_repeat_ms += interval;
+            step_repeat(clock, state.timings);
             ++guard;
         }
     }

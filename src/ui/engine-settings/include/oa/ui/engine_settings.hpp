@@ -2063,9 +2063,9 @@ struct EngineSettings {
     /// How long a hold waits, in milliseconds.
     uint32_t long_press_ms{500};
     /// How long a repeating key waits before its first repeat, in milliseconds.
-    /// 0, or a repeat rate of 0, leaves the system's repeat in place.
+    /// 0 means 500 ms with a chosen rate. Two zeros use the system's repeat.
     uint32_t repeat_delay_ms{0};
-    /// How many times a second a repeating key repeats. 0 uses the system's repeat.
+    /// Repeats per second. 0 means 10 with a chosen delay.
     uint32_t repeat_rate{0};
     /// How far a drag may travel and still be a click, in pixels of the 640×480 game.
     /// The tick limit widens in proportion with it.

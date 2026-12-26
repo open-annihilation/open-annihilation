@@ -2618,6 +2618,43 @@ void Runtime::check_library() {
         "opening the Library left its search without the focus"
     );
     std::cout << "library check: opening the Library focuses its search\n";
+    // With only a delay chosen, Tab steps at 200 and 300 ms. Use the
+    // controls three separate presses reach on this page as the target.
+    {
+        const auto kept = engine_settings_state().current;
+        auto chosen = kept;
+        chosen.repeat_delay_ms = 200;
+        chosen.repeat_rate = 0;
+        apply_engine_settings(chosen);
+        const auto start = host.state.interaction;
+        for (int press = 0; press < 3; ++press)
+            tap(SDLK_TAB);
+        const auto target = host.state.interaction.focused;
+        host.state.interaction = start;
+        SDL_Event tab{};
+        tab.type = SDL_EVENT_KEY_DOWN;
+        tab.key.windowID = SDL_GetWindowID(sdl_.window);
+        tab.key.key = SDLK_TAB;
+        tab.key.scancode = SDL_SCANCODE_TAB;
+        tab.key.down = true;
+        dispatch_event(tab, running);
+        const auto once = host.state.interaction.focused;
+        tab.key.repeat = true;
+        dispatch_event(tab, running);
+        require(
+            once != target && host.state.interaction.focused == once,
+            "the Library took a platform repeat"
+        );
+        SDL_Delay(350);
+        advance_input_actions(running);
+        tab.type = SDL_EVENT_KEY_UP;
+        tab.key.down = false;
+        tab.key.repeat = false;
+        dispatch_event(tab, running);
+        require(host.state.interaction.focused == target, "Tab missed a step in the Library");
+        host.state.interaction = start;
+        apply_engine_settings(kept);
+    }
     // Hiding the ring leaves the search focused. Y draws the ring on it again.
     host.state.interaction.focus_shown = false;
     run_frame(running);

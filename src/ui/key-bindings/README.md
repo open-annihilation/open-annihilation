@@ -139,8 +139,11 @@ dispatcher times a double press and a hold from that time.
   and a release before that drops it. Bounce keys drop a second press of
   the same key within `bounce_keys_ms` of its last accepted release, and
   that press's release. Mouse buttons, the wheel and keys typed into a
-  field are never held back. With a repeat delay and a rate both set, the
-  platform's repeats are ignored and a `repeat` action fires from `advance`.
+  field are never held back. With both repeat settings at System (zero),
+  the platform supplies repeats. Setting either one makes `advance` fire
+  each `repeat` action and the dispatcher ignores platform repeats. A
+  delay left at System then means 500 ms and a rate left at System means
+  10 repeats per second.
   A latch or a sticky modifier applies only to an event the bindings accept,
   including a key `advance` admits late.
 - `Latches` keeps a latchable action named in `set_toggle`. A tap turns it

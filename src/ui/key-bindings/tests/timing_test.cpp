@@ -369,6 +369,32 @@ void repeat_rate(const Resolved& resolved, const KeyboardMap& map) {
     const Fed attack_burst = attack.advance(1000);
     OA_CHECK(count_phase(attack_burst, "order.attack", Phase::repeated) == 0);
 
+    Dispatcher delay = open_dispatcher(resolved, map);
+    timings.repeat_delay_ms = 1000;
+    timings.repeat_rate = 0;
+    delay.set_timings(timings);
+    (void)delay.feed(named_event("Right", true, 0));
+    OA_CHECK(!has_phase(delay.feed(repeated), "camera.pan-right", Phase::repeated));
+    OA_CHECK(delay.advance(999).events.empty());
+    OA_CHECK(count_phase(delay.advance(1100), "camera.pan-right", Phase::repeated) == 2);
+
+    Dispatcher rate = open_dispatcher(resolved, map);
+    timings.repeat_delay_ms = 0;
+    timings.repeat_rate = 4;
+    rate.set_timings(timings);
+    (void)rate.feed(named_event("Right", true, 0));
+    OA_CHECK(!has_phase(rate.feed(repeated), "camera.pan-right", Phase::repeated));
+    OA_CHECK(rate.advance(499).events.empty());
+    OA_CHECK(count_phase(rate.advance(999), "camera.pan-right", Phase::repeated) == 2);
+    OA_CHECK(count_phase(rate.advance(1000), "camera.pan-right", Phase::repeated) == 1);
+
+    Dispatcher fast = open_dispatcher(resolved, map);
+    timings.repeat_rate = 30;
+    fast.set_timings(timings);
+    (void)fast.feed(named_event("Right", true, 0));
+    OA_CHECK(count_phase(fast.advance(1499), "camera.pan-right", Phase::repeated) == 30);
+    OA_CHECK(count_phase(fast.advance(1500), "camera.pan-right", Phase::repeated) == 1);
+
     // With neither delay nor rate set, the platform's repeats pass through.
     Dispatcher system = open_dispatcher(resolved, map);
     (void)system.feed(named_event("Right", true, 0));

@@ -2208,6 +2208,15 @@ bool Runtime::feed_input_actions(const SDL_Event& event) {
             state.held_back[held_back_slot(input->scancode)] = {};
         return true;
     }
+    // OA windows can resolve a key by its chord even without a fired
+    // action. Keep a platform repeat from stepping the same control too.
+    if (input->repeat && fed.bound && !contexts.text_entry &&
+        (contexts.active & context_bit("oa-screens")) != 0) {
+        const auto timings = state.resolver.dispatcher().timings();
+        if ((timings.repeat_delay_ms != 0 || timings.repeat_rate != 0) &&
+            repeats_menu_move(screen_action_for_key(input->key_code, event.key.mod)))
+            return true;
+    }
     // The bindings accepted this event. A key held back or dropped returned above.
     apply_shared_key_latches(*input, contexts);
     // The dispatcher has seen this button. The order wheel may hold it back.
@@ -2256,10 +2265,11 @@ void Runtime::advance_input_actions(bool& running) {
         state.events = fed.events;
         note_pointer_key_events(fed.events);
         trace_fed_actions(state.events);
-        // A held focus key repeats here, at the player's delay and rate, and
-        // the package screens take each repeat as a press. An empty advance
-        // leaves the previous frame's events in place and repeats nothing.
-        deliver_menu_repeats();
+        // A slow press must not see the same frame's repeats as its own.
+        if (!fed.admitted.empty())
+            std::erase_if(state.events, [](const auto& action) {
+                return action.phase == keys::Phase::repeated;
+            });
     }
     step_pointer_keys();
     for (const keys::InputEvent& admitted : fed.admitted) {
@@ -2284,12 +2294,20 @@ void Runtime::advance_input_actions(bool& running) {
     }
     // A slow key can be admitted in the same frame as a repeat. Give the
     // press its turn first, then answer every repeat due in this frame.
+    if (!fed.events.empty()) {
+        if (!fed.admitted.empty())
+            state.events = fed.events;
+        deliver_menu_repeats();
+    }
     if (!fed.events.empty() && screen_ == Screen::match && match_ && !match_finished_ &&
         (contexts.active & context_bit("match")) != 0 && !contexts.text_entry &&
         (!match_paused_ || photo_mode())) {
         for (const keys::ActionEvent& action : fed.events) {
-            if (action.phase == keys::Phase::repeated)
-                std::ignore = handle_match_action(action);
+            if (action.phase != keys::Phase::repeated)
+                continue;
+            if (!photo_mode() && handle_build_tool_key(std::span{&action, 1}))
+                continue;
+            std::ignore = handle_match_action(action);
         }
     }
     advance_order_wheel();

@@ -722,22 +722,32 @@ bool Runtime::handle_build_tool_key(const SDL_Event& event) {
         }
         return false;
     }
-    if (event.type != SDL_EVENT_KEY_DOWN || match_command_ != MatchCommand::build)
+    if (event.type != SDL_EVENT_KEY_DOWN)
+        return false;
+    if (handle_build_tool_key(events))
+        return true;
+    // The line key types nothing while a building is armed, repeats included.
+    return match_command_ == MatchCommand::build && ui.build_tools.enabled &&
+           action_key_matches("build.line", event.key);
+}
+
+bool Runtime::handle_build_tool_key(std::span<const oa::ui::key_bindings::ActionEvent> events) {
+    if (match_command_ != MatchCommand::build)
         return false;
     if (action_down(events, "build.rotate")) {
         std::ignore = rotate_pending_build(1);
         return true;
     }
     if (action_down(events, "build.spacing-up") || action_down(events, "build.spacing-down")) {
-        if (!ui.build_tools.enabled || !action_held("build.line"))
+        if (!ui_rules().build_tools.enabled || !action_held("build.line"))
             return false;
         const int step = action_down(events, "build.spacing-up") ? 1 : -1;
+        auto& tool = build_tool_;
         tool.spacing = std::clamp(tool.spacing + step, 0, view_rules::build_tool_spacing_limit);
         lay_build_tool();
         return true;
     }
-    // The line key types nothing while a building is armed, repeats included.
-    return ui.build_tools.enabled && action_key_matches("build.line", event.key);
+    return false;
 }
 
 void Runtime::capture_named_screenshot() {

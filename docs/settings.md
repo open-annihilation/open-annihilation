@@ -1294,10 +1294,11 @@ off.
 - **Key repeat delay**, System, then 150 to 1000 ms in steps of 50, System
   by default: how long you hold a camera, speed or page key before it
   repeats. **Key repeat rate**, System, then 2 to 30 a second, System by
-  default: how fast it then repeats. System uses the system's repeat. They
-  reach a held focus key (Next button, Previous button, the focus arrows
-  and the list keys) only on the multiplayer screens and in the lobby's
-  consoles.
+  default: how fast it then repeats.
+  These settings also apply to build spacing and rotation, and to focus,
+  list and page keys in menus, including Settings and the Library. With
+  both at System, the system controls repeat. Choosing only a delay gives
+  10 repeats a second. Choosing only a rate gives a 500 ms delay.
 - **Drag threshold**, 32 to 96 px in steps of 8, 32 px by default: how far
   a press may move and still be a click.
 - **Edge scrolling**, Off or On, On by default. Off stops the view

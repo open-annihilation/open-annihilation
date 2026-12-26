@@ -50,10 +50,12 @@ A held key repeats only for a command the game marks as a repeat: panning
 the camera, the zoom keys, the build pages, the game's speed, and the
 focus keys (Next button, Previous button, the focus arrows, the list
 keys, and Page up, Page down, Go to start and Go to end), and, while
-those hacks are on, a building line's spacing and the rotate key. A held
-focus key follows Key repeat delay and Key repeat rate only on the
-multiplayer screens and in the lobby's consoles. On every other screen it
-repeats at the system's pace.
+those hacks are on, a building line's spacing and the rotate key. These
+commands follow Key repeat delay and Key repeat rate in battle and in
+menus, including Settings and the Library. Leave both at System to use
+your keyboard's repeat. If you set only the delay, the key repeats 10
+times a second. If you set only the rate, the first repeat comes after
+500 ms.
 
 The [default keys](#the-default-keys) are what Open Annihilation ships,
 with no mod hack changing them. A hack's own commands, and the chords a

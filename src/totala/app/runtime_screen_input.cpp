@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // One answer for the move a focus key fired, and the handoff of the
-// dispatcher's own repeats to the package screens.
+// dispatcher's own repeats to menus and windows.
 #include "oa/app/runtime.hpp"
 
 #include "oa/ui/key_bindings/key_codes.hpp"
@@ -156,6 +156,13 @@ MenuMove Runtime::ring_move(const ScreenInput& input) const {
     return place_key_move(input.key);
 }
 
+bool Runtime::repeats_menu_move(std::string_view action) {
+    return menu_move_is_travel(menu_move_of(action)) || action == "ui.screen-focus-next" ||
+           action == "ui.screen-focus-previous" || action == "ui.screen-left" ||
+           action == "ui.screen-right" || action == "ui.screen-up" || action == "ui.screen-down" ||
+           action == "ui.screen-next-tab" || action == "ui.screen-previous-tab";
+}
+
 void Runtime::deliver_menu_repeats() {
     if (delivering_menu_repeats_)
         return;
@@ -183,20 +190,24 @@ void Runtime::deliver_menu_repeats() {
     for (const keys::ActionEvent& fed : restore.kept) {
         if (fed.phase != keys::Phase::repeated)
             continue;
-        if (!menu_move_is_travel(menu_move_of(fed.action)))
+        if (!repeats_menu_move(fed.action))
             continue;
         const SDL_Event press = key_press_for(fed.chord, keyboard);
         if (press.type != SDL_EVENT_KEY_DOWN)
             continue;
-        // A key whose press no screen read through the layout is left to the
-        // platform's repeats, as before: those screens take them already, and
-        // a second repeat would move them twice.
-        if (menu_repeat_key_ == 0 || static_cast<uint32_t>(press.key.key) != menu_repeat_key_)
-            continue;
         std::vector<keys::ActionEvent> one{fed};
         swap_action_events(one);
-        if (dispatch_screen_input(press))
-            apply_screen_request();
+        // Package screens and OA windows see a key press. The ordinary
+        // menus read the action directly, without feeding the key again.
+        const bool package = static_cast<uint32_t>(press.key.key) == menu_repeat_key_;
+        if (package || fed.action.starts_with("ui.screen-")) {
+            if (dispatch_screen_input(press)) {
+                apply_screen_request();
+                continue;
+            }
+        }
+        if (!package && screen_ != Screen::match)
+            std::ignore = answer_menu_keys(press.key);
     }
 }
 
