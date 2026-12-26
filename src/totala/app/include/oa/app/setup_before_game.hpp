@@ -17,6 +17,7 @@
 
 #include <SDL3/SDL.h>
 #include <filesystem>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -95,6 +96,13 @@ void apply_stored_interface_language(const Options& options);
 ///
 /// @param choice a tag, or the operating system's choice
 void apply_interface_language(std::string_view choice);
+
+/// Reads the interface's words again, with those of the installed language packs.
+///
+/// The language shown stays. Nothing is read when no pack has words, now or before.
+///
+/// @param folders the packs' folders; a later one's words replace an earlier one's
+void show_pack_words(std::span<const std::filesystem::path> folders);
 
 /// Returns how far a copy has come, in the language the interface shows, such
 /// as "363 MB of 1.04 GB · 34%".

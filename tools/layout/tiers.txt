@@ -176,6 +176,7 @@ src/present/model-binding shared
 src/present/model-pipeline shared
 src/present/output shared
 src/present/photo shared
+src/present/picture-captions shared
 src/present/renderer shared
 src/present/card-scene shared
 src/present/scene shared

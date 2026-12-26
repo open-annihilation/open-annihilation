@@ -107,7 +107,7 @@ void Runtime::check_language_switch() {
         fail("no installed language pack holds " + start_tag);
     // The first language's text is drawn in the faces its pack brings, as
     // Simplified Chinese's own: the stack holds each of them.
-    const std::size_t pack_faces = language_ != nullptr ? language_->fonts.size() : 0;
+    const std::size_t pack_faces = language_ != nullptr ? language_->fonts.files.size() : 0;
     if (modern_font_pack_faces() != pack_faces)
         fail(
             "the modern font stack holds " + std::to_string(modern_font_pack_faces()) +

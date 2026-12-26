@@ -18,6 +18,7 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <span>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -327,6 +328,10 @@ struct SwitchHooks {
     /// Shows the shared words in a language a player has just chosen, before
     /// OK keeps it: "system" or a tag. Null leaves them until accept_settings.
     void (*show_language)(void*, std::string_view choice){};
+    /// Reads the shared words again with those of the installed language packs.
+    /// A folder's words replace those of the ones before it. Null leaves the
+    /// packs' words out.
+    void (*show_pack_words)(void*, std::span<const std::filesystem::path> folders){};
     /// Tells, once, that the setup which ran before the game was loaded set
     /// this game up on this start, so its welcome counts on from there. Null
     /// is no.

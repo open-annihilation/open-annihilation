@@ -3088,6 +3088,36 @@ void test_line_caret_keys() {
     OA_CHECK(std::string_view(line.text.data()) == "ord of X" && line.marks(0, 0, 0));
 }
 
+/// A letter of several bytes is typed, passed, marked and rubbed out as one.
+void test_line_takes_whole_letters() {
+    constexpr auto keys = toolkit_rules::keys();
+    constexpr LineModifiers shift{true, false};
+    const auto shown = [](const TypedLine& line) { return std::string_view(line.text.data()); };
+    // Cyrillic, Japanese and Bengali letters beside ASCII; a line feed types nothing.
+    constexpr std::string_view typed = "a\xd0\x96\n\xe5\x9f\x8e\xe0\xa6\x95z";
+    const auto letters = letter_keys(typed);
+    OA_CHECK(letters.size() == 5 && letters.front() == 'a' && letters.back() == 'z');
+    TypedLine line("", 20);
+    for (const auto key : letters) {
+        OA_CHECK(edits_line(key));
+        OA_CHECK(is_letter_key(key) == (key != 'a' && key != 'z'));
+        OA_CHECK(line.press(key));
+    }
+    OA_CHECK(shown(line) == "a\xd0\x96\xe5\x9f\x8e\xe0\xa6\x95z");
+    OA_CHECK(!line.press(keys.left) && line.marks(0, 0, 9));
+    OA_CHECK(!line.press(keys.left) && line.marks(0, 0, 6));
+    OA_CHECK(line.press(keys.backspace) && shown(line) == "a\xd0\x96\xe0\xa6\x95z");
+    OA_CHECK(line.press(keys.del) && shown(line) == "a\xd0\x96z" && line.marks(0, 0, 3));
+    OA_CHECK(!line.press(keys.left, shift) && line.marks(1, 3, 1));
+    OA_CHECK(line.press(letters[2]) && shown(line) == "a\xe5\x9f\x8ez" && line.marks(0, 0, 4));
+    OA_CHECK(!line.press(keys.home) && !line.press(keys.right) && !line.press(keys.right));
+    OA_CHECK(line.marks(0, 0, 4));
+    // A letter never goes in by halves: one byte is left, then a narrower letter still fits.
+    TypedLine full("abc", 4);
+    OA_CHECK(!full.press(letters[1]) && shown(full) == "abc");
+    OA_CHECK(full.press('d') && shown(full) == "abcd");
+}
+
 void test_draw() {
     for (const auto& c : draw_band_cases) {
         KingdomsSingleEdit edit{};
@@ -3423,6 +3453,7 @@ int main() {
     test_edit_key();
     test_line_takes_every_key();
     test_line_caret_keys();
+    test_line_takes_whole_letters();
     test_edit_steps();
     test_draw();
     test_slider();

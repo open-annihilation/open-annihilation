@@ -452,7 +452,7 @@ void Choice::edit_key(int32_t code, gui::LineModifiers held) {
         message.key = code == left ? keys.left : keys.right;
     else if (code == 0x7f)
         message.key = keys.del;
-    else if (code != keys.backspace && (code < ' ' || code > '~'))
+    else if (code != keys.backspace && (code < ' ' || code > '~') && !gui::is_letter_key(code))
         return;
 
     // The name and the terminating byte stay in place throughout the edit.

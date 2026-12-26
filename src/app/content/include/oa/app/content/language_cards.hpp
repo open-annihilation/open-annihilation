@@ -10,6 +10,7 @@
 
 #include "oa/app/content/downloads.hpp"
 #include "oa/app/content/service.hpp"
+#include "oa/data/languages.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/ui/first_run/first_run.hpp"
 
@@ -32,8 +33,15 @@ struct OfferedLanguage {
     std::string own_name{};     ///< the language's name in itself; may be empty
     std::string english_name{}; ///< its English name
     uint64_t bytes{};           ///< the pack's size
-    bool game_fonts{};          ///< a game's own fonts draw its text
+    /// What drawing its text needs.
+    oa::data::languages::TextNeeds needs{oa::data::languages::TextNeeds::modern_fonts};
 };
+
+/// Reads what a catalogue says a pack's text needs.
+///
+/// @param needs the catalogue's word: game-fonts, modern-fonts or shaping
+/// @return the need; the modern fonts for any other word
+[[nodiscard]] oa::data::languages::TextNeeds catalogue_needs(std::string_view needs) noexcept;
 
 /// Returns the English name a catalogue gives a language, or the one the
 /// engine knows, or the tag. A language written in two ways has the way
@@ -83,9 +91,6 @@ struct LanguageCardFacts {
     std::string_view failed_tag{};              ///< a pack that was refused; empty for none
     std::string_view failure{};                 ///< why, already looked up
     bool offline{};                             ///< no pack can be downloaded
-    /// The game draws every text in its own fonts, so a language or a pack
-    /// that needs other fonts has no card.
-    bool game_fonts_only{};
 };
 
 /// Returns the queue's newest download of a language pack. An earlier one,
@@ -98,7 +103,7 @@ struct LanguageCardFacts {
 language_download(const LanguageCardFacts& facts, std::string_view tag);
 
 /// Makes the cards: the built-in languages, the installed packs, then the
-/// offered ones that are not installed.
+/// offered ones that are not installed. One this build cannot draw has no card.
 ///
 /// @param facts what they are made from
 /// @return the cards, in order

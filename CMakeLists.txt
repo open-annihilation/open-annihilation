@@ -235,6 +235,7 @@ add_subdirectory(src/present/colour-vision)
 add_subdirectory(src/present/display-tables)
 add_subdirectory(src/present/drawing)
 add_subdirectory(src/present/effects-shared)
+add_subdirectory(src/present/picture-captions)
 add_subdirectory(src/present/shader-packs)
 add_subdirectory(src/present/materials)
 add_subdirectory(src/totala/present/model)
@@ -1695,7 +1696,7 @@ set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-
   oa-app-shell-capture oa-app-shell-web-link oa-app-shell-render-host
   oa-ui-frontend-renderer oa-ui-gui-input oa-ui-frontend-state oa-audio-sdl
   oa-platform-preferences oa-app-command-line oa-formats-tnt oa-sim-unit-spawn-runtime oa-data-mission-types oa-data-limits oa-data-pe-icon oa-present-world-renderer oa-sim-combat-state oa-sim-match-runtime oa-sim-brains oa-sim-unit-effects oa-sim-map-runtime oa-base-game-loop oa-sim-gameplay-input oa-sim-sprite-animation oa-ui-screen-registry oa-options
-  oa-ui-hud oa-present-model oa-present-unit-playout oa-present-photo oa-ui-frontend oa-ui-campaign oa-sim-session oa-ui-console
+  oa-ui-hud oa-present-model oa-present-unit-playout oa-present-photo oa-present-picture-captions oa-ui-frontend oa-ui-campaign oa-sim-session oa-ui-console
   oa-ui-services oa-sim-mission-units oa-sim-match-runtime-mission-units oa-sim-selection oa-sim-messages oa-sim-speed
   oa-data-campaign-assets oa-sim-profile oa-sim-state-hash oa-app-extensions
   oa-ui-engine-settings oa-platform-app-menu oa-platform-text-font oa-platform-job-pool
@@ -1740,16 +1741,8 @@ target_link_libraries(oa-app-extensions PUBLIC oa-app-headers
   PRIVATE oa-app-command-line oa-ui-console oa-ui-hud oa-sim-messages oa-options)
 # The shell chooses and activates one game at a time.
 add_subdirectory(src/app/game-switch)
-# Language packs read from their folders. Total Annihilation links this
-# reader. Kingdoms offers packs through the shared language module.
-add_library(oa-app-language-packs STATIC src/totala/app/language_packs.cpp)
-add_library(oa::app::language_packs ALIAS oa-app-language-packs)
-target_include_directories(oa-app-language-packs PUBLIC src/totala/app)
-target_link_libraries(oa-app-language-packs PUBLIC oa-data-languages oa-platform-text-font
-  PRIVATE oa-formats-oamod oa-formats-tdf oa-platform-shims)
-# The installed-face program and the pack reader test live with the
-# application sources, so each check is part of that module. The library
-# above exists first: the pack test links it.
+# The installed-face program lives with the application sources, so its check
+# is part of that module.
 add_subdirectory(src/totala/app)
 if(BUILD_TESTING)
   # Each rule by which it combines two extensions' hooks.
@@ -1788,7 +1781,7 @@ if(OA_BUILD_PLATFORM)
     PUBLIC oa-present-renderer oa-app-kingdoms-files oa-ui-first-run oa-ui-paint SDL3::SDL3
       oa-app-command-line oa-ui-frontend-state oa-sim-scenario oa-app-shell-window-surface
       oa-app-game-switch oa-ui-library oa-ui-oa-layer
-    PRIVATE oa-app-content oa-app-language-packs oa-app-automation-device-events
+    PRIVATE oa-app-content oa-app-shell-language-packs oa-app-automation-device-events
       oa-app-shell-render-host oa-app-render-pattern oa-app-shell-window-icon oa-app-shell-input
       oa-ui-game-switch oa-present-output oa-platform-game-installs oa-platform-locale oa-data-languages
       oa-formats-png oa-options oa-app-shell-user-folder oa-app-shell-web-address
@@ -7301,6 +7294,13 @@ if(BUILD_TESTING)
     add_test(NAME language-pack-check-pseudo COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tools/language_pack_check.py
       ${CMAKE_CURRENT_SOURCE_DIR}/src/data/languages/tests/pseudo-pack)
+    # The same of the small packs for both games, one a script.
+    foreach(tag IN ITEMS ru ja bn)
+      add_test(NAME language-pack-check-${tag} COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/tools/language_pack_check.py
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/ui/language/tests/packs/${tag})
+      set_tests_properties(language-pack-check-${tag} PROPERTIES TIMEOUT 60)
+    endforeach()
     set_tests_properties(fixed-width-rewrite-selftest format-check-selftest licensing-check-selftest
       sdl-bootstrap-selftest macos-deps-bootstrap-selftest ios-deps-bootstrap-selftest
       text-fonts-bootstrap-selftest accesskit-bootstrap-selftest language-pack-check-pseudo

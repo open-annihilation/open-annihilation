@@ -227,7 +227,8 @@ void open_battle_information(Runtime& runtime) {
             *runtime.store,
             settings_page(shown.settings, runtime.story != nullptr, shown.map.c_str()),
             runtime.options.language(),
-            std::move(text)
+            std::move(text),
+            runtime.pictures.modern_fonts()
         )
     );
     cover_battle(*runtime.battle, true);
@@ -240,7 +241,10 @@ void open_key_bindings(Runtime& runtime) {
     show_options(
         runtime,
         std::make_unique<options::Screen>(
-            *runtime.store, runtime.custom_keys, runtime.options.language()
+            *runtime.store,
+            runtime.custom_keys,
+            runtime.options.language(),
+            runtime.pictures.modern_fonts()
         )
     );
     runtime.pending.push_back("Options page " + std::string(runtime.options_dialog->page()));

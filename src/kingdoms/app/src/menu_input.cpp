@@ -3375,7 +3375,8 @@ bool MenuInput::handle(const MenuEvent& event) {
     if (r.line_edit && !for_buttons && event.kind == MenuEvent::Kind::key &&
         (event.key == '\b' || (event.key >= ' ' && event.key <= menu_keys::del) ||
          event.key == menu_keys::left || event.key == menu_keys::right ||
-         event.key == menu_keys::home || event.key == menu_keys::end)) {
+         event.key == menu_keys::home || event.key == menu_keys::end ||
+         gui::is_letter_key(event.key))) {
         message.key = desktop_key(event.key);
         const bool shift = r.shift_left || r.shift_right;
         if (shift)

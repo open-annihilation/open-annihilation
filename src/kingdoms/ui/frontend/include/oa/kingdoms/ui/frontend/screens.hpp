@@ -497,8 +497,9 @@ struct ScreenHooks {
     char* (*text_of)(void*, const KingdomsStringObject& text){};
     /// Releases a help line through the string owner.
     void (*release_text)(void*, KingdomsStringObject& text){};
-    /// Reserves a key phrase of `bytes` characters and returns them.
-    char* (*reserve_phrase)(void*, uint32_t bytes){};
+    /// Reserves a key phrase of `characters` characters and returns it. A character of a
+    /// language pack takes up to four bytes.
+    char* (*reserve_phrase)(void*, uint32_t characters){};
     /// Releases a key phrase the string owner reserved.
     void (*release_phrase)(void*, char* text){};
     /// A frame-driven desktop can select a temporary cursor without a synchronous repaint.

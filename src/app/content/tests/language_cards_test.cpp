@@ -56,14 +56,14 @@ void the_note_waits_for_the_catalogue() {
     OA_CHECK(content::language_catalogue_note(&other, true, "ridge") == CatalogueNote::none);
 }
 
-content::OfferedLanguage pack(std::string tag, std::string name, bool game_fonts) {
+content::OfferedLanguage pack(std::string tag, std::string name, languages::TextNeeds needs) {
     return {
         .registry = std::string(content::online_features_registry),
         .tag = std::move(tag),
         .own_name = name,
         .english_name = std::move(name),
         .bytes = 2'000'000,
-        .game_fonts = game_fonts
+        .needs = needs
     };
 }
 
@@ -72,37 +72,36 @@ const first_run::Card* card_of(const std::vector<first_run::Card>& cards, std::s
     return found == cards.end() ? nullptr : &*found;
 }
 
-/// A game that draws with its own fonts is offered nothing it cannot show,
-/// and every game has English and the other built-in languages.
+/// Every game is offered the languages this build draws, and has the built-in ones.
 void a_game_is_offered_what_it_can_draw() {
+    using languages::TextNeeds;
     const std::vector offered{
-        pack("xa", "Plain", true), pack("xb", "Modern", false), pack("en", "English again", true)
+        pack("xa", "Plain", content::catalogue_needs("game-fonts")),
+        pack("xb", "Modern", content::catalogue_needs("modern-fonts")),
+        pack("xc", "Shaped", content::catalogue_needs("shaping")),
+        pack("xd", "More faces", TextNeeds::more_font_faces),
+        pack("en", "English again", TextNeeds::game_fonts)
     };
-    content::LanguageCardFacts facts{.shown = "en", .offered = offered};
-    const auto all = content::language_cards(facts);
-    facts.game_fonts_only = true;
-    const auto own = content::language_cards(facts);
-    for (const auto* cards : {&all, &own}) {
-        const auto* english = card_of(*cards, "en");
-        OA_CHECK(english != nullptr && english->current);
-        OA_CHECK(english != nullptr && english->kind == first_run::CardKind::built_in);
-        OA_CHECK(std::ranges::count(*cards, std::string("en"), &first_run::Card::tag) == 1);
-        for (const std::string_view tag : {"de", "fr", "es", "it"})
-            OA_CHECK(card_of(*cards, tag) != nullptr);
-        const auto* plain = card_of(*cards, "xa");
-        OA_CHECK(plain != nullptr && plain->kind == first_run::CardKind::pack);
-        OA_CHECK(plain != nullptr && !plain->size_text.empty());
+    const auto cards = content::language_cards({.shown = "en", .offered = offered});
+    const auto* english = card_of(cards, "en");
+    OA_CHECK(english != nullptr && english->current);
+    OA_CHECK(english != nullptr && english->kind == first_run::CardKind::built_in);
+    OA_CHECK(std::ranges::count(cards, std::string("en"), &first_run::Card::tag) == 1);
+    for (const std::string_view tag : {"de", "fr", "es", "it"})
+        OA_CHECK(card_of(cards, tag) != nullptr);
+    for (const std::string_view tag : {"xa", "xb"}) {
+        const auto* card = card_of(cards, tag);
+        OA_CHECK(card != nullptr && card->kind == first_run::CardKind::pack);
+        OA_CHECK(card != nullptr && !card->size_text.empty());
     }
-    OA_CHECK(card_of(all, "xb") != nullptr && card_of(own, "xb") == nullptr);
-    for (const first_run::Card& card : own) {
-        const auto* known = languages::find_by_tag(card.tag);
-        OA_CHECK(known == nullptr || known->needs == languages::TextNeeds::game_fonts);
-    }
+    // Only a build that shapes text offers a script that needs it.
+    OA_CHECK((card_of(cards, "xc") != nullptr) == languages::meets(TextNeeds::text_shaping));
+    OA_CHECK(card_of(cards, "xd") == nullptr);
 }
 
 /// A pack's card follows its download, a refusal and a registry out of reach.
 void a_card_follows_its_download() {
-    const std::vector offered{pack("xa", "Plain", true)};
+    const std::vector offered{pack("xa", "Plain", languages::TextNeeds::game_fonts)};
     std::vector<content::DownloadView> queue(1);
     queue.front().target.registry = std::string(content::online_features_registry);
     queue.front().target.key = "xa";
@@ -150,7 +149,7 @@ void next_stores_a_language_that_was_chosen() {
     first_run::Session session;
     oa::platform::preferences::Values values;
     const auto open = [&session](std::string_view shown) {
-        const std::vector offered{pack("xa", "Plain", true)};
+        const std::vector offered{pack("xa", "Plain", languages::TextNeeds::game_fonts)};
         content::show_language_cards(
             session,
             content::language_cards({.shown = shown, .offered = offered}),
@@ -205,13 +204,16 @@ void the_card_in_the_middle_stays() {
     };
     OA_CHECK(middle() == "fr");
     OA_CHECK(!show(false));
-    const std::vector offered{pack("xa", "Plain", true), pack("xb", "Modern", false)};
+    const std::vector offered{
+        pack("xa", "Plain", languages::TextNeeds::game_fonts),
+        pack("xb", "Modern", languages::TextNeeds::modern_fonts)
+    };
     facts.offered = offered;
     OA_CHECK(show(false) && middle() == "fr");
     const auto modern = std::ranges::find(session.model.cards, "xb", &first_run::Card::tag);
     session.carousel.selected = static_cast<int32_t>(modern - session.model.cards.begin());
     OA_CHECK(middle() == "xb");
-    const std::vector fewer{pack("xb", "Modern", false)};
+    const std::vector fewer{pack("xb", "Modern", languages::TextNeeds::modern_fonts)};
     facts.offered = fewer;
     OA_CHECK(show(false) && middle() == "xb");
     // Without it, the language in use takes the middle.
@@ -242,7 +244,9 @@ void the_shown_cards_keep_their_places() {
         };
         const std::vector<std::string> before = around();
         const std::vector offered{
-            pack("xa", "One", true), pack("xb", "Two", true), pack("xc", "Three", true)
+            pack("xa", "One", languages::TextNeeds::game_fonts),
+            pack("xb", "Two", languages::TextNeeds::game_fonts),
+            pack("xc", "Three", languages::TextNeeds::game_fonts)
         };
         facts.offered = offered;
         OA_CHECK(show(false));

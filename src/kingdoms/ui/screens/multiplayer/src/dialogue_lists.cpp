@@ -182,11 +182,10 @@ struct Cells {
             const auto slot = session.chat_font(font.c_str());
             std::string lines = text;
             // Nothing is broken when a word is wider than the row.
-            const int32_t count = slot.slot < 0
-                                      ? 0
-                                      : text::fonts::text_wrap_font_line(
-                                            slot.handler, slot.store, room, lines.data(), slot.slot
-                                        );
+            const int32_t count =
+                slot.slot < 0
+                    ? 0
+                    : text::fonts::break_text(slot.handler, slot.store, room, lines, slot.slot);
             if (count > 0 || !session.text_width) {
                 std::vector<std::string> rows;
                 std::istringstream parts(lines);

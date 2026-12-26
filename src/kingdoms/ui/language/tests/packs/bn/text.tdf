@@ -1,0 +1,31 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+[Play the Machine]
+{
+Bengali=দুর্গে চলো;
+}
+[Play a Friend]
+{
+Bengali=বন্ধুর সঙ্গে খেলো;
+}
+[Options]
+{
+Bengali=বিকল্প;
+}
+[Exit]
+{
+Bengali=প্রস্থান;
+}
+[Mana]
+{
+Bengali=মানা;
+}
+[Victory]
+{
+Bengali=বিজয়;
+}
+[Defeat]
+{
+Bengali=পরাজয়;
+}

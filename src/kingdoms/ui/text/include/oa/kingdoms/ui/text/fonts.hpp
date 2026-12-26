@@ -8,6 +8,7 @@
 #include "oa/base/layout.h"
 #include "oa/formats/fnt.hpp"
 #include "oa/kingdoms/core/ui.hpp"
+#include "oa/present/drawing/caption_layout.hpp"
 
 #include <array>
 #include <cstdint>
@@ -15,6 +16,10 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+namespace oa::kingdoms::ui::text::modern {
+struct Hooks;
+}
 
 namespace oa::kingdoms::ui::text::fonts {
 
@@ -221,6 +226,8 @@ struct FontHostStore {
     std::vector<KerningHold> kerning{KerningHold{}};
     FontPictureHooks* pictures = nullptr;
     FontTableHooks* tables = nullptr;
+    /// Draws the texts the installed fonts cannot. Null draws every text with those.
+    const modern::Hooks* modern = nullptr;
 
     /// Stores `value` at `ref`, allocating a reference when `ref` is empty.
     ///
@@ -385,7 +392,8 @@ void write_font(
 /// including those three, steps the pen by the glyph's extra advance and
 /// its width, then by the pair of that character and the next one. The
 /// pen's y is the line height plus the caller's y. Drawing stops at a
-/// zero byte or after `count` bytes, whichever comes first.
+/// zero byte or after `count` bytes, whichever comes first. A text the
+/// installed fonts cannot spell is drawn in the store's modern fonts.
 ///
 /// @param handler core font handler
 /// @param store host text and picture hooks
@@ -432,7 +440,8 @@ void gui_measure_font_text(
 /// @param y top edge in pixels
 /// @param width available width in pixels
 /// @param height available height in pixels
-/// @param text zero-terminated caption, of which at most 767 bytes are drawn
+/// @param text zero-terminated caption, of which the installed font draws at most 767 bytes;
+///     the modern fonts draw it whole, smaller where the box is too small for it
 /// @param style left (1) before right (2), top (4) before bottom (8), wrap (16)
 /// @param index slot, or -1 for the selected font
 /// @quirk Fitting includes the final pair and excludes a glyph that reaches the width exactly.
@@ -504,6 +513,80 @@ void gui_draw_wrapped_text(
     FontHostStore& store,
     int32_t width,
     char* text,
+    int32_t index
+);
+
+/// Breaks a text into rows below a width, in the font that draws it.
+///
+/// The installed font breaks as text_wrap_font_line does, and leaves the text as it is
+/// when a word is wider than the row. The modern fonts break at the places the text's
+/// script allows, and inside a word that is wider than the row.
+///
+/// @param handler core font handler
+/// @param store host text for the pair table, and the modern fonts
+/// @param width row width in pixels; less than 1 breaks nothing
+/// @param[in,out] text the text, with a line feed at the end of every row but the last
+/// @param index slot, or -1 for the selected font
+/// @return the row count, or 0 when the installed font broke nothing
+int32_t break_text(
+    oa::kingdoms::KingdomsFontHandler& handler,
+    FontHostStore& store,
+    int32_t width,
+    std::string& text,
+    int32_t index
+);
+
+/// Gives the step from one row of a broken text to the next, in the font that draws it.
+///
+/// @param handler core font handler
+/// @param store the modern fonts
+/// @param index slot, or -1 for the selected font
+/// @param text the text
+/// @return the step in pixels, 0 for an empty slot
+[[nodiscard]] int32_t row_spacing(
+    const oa::kingdoms::KingdomsFontHandler& handler,
+    const FontHostStore& store,
+    int32_t index,
+    std::string text
+);
+
+/// Lists a line's characters with the pen after each, in the font that draws the line.
+///
+/// The installed font measures each character by itself, without the pairs.
+///
+/// @param handler core font handler
+/// @param store host tables, and the modern fonts
+/// @param index slot, or -1 for the selected font
+/// @param line one line, in the code page or UTF-8
+/// @return the characters by their bytes in `line`, in order
+[[nodiscard]] std::vector<oa::present::drawing::GlyphEnd> character_ends(
+    const oa::kingdoms::KingdomsFontHandler& handler,
+    const FontHostStore& store,
+    int32_t index,
+    std::string_view line
+);
+
+/// Where a caret stands in a text broken into rows.
+struct CaretPlace {
+    int32_t row{};    ///< rows above it
+    int32_t column{}; ///< pixels from the row's start
+};
+
+/// Finds where a caret stands in a text once it is broken into rows.
+///
+/// @param handler core font handler
+/// @param store host tables, and the modern fonts
+/// @param width row width in pixels
+/// @param text the text, unbroken
+/// @param caret bytes of the text before the caret
+/// @param index slot
+/// @return the caret's row and column
+[[nodiscard]] CaretPlace caret_place(
+    oa::kingdoms::KingdomsFontHandler& handler,
+    FontHostStore& store,
+    int32_t width,
+    std::string_view text,
+    std::size_t caret,
     int32_t index
 );
 

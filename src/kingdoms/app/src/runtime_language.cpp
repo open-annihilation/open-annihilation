@@ -4,7 +4,15 @@
 // The interface language: the speech line settings show, the language packs
 // this game offers, changing the language, and the window's display.
 
+#include "language_fonts.hpp"
 #include "runtime_calls.hpp"
+
+#include "oa/app/shell/language_packs.hpp"
+#include "oa/data/languages/interface_text.hpp"
+#include "oa/data/languages/language_pack.hpp"
+
+#include <algorithm>
+#include <memory>
 
 namespace oa::kingdoms::app {
 
@@ -22,6 +30,36 @@ const char* speech_for(const char* /*choice*/) {
     if (!ui::language::speech_present(word))
         return ui::language::speech_line("english");
     return ui::language::speech_line(word);
+}
+
+/// Tells whether a pack holds texts of Kingdoms, not of Total Annihilation alone.
+bool names_kingdoms(const oa::app::LoadedLanguagePack& loaded) {
+    const auto& games = loaded.pack.manifest().supported_games;
+    return games.empty() || std::ranges::find(games, oa::platform::kingdoms().id) != games.end();
+}
+
+/// Puts the fonts and the picture captions of the packs of the language shown, and of its
+/// fallbacks, in effect.
+void show_pack_fonts(const LoadedPacks& packs) {
+    const auto* const shown = oa::data::languages::find_by_game_name(ui::language::active_word());
+    if (shown == nullptr)
+        return;
+    std::vector<const oa::app::LoadedLanguagePack*> used;
+    oa::data::languages::PictureCaptions captions;
+    const auto chain = oa::data::languages::fallback_chain(*shown);
+    for (const auto* language : chain.view())
+        for (const auto& loaded : packs)
+            if (oa::data::languages::find_by_tag(loaded->pack.manifest().tag) == language)
+                used.push_back(loaded.get());
+    for (const auto* loaded : used)
+        if (names_kingdoms(*loaded))
+            captions.add_missing(loaded->pack.pictures());
+    show_language_pictures(std::move(captions));
+    show_language_fonts(
+        oa::app::gather_language_fonts(used),
+        {.whole = ui::language::modern_fonts_shown(),
+         .least_ideograph_size = oa::app::least_ideograph_size(*shown)}
+    );
 }
 
 void register_language_hooks() {
@@ -91,12 +129,7 @@ void show_command_language(const Runtime& runtime) {
 
 } // namespace runtime_calls
 
-/// Offers the language packs this game can use. A pack that names only
-/// Total Annihilation is left out. A pack whose letters are not in the
-/// code page is reported and left out. A mod's pack is offered before the
-/// player's, so its wording wins. Each accepted manifest becomes a language
-/// this run can choose.
-void offer_language_packs(const Runtime& runtime) {
+LoadedPacks offer_language_packs(const Runtime& runtime) {
     std::vector<std::filesystem::path> folders;
     if (!runtime.mod_folder.empty())
         folders.push_back(
@@ -106,28 +139,35 @@ void offer_language_packs(const Runtime& runtime) {
         unnamed_user_folder(runtime.launch ? runtime.launch->preferences_file : std::nullopt) /
         std::string(oa::data::languages::player_languages_folder)
     );
-    std::vector<oa::data::languages::OfferedLanguagePack> kept;
-    oa::data::languages::offer_language_packs(
-        folders,
-        oa::platform::kingdoms().id,
-        [&](oa::data::languages::OfferedLanguagePack offered, std::string& failure) {
-            failure = ui::language::pack_refusal(offered.pack);
-            if (!failure.empty())
-                return false;
-            kept.push_back(std::move(offered));
-            return true;
-        }
-    );
-    std::vector<oa::data::languages::LanguageEntry> entries;
+    LoadedPacks packs;
+    // Every game's packs are read: one for Total Annihilation alone may hold
+    // the words of the screens both games share.
+    for (const auto& folder : folders)
+        oa::app::read_language_packs_for(folder, packs, nullptr, {}, ui::language::pack_refusal);
+    std::erase_if(packs, [](const auto& loaded) {
+        return !names_kingdoms(*loaded) && !loaded->has_interface;
+    });
+    // The first pack of a tag names the language, and Kingdoms' own come first.
+    std::ranges::stable_partition(packs, [](const auto& loaded) {
+        return names_kingdoms(*loaded);
+    });
     std::vector<const oa::data::languages::LanguagePack*> bound;
     std::vector<std::string> names;
-    for (const auto& loaded : kept) {
-        entries.push_back(oa::data::languages::entry_of(loaded.pack.manifest()));
-        bound.push_back(&loaded.pack);
-        names.push_back(oa::platform::path_to_utf8(loaded.folder));
+    // A later pack's words replace an earlier one's, and the first pack here wins.
+    std::vector<std::filesystem::path> with_words;
+    for (const auto& loaded : packs) {
+        if (loaded->has_interface)
+            with_words.insert(with_words.begin(), loaded->folder);
+        if (!names_kingdoms(*loaded))
+            continue;
+        bound.push_back(&loaded->pack);
+        names.push_back(oa::platform::path_to_utf8(loaded->folder));
     }
-    oa::data::languages::set_pack_languages(entries, {});
+    oa::data::languages::set_pack_languages(oa::app::installed_entries({&packs}), {});
     ui::language::bind_packs(bound, names);
+    if (const auto& hooks = game_switch::switch_hooks(); hooks.show_pack_words != nullptr)
+        hooks.show_pack_words(hooks.context, with_words);
+    return packs;
 }
 
 /// The command line wins, then a shared choice this game shows, then the
@@ -144,7 +184,7 @@ settings::MenuDisplay window_display(const Runtime& runtime) {
 
 void show_interface_language(Runtime& runtime) {
     register_language_hooks();
-    offer_language_packs(runtime);
+    const auto packs = offer_language_packs(runtime);
     std::string shared_store;
     const char* shared = nullptr;
     const auto loaded = runtime.options.preference_entries();
@@ -160,6 +200,11 @@ void show_interface_language(Runtime& runtime) {
     if (runtime.options.language() != word)
         runtime.options.set_text("InterfaceOptions", "Language", word);
     ui::language::bind_word(word);
+    show_pack_fonts(packs);
+    // The shell chose the shared words before it knew this game's packs.
+    if (const auto& hooks = game_switch::switch_hooks();
+        shared != nullptr && !packs.empty() && hooks.show_language != nullptr)
+        hooks.show_language(hooks.context, shared_store);
     runtime_calls::show_command_language(runtime);
     if (runtime.store) {
         ui::language::scan_speech(*runtime.store);

@@ -39,26 +39,14 @@ wrap_text(std::string_view text, int32_t width, const Measure& measure);
 [[nodiscard]] std::string
 fitting_start(std::string_view text, int32_t width, const Measure& measure);
 
-/// Types one character in an entry.
+/// Gives a key to an entry: a character to type, or a key that rubs one out or moves the caret.
 ///
 /// @param[in,out] entry the entry
-/// @param character its UTF-8 bytes
-/// @param limit the most characters the entry holds
-/// @param[in,out] caret where it goes
-void type_character(
-    formats::gui::Widget& entry,
-    std::string_view character,
-    std::size_t limit,
-    gui::panel::Caret& caret
-);
-
-/// Rubs out a whole character of an entry, or moves its caret past whole characters.
-///
-/// @param[in,out] entry the entry
-/// @param key Backspace, Delete, Left, Right, Home or End as the toolkit numbers them
-/// @param limit the most characters the entry holds
+/// @param key a key of `gui::letter_keys`, or Backspace, Delete, Left, Right, Home or End as the
+/// toolkit numbers them
+/// @param limit the most characters the entry holds, however many bytes they have
 /// @param[in,out] caret where the key acts
-void edit_character(
+void type_character(
     formats::gui::Widget& entry, int32_t key, std::size_t limit, gui::panel::Caret& caret
 );
 

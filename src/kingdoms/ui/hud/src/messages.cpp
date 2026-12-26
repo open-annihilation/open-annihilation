@@ -96,17 +96,18 @@ void ui_hud_draw_messages(
                 x = text_beside_logo;
             }
 
-            char text_copy[OA_KINGDOMS_MESSAGE_TEXT_BYTES];
-            oa::base::text::copy_terminated(text_copy, {message.text, sizeof message.text});
+            char kept[OA_KINGDOMS_MESSAGE_TEXT_BYTES];
+            oa::base::text::copy_terminated(kept, {message.text, sizeof message.text});
+            std::string text_copy(kept);
             const auto font = require_hook(hooks.font_slot, "message font slot", not_implemented);
             const auto available =
                 static_cast<int32_t>(static_cast<uint32_t>(view_width) - x - right_margin);
-            (void)text::fonts::text_wrap_font_line(
+            (void)text::fonts::break_text(
                 display.font, display.store, available, text_copy, font(hooks.context)
             );
 
             // Skip runs of separators, including those already in the message.
-            char* line = text_copy;
+            char* line = text_copy.data();
             while (*line) {
                 line += std::strspn(line, "\n");
                 if (!*line)

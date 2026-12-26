@@ -16,6 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
 import kingdoms_lan
 
 TICKS = "200"
+# Letters of one to three bytes, which arrive whole.
+LINE = "hello \u0419\u043e\u0440\u0434 \u57ce \u09a6\u09c1\u09b0\u09cd\u0997"
 
 
 def click(x, y):
@@ -71,11 +73,11 @@ def play(game, folder, host_battle):
     host, host_log = launch(game, folder, "host", host_battle)
     try:
         deadline = time.monotonic() + 120
-        while "Kingdoms host listening" not in host_log.read_text(errors="replace"):
+        while "Kingdoms host listening" not in host_log.read_text(encoding="utf-8", errors="replace"):
             if host.poll() is not None or time.monotonic() >= deadline:
                 sys.exit(
                     f"the host did not listen ({host.poll()})\n"
-                    f"{host_log.read_text(errors='replace')}"
+                    f"{host_log.read_text(encoding='utf-8', errors='replace')}"
                 )
             time.sleep(0.05)
         join, join_log = launch(game, folder, "join", [])
@@ -88,7 +90,7 @@ def play(game, folder, host_battle):
     finally:
         if host.poll() is None:
             host.kill()
-    return host_log.read_text(errors="replace"), join_log.read_text(errors="replace")
+    return host_log.read_text(encoding="utf-8", errors="replace"), join_log.read_text(encoding="utf-8", errors="replace")
 
 
 def main():
@@ -98,7 +100,7 @@ def main():
     # Enter opens the line. The text is a later tick, then Enter sends it.
     plan = [
         [80, key(13, 40)],
-        [90, [dict(kind="text", text="hello")]],
+        [90, [dict(kind="text", text=LINE)]],
         [100, key(13, 40)],
         # The host's own unit takes a name, which the other player's battle stores.
         [110, click(256, 185)],
@@ -108,9 +110,9 @@ def main():
     ]
     with tempfile.TemporaryDirectory(prefix="oa-kingdoms-console-chat-") as scratch:
         host, guest = play(game, Path(scratch) / "match", plan)
-    if "Chat " not in host or ": hello" not in host:
+    if "Chat " not in host or f": {LINE}\n" not in host:
         sys.exit(f"the host did not send the named line\n{host}")
-    if "Chat " not in guest or ": hello" not in guest:
+    if "Chat " not in guest or f": {LINE}\n" not in guest:
         sys.exit(f"the guest did not receive the line\n--- host ---\n{host}\n--- guest ---\n{guest}")
     if " is named Old Tom." not in guest:
         sys.exit(f"the guest did not receive the name\n--- host ---\n{host}\n--- guest ---\n{guest}")

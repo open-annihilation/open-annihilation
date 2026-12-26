@@ -26,7 +26,7 @@ target_sources(oa-kingdoms-app PRIVATE src/runtime_startup.cpp src/runtime_prese
   src/runtime_notices.cpp src/runtime_lifecycle.cpp
   src/runtime_save_chooser.cpp
   src/runtime_endgame.cpp src/runtime_recordings.cpp src/runtime_netgame.cpp
-  src/runtime_play_host.cpp src/runtime_touch.cpp src/runtime_pad.cpp src/runtime_language.cpp
+  src/runtime_play_host.cpp src/runtime_touch.cpp src/runtime_pad.cpp src/runtime_language.cpp src/language_fonts.cpp
   src/runtime_map_side_check.cpp)
 # The battle's own jobs: match_*.cpp binds the simulation, and each runtime_*.cpp
 # does the job of the other game's file of that name.
@@ -61,14 +61,14 @@ add_library(oa-kingdoms-app-headers INTERFACE)
 add_library(oa::kingdoms::app::headers ALIAS oa-kingdoms-app-headers)
 target_include_directories(oa-kingdoms-app-headers INTERFACE include)
 target_compile_features(oa-kingdoms-app-headers INTERFACE cxx_std_20)
-target_link_libraries(oa-kingdoms-app PUBLIC oa-platform-screen-reader oa-app-shell-game oa-app-battle-card oa-kingdoms-sim-brains oa-kingdoms-session-demo
+target_link_libraries(oa-kingdoms-app PUBLIC oa-platform-screen-reader oa-app-shell-game oa-app-shell-language-packs oa-app-battle-card oa-kingdoms-sim-brains oa-kingdoms-session-demo
   oa-data-mutators oa-app-mutators-memory oa-netgame-room-loadout oa-formats-hpi oa-formats-gui
   oa-kingdoms-ui-gui oa-kingdoms-ui-screens-skirmish oa-kingdoms-ui-screens-mainmenu
   oa-kingdoms-ui-text oa-kingdoms-ui-touch oa-kingdoms-present-model oa-kingdoms-present-scene
   oa-kingdoms-media-video oa-kingdoms-ui-screens-options
   PRIVATE oa-formats-tsf oa-formats-jpeg oa-formats-png oa-platform-text-font oa-formats-flash3 oa-platform-shims oa-platform-preferences
   oa-options oa-ui-key-bindings oa-ui-settings oa-ui-game-switch oa-ui-game-picker oa-ui-engine-settings oa-ui-kit oa-kingdoms-ui-shell oa-kingdoms-present-output oa-kingdoms-present-surface
-  oa-formats-gaf oa-formats-fnt oa-kingdoms-present-palette oa-present-drawing oa-kingdoms-present-blit
+  oa-formats-gaf oa-formats-fnt oa-kingdoms-present-palette oa-present-drawing oa-present-picture-captions oa-kingdoms-present-blit
   oa-kingdoms-ui-screens-ingame-menus oa-ui-pad-controls
   oa-app-automation-input oa-formats-json oa-base-threads oa-kingdoms-core-ui oa-media-movie-surface
   oa-kingdoms-ui-screens-multiplayer oa-kingdoms-ui-multiplayer oa-app-shell-user-folder
@@ -979,8 +979,8 @@ if(BUILD_TESTING)
     oa-test-support oa-test-game-data ${oa_kingdoms_app_test_pattern} oa-options)
   oa_add_kingdoms_game_data_test(kingdoms-app-language-data oa-kingdoms-app-language-test)
 
-  # A Kingdoms pack replaces one string and the speech line. The start
-  # offers that pack and leaves a Total Annihilation pack out.
+  # A Kingdoms pack replaces one string and the speech line. A Total
+  # Annihilation pack gives its interface texts alone, or is not offered.
   add_executable(oa-kingdoms-app-language-packs-test tests/language_packs_test.cpp)
   target_include_directories(oa-kingdoms-app-language-packs-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-language-packs-test PRIVATE oa-kingdoms-app
@@ -1407,9 +1407,16 @@ if(BUILD_TESTING)
     if(TEST native-kingdoms-join)
       set_tests_properties(native-kingdoms-join PROPERTIES TIMEOUT 180)
     endif()
+    # A build without HarfBuzz does not shape text, and offers no pack that needs it.
+    set(oa_kingdoms_shaping)
+    if(TARGET harfbuzz::harfbuzz)
+      set(oa_kingdoms_shaping --shaping)
+    endif()
     oa_add_kingdoms_native_check(native-kingdoms-language-pack ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_language_pack.py"
       --home "${oa_kingdoms_checks}/language-pack-home"
+      --packs "${CMAKE_CURRENT_SOURCE_DIR}/../ui/language/tests/packs"
+      ${oa_kingdoms_shaping}
       ${oa_kingdoms_window}
       -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check)
     if(TEST native-kingdoms-language-pack)

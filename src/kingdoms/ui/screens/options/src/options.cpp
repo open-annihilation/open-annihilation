@@ -20,6 +20,8 @@
 #include "oa/kingdoms/ui/gui/window_record.hpp"
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 #include "oa/kingdoms/ui/gui/gadget_panel.hpp"
+#include "oa/base/text.hpp"
+#include "oa/base/text/encoding.hpp"
 #include "oa/boneyards/scroll.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 
@@ -433,8 +435,12 @@ struct Information {
     alignas(fonts::FontHandlerWords) KingdomsFontHandler font{};
     fonts::FontHostStore metrics{};
 
-    Information(AssetStore& store, frontend::GameInformation* shell)
-        : assets(store), dialog(shell) {}
+    Information(
+        AssetStore& store, frontend::GameInformation* shell, const text::modern::Hooks* modern_fonts
+    )
+        : assets(store), dialog(shell) {
+        metrics.modern = modern_fonts;
+    }
 
     /// Set when the player's file is present and is not a key file. The page
     /// then shows the installed bindings and must not replace the file.
@@ -499,6 +505,9 @@ struct Information {
             throw std::runtime_error("Invalid key bindings font.");
         auto& slot = fonts::font_words(font).slots.front();
         slot.references = 1;
+        metrics.set_text(slot.name, name);
+        if (const auto& capital = loaded.value->glyphs['I'])
+            slot.line_height = capital->height;
         for (size_t i = 0; i < slot.glyphs.size(); ++i) {
             const char byte = static_cast<char>(i);
             slot.glyphs[i].width = fnt::layout_width(*loaded.value, {&byte, 1});
@@ -524,6 +533,8 @@ struct Screen::Impl {
     const char* lookup(const char* id) const { return languages::translate(&captions, id); }
 
     platform::Options* preferences{};
+    /// Measures the rows the installed fonts cannot spell. Null has none.
+    const text::modern::Hooks* modern_fonts{};
     /// The player's Keys.tdf. Empty on the information preview, which does not save.
     std::filesystem::path player_keys{};
     /// The key bindings page built for Settings. Zero on the installed dialogs.
@@ -1579,7 +1590,8 @@ struct Screen::Impl {
         connect_panels();
         connect_rows();
         // The font loader fills a cache. The screen does not own the store.
-        information = std::make_unique<Information>(const_cast<AssetStore&>(store), nullptr);
+        information =
+            std::make_unique<Information>(const_cast<AssetStore&>(store), nullptr, modern_fonts);
         // The options dialog binds its allocator when it opens. This page is
         // reached from Settings, so the record comes from this screen's pool.
         // The installed HelpText stays; a second hover label is not built.
@@ -1683,13 +1695,17 @@ struct Screen::Impl {
         };
         h.reserve_phrase = [](void* c, uint32_t bytes) {
             auto& line = owner(c).information->phrase;
-            line.assign(bytes, '\0');
+            // A character of a language pack takes several bytes, and every one may end a row.
+            constexpr std::size_t most_bytes = oa::base::text::longest_sequence + 1;
+            line.assign(bytes * most_bytes + 1, '\0');
             return line.data();
         };
         h.release_phrase = [](void* c, char*) { owner(c).information->phrase.clear(); };
         h.measure_phrase = [](void* c, Ref, int width, char* text, int style) {
             auto& info = *owner(c).information;
-            (void)fonts::text_wrap_font_line(info.font, info.metrics, width, text, style);
+            std::string broken(text);
+            (void)fonts::break_text(info.font, info.metrics, width, broken, style);
+            oa::base::text::copy_terminated({text, info.phrase.size()}, broken);
         };
         h.select_list = [](void* c, KingdomsListBox& list, int index) {
             auto& s = owner(c);
@@ -1728,7 +1744,7 @@ struct Screen::Impl {
         connect_dialog();
         connect_rows();
         auto& info = pool.get<frontend::GameInformation>(pool.make<frontend::GameInformation>());
-        information = std::make_unique<Information>(assets, &info);
+        information = std::make_unique<Information>(assets, &info, modern_fonts);
         load_captions(language);
         add(load(store, "GameInformation.gui"), 0, 0, 0, pool.ref(&info));
         shell_count = controls.size();
@@ -1827,7 +1843,7 @@ struct Screen::Impl {
     std::vector<std::string> wrapped(Ref id, std::string text) {
         auto& info = *information;
         info.read_font(widget(id).font.name.text);
-        (void)fonts::text_wrap_font_line(info.font, info.metrics, win(id).width, text.data(), 0);
+        (void)fonts::break_text(info.font, info.metrics, win(id).width, text, 0);
         std::vector<std::string> lines;
         std::istringstream read(text);
         for (std::string line; std::getline(read, line);)
@@ -2123,16 +2139,25 @@ Screen::Screen(
 }
 
 Screen::Screen(
-    AssetStore& store, std::span<const Row> rows, const std::string& language, std::string briefing
+    AssetStore& store,
+    std::span<const Row> rows,
+    const std::string& language,
+    std::string briefing,
+    const text::modern::Hooks* modern_fonts
 )
     : impl_(std::make_unique<Impl>(store)) {
+    impl_->modern_fonts = modern_fonts;
     impl_->open_list(store, rows, language, std::move(briefing));
 }
 
 Screen::Screen(
-    const AssetStore& store, std::filesystem::path player_keys, const std::string& language
+    const AssetStore& store,
+    std::filesystem::path player_keys,
+    const std::string& language,
+    const text::modern::Hooks* modern_fonts
 )
     : impl_(std::make_unique<Impl>(store)) {
+    impl_->modern_fonts = modern_fonts;
     impl_->open_keys(std::move(player_keys), language);
 }
 

@@ -14,6 +14,7 @@
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/core/ui.h"
 #include "oa/kingdoms/present/surface.hpp"
+#include "oa/present/drawing/caption_layout.hpp"
 
 #include <array>
 #include <cstddef>
@@ -25,6 +26,10 @@
 
 namespace oa::kingdoms::present::blit {
 struct Picture;
+}
+
+namespace oa::kingdoms::ui::text::modern {
+struct Hooks;
 }
 
 namespace oa::kingdoms::ui::text::fonts {
@@ -179,7 +184,28 @@ struct PictureCache {
         oa::AssetStore& store,
         present::surface::Frame& frame,
         const std::string& font,
-        std::string text
+        const std::string& text
+    );
+
+    /// Returns the modern fonts for a screen that measures its own rows.
+    /// @return the fonts, which live as long as the cache
+    [[nodiscard]] const ui::text::modern::Hooks* modern_fonts() const noexcept;
+
+    /// Lists the characters of one line with the pen after each.
+    ///
+    /// The installed fonts measure each character by itself. Text they cannot spell is
+    /// laid out whole, so a letter that joins the one before it takes no room.
+    ///
+    /// @param store mounted files
+    /// @param[in,out] frame active screen
+    /// @param font font file from the menu
+    /// @param text installed text or UTF-8
+    /// @return the characters in order, none when the font is unavailable
+    [[nodiscard]] std::vector<oa::present::drawing::GlyphEnd> character_ends(
+        oa::AssetStore& store,
+        present::surface::Frame& frame,
+        const std::string& font,
+        std::string_view text
     );
 
     /// Measures the room a label's words take, broken into lines.

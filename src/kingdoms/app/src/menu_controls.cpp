@@ -7,6 +7,7 @@
 
 #include "menu_controls.hpp"
 
+#include "language_fonts.hpp"
 #include "loading.hpp"
 #include "oa/kingdoms/app/menu_input.hpp"
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
@@ -22,11 +23,10 @@
 #include "oa/kingdoms/present/blit.hpp"
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/kingdoms/present/palette.hpp"
-#include "oa/kingdoms/ui/language.hpp"
 #include "oa/kingdoms/ui/text/fonts.hpp"
+#include "oa/kingdoms/ui/text/modern_text.hpp"
 #include "oa/base/text/line_break.hpp"
 #include "oa/platform/text_font.hpp"
-#include "oa/present/drawing/caption_layout.hpp"
 #include "oa/present/drawing/copy.hpp"
 #include "oa/present/drawing/cursor.hpp"
 
@@ -34,8 +34,8 @@
 #include <cstdint>
 
 #include <algorithm>
-#include <iterator>
 #include <map>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -181,12 +181,24 @@ struct PictureCache::Parts {
     std::string problem;
     /// The colour of the letters being drawn, when the control names one.
     std::optional<palette::EntryColour> letters;
-    /// Draws the characters the installed fonts lack. Opened by the first one.
-    std::unique_ptr<text_font::FontStack> other_scripts;
-    bool other_scripts_tried{};
+    /// Draws the texts the installed fonts cannot.
+    ui::text::modern::Hooks modern{};
+    /// The captions of the language shown that the pictures have.
+    uint64_t captions{};
 };
 
 namespace {
+
+/// Lets go of every picture file whose pictures no glyph points into.
+void release_picture_files(Cache& cache) noexcept {
+    cache.lists.clear();
+    std::erase_if(cache.pictures, [&](const auto& read) {
+        const auto* file = read.second.get();
+        return !file || (!file->font && std::ranges::none_of(cache.glyphs, [&](const auto& glyph) {
+            return glyph.file == file;
+        }));
+    });
+}
 
 /// Binds the cache's hooks to the files and destination of this drawing only.
 struct Drawing {
@@ -194,6 +206,11 @@ struct Drawing {
         cache.store = &files;
         cache.frame = &target;
         cache.problem.clear();
+        // The pictures of another language have its captions, or none.
+        if (const auto captions = language_pictures_generation(); cache.captions != captions) {
+            release_picture_files(cache);
+            cache.captions = captions;
+        }
     }
 
     ~Drawing() {
@@ -268,6 +285,8 @@ picture_file(AssetStore& store, Cache& cache, const std::string& file, bool font
     if (const auto colours = fnt::picture_palette(store, file)) {
         loaded->colours = *colours;
         loaded->coloured = true;
+        if (!font)
+            caption_language_pictures(file, loaded->archive, loaded->colours);
     }
     slot = std::move(loaded);
     return slot.get();
@@ -534,87 +553,6 @@ int32_t font_slot(Cache& cache, const std::string& name) {
     return slot;
 }
 
-/// A caption as each kind of font reads it.
-struct Spelled {
-    std::string installed{}; ///< Windows-1252, with a question mark for what it lacks
-    std::string bundled{};   ///< UTF-8, with a question mark for a byte of no character
-    bool whole{true};        ///< the installed fonts have every character
-};
-
-/// Reads a caption for the fonts.
-///
-/// Installed text is already in the fonts' bytes. Text from another player is
-/// UTF-8 and may hold a character no installed font has.
-Spelled spell(std::string_view text) {
-    Spelled result;
-    while (!text.empty()) {
-        const auto read = oa::base::text::break_character(text);
-        const auto byte = read.bytes == 1 ? std::optional(static_cast<unsigned char>(text.front()))
-                                          : ui::language::code_page_byte(read.character);
-        result.whole = result.whole && byte;
-        result.installed.push_back(static_cast<char>(byte.value_or('?')));
-        if (read.bytes == 1 && read.character >= 0x80)
-            result.bundled.push_back('?');
-        else
-            result.bundled.append(text.substr(0, read.bytes));
-        text.remove_prefix(read.bytes);
-    }
-    return result;
-}
-
-/// The bundled fonts in an installed font's place, for a caption it cannot spell.
-struct OtherScript {
-    text_font::FontStack& fonts;
-    text_font::Style style{};
-    int32_t height{};
-
-    OtherScript(Cache& cache, const std::string& font, int32_t slot)
-        : fonts(*cache.other_scripts), height(fonts::font_height(cache.handler, slot)) {
-        style.pixel_size = std::max(text_font::label_pixel_size, height);
-        style.rendering = text_font::Rendering::antialiased;
-        const bool bold = font.size() > 2 && same_name(font.substr(0, 2), "b_");
-        style.weight = bold ? text_font::Weight::bold : text_font::Weight::regular;
-    }
-
-    /// Later bytes of a character take no room, so a line breaks between characters.
-    [[nodiscard]] int32_t advance_at(const char* at, bool) const { return wrap_advance_at(at); }
-
-    [[nodiscard]] int32_t wrap_advance_at(const char* at) const {
-        constexpr unsigned continuation = 0x80, mask = 0xc0;
-        if ((static_cast<unsigned char>(*at) & mask) == continuation)
-            return 0;
-        const auto laid = fonts.layout({at, oa::base::text::break_character(at).bytes}, style);
-        int32_t end = 0;
-        if (laid)
-            for (const auto& glyph : *laid)
-                end = glyph.pen + glyph.advance;
-        return end;
-    }
-
-    [[nodiscard]] int32_t line_height() const noexcept { return height; }
-
-    [[nodiscard]] int32_t wrapped_line_spacing() const noexcept { return height; }
-};
-
-/// Finds the bundled fonts, or none when this copy of the game lacks them.
-bool open_other_scripts(Cache& cache) {
-    if (!cache.other_scripts_tried) {
-        cache.other_scripts_tried = true;
-        cache.other_scripts = text_font::FontStack::open(text_font::bundled_font_directory());
-    }
-    return cache.other_scripts != nullptr;
-}
-
-/// Prepares a caption for the font that can spell it.
-/// @param[in,out] text installed bytes, or UTF-8 for the bundled fonts
-/// @return true when the bundled fonts draw it
-bool needs_other_script(Cache& cache, std::string& text) {
-    auto spelled = spell(text);
-    const bool drawn = !spelled.whole && open_other_scripts(cache);
-    text = std::move(drawn ? spelled.bundled : spelled.installed);
-    return drawn;
-}
-
 /// Mixes one colour into a pixel of the frame.
 uint16_t blend_pixel(uint16_t under, const int32_t (&colour)[3], int32_t alpha) {
     const auto mix = [&](int32_t channel, int32_t shift) {
@@ -625,43 +563,75 @@ uint16_t blend_pixel(uint16_t under, const int32_t (&colour)[3], int32_t alpha) 
     return static_cast<uint16_t>(0x8000 | (mix(0, 10) << 10) | (mix(1, 5) << 5) | mix(2, 0));
 }
 
-/// Draws one line with the bundled fonts and the installed fonts' shadow.
-void draw_other_script(
-    Cache& cache, OtherScript& script, int32_t x, int32_t y, std::string_view line
+/// Tells how light a colour looks, 0 for black and 255 for white.
+int32_t lightness(int32_t red, int32_t green, int32_t blue) {
+    constexpr int32_t of_red = 30, of_green = 59, of_blue = 11, whole = 100;
+    return (red * of_red + green * of_green + blue * of_blue) / whole;
+}
+
+/// Finds the colour an installed font draws its letters in, from its capital I.
+///
+/// Its shadow is left out, and a quarter of the other pixels as the light of its edges.
+palette::EntryColour letter_colour(const Cache& cache, int32_t slot) {
+    const palette::EntryColour white{kLetterEntry, 255, 255, 255};
+    const auto& capital =
+        fonts::font_words(cache.handler).slots.at(static_cast<size_t>(slot)).glyphs['I'];
+    if (capital.surface < 0)
+        return white;
+    const auto& glyph = cache.glyphs.at(static_cast<size_t>(capital.surface));
+    constexpr int32_t darkest_letter = 24;
+    std::vector<palette::EntryColour> pixels;
+    for (const auto pixel : glyph.frame.pixels)
+        if (pixel != glyph.frame.transparency_index) {
+            const auto* entry = &glyph.file->colours[size_t{pixel} * 4];
+            if (lightness(entry[0], entry[1], entry[2]) >= darkest_letter)
+                pixels.push_back({kLetterEntry, entry[0], entry[1], entry[2]});
+        }
+    if (pixels.empty())
+        return white;
+    constexpr std::size_t lightest_share = 4;
+    const auto chosen =
+        pixels.begin() + static_cast<std::ptrdiff_t>(pixels.size() / lightest_share);
+    std::ranges::nth_element(pixels, chosen, std::greater{}, [](const palette::EntryColour& of) {
+        return lightness(of.red, of.green, of.blue);
+    });
+    return *chosen;
+}
+
+/// Paints a line of the modern fonts in the letters' colour, light letters with the
+/// installed fonts' shadow.
+void paint_modern(
+    void* context, int32_t slot, int32_t x, int32_t baseline, const text_font::Coverage& line
 ) {
-    const auto drawn = script.fonts.draw(line, script.style);
-    if (!drawn)
-        return;
+    const auto& cache = *static_cast<const Cache*>(context);
     constexpr int32_t shadow[3]{};
-    int32_t letters[3]{255, 255, 255};
-    if (cache.letters) {
-        letters[0] = cache.letters->red;
-        letters[1] = cache.letters->green;
-        letters[2] = cache.letters->blue;
-    }
+    const auto colour = cache.letters ? *cache.letters : letter_colour(cache, slot);
+    const int32_t letters[3]{colour.red, colour.green, colour.blue};
     auto& frame = *cache.frame;
-    const int32_t left = x - drawn->origin;
-    const int32_t top = y + script.height - drawn->baseline;
-    const auto paint = [&](int32_t offset, const int32_t (&colour)[3]) {
-        const int32_t bottom = std::min(drawn->height, frame.height() - top - offset);
-        const int32_t right = std::min(drawn->width, frame.width() - left - offset);
+    const int32_t left = x - line.origin;
+    const int32_t top = baseline - line.baseline;
+    const auto paint = [&](int32_t offset, const int32_t (&ink)[3]) {
+        const int32_t bottom = std::min(line.height, frame.height() - top - offset);
+        const int32_t right = std::min(line.width, frame.width() - left - offset);
         for (int32_t row = std::max(0, -top - offset); row < bottom; ++row) {
             auto* pixels = frame.pixels() +
                            static_cast<std::ptrdiff_t>(top + row + offset) * frame.stride() + left +
                            offset;
             for (int32_t column = std::max(0, -left - offset); column < right; ++column)
                 if (const auto cover =
-                        drawn->alpha[static_cast<std::size_t>(row) * drawn->width + column])
-                    pixels[column] = blend_pixel(pixels[column], colour, cover);
+                        line.alpha[static_cast<std::size_t>(row) * line.width + column])
+                    pixels[column] = blend_pixel(pixels[column], ink, cover);
         }
     };
-    paint(1, shadow);
+    constexpr int32_t light = 96;
+    if (lightness(colour.red, colour.green, colour.blue) >= light)
+        paint(1, shadow);
     paint(0, letters);
 }
 
 /// Draws a control's caption in its own colour, in a font that can spell it.
 void draw_text_box(
-    Cache& cache, const gui::Widget& control, std::string text, int32_t style, int32_t slot
+    Cache& cache, const gui::Widget& control, const std::string& text, int32_t style, int32_t slot
 ) {
     const auto& colour = control.text_colour;
     if (control.kind == gui::Kind::static_widget && colour.kind == 3)
@@ -671,39 +641,17 @@ void draw_text_box(
             static_cast<uint8_t>(colour.component[1]),
             static_cast<uint8_t>(colour.component[2])
         };
-    if (!needs_other_script(cache, text)) {
-        fonts::gui_draw_wrapped_text(
-            cache.handler,
-            cache.host,
-            control.x,
-            control.y,
-            control.width,
-            control.height,
-            text.c_str(),
-            style,
-            slot
-        );
-    } else {
-        namespace drawing = oa::present::drawing;
-        constexpr int32_t left = 1, right = 2, top = 4, bottom = 8, wrap = 16;
-        OtherScript script(cache, control.font.name.text, slot);
-        drawing::layout_caption_box(
-            script,
-            control.x,
-            control.y,
-            control.width,
-            control.height,
-            text.c_str(),
-            {drawing::resolve_span_align(style & left, style & right),
-             drawing::resolve_span_align(style & top, style & bottom),
-             (style & wrap) != 0},
-            [&](int32_t column, int32_t row, const char* line, int32_t count) {
-                draw_other_script(
-                    cache, script, column, row, {line, static_cast<std::size_t>(count)}
-                );
-            }
-        );
-    }
+    fonts::gui_draw_wrapped_text(
+        cache.handler,
+        cache.host,
+        control.x,
+        control.y,
+        control.width,
+        control.height,
+        text.c_str(),
+        style,
+        slot
+    );
     cache.letters.reset();
 }
 
@@ -727,10 +675,7 @@ state_caption(const gui::Widget& control, std::string_view version) {
 }
 
 /// Measures one line in the font that can spell it.
-int32_t line_width(Cache& cache, const std::string& font, int32_t slot, std::string text) {
-    if (needs_other_script(cache, text))
-        return oa::present::drawing::measure_caption(OtherScript(cache, font, slot), text.c_str())
-            .width;
+int32_t line_width(Cache& cache, int32_t slot, const std::string& text) {
     int32_t width{}, height{};
     fonts::gui_measure_font_text(cache.handler, cache.host, width, height, slot, text.c_str());
     return width;
@@ -809,7 +754,7 @@ void draw_edit(
     };
     hooks.text_width = [](void* p, int32_t font, const char* text) {
         const auto& self = *static_cast<Paint*>(p);
-        return line_width(self.cache, self.font, font, text);
+        return line_width(self.cache, font, text);
     };
     hooks.line_height = [](void* p, int32_t font) {
         return fonts::font_height(static_cast<Paint*>(p)->cache.handler, font);
@@ -835,14 +780,16 @@ void draw_edit(
     };
     const auto access = paint.access();
     const char* text = access.resolve<char>(edit.text.characters);
-    show_around_caret(
-        edit,
-        text != nullptr ? std::string_view(text, edit.text.length) : std::string_view{},
-        [&](const std::string& part) {
-            return line_width(cache, paint.font, edit.window.font_id, part);
-        }
-    );
+    const std::string_view typed =
+        text != nullptr ? std::string_view(text, edit.text.length) : std::string_view{};
+    // The parts around the caret and the selection take the font of the whole line.
+    std::string line(typed);
+    cache.modern.whole_line = ui::text::modern::prepare(&cache.modern, line);
+    show_around_caret(edit, typed, [&](const std::string& part) {
+        return line_width(cache, edit.window.font_id, part);
+    });
     (void)oa::boneyards::ops::single_edit_draw(&edit, access);
+    cache.modern.whole_line = false;
 }
 
 /// Draws a line whose text and caret its screen keeps in the control itself.
@@ -1024,6 +971,11 @@ PictureCache::Parts::Parts() {
         if (id != -1)
             static_cast<Parts*>(context)->glyphs.at(static_cast<size_t>(id)) = {};
     };
+    modern.context = this;
+    modern.fonts = [](void*) { return language_fonts(); };
+    modern.paint = paint_modern;
+    modern.language = &shown_writing();
+    host.modern = &modern;
     host.pictures = &images;
     host.tables = &tables;
 }
@@ -1116,19 +1068,7 @@ PictureCache::PictureCache() : parts(std::make_unique<Parts>()) {
 PictureCache::~PictureCache() = default;
 
 void PictureCache::release_pictures() noexcept {
-    parts->lists.clear();
-    auto& pictures = parts->pictures;
-    for (auto at = pictures.begin(); at != pictures.end();) {
-        const auto* file = at->second.get();
-        const bool glyph =
-            std::any_of(parts->glyphs.begin(), parts->glyphs.end(), [&](const auto& picture) {
-                return picture.file == file;
-            });
-        if (file && (file->font || glyph))
-            ++at;
-        else
-            at = pictures.erase(at);
-    }
+    release_picture_files(*parts);
 }
 
 void wrap_caption(
@@ -1138,7 +1078,7 @@ void wrap_caption(
     Drawing drawing(store, frame, parts);
     const auto slot = font_slot(parts, line.font.name.text);
     if (slot >= 0 && parts.problem.empty())
-        (void)fonts::text_wrap_font_line(parts.handler, parts.host, line.width, text.data(), slot);
+        (void)fonts::break_text(parts.handler, parts.host, line.width, text, slot);
 }
 
 KingdomsFontHandler& PictureCache::font_handler() {
@@ -1194,13 +1134,27 @@ std::string PictureCache::draw_caption(
 }
 
 int32_t PictureCache::text_width(
-    AssetStore& store, Frame& frame, const std::string& font, std::string text
+    AssetStore& store, Frame& frame, const std::string& font, const std::string& text
 ) {
     Drawing drawing(store, frame, *parts);
     const auto slot = font_slot(*parts, font);
     if (!parts->problem.empty())
         return 0;
-    return line_width(*parts, font, slot, std::move(text));
+    return line_width(*parts, slot, text);
+}
+
+const ui::text::modern::Hooks* PictureCache::modern_fonts() const noexcept {
+    return &parts->modern;
+}
+
+std::vector<oa::present::drawing::GlyphEnd> PictureCache::character_ends(
+    AssetStore& store, Frame& frame, const std::string& font, std::string_view text
+) {
+    Drawing drawing(store, frame, *parts);
+    const auto slot = font_slot(*parts, font);
+    if (!parts->problem.empty())
+        return {};
+    return fonts::character_ends(parts->handler, parts->host, slot, text);
 }
 
 int32_t PictureCache::text_height(
@@ -1210,18 +1164,9 @@ int32_t PictureCache::text_height(
     const auto slot = font_slot(*parts, font);
     if (!parts->problem.empty() || slot < 0)
         return 0;
-    int32_t lines{}, line_height{}, spacing{};
-    if (needs_other_script(*parts, text)) {
-        const OtherScript script(*parts, font, slot);
-        lines = oa::present::drawing::wrap_caption_in_place(script, width, text.data());
-        line_height = script.line_height();
-        spacing = script.wrapped_line_spacing();
-    } else {
-        lines = fonts::text_wrap_font_line(parts->handler, parts->host, width, text.data(), slot);
-        line_height = fonts::font_height(parts->handler, slot);
-        spacing =
-            fonts::font_words(parts->handler).slots.at(static_cast<size_t>(slot)).extra_spacing;
-    }
+    const auto lines = fonts::break_text(parts->handler, parts->host, width, text, slot);
+    const auto line_height = fonts::font_height(parts->handler, slot);
+    const auto spacing = fonts::row_spacing(parts->handler, parts->host, slot, text);
     // The block is placed as if every line had the space under it.
     return lines > 1 ? lines * spacing : line_height;
 }
@@ -1239,48 +1184,16 @@ void draw_box_caret(
     const auto slot = font_slot(parts, box.font.name.text);
     if (!parts.problem.empty() || slot < 0)
         return;
-    const auto whole = spell(text);
-    const bool bundled = !whole.whole && open_other_scripts(parts);
-    const auto before = spell(text.substr(0, caret));
-    std::string lines = bundled ? whole.bundled : whole.installed;
-    const auto at =
-        static_cast<std::ptrdiff_t>((bundled ? before.bundled : before.installed).size());
-    int32_t width{}, line_height = fonts::font_height(parts.handler, slot), spacing{};
-    // Wrapping turns the space a line ends at into a line feed and moves no byte.
-    const auto row_of = [&](const auto& measure) {
-        const auto end = lines.begin() + at;
-        const auto start = std::find(std::make_reverse_iterator(end), lines.rend(), '\n').base();
-        width = measure(std::string(start, end));
-        return static_cast<int32_t>(std::count(lines.begin(), end, '\n'));
-    };
-    int32_t row{};
-    if (bundled) {
-        const OtherScript script(parts, box.font.name.text, slot);
-        (void)oa::present::drawing::wrap_caption_in_place(script, box.width, lines.data());
-        spacing = script.wrapped_line_spacing();
-        row = row_of([&](const std::string& line) {
-            return oa::present::drawing::measure_caption(script, line.c_str()).width;
-        });
-    } else {
-        (void)fonts::text_wrap_font_line(parts.handler, parts.host, box.width, lines.data(), slot);
-        spacing =
-            fonts::font_words(parts.handler).slots.at(static_cast<size_t>(slot)).extra_spacing;
-        row = row_of([&](const std::string& line) {
-            int32_t across{}, down{};
-            fonts::gui_measure_font_text(
-                parts.handler, parts.host, across, down, slot, line.c_str()
-            );
-            return across;
-        });
-    }
+    const auto place = fonts::caret_place(parts.handler, parts.host, box.width, text, caret, slot);
+    const auto spacing = fonts::row_spacing(parts.handler, parts.host, slot, std::string(text));
     constexpr int32_t caret_width = 2, trim = 2;
     constexpr int32_t grey[4]{192, 192, 192, 255};
     fill_rectangle(
         frame,
-        std::min(box.x + width, box.x + box.width - caret_width),
-        box.y + row * spacing,
+        std::min(box.x + place.column, box.x + box.width - caret_width),
+        box.y + place.row * spacing,
         caret_width,
-        line_height - trim,
+        fonts::font_height(parts.handler, slot) - trim,
         grey
     );
 }
@@ -1363,7 +1276,7 @@ void wrap_briefing(
     Drawing drawing(store, frame, parts);
     const auto slot = font_slot(parts, label.font.name.text);
     if (slot >= 0 && parts.problem.empty())
-        (void)fonts::text_wrap_font_line(parts.handler, parts.host, label.width, text.data(), slot);
+        (void)fonts::break_text(parts.handler, parts.host, label.width, text, slot);
 }
 
 void dim_frame(Frame& frame) {

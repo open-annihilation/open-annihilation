@@ -7,7 +7,7 @@
 // (game_files_screen.hpp). The interface's language is chosen here too for
 // the screen, from the preferences file, before the Runtime starts.
 #include "game_files_screen.hpp"
-#include "language_packs.hpp"
+#include "oa/app/shell/language_packs.hpp"
 #include "window_pixels.hpp"
 
 #include "oa/app/game_directory.hpp"

@@ -713,7 +713,7 @@ int main() {
             oa::data::languages::chosen_language("zh-Hans", oa::data::languages::english()).tag
         ) == "zh-Hans"
     );
-    OA_CHECK(!language::destination_keeps("zh-Hans", true));
+    OA_CHECK(language::destination_keeps("zh-Hans", true));
     oa::data::languages::set_pack_languages({}, {});
     OA_CHECK(std::strcmp(language::resolve_run(nullptr, "de", "english"), "german") == 0);
     OA_CHECK(

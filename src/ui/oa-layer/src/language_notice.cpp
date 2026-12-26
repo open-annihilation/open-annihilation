@@ -79,11 +79,11 @@ std::string_view preference(const oa::platform::preferences::Values& values, std
                                  : settings::language_notice_trim(found->second);
 }
 
-/// Finds an offer that can be shown in the game's own fonts.
+/// Finds an offer this build can draw.
 content::OfferedLanguage game_pack(const content::Snapshot* catalogues, std::string_view tag) {
     if (catalogues)
         for (const auto& pack : content::offered_languages(*catalogues))
-            if (pack.game_fonts && same_tag(pack.tag, tag))
+            if (languages::meets(pack.needs) && same_tag(pack.tag, tag))
                 return pack;
     return {};
 }

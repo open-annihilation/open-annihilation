@@ -6309,6 +6309,13 @@ class Runtime final : public menu::Host,
     /// @param state state to free; null is allowed
     static void destroy_picture_caption_state(PictureCaptionState* state) noexcept;
 
+    /// Returns what draws the captions, in fonts with the language shown's pack faces
+    /// (follow_language_fonts).
+    ///
+    /// @param[in,out] state the captions' state
+    /// @return the drawing; empty when the bundled fonts do not open
+    [[nodiscard]] oa::present::CaptionDraw caption_pen(PictureCaptionState& state) const;
+
     /// Draws the shown language's captions over the sequences of a GAF
     /// file as it is loaded, each sequence its pictures.tdf names, in the
     /// game palette's colours. Nothing changes while no pack names a

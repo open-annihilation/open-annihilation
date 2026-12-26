@@ -1,0 +1,31 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+[Play the Machine]
+{
+Japanese=城へ;
+}
+[Play a Friend]
+{
+Japanese=友と遊ぶ;
+}
+[Options]
+{
+Japanese=設定;
+}
+[Exit]
+{
+Japanese=終了;
+}
+[Mana]
+{
+Japanese=マナ;
+}
+[Victory]
+{
+Japanese=勝利;
+}
+[Defeat]
+{
+Japanese=敗北;
+}

@@ -6163,7 +6163,7 @@ into the records and decisions of the modules that carry them out, and
   check those in place of its own six (`native-text-fit-language`).
 - **Picture captions** (`runtime_picture_captions.cpp`): while a language
   other than English is shown, the words its packs' `pictures.tdf` gives
-  (`language_pictures`, drawn by `oa/present/picture_captions.hpp`) are
+  (`language_pictures`, drawn by `oa/present/picture_captions/caption_pictures.hpp`, as in Kingdoms) are
   drawn over the pictures they name as each is loaded: the GAF files the
   runtime reads (`append_gaf_file`), the match bar's `commongui.gaf` and
   side panel, a screen's sprites and the named backgrounds. They are drawn

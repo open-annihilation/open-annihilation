@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "language_packs.hpp"
+#include "oa/app/shell/language_packs.hpp"
 
 #include "oa/formats/tdf.hpp"
 #include "oa/platform/files.hpp"
@@ -161,7 +161,8 @@ void read_language_packs_for(
     const fs::path& root,
     std::vector<std::unique_ptr<LoadedLanguagePack>>& packs,
     languages::InterfaceText* catalogue,
-    std::string_view game_id
+    std::string_view game_id,
+    const std::function<std::string(const languages::LanguagePack&)>& refuse
 ) {
     // Fonts, the warm-up text and the interface text are checked here: they
     // are what this game loads from a pack beyond the tables the shared
@@ -169,6 +170,10 @@ void read_language_packs_for(
     const fs::path folders[]{root};
     languages::offer_language_packs(
         folders, game_id, [&](languages::OfferedLanguagePack offered, std::string& failure) {
+            if (refuse)
+                failure = refuse(offered.pack);
+            if (!failure.empty())
+                return false;
             std::string interface_text;
             auto pack = finish_pack(std::move(offered), interface_text, failure);
             if (pack == nullptr)
@@ -180,6 +185,7 @@ void read_language_packs_for(
             languages::InterfaceText* target = catalogue != nullptr ? catalogue : &scratch;
             if (!interface_text.empty() && !target->add(interface_text, &failure))
                 return false;
+            pack->has_interface = !interface_text.empty();
             packs.push_back(std::move(pack));
             return true;
         }
@@ -200,32 +206,28 @@ std::vector<languages::LanguageEntry> installed_entries(
     return entries;
 }
 
+void add_pack_interface_text(const fs::path& folder, languages::InterfaceText& catalogue) {
+    std::string failure;
+    const auto text = read_bounded(
+        folder,
+        folder / path_from_utf8(languages::pack_interface_file),
+        languages::most_catalogue_bytes,
+        failure
+    );
+    if (text && (text->empty() || catalogue.add(*text, &failure)))
+        return;
+    if (!failure.empty())
+        std::cerr << "open-annihilation: the language pack " << path_to_utf8(folder)
+                  << " interface was not read: " << failure << '\n';
+}
+
 void add_pack_interface_texts(
     const std::vector<std::unique_ptr<LoadedLanguagePack>>& packs,
     languages::InterfaceText& catalogue
 ) {
-    for (const auto& loaded : packs) {
-        if (loaded == nullptr)
-            continue;
-        std::string failure;
-        const auto text = read_bounded(
-            loaded->folder,
-            loaded->folder / path_from_utf8(languages::pack_interface_file),
-            languages::most_catalogue_bytes,
-            failure
-        );
-        if (!text) {
-            if (!failure.empty())
-                std::cerr << "open-annihilation: the language pack " << path_to_utf8(loaded->folder)
-                          << " interface was not read: " << failure << '\n';
-            continue;
-        }
-        if (text->empty())
-            continue;
-        if (!catalogue.add(*text, &failure))
-            std::cerr << "open-annihilation: the language pack " << path_to_utf8(loaded->folder)
-                      << " interface was not read: " << failure << '\n';
-    }
+    for (const auto& loaded : packs)
+        if (loaded != nullptr)
+            add_pack_interface_text(loaded->folder, catalogue);
 }
 
 std::optional<std::string>
@@ -250,6 +252,66 @@ std::vector<PackFontFile> pack_fonts(const LoadedLanguagePack& pack) {
         fonts.push_back(std::move(listed));
     }
     return fonts;
+}
+
+bool same_fonts(const LanguageFonts& left, const LanguageFonts& right) {
+    return left.warmup == right.warmup &&
+           std::equal(
+               left.files.begin(),
+               left.files.end(),
+               right.files.begin(),
+               right.files.end(),
+               [](const PackFontFile& one, const PackFontFile& other) {
+                   return one.file == other.file && one.role == other.role;
+               }
+           );
+}
+
+LanguageFonts gather_language_fonts(std::span<const LoadedLanguagePack* const> packs) {
+    LanguageFonts gathered;
+    std::vector<std::string> left_out;
+    for (const LoadedLanguagePack* pack : packs) {
+        if (pack == nullptr)
+            continue;
+        if (gathered.warmup.empty())
+            gathered.warmup = pack->warmup;
+        for (PackFontFile& font : pack_fonts(*pack)) {
+            const bool held = std::any_of(
+                gathered.files.begin(), gathered.files.end(), [&font](const PackFontFile& have) {
+                    return have.file == font.file;
+                }
+            );
+            if (held)
+                continue;
+            if (gathered.files.size() >= oa::platform::text_font::most_pack_faces)
+                left_out.push_back(path_to_utf8(font.file));
+            else
+                gathered.files.push_back(std::move(font));
+        }
+    }
+    if (!left_out.empty()) {
+        std::cerr << "open-annihilation: language fonts left out:";
+        for (const std::string& path : left_out)
+            std::cerr << ' ' << path;
+        std::cerr << '\n';
+    }
+    return gathered;
+}
+
+void put_language_fonts(oa::platform::text_font::FontStack& stack, const LanguageFonts& fonts) {
+    stack.remove_pack_faces();
+    for (const PackFontFile& font : fonts.files)
+        if (!stack.add_face(font.file, font.role))
+            std::cerr << "open-annihilation: the language font " << path_to_utf8(font.file)
+                      << " did not open\n";
+}
+
+int32_t least_ideograph_size(const languages::Language& language) noexcept {
+    const std::string_view tag = language.tag;
+    for (const std::string_view primary : {"zh", "ja", "ko"})
+        if (tag.substr(0, 2) == primary && (tag.size() == 2 || tag[2] == '-'))
+            return oa::platform::text_font::least_cjk_language_pixel_size;
+    return 0;
 }
 
 fs::path language_pack_file(const LoadedLanguagePack& pack, std::string_view path) {

@@ -5,14 +5,21 @@
 
 #include "oa/kingdoms/ui/text.hpp"
 
+#include "oa/kingdoms/ui/text/modern_text.hpp"
+
 #include "oa/base/game_math/wrap.hpp"
 #include "oa/base/text.hpp"
+#include "oa/base/text/line_break.hpp"
 #include "oa/present/drawing/caption_layout.hpp"
 
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <iterator>
 #include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 namespace oa::kingdoms::ui::text::fonts {
 using oa::base::game_math::wrap_abs;
@@ -133,6 +140,59 @@ struct SlotGlyphSource {
 };
 
 static_assert(oa::present::drawing::WrappableGlyphSource<SlotGlyphSource>);
+
+/// The used slot an index names, -1 being the selected one; null for none.
+const FontSlot* used_slot(const oa::kingdoms::KingdomsFontHandler& handler, int32_t& index) {
+    const auto& words = font_words(handler);
+    if (index == -1)
+        index = words.current;
+    if (!slot_in_range(index))
+        return nullptr;
+    const auto& slot = words.slots[static_cast<std::size_t>(index)];
+    return slot.references == 0 ? nullptr : &slot;
+}
+
+/// What the modern fonts need to know of the installed font they stand in for.
+modern::Font stood_for(const FontHostStore& store, const FontSlot& slot, int32_t index) {
+    constexpr std::string_view bold = "b_";
+    const auto& name = store.text(slot.name);
+    return {
+        index,
+        slot.line_height,
+        slot.extra_spacing,
+        name.size() > bold.size() && base::text::iequals(name.substr(0, bold.size()), bold)
+    };
+}
+
+/// Draws a run in the installed font from the pen.
+void draw_installed(
+    const FontHostStore& store,
+    const FontSlot& slot,
+    int32_t x,
+    int32_t y,
+    const char* text,
+    int32_t count
+) {
+    const auto base = static_cast<uint8_t>(slot.first_code);
+    const SlotGlyphSource source{store, slot};
+    for (; count > 0 && *text; --count, ++text) {
+        const auto adjusted = static_cast<uint8_t>(*text - base);
+        const FontGlyph& glyph = slot.glyphs[adjusted];
+        if (adjusted != ' ' && adjusted != '\n' && adjusted != '\r') {
+            require_hook(reinterpret_cast<const void*>(store.pictures->blit), "blit");
+            store.pictures->blit(
+                store.pictures->context,
+                glyph.surface,
+                x,
+                oa::base::game_math::wrap_add(y, slot.line_height),
+                glyph.width,
+                glyph.height,
+                0
+            );
+        }
+        x = oa::base::game_math::wrap_add(x, source.advance_at(text, true));
+    }
+}
 
 const char* duplicate(const char* text) {
     const auto count = std::strlen(text);
@@ -449,33 +509,21 @@ void draw_text(
     const char* text,
     int32_t count
 ) {
-    auto& words = font_words(handler);
-    if (index == -1)
-        index = words.current;
-    if (!slot_in_range(index))
+    const auto* slot = used_slot(handler, index);
+    if (slot == nullptr || store.pictures == nullptr || count <= 0)
         return;
-    FontSlot& slot = words.slots.at(static_cast<std::size_t>(index));
-    if (slot.references == 0 || store.pictures == nullptr)
+    if (store.modern == nullptr) {
+        draw_installed(store, *slot, x, y, text, count);
         return;
-    const auto base = static_cast<uint8_t>(slot.first_code);
-    const SlotGlyphSource source{store, slot};
-    for (; count > 0 && *text; --count, ++text) {
-        const auto adjusted = static_cast<uint8_t>(*text - base);
-        const FontGlyph& glyph = slot.glyphs[adjusted];
-        if (adjusted != ' ' && adjusted != '\n' && adjusted != '\r') {
-            require_hook(reinterpret_cast<const void*>(store.pictures->blit), "blit");
-            store.pictures->blit(
-                store.pictures->context,
-                glyph.surface,
-                x,
-                oa::base::game_math::wrap_add(y, slot.line_height),
-                glyph.width,
-                glyph.height,
-                0
-            );
-        }
-        x = oa::base::game_math::wrap_add(x, source.advance_at(text, true));
     }
+    const std::string_view given(text);
+    std::string line(
+        given.substr(0, base::text::whole_character_bytes(given, static_cast<std::size_t>(count)))
+    );
+    if (modern::prepare(store.modern, line))
+        modern::draw(*store.modern, stood_for(store, *slot, index), x, y, line);
+    else
+        draw_installed(store, *slot, x, y, line.c_str(), static_cast<int32_t>(line.size()));
 }
 
 void gui_measure_font_text(
@@ -486,15 +534,17 @@ void gui_measure_font_text(
     int32_t index,
     const char* text
 ) {
-    const auto& words = font_words(handler);
-    if (index == -1)
-        index = words.current;
-    if (!slot_in_range(index))
+    const auto* slot = used_slot(handler, index);
+    if (slot == nullptr)
         return;
-    const auto& slot = words.slots[static_cast<size_t>(index)];
-    if (!slot.references)
+    std::string line(text);
+    if (modern::prepare(store.modern, line)) {
+        width = modern::width(*store.modern, stood_for(store, *slot, index), line);
+        height = slot->line_height;
         return;
-    const auto extent = oa::present::drawing::measure_caption(SlotGlyphSource{store, slot}, text);
+    }
+    const auto extent =
+        oa::present::drawing::measure_caption(SlotGlyphSource{store, *slot}, line.c_str());
     width = extent.width;
     height = extent.height;
 }
@@ -516,13 +566,8 @@ void gui_draw_wrapped_text(
     constexpr int32_t bottom = 0x08;
     constexpr int32_t wrap = 0x10;
 
-    const auto& words = font_words(handler);
-    if (index == -1)
-        index = words.current;
-    if (!slot_in_range(index))
-        return;
-    const auto& slot = words.slots[static_cast<size_t>(index)];
-    if (!slot.references)
+    const auto* slot = used_slot(handler, index);
+    if (slot == nullptr)
         return;
 
     const oa::present::drawing::CaptionBoxStyle box_style{
@@ -530,16 +575,25 @@ void gui_draw_wrapped_text(
         oa::present::drawing::resolve_span_align((style & top) != 0, (style & bottom) != 0),
         (style & wrap) != 0,
     };
+    std::string caption(text);
+    if (modern::prepare(store.modern, caption)) {
+        modern::draw_box(
+            *store.modern, stood_for(store, *slot, index), x, y, width, height, caption, box_style
+        );
+        return;
+    }
+    if (store.pictures == nullptr)
+        return;
     oa::present::drawing::layout_caption_box(
-        SlotGlyphSource{store, slot},
+        SlotGlyphSource{store, *slot},
         x,
         y,
         width,
         height,
-        text,
+        caption.c_str(),
         box_style,
         [&](int32_t column, int32_t row, const char* line, int32_t count) {
-            draw_text(handler, store, column, row, index, line, count);
+            draw_installed(store, *slot, column, row, line, count);
         }
     );
 }
@@ -589,6 +643,120 @@ int32_t text_measure_wrapped_text(
     return oa::present::drawing::wrapped_caption_height(
         lines, slot.line_height, slot.extra_spacing
     );
+}
+
+int32_t break_text(
+    oa::kingdoms::KingdomsFontHandler& handler,
+    FontHostStore& store,
+    int32_t width,
+    std::string& text,
+    int32_t index
+) {
+    const auto* slot = used_slot(handler, index);
+    if (width < 1 || slot == nullptr)
+        return 0;
+    if (!modern::prepare(store.modern, text))
+        return text_wrap_font_line(handler, store, width, text.data(), index);
+    std::string broken;
+    const auto rows = modern::rows(*store.modern, stood_for(store, *slot, index), width, text);
+    for (const auto& row : rows) {
+        if (&row != &rows.front())
+            broken += '\n';
+        broken += text.substr(row.offset, row.bytes);
+    }
+    text = std::move(broken);
+    return static_cast<int32_t>(rows.size());
+}
+
+int32_t row_spacing(
+    const oa::kingdoms::KingdomsFontHandler& handler,
+    const FontHostStore& store,
+    int32_t index,
+    std::string text
+) {
+    const auto* slot = used_slot(handler, index);
+    if (slot == nullptr)
+        return 0;
+    return modern::prepare(store.modern, text) ? modern::row_spacing(stood_for(store, *slot, index))
+                                               : slot->extra_spacing;
+}
+
+std::vector<oa::present::drawing::GlyphEnd> character_ends(
+    const oa::kingdoms::KingdomsFontHandler& handler,
+    const FontHostStore& store,
+    int32_t index,
+    std::string_view line
+) {
+    const auto* slot = used_slot(handler, index);
+    if (slot == nullptr)
+        return {};
+    std::vector<oa::present::drawing::GlyphEnd> ends;
+    std::string read(line);
+    const bool drawn_modern = modern::prepare(store.modern, read);
+    if (drawn_modern)
+        ends = modern::characters(*store.modern, stood_for(store, *slot, index), read);
+    // The places are those of the text given, which may hold bytes of the code page.
+    std::size_t place = 0;
+    int32_t pen = 0;
+    for (std::size_t at = 0; at < line.size(); ++place) {
+        const auto bytes =
+            store.modern == nullptr ? 1 : base::text::break_character(line.substr(at)).bytes;
+        if (drawn_modern) {
+            ends[place].offset = at;
+            ends[place].bytes = bytes;
+        } else {
+            const char letter[2]{read[place], '\0'};
+            pen = oa::base::game_math::wrap_add(
+                pen, SlotGlyphSource{store, *slot}.advance_at(letter, false)
+            );
+            ends.push_back({at, bytes, pen});
+        }
+        at += bytes;
+    }
+    return ends;
+}
+
+CaretPlace caret_place(
+    oa::kingdoms::KingdomsFontHandler& handler,
+    FontHostStore& store,
+    int32_t width,
+    std::string_view text,
+    std::size_t caret,
+    int32_t index
+) {
+    const auto* slot = used_slot(handler, index);
+    if (slot == nullptr)
+        return {};
+    std::string whole(text);
+    const auto characters_before = [&](std::string_view before) {
+        std::size_t count = 0;
+        for (; !before.empty(); ++count)
+            before.remove_prefix(base::text::break_character(before).bytes);
+        return count;
+    }(text.substr(0, caret));
+    if (modern::prepare(store.modern, whole)) {
+        const auto font = stood_for(store, *slot, index);
+        const auto rows = modern::rows(*store.modern, font, width, whole);
+        std::size_t at = 0;
+        for (std::size_t i = 0; i < characters_before; ++i)
+            at += base::text::break_character(std::string_view(whole).substr(at)).bytes;
+        std::size_t row = 0;
+        while (row + 1 < rows.size() && rows[row + 1].offset <= at)
+            ++row;
+        const auto before = whole.substr(rows[row].offset, at - rows[row].offset);
+        return {static_cast<int32_t>(row), modern::width(*store.modern, font, before)};
+    }
+    // The space a row ends at becomes a line feed, and no byte moves. Without the modern
+    // fonts a character may take several bytes.
+    const auto at = store.modern == nullptr ? caret : characters_before;
+    (void)text_wrap_font_line(handler, store, width, whole.data(), index);
+    const auto end = whole.begin() + static_cast<std::ptrdiff_t>(std::min(at, whole.size()));
+    const auto start = std::find(std::make_reverse_iterator(end), whole.rend(), '\n').base();
+    const std::string before(start, end);
+    return {
+        static_cast<int32_t>(std::count(whole.begin(), end, '\n')),
+        oa::present::drawing::measure_caption(SlotGlyphSource{store, *slot}, before.c_str()).width
+    };
 }
 
 void text_set_active_font(oa::kingdoms::KingdomsFontHandler& handler, int32_t index) {

@@ -6,6 +6,7 @@
 // settings' servers and of the Library, and what the screens ask back.
 
 #include "classic_fonts.hpp"
+#include "language_fonts.hpp"
 #include "library_offers.hpp"
 #include "match_setup.hpp"
 #include "package_checks.hpp"
@@ -1740,6 +1741,10 @@ oa::app::EngineServices OaScreens::Parts::engine_services() {
         camera.settings = chosen;
         set_battle_camera(*runtime.battle, camera);
     };
+    engine.follow_language_fonts =
+        [](void*, oa::platform::text_font::FontStack* stack, std::optional<uint64_t>& generation) {
+            return follow_language_fonts(stack, generation);
+        };
     engine.set_language_choice = [](void* context, std::string_view choice) {
         set_language_choice(&of(context).runtime, choice);
         of(context).marks.relabel();
@@ -5154,7 +5159,6 @@ bool OaScreens::Parts::fill_languages(first_run::Session& session) {
         .queue = queue,
         .check_registry = check_registry(),
         .offline = first_run::packs_offline(note),
-        .game_fonts_only = true,
     };
     follow_wanted_language(facts);
     facts.failed_tag = refused_language;

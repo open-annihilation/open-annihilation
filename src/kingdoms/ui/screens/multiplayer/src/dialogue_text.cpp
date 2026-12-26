@@ -4,6 +4,7 @@
 #include "dialogue_text.hpp"
 
 #include "oa/base/text/line_break.hpp"
+#include "oa/kingdoms/ui/gui/list_edit.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -24,14 +25,6 @@ std::size_t characters(std::string_view text) {
     return count;
 }
 
-/// Tells whether a place in a text is between two characters.
-bool between(std::string_view text, std::size_t at) {
-    std::size_t start = 0;
-    while (start < at)
-        start += character(text.substr(start));
-    return start == at;
-}
-
 /// Returns the bytes an entry may hold: its characters' room and the bytes past one of each.
 std::size_t room(std::string_view text, std::size_t limit) {
     return limit + text.size() - characters(text);
@@ -40,37 +33,20 @@ std::size_t room(std::string_view text, std::size_t limit) {
 } // namespace
 
 std::vector<std::string> wrap_text(std::string_view text, int32_t width, const Measure& measure) {
-    std::vector<std::string> rows(1);
-    const auto fits = [&](const std::string& row) { return measure(row) <= width; };
-    while (!text.empty()) {
-        if (text.front() == '\n') {
-            rows.emplace_back();
-            text.remove_prefix(1);
-            continue;
-        }
-        // The spaces before a word go with it, and are dropped where a row ends.
-        const auto letters = text.find_first_not_of(' ');
-        const auto end =
-            letters == std::string_view::npos ? letters : text.find_first_of(" \n", letters);
-        std::string word(text.substr(0, end));
-        text.remove_prefix(word.size());
-        if (fits(rows.back() + word)) {
-            rows.back() += word;
-            continue;
-        }
-        if (!rows.back().empty()) {
-            rows.emplace_back();
-            word.erase(0, word.find_first_not_of(' '));
-        }
-        while (!word.empty()) {
-            const auto size = character(word);
-            if (!rows.back().empty() && !fits(rows.back() + word.substr(0, size)))
-                rows.emplace_back();
-            rows.back() += word.substr(0, size);
-            word.erase(0, size);
-        }
+    std::vector<std::string> rows;
+    const auto fits = [&](std::string_view row) { return measure(std::string(row)) <= width; };
+    for (;;) {
+        const auto end = text.find('\n');
+        auto line = text.substr(0, end);
+        do {
+            const auto row = oa::base::text::first_row(line, fits);
+            rows.emplace_back(line.substr(0, row.bytes));
+            line.remove_prefix(row.next);
+        } while (!line.empty());
+        if (end == std::string_view::npos)
+            return rows;
+        text.remove_prefix(end + 1);
     }
-    return rows;
 }
 
 std::string fitting_start(std::string_view text, int32_t width, const Measure& measure) {
@@ -90,41 +66,15 @@ std::string fitting_start(std::string_view text, int32_t width, const Measure& m
 }
 
 void type_character(
-    formats::gui::Widget& entry,
-    std::string_view character,
-    std::size_t limit,
-    gui::panel::Caret& caret
-) {
-    const auto& text = entry.edit_text.text;
-    if (characters(text) >= limit)
-        return;
-    const std::size_t bytes = room(text, limit) + character.size() - 1;
-    for (const char byte : character)
-        gui::panel::type(entry, static_cast<unsigned char>(byte), bytes, caret);
-}
-
-void edit_character(
     formats::gui::Widget& entry, int32_t key, std::size_t limit, gui::panel::Caret& caret
 ) {
+    constexpr std::size_t longest_character = 4;
     const auto& text = entry.edit_text.text;
-    const std::size_t bytes = room(text, limit);
-    // The caret goes to the end of a text that was not typed here.
-    auto at = caret.text == text ? static_cast<std::size_t>(caret.at) : text.size();
-    const std::string before = text;
-    // The caret stays in place while the bytes of the character after it go.
-    if (key == gui::toolkit_rules::keys().del) {
-        const auto after = std::string_view(before).substr(at);
-        for (auto left = after.empty() ? 0 : character(after); left > 0; --left)
-            gui::panel::type(entry, key, bytes, caret);
-        return;
-    }
-    do {
-        const auto last = at;
-        gui::panel::type(entry, key, bytes, caret);
-        at = static_cast<std::size_t>(caret.at);
-        if (at == last)
-            break;
-    } while (!between(before, at));
+    const bool letter = key >= ' ' && key < gui::toolkit_rules::keys().del;
+    if (!letter && !gui::is_letter_key(key))
+        gui::panel::type(entry, key, room(text, limit), caret);
+    else if (characters(text) < limit)
+        gui::panel::type(entry, key, room(text, limit) + longest_character - 1, caret);
 }
 
 } // namespace oa::kingdoms::ui::screens_multiplayer

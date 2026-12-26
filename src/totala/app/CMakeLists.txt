@@ -149,14 +149,6 @@ if(BUILD_TESTING AND OA_SELF_CHECKS AND IS_DIRECTORY "${OA_GAME_DIR}")
 endif()
 
 if(BUILD_TESTING)
-  # The files a language pack answers for the game data's language folders,
-  # and a pack named for the other game is left out of the list.
-  add_executable(oa-app-language-packs-test language_packs_test.cpp)
-  target_link_libraries(oa-app-language-packs-test PRIVATE oa-app-language-packs
-    oa-test-support oa-options)
-  add_test(NAME app-language-packs COMMAND oa-app-language-packs-test
-    ${CMAKE_SOURCE_DIR}/src/data/languages/tests)
-
   # --language WORD stays in the command words. Kingdoms reads it after packs exist.
   add_executable(oa-app-language-choice-test language_choice_test.cpp)
   target_link_libraries(oa-app-language-choice-test PRIVATE oa-app-game-options

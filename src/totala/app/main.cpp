@@ -4024,6 +4024,9 @@ void bind_kingdoms_menu(GameTurn& turn) {
     turn.hooks.show_language = [](void*, std::string_view choice) {
         apply_interface_language(choice);
     };
+    turn.hooks.show_pack_words = [](void*, std::span<const fs::path> folders) {
+        show_pack_words(folders);
+    };
     turn.hooks.setup_continues = [] { return setup_continues_in(GameId::kingdoms); };
     turn.hooks.setup_by_keys = [] { return setup_menu_by_keys(); };
     turn.hooks.game_content = loop.games.kingdoms_content_hooks();
@@ -4740,6 +4743,7 @@ int main(int argc, char** argv) {
                 turn.hooks.bind_options = nullptr;
                 turn.hooks.accept_settings = nullptr;
                 turn.hooks.show_language = nullptr;
+                turn.hooks.show_pack_words = nullptr;
                 turn.hooks.game_content = {};
                 turn.hooks.updates = {};
                 turn.hooks.restart = nullptr;

@@ -5,8 +5,10 @@
 // caption drawn when it has text and none without, the old
 // words painted out on a face, a word in a gradient painted out whole on a
 // face with a grain, and cleared from a title, the captions
-// placed over a picture's frames, and a caption drawn in the ink given.
+// placed over a picture's frames, a caption drawn in the ink given, and the
+// sequences of a file that a pack names, each captioned and the others left.
 
+#include "oa/present/picture_captions/caption_pictures.hpp"
 #include "oa/present/picture_captions.hpp"
 #include "oa/test/check.hpp"
 
@@ -295,6 +297,52 @@ void aligns_captions_across_a_spot() {
     OA_CHECK(first_column(wide_right) == 5);
 }
 
+void captions_the_sequences_a_pack_names() {
+    const auto palette = grey_palette();
+    oa::formats::gaf::Archive archive;
+    for (const char* name : {"First", "Title", "Other"}) {
+        oa::formats::gaf::Frame frame;
+        frame.width = Face::width;
+        frame.height = Face::height;
+        frame.transparency_index = transparent;
+        frame.pixels = Face().pixels;
+        frame.coverage.assign(frame.pixels.size(), 1);
+        auto& sequence = archive.sequences.emplace_back();
+        sequence.name = name;
+        sequence.frames.push_back(std::move(frame));
+    }
+    const auto untouched = archive.sequences.front().frames.front().pixels;
+    const present::CaptionKeys keys{{"text", "A"}, {"area", "4,3,32,14"}};
+    int opened = 0;
+    const auto caption = [&](std::size_t first, const char* named) {
+        present::caption_sequences(
+            "anims/Menu.gaf",
+            archive,
+            first,
+            palette,
+            [&](const std::string& name) { return name == named ? &keys : nullptr; },
+            [&] {
+                ++opened;
+                return block_font();
+            }
+        );
+    };
+    const auto pixels = [&](std::size_t index) {
+        return archive.sequences[index].frames.front().pixels;
+    };
+    // No picture is named, so no font is opened.
+    caption(0, "menu.gaf/absent");
+    OA_CHECK(opened == 0 && pixels(1) == untouched);
+    // The sequences before the first belong to another file.
+    caption(2, "menu.gaf/title");
+    OA_CHECK(opened == 0 && pixels(1) == untouched);
+    caption(0, "menu.gaf/title");
+    OA_CHECK(opened == 1);
+    OA_CHECK(pixels(0) == untouched);
+    OA_CHECK(pixels(1) != untouched);
+    OA_CHECK(pixels(2) == untouched);
+}
+
 } // namespace
 
 int main() {
@@ -306,5 +354,6 @@ int main() {
     places_captions_over_frames();
     draws_in_the_ink_given();
     aligns_captions_across_a_spot();
+    captions_the_sequences_a_pack_names();
     return oa::test::check_exit_status();
 }

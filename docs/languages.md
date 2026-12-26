@@ -12,8 +12,10 @@ Kingdoms ships the same five languages. Its translate files hold a wording
 for English, French, German, Italian and Spanish on each string. A shared
 choice Kingdoms has a wording for is the language it shows, including the
 operating system's language when the choice is System default. A choice
-Kingdoms has no wording for, such as Simplified Chinese or a language
-pack, leaves the language Kingdoms had stored. A blank wording keeps a
+Kingdoms has no wording for, and no language pack for, leaves the
+language Kingdoms had stored. A pack adds its language to Kingdoms as it
+does to Total Annihilation, whichever fonts its text needs
+([packs for both games](#packs-for-both-games)). A blank wording keeps a
 wording an earlier translate file gave that string. A string with no
 wording shows its own id. The Atlas of Darien is the install's own pages,
 in the language they were written in
@@ -213,8 +215,7 @@ A language pack is a folder of texts for one language, named by its tag.
 For Total Annihilation it adds to the game data's texts entry by entry and
 does not replace them. For Kingdoms, a wording in `text.tdf` is what the
 game shows for that string id, and the `line` of `speech.tdf` is what the
-Speech row shows. A pack that names only Total Annihilation is not offered
-when Kingdoms is the game being played:
+Speech row shows. One folder may hold the tables of both games:
 
 ```
 zh-Hans/
@@ -358,8 +359,17 @@ full-width `；`.
 - **pictures.tdf**: captions drawn over the player's own pictures (Words
   in pictures, below). The file and each entry are optional: a picture
   with no caption, or a caption left out, is drawn as it is.
+- **text.tdf**: Kingdoms' texts, `[Begin] { Chinese=开始; }`: the section
+  is the string id, exactly as the installation's `translate` tables write
+  it, and the key is the pack's word. Menus, units' names, missions' names
+  and objectives, map names and messages are all in these tables. The
+  few lines the game holds outside its tables are looked up by their
+  English words; the hint on the network games' screen is
+  `[Free internet play on the boneyards. Think you're pretty good? Prove it.]`.
+- **speech.tdf**: `[line] { Chinese=…; }`, what Kingdoms' Speech row shows.
 - **files/** holds whole files under the game data's language folders, as
-  `files/camps/briefs-Chinese/<briefing>.txt`: the missions' briefings in
+  `files/camps/briefs-Chinese/<briefing>.txt` for Total Annihilation and
+  `files/missions/<mission>.txt` for Kingdoms: the missions' briefings in
   the language, in UTF-8.
 
 For a text in a language, the game tries, in order:
@@ -382,6 +392,52 @@ game data's texts and units the pack misses and which `-from` fields are
 stale. `--catalogue` compares `interface.tdf` with catalogue files of the
 engine's words.
 
+`oa-tool check PACK.oalang --game-dir GAME` checks a packed one and adds
+`coverage`: which game the folder holds, and how many of its texts the
+pack covers, with the ones it misses by name. For Total Annihilation
+these are the texts and the units; for Kingdoms, the string ids of the
+`translate` tables and the briefings of the `missions` folder.
+
+### Packs for both games
+
+`supportedGames` says which games a pack holds texts for. A pack for both
+keeps each game's texts in that game's tables, side by side:
+
+| | Total Annihilation | Kingdoms |
+| --- | --- | --- |
+| The game's own texts | `translate.tdf` | `text.tdf` |
+| Units' names and descriptions | `units.tdf` | `text.tdf` |
+| Missions' names | `missions.tdf` | `text.tdf` |
+| Briefings | `files/camps/briefs-<word>/` | `files/missions/` |
+| The Speech row | | `speech.tdf` |
+| Open Annihilation's own words | `interface.tdf` | `interface.tdf` |
+| Words in pictures | `pictures.tdf` | `pictures.tdf` |
+| Fonts and their warm-up | `fonts/`, `warmup.txt` | `fonts/`, `warmup.txt` |
+
+Each game reads its own tables and passes over the other's.
+
+A pack that names only Total Annihilation still offers its language in
+Kingdoms when it has an `interface.tdf`. Open Annihilation's own screens,
+Settings, the Library and the rest, are then in that language, with the
+pack's fonts, and Kingdoms' own menus, units and briefings stay as the
+installation has them, in the game's fonts. Its pictures are left as they
+are. A pack for Total Annihilation without an `interface.tdf` has no word
+for Kingdoms, and its language is not offered there. Where one language
+has a pack for each game, Kingdoms uses its own first.
+
+While Kingdoms shows a pack whose text needs the modern fonts, or
+shaping, every text with a letter in it is drawn in them, English that
+the pack leaves out included, and numbers keep the game's own. Each text
+takes the place and the colour of the game's: one that is too long for
+its place is drawn smaller, then in more rows where there is room, and
+ends in an ellipsis only when neither helps. Lines break where the script
+allows. Chat, players' names and saved games' names that the game's own
+fonts cannot draw are drawn in the modern fonts whatever the language, as
+in Total Annihilation: Latin and Cyrillic always, and other scripts while
+the language shown brings a font that holds them. A character no font
+holds is an empty box. A computer player's name takes at most 15 bytes of
+UTF-8, which is seven Cyrillic letters or five ideographs.
+
 ### Words in pictures
 
 Some words are part of the game's pictures: the order buttons, the top
@@ -396,6 +452,34 @@ right. Leave a picture out, or give its section no keys, and it keeps its
 art; leave out `pictures.tdf` and no picture changes. A picture the game
 data holds in the language's own folder (`bitmaps-<word>`,
 `anims-<word>`) already shows its words and is left as it is.
+
+A pack captions Kingdoms' GAF pictures in the same table, each caption in
+the picture's own colours:
+
+```
+[connectionbutton.gaf/ConnectionButton]
+{
+  text=…;
+  area=8,28,78,24;
+  align=centre;
+}
+```
+
+Few of Kingdoms' pictures hold words, since its menus are drawn from
+texts. Those that do are:
+
+- `connectionbutton.gaf` and `connectionscreen.gaf`: the badges for play
+  on the internet, which are brand names;
+- the maps in the pages of the story book, such as `story1.gaf`: names of
+  places;
+- the main menu's background: the game's title, the copyright line and
+  names of places. It is a true-colour picture (a JPEG), which takes no
+  caption, so it stays as it is in every language.
+
+The titles in `igtitles.gaf`, `endmsn.gaf` and `titles.gaf` are in the
+installation, but no screen shows them: victory, defeat, the pause and
+the screens' titles are texts of `text.tdf`. The loading pictures hold no
+words.
 
 ## Simplified Chinese
 

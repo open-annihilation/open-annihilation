@@ -31,7 +31,7 @@
 #include "oa/app/game_files_import.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/shell/game_files_hooks.hpp"
-#include "language_packs.hpp"
+#include "oa/app/shell/language_packs.hpp"
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/app/shell/web_address.hpp"
 #include "oa/app/shell/window_icon.hpp"
@@ -161,13 +161,9 @@ std::vector<CopyPlace>& remembered_sources() {
     return sources;
 }
 
-/// The catalogue read before the game is mounted. It lives for the process.
-languages::InterfaceText& early_catalogue() {
-    static languages::InterfaceText catalogue;
-    static bool loaded = false;
-    if (loaded)
-        return catalogue;
-    loaded = true;
+/// The words the engine ships, read from the catalogue files beside it.
+languages::InterfaceText read_shipped_words() {
+    languages::InterfaceText catalogue;
     const std::string base = oa::platform::program_directory();
     if (base.empty())
         return catalogue;
@@ -195,6 +191,12 @@ languages::InterfaceText& early_catalogue() {
             std::cerr << "open-annihilation: the interface catalogue " << path_to_utf8(file)
                       << " was not read" << (error.empty() ? "" : ": ") << error << '\n';
     }
+    return catalogue;
+}
+
+/// The catalogue read before the game is mounted. It lives for the process.
+languages::InterfaceText& early_catalogue() {
+    static languages::InterfaceText catalogue = read_shipped_words();
     return catalogue;
 }
 
@@ -2504,6 +2506,18 @@ std::string setup_copy_line(uint64_t done, uint64_t total) {
 
 void apply_interface_language(std::string_view choice) {
     apply_early_language(choice);
+}
+
+void show_pack_words(std::span<const fs::path> folders) {
+    static bool held = false;
+    if (folders.empty() && !held)
+        return;
+    held = !folders.empty();
+    auto& catalogue = early_catalogue();
+    catalogue = read_shipped_words();
+    for (const fs::path& folder : folders)
+        add_pack_interface_text(folder, catalogue);
+    languages::set_interface_language(&catalogue, languages::interface_language());
 }
 
 void setup_welcome_again() noexcept {

@@ -12,12 +12,14 @@
 #include "arguments.hpp"
 #include "check_brain.hpp"
 #include "check_keys.hpp"
+#include "check_language.hpp"
 #include "check_map.hpp"
 #include "check_mutator.hpp"
 #include "command.hpp"
 
 #include "oa/app/package_install/oamod.hpp"
 #include "oa/base/sha256.hpp"
+#include "oa/base/text.hpp"
 #include "oa/data/key_library/library.hpp"
 #include "oa/data/content_bundles.hpp"
 #include "oa/data/content_bundles/expansion_package.hpp"
@@ -210,13 +212,16 @@ std::string hex_text(const sha256::Digest& digest) {
     return {hex.data(), hex.size()};
 }
 
-/// Reads a package's manifest from the file, a piece at a time.
+/// Reads one entry of a package.
 ///
 /// @param package the package
-/// @return the manifest's bytes; empty when they cannot be read
-std::vector<uint8_t> read_packaged_manifest(const install::Package& package) {
+/// @param entry its place in the package's directory
+/// @param most_bytes the most bytes it may hold
+/// @return the entry's bytes; empty when they cannot be read
+std::vector<uint8_t>
+read_packaged_entry(const install::Package& package, std::size_t entry, uint64_t most_bytes) {
     std::vector<uint8_t> bytes;
-    if (package.kind == nullptr || package.manifest_entry >= package.directory.entries.size())
+    if (entry >= package.directory.entries.size())
         return bytes;
     FilePos file;
     if (!open_read(package.file, file))
@@ -225,13 +230,40 @@ std::vector<uint8_t> read_packaged_manifest(const install::Package& package) {
     if (!zip::read_stream_entry(
             file.source(),
             package.archive_bytes,
-            package.directory.entries[package.manifest_entry],
-            package.kind->manifest_most_bytes,
+            package.directory.entries[entry],
+            most_bytes,
             bytes,
             error
         ))
         bytes.clear();
     return bytes;
+}
+
+/// Reads a package's manifest from the file, a piece at a time.
+///
+/// @param package the package
+/// @return the manifest's bytes; empty when they cannot be read
+std::vector<uint8_t> read_packaged_manifest(const install::Package& package) {
+    if (package.kind == nullptr)
+        return {};
+    return read_packaged_entry(package, package.manifest_entry, package.kind->manifest_most_bytes);
+}
+
+/// Reads one file of a language pack.
+///
+/// @param package the package
+/// @param path its path in the pack, ASCII letters in any case
+/// @return the file's text; nothing when the pack has no such file
+std::optional<std::string>
+read_packaged_text(const install::Package& package, std::string_view path) {
+    for (const install::PackagedFile& file : package.files) {
+        if (!oa::base::text::iequals(file.name, path))
+            continue;
+        const std::vector<uint8_t> bytes =
+            read_packaged_entry(package, file.entry, oa::data::languages::most_pack_table_bytes);
+        return std::string(bytes.begin(), bytes.end());
+    }
+    return std::nullopt;
 }
 
 /// Returns the sentence the installer shows for a refusal.
@@ -804,6 +836,8 @@ void append_keys_problems(
 /// @param as_json print one JSON object
 /// @param map_request the game and the mods a map pack is checked against; null
 ///        when the file is not an accepted map pack
+/// @param language_game the game a language pack's texts are compared with;
+///        null for none
 /// @param[in,out] output receives the report
 /// @param strict a key layout with a warning is refused; other kinds ignore it
 /// @param display_file the file fact, when it is not `file`'s own name
@@ -814,6 +848,7 @@ int report(
     const install::PackageResult& opened,
     bool as_json,
     const MapCheckRequest* map_request,
+    const fs::path* language_game,
     Output& output,
     bool strict,
     std::string_view display_file
@@ -870,6 +905,20 @@ int report(
                 static_cast<void>(fitted);
                 fit_lines = lines.str();
             }
+        }
+        facts.end_object();
+    }
+    if (oalang && language.read && language_game != nullptr) {
+        oa::data::languages::PackManifest manifest;
+        facts.begin_object();
+        if (oa::data::languages::read_manifest(read_packaged_manifest(*package), manifest)) {
+            write_language_coverage(
+                manifest,
+                [&](std::string_view path) { return read_packaged_text(*package, path); },
+                *language_game,
+                facts,
+                problems
+            );
         }
         facts.end_object();
     }
@@ -945,6 +994,8 @@ int report(
             if (language.games_known)
                 write_game_lists(writer, language.supported_games, language.required_expansions);
             write_oalang_language(language, writer);
+            if (language_game != nullptr)
+                copy_object_members(writer, facts.text());
         } else if (oamap)
             copy_object_members(writer, facts.text());
         else if (kind != nullptr && kind->name == "expansion")
@@ -1118,14 +1169,18 @@ int check_key_folder(const fs::path& folder, bool as_json, bool strict, Output& 
     const std::string conflict = keys_manifest_conflict(folder);
     if (!conflict.empty()) {
         refused.problem.lines.push_back(conflict);
-        return report(folder, std::nullopt, refused, as_json, nullptr, output, strict, shown);
+        return report(
+            folder, std::nullopt, refused, as_json, nullptr, nullptr, output, strict, shown
+        );
     }
     const KeyFolder inspected = inspect_key_folder(folder);
     if (!inspected.have_files || !inspected.problems.empty()) {
         refused.problem.lines = inspected.problems;
         if (refused.problem.lines.empty())
             refused.problem.lines.push_back("oakeys.yaml: it cannot be read");
-        return report(folder, std::nullopt, refused, as_json, nullptr, output, strict, shown);
+        return report(
+            folder, std::nullopt, refused, as_json, nullptr, nullptr, output, strict, shown
+        );
     }
 
     std::string pack_problem;
@@ -1135,7 +1190,9 @@ int check_key_folder(const fs::path& folder, bool as_json, bool strict, Output& 
         refused.problem.lines.push_back(
             pack_problem.empty() ? std::string{"the key layout cannot be packed"} : pack_problem
         );
-        return report(folder, std::nullopt, refused, as_json, nullptr, output, strict, shown);
+        return report(
+            folder, std::nullopt, refused, as_json, nullptr, nullptr, output, strict, shown
+        );
     }
 
     const fs::path temporary = temporary_oakeys();
@@ -1145,13 +1202,15 @@ int check_key_folder(const fs::path& folder, bool as_json, bool strict, Output& 
         refused.problem.lines.push_back(
             write_problem.empty() ? std::string{"the key layout cannot be packed"} : write_problem
         );
-        return report(folder, std::nullopt, refused, as_json, nullptr, output, strict, shown);
+        return report(
+            folder, std::nullopt, refused, as_json, nullptr, nullptr, output, strict, shown
+        );
     }
     FileHash hashed;
     hashed.size = static_cast<uint64_t>(bytes->size());
     hashed.digest = sha256::digest_of(*bytes);
     const install::PackageResult opened = install::open_package(temporary);
-    return report(temporary, hashed, opened, as_json, nullptr, output, strict, shown);
+    return report(temporary, hashed, opened, as_json, nullptr, nullptr, output, strict, shown);
 }
 
 } // namespace
@@ -1311,6 +1370,7 @@ int run_check(std::span<const std::string> arguments, Output& output) {
         opened,
         parsed->flags.contains("json"),
         map_request ? &*map_request : nullptr,
+        game_dir != nullptr ? &package_options.game_folder : nullptr,
         output,
         strict,
         {}

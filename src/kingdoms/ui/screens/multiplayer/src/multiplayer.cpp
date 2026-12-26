@@ -987,9 +987,7 @@ struct Screens::State {
         );
         ++width;
         const int available = name->width + body->width - width;
-        (void)text::fonts::text_wrap_font_line(
-            face.handler, face.store, available, text.data(), face.slot
-        );
+        (void)text::fonts::break_text(face.handler, face.store, available, text, face.slot);
 
         struct Line {
             State& room;
@@ -2815,7 +2813,7 @@ Action Screens::key(int32_t code) {
             static_cast<void>(follow_dialogue());
             return Action::none;
         }
-    const bool letter = code >= ' ' && code < 127;
+    const bool letter = (code >= ' ' && code < 127) || gui::is_letter_key(code);
     if (letter || gui::edits_line(toolkit_key(code)))
         if (const auto* entry = s.typed_entry())
             s.focus = static_cast<std::size_t>(entry - controls().data());
@@ -2869,10 +2867,12 @@ Action Screens::key(int32_t code) {
             if (const auto* shown = s.dialogue())
                 limit = shown->text_limit(w.name.text);
         if (letter || gui::edits_line(toolkit_key(code))) {
-            if (letter)
-                type_character(w, std::string(1, static_cast<char>(code)), limit, s.caret);
+            // A room on the local network keeps its names in fields of so many bytes.
+            const auto key = letter ? code : toolkit_key(code);
+            if (s.on_dialogue())
+                type_character(w, key, limit, s.caret);
             else
-                edit_character(w, toolkit_key(code), limit, s.caret);
+                gui::panel::type(w, key, limit, s.caret);
             caption(w, shown_text(w));
             static_cast<void>(follow_dialogue());
         }
@@ -2948,15 +2948,8 @@ void Screens::type(std::string_view text) {
         return;
     s.focus = static_cast<std::size_t>(entry - controls().data());
     const std::size_t limit = shown->text_limit(entry->name.text);
-    while (!text.empty()) {
-        const auto next = oa::base::text::break_character(text);
-        const auto bytes = text.substr(0, next.bytes);
-        text.remove_prefix(next.bytes);
-        // A byte that starts no character, and a control, are not letters.
-        const bool whole = next.bytes > 1 || next.character < 0x80;
-        if (whole && next.character >= ' ' && (next.character < 0x7f || next.character >= 0xa0))
-            type_character(*entry, bytes, limit, s.caret);
-    }
+    for (const auto key : gui::letter_keys(text))
+        type_character(*entry, key, limit, s.caret);
     caption(*entry, shown_text(*entry));
     static_cast<void>(follow_dialogue());
 }

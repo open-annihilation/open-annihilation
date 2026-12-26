@@ -581,7 +581,7 @@ class FirstRunHost::Pages {
                  .own_name = pack.entry.endonym,
                  .english_name = pack.entry.english_name,
                  .bytes = pack.bytes,
-                 .game_fonts = pack.entry.needs == languages::TextNeeds::game_fonts}
+                 .needs = pack.entry.needs}
             );
         return offered;
     }

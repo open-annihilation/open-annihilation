@@ -117,6 +117,14 @@ std::optional<DownloadView> centred_download(
 
 } // namespace
 
+languages::TextNeeds catalogue_needs(std::string_view needs) noexcept {
+    if (needs == "game-fonts")
+        return languages::TextNeeds::game_fonts;
+    if (needs == "shaping")
+        return languages::TextNeeds::text_shaping;
+    return languages::TextNeeds::modern_fonts;
+}
+
 std::string language_english_name(std::string_view tag, std::string_view named) {
     for (const WrittenForm& form : written_forms) {
         if (same_tag(tag, form.tag))
@@ -143,7 +151,7 @@ std::vector<OfferedLanguage> offered_languages(const Snapshot& catalogues) {
              .own_name = package.name,
              .english_name = language_english_name(package.id, package.english_name),
              .bytes = package.size,
-             .game_fonts = package.needs == "game-fonts"}
+             .needs = catalogue_needs(package.needs)}
         );
     }
     return offered;
@@ -199,16 +207,13 @@ std::vector<first_run::Card> language_cards(const LanguageCardFacts& facts) {
                 continue;
             if (source == languages::Source::installed && !languages::playable(*language))
                 continue;
-            if (facts.game_fonts_only && language->needs != languages::TextNeeds::game_fonts)
-                continue;
             cards.push_back(card_from(*language, kind, facts.shown));
         }
     };
     add_known(languages::Source::built_in, first_run::CardKind::built_in);
     add_known(languages::Source::installed, first_run::CardKind::installed);
     for (const OfferedLanguage& pack : facts.offered) {
-        if (!reads_registry(pack.registry, facts.check_registry) ||
-            (facts.game_fonts_only && !pack.game_fonts))
+        if (!reads_registry(pack.registry, facts.check_registry) || !languages::meets(pack.needs))
             continue;
         const languages::Language* known = languages::find_by_tag(pack.tag);
         if ((known != nullptr && languages::playable(*known)) ||

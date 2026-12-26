@@ -4,7 +4,7 @@
 // A Kingdoms language pack replaces one string and the speech line. A pack
 // can add a language the installation did not ship. Its text is drawn in the
 // game's code page, or the start says why the pack was left out. A pack that
-// names only Total Annihilation is not offered. The start reads a mod's pack
+// names only Total Annihilation gives the shared screens' words alone. The start reads a mod's pack
 // before the player's, a shared choice when the command line names none, and
 // the installation's wording when a store is open.
 
@@ -25,6 +25,7 @@
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
+#include "oa/ui/game_switch/game_switch.hpp"
 #include "oa/ui/settings/settings.hpp"
 
 #include <chrono>
@@ -523,11 +524,12 @@ void a_hostile_pack_is_reported_and_skipped() {
     const std::string errors = capture_errors([&] { app::show_interface_language(runtime); });
     OA_CHECK(errors.find("was not read") != std::string::npos);
     OA_CHECK(errors.find("it is a link that leaves the pack") != std::string::npos);
-    OA_CHECK(errors.find("hold only the code page") != std::string::npos);
     OA_CHECK(errors.find("U+4E00 has no code-page form") != std::string::npos);
     OA_CHECK(errors.find("SECRET-OUTSIDE") == std::string::npos);
     OA_CHECK(std::string_view(shown::wording(nullptr, "Play the Machine")) == "Pack caption");
-    OA_CHECK(!takes_language("ja"));
+    // A pack that asks for the modern fonts is taken; one that does not has only the code page.
+    OA_CHECK(errors.find("languages/modern") == std::string::npos);
+    OA_CHECK(takes_language("ja"));
     OA_CHECK(!takes_language("qps-cjk"));
     OA_CHECK(!takes_language("qps-link"));
     OA_CHECK(takes_language("qps-ploc"));
@@ -619,8 +621,8 @@ void the_drawn_menu_names_the_pack_caption(app::Runtime& runtime) {
     OA_CHECK(printed.str().find("Help line:") == std::string::npos);
 }
 
-/// A playable language whose letters are not in the game fonts is not offered.
-void a_modern_font_language_is_not_shown() {
+/// A language whose letters are not in the game fonts is shown in the modern fonts.
+void a_modern_font_language_is_shown() {
     oa::data::languages::LanguageEntry entry;
     entry.tag = "qps-modern";
     entry.endonym = "Modernish";
@@ -629,11 +631,50 @@ void a_modern_font_language_is_not_shown() {
     entry.needs = oa::data::languages::TextNeeds::modern_fonts;
     const oa::data::languages::LanguageEntry installed[] = {entry};
     oa::data::languages::set_pack_languages(installed, {});
-    OA_CHECK(shown::command_word("Modernish") == nullptr);
-    OA_CHECK(!takes_language("qps-modern"));
-    OA_CHECK(!shown::destination_keeps("qps-modern", true));
+    OA_CHECK(shown::command_word("Modernish") != nullptr);
+    OA_CHECK(takes_language("qps-modern"));
+    OA_CHECK(shown::destination_keeps("qps-modern", true));
     OA_CHECK(shown::command_word("french") != nullptr);
     release_packs();
+}
+
+/// A pack for Total Annihilation alone gives Kingdoms the words of the screens both games share,
+/// and leaves Kingdoms' own texts as the installation has them. Without such words it is not
+/// offered.
+void a_pack_for_the_other_game_keeps_these_texts() {
+    static std::vector<fs::path> given;
+    oa::ui::game_switch::SwitchHooks hooks;
+    hooks.show_pack_words = [](void*, std::span<const fs::path> folders) {
+        given.assign(folders.begin(), folders.end());
+    };
+    oa::ui::game_switch::set_switch_hooks(hooks);
+    const fs::path root = fresh_root("oa-tak-other-game-");
+    const fs::path languages = root / std::string(oa::data::languages::mod_languages_folder);
+    for (const char* name : {"Worded", "Silent"}) {
+        const fs::path pack = languages / name;
+        fs::create_directories(pack);
+        const std::string word(name);
+        write_file(
+            pack / "language.yaml",
+            "oalang: 1\ntag: qps-" + word + "\nname: " + word + "\nword: " + word +
+                "\ntext: {needs: modern-fonts}\nsupportedGames: [\"totala\"]\n"
+        );
+        write_file(pack / "text.tdf", "[Begin]\n{\n" + word + "=Should not show;\n}\n");
+    }
+    write_file(languages / "Worded" / "interface.tdf", "[Settings]\n{\nWorded=Shared word;\n}\n");
+    app::Runtime runtime;
+    runtime.mod_folder = root;
+    runtime.options.restore({{"open-annihilation.language", "qps-Worded"}});
+    app::show_interface_language(runtime);
+    OA_CHECK(given.size() == 1 && given.front() == languages / "Worded");
+    OA_CHECK(takes_language("qps-Worded"));
+    OA_CHECK(!takes_language("qps-Silent"));
+    OA_CHECK(std::string_view(shown::wording(nullptr, "Begin")) == "Begin");
+    OA_CHECK(!shown::modern_fonts_shown());
+    oa::ui::game_switch::set_switch_hooks({});
+    release_packs();
+    std::error_code error;
+    fs::remove_all(root, error);
 }
 
 /// A letter the code page cannot hold is refused as text that is not UTF-8
@@ -933,7 +974,8 @@ int main() {
     a_hostile_pack_is_reported_and_skipped();
     a_surrogate_is_not_utf8();
     a_byte_outside_utf8_is_refused();
-    a_modern_font_language_is_not_shown();
+    a_modern_font_language_is_shown();
+    a_pack_for_the_other_game_keeps_these_texts();
     a_replaced_file_stays_inside_the_pack();
     a_one_letter_word_falls_back();
     a_pack_fallback_skips_another_pack();

@@ -8,7 +8,6 @@
 #include "runtime_calls.hpp"
 
 #include "oa/app/shell/hardware_cursor.hpp"
-#include "oa/base/text/line_break.hpp"
 #include "oa/present/drawing/caption_layout.hpp"
 #include "oa/present/output.hpp"
 
@@ -187,16 +186,8 @@ bool draw_biography(Runtime& runtime, formats::gui::Widget& box) {
     const auto& text = box.edit_text.text;
     auto& frame = *runtime.composed;
     // The editor measures each letter separately, without kerning pairs.
-    std::vector<drawing::GlyphEnd> glyphs;
-    int32_t pen = 0;
-    for (std::size_t at = 0; at < text.size();) {
-        const auto bytes = oa::base::text::break_character(std::string_view(text).substr(at)).bytes;
-        pen += runtime.pictures.text_width(
-            *runtime.store, frame, box.font.name.text, text.substr(at, bytes)
-        );
-        glyphs.push_back({at, bytes, pen});
-        at += bytes;
-    }
+    const auto glyphs =
+        runtime.pictures.character_ends(*runtime.store, frame, box.font.name.text, text);
     std::vector<drawing::CaptionRow> rows;
     // Look ahead through the space after the word, but at most half a box
     // ahead in a long word. A line that exactly fills the room breaks too.

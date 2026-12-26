@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The language a Kingdoms game shows. The shared registry says which
-// languages exist. This game shows the ones its own fonts can draw.
+// languages exist. This game shows the ones this build can draw: in its own
+// fonts, or in the modern fonts and a pack's.
 
 #include "oa/kingdoms/ui/language.hpp"
 
@@ -49,8 +50,10 @@ char g_word[64] = "english";
 oa::kingdoms::data::languages::TranslationTable g_shared{};
 
 /// One bound pack's Kingdoms texts and speech line, copied so the pack's
-/// own storage can go away after bind_packs. Text is the game's code page.
+/// own storage can go away after bind_packs. Text is in the game's code page,
+/// or in UTF-8 when the modern fonts draw it.
 struct BoundPack {
+    bool modern{};
     std::string word;
     std::string folder;
     std::map<std::string, std::string, std::less<>> texts;
@@ -193,8 +196,7 @@ std::set<std::string> wavs(const oa::AssetStore& store, const std::string& patte
 }
 
 bool can_show(const oa::data::languages::Language& language) noexcept {
-    return language.needs == oa::data::languages::TextNeeds::game_fonts &&
-           oa::data::languages::playable(language);
+    return oa::data::languages::playable(language);
 }
 
 const char* remember_word(std::string_view word) noexcept {
@@ -274,7 +276,28 @@ bool relative_path(std::string_view path, std::filesystem::path& relative) {
     return !relative.empty();
 }
 
-std::string read_replaced_file(const std::string& folder, std::string_view path) {
+/// Puts a pack's text in the form it is drawn from: the code page, or UTF-8 as
+/// it is for a pack the modern fonts draw.
+bool to_drawn_text(bool modern, std::string_view text, std::string& drawn, std::string& failure) {
+    if (!modern)
+        return to_code_page(text, drawn, failure);
+    for (std::string_view rest = text; !rest.empty();) {
+        char32_t character{};
+        const std::size_t bytes = static_cast<unsigned char>(rest.front()) < 0x80
+                                      ? 1
+                                      : base::text::utf8_sequence(rest, character);
+        if (bytes == 0) {
+            failure = "it is not UTF-8";
+            return false;
+        }
+        rest.remove_prefix(bytes);
+    }
+    drawn = text;
+    return true;
+}
+
+std::string read_replaced_file(const BoundPack& pack, std::string_view path) {
+    const std::string& folder = pack.folder;
     namespace fs = std::filesystem;
     fs::path relative;
     if (folder.empty() || !relative_path(path, relative))
@@ -300,7 +323,7 @@ std::string read_replaced_file(const std::string& folder, std::string_view path)
     if (!input && !input.eof())
         return {};
     std::string coded;
-    if (!to_code_page(bytes, coded, failure))
+    if (!to_drawn_text(pack.modern, bytes, coded, failure))
         return {};
     return coded;
 }
@@ -308,22 +331,18 @@ std::string read_replaced_file(const std::string& folder, std::string_view path)
 std::optional<BoundPack> make_bound(
     const oa::data::languages::LanguagePack& pack, const std::string& folder, std::string& failure
 ) {
-    if (pack.manifest().needs != oa::data::languages::TextNeeds::game_fonts) {
-        failure = "Kingdoms draws with its own fonts, which hold only the code page, so a pack "
-                  "that needs modern fonts is not shown";
-        return std::nullopt;
-    }
     BoundPack bound;
+    bound.modern = pack.manifest().needs != oa::data::languages::TextNeeds::game_fonts;
     bound.word = pack.manifest().word;
     bound.folder = folder;
     for (const auto& [id, text] : pack.kingdoms_texts()) {
         std::string coded;
-        if (!to_code_page(text, coded, failure))
+        if (!to_drawn_text(bound.modern, text, coded, failure))
             return std::nullopt;
         bound.texts.emplace(id, std::move(coded));
     }
     if (const std::string* line = pack.speech_line()) {
-        if (!to_code_page(*line, bound.speech, failure))
+        if (!to_drawn_text(bound.modern, *line, bound.speech, failure))
             return std::nullopt;
     }
     return bound;
@@ -548,11 +567,17 @@ const char* file_text(std::string_view path) {
         const auto found = pack.files.find(path);
         if (found != pack.files.end())
             return found->second.empty() ? nullptr : found->second.c_str();
-        std::string bytes = read_replaced_file(pack.folder, path);
+        std::string bytes = read_replaced_file(pack, path);
         const auto stored = pack.files.emplace(std::string(path), std::move(bytes));
         return stored.first->second.empty() ? nullptr : stored.first->second.c_str();
     }
     return nullptr;
+}
+
+bool modern_fonts_shown() noexcept {
+    return std::any_of(g_bound.begin(), g_bound.end(), [](const BoundPack& pack) {
+        return pack.modern && !pack.texts.empty() && same_word(PackWord{pack.word}, g_word);
+    });
 }
 
 bool pack_active() noexcept {

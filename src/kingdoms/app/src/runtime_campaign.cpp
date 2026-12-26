@@ -9,6 +9,7 @@
 
 #include "oa/kingdoms/media/video/player.hpp"
 #include "oa/kingdoms/sim/scenario/mission_units.hpp"
+#include "oa/kingdoms/ui/gui/list_edit.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "runtime_calls.hpp"
 
@@ -485,6 +486,20 @@ bool start_chapter(
         return finish_walked_chapter(runtime);
     bind_adventure(runtime);
     return true;
+}
+
+bool type_campaign_name(Runtime& runtime, std::string_view text) {
+    bool typed = false;
+    for (const auto key : ui::gui::letter_keys(text)) {
+        // An ASCII letter has come as its key.
+        if (!ui::gui::is_letter_key(key))
+            continue;
+        MenuEvent letter;
+        letter.kind = MenuEvent::Kind::key;
+        letter.key = key;
+        typed = adventure_input(runtime, letter) || typed;
+    }
+    return typed;
 }
 
 bool adventure_input(Runtime& runtime, const MenuEvent& event) {

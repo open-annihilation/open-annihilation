@@ -17,6 +17,10 @@
 #include <string_view>
 #include <vector>
 
+namespace oa::kingdoms::ui::text::modern {
+struct Hooks;
+}
+
 namespace oa::kingdoms::ui::screens_options {
 
 using Size = oa::platform::display_modes::Size;
@@ -75,11 +79,13 @@ class Screen {
     /// Opens Game Information. The installed shell determines which pages the
     /// player can select. With a briefing it opens on that page. Without one it
     /// opens on Game Settings, and its Briefing button is dark and only shows its help.
+    /// `modern_fonts` measure the rows the installed fonts cannot spell, and outlive the screen.
     Screen(
         AssetStore& store,
         std::span<const Row> rows,
         const std::string& language = {},
-        std::string briefing = {}
+        std::string briefing = {},
+        const text::modern::Hooks* modern_fonts = nullptr
     );
 
     /// Opens the key bindings page from Settings. OK writes each changed key
@@ -87,7 +93,13 @@ class Screen {
     /// the page. Enter writes only when a key changed, and leaves the page
     /// open. Cancel closes without writing. A player file that cannot be read
     /// shows the installed bindings, says so, and is left untouched.
-    Screen(const AssetStore& store, std::filesystem::path player_keys, const std::string& language);
+    /// `modern_fonts` are as for Game Information.
+    Screen(
+        const AssetStore& store,
+        std::filesystem::path player_keys,
+        const std::string& language,
+        const text::modern::Hooks* modern_fonts = nullptr
+    );
     /// Releases the screen and any edits still pending.
     ~Screen();
 

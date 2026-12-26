@@ -5,6 +5,7 @@
 # the Windows DLL copy and the packaged notices attach to it.
 add_library(oa-tool-commands STATIC commands.cpp arguments.cpp files.cpp archive_commands.cpp
   pack.cpp pack_map.cpp check.cpp check_map.cpp check_brain.cpp check_mutator.cpp check_keys.cpp
+  check_language.cpp
   keys.cpp brain.cpp
   brain_net.cpp onnx.cpp
   mutator.cpp mutator_diff.cpp

@@ -10,7 +10,7 @@
 //
 // The command line names the folder that holds the pseudo-language's pack.
 
-#include "language_packs.hpp"
+#include "oa/app/shell/language_packs.hpp"
 
 #include "oa/data/languages.hpp"
 #include "oa/data/languages/interface_text.hpp"
@@ -511,6 +511,75 @@ void the_pseudo_pack_adds_its_language() {
     OA_CHECK(entries.front().word == "Pseudo");
 }
 
+/// A language's own faces come first, each once and no more than a stack
+/// holds; the warm-up is the first pack's that has one.
+void the_shown_packs_fonts_are_gathered_in_order() {
+    using oa::platform::text_font::FaceRole;
+    TemporaryPack folder;
+    const fs::path one = folder.root / "en-XA", two = folder.root / "fr-XA";
+    fs::create_directories(one / "fonts");
+    fs::create_directories(two / "fonts");
+    for (const char* name : {"A.otf", "B.otf", "C.otf"}) {
+        write_file(one / "fonts" / name, "not a font");
+        write_file(two / "fonts" / name, "not a font");
+    }
+    folder.write(
+        "fonts:\n  - {file: A.otf, role: letters}\n  - {file: B.otf, role: ideographs}\n"
+        "  - {file: C.otf, role: letters}\n"
+    );
+    write_file(two / "warm.txt", "warm");
+    write_file(
+        two / "language.yaml",
+        "oalang: 1\ntag: fr-XA\nword: french\nwarmup: warm.txt\nfonts:\n"
+        "  - {file: B.otf, role: letters}\n  - {file: A.otf, role: letters}\n"
+    );
+    std::vector<std::unique_ptr<LoadedLanguagePack>> packs;
+    oa::app::read_language_packs(folder.root, packs, nullptr);
+    OA_CHECK(packs.size() == 2);
+    if (packs.size() != 2)
+        return;
+    const LoadedLanguagePack* shown[]{packs[0].get(), nullptr, packs[1].get(), packs[0].get()};
+    oa::app::LanguageFonts fonts;
+    const auto said = logged_errors([&] { fonts = oa::app::gather_language_fonts(shown); });
+    OA_CHECK(fonts.warmup == "warm");
+    OA_CHECK(fonts.files.size() == oa::platform::text_font::most_pack_faces);
+    if (fonts.files.size() == 4) {
+        OA_CHECK(fonts.files[0].file == one / "fonts" / "A.otf");
+        OA_CHECK(fonts.files[1].file == one / "fonts" / "B.otf");
+        OA_CHECK(fonts.files[1].role == FaceRole::ideographs);
+        OA_CHECK(fonts.files[2].file == one / "fonts" / "C.otf");
+        OA_CHECK(fonts.files[3].file == two / "fonts" / "B.otf");
+    }
+    // The fifth is named and left out; none is named twice.
+    OA_CHECK(said.find("left out") != std::string::npos);
+    OA_CHECK(said.find("A.otf") != std::string::npos);
+    OA_CHECK(said.find("B.otf") == std::string::npos);
+
+    OA_CHECK(oa::app::same_fonts(fonts, fonts));
+    auto other = fonts;
+    other.warmup.clear();
+    OA_CHECK(!oa::app::same_fonts(fonts, other));
+    other = fonts;
+    other.files.pop_back();
+    OA_CHECK(!oa::app::same_fonts(fonts, other));
+    other = fonts;
+    other.files[0].role = FaceRole::ideographs;
+    OA_CHECK(!oa::app::same_fonts(fonts, other));
+}
+
+/// Only Chinese, Japanese and Korean have a least size.
+void ideographs_have_a_least_size() {
+    using oa::platform::text_font::least_cjk_language_pixel_size;
+    for (const auto* language : oa::data::languages::known_languages()) {
+        const std::string_view tag = language->tag;
+        const bool ideographs = tag.starts_with("zh") || tag == "ja" || tag == "ko";
+        OA_CHECK(
+            oa::app::least_ideograph_size(*language) ==
+            (ideographs ? least_cjk_language_pixel_size : 0)
+        );
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -537,5 +606,7 @@ int main(int argc, char** argv) {
     a_broken_table_names_its_file();
     packs_are_offered_in_name_order();
     the_interface_catalogue_is_read();
+    the_shown_packs_fonts_are_gathered_in_order();
+    ideographs_have_a_least_size();
     return oa::test::check_exit_status();
 }

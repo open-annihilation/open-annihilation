@@ -38,9 +38,8 @@ void check_choice() {
 
     // A choice both games have is shown by both.
     OA_CHECK(std::string(shared::chosen_language("de", shared::english()).tag) == "de");
-    // Simplified Chinese is Total Annihilation's until its pack is installed.
-    // Kingdoms does not show it. Once the pack is installed, Total Annihilation
-    // shows that tag again, and Kingdoms still resolves the stored word.
+    // Simplified Chinese has no words of its own until its pack is installed. A
+    // build with the modern fonts then shows it.
     const shared::Language* waiting = shared::find_by_tag("zh-Hans");
     OA_CHECK(waiting != nullptr && std::string(waiting->tag) == "zh-Hans");
     OA_CHECK(!shared::playable(*waiting));
@@ -53,8 +52,17 @@ void check_choice() {
     chinese.needs = shared::TextNeeds::modern_fonts;
     shared::set_pack_languages(std::array<shared::LanguageEntry, 1>{chinese}, {});
     OA_CHECK(std::string(shared::chosen_language("zh-Hans", shared::english()).tag) == "zh-Hans");
-    OA_CHECK(!language::destination_keeps("zh-Hans", true));
-    OA_CHECK(std::strcmp(language::resolve_run(nullptr, "zh-Hans", "french"), "french") == 0);
+    OA_CHECK(language::destination_keeps("zh-Hans", true));
+    OA_CHECK(std::strcmp(language::resolve_run(nullptr, "zh-Hans", "french"), "chinese") == 0);
+    // A language that also needs shaping is shown only where the build can shape.
+    shared::LanguageEntry shaped;
+    shaped.tag = "qps-shaped";
+    shaped.endonym = shaped.english_name = shaped.word = "Shaped";
+    shaped.needs = shared::TextNeeds::text_shaping;
+    shared::set_pack_languages(std::array<shared::LanguageEntry, 1>{shaped}, {});
+    const bool shapes = shared::meets(shared::TextNeeds::text_shaping);
+    OA_CHECK(language::destination_keeps("qps-shaped", true) == shapes);
+    OA_CHECK((language::command_word("Shaped") != nullptr) == shapes);
     shared::set_pack_languages({}, {});
 }
 

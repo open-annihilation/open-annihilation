@@ -180,6 +180,15 @@ target_compile_features(oa-app-shell-script-save PUBLIC cxx_std_20)
 target_link_libraries(oa-app-shell-script-save PRIVATE oa-data-save-bank oa-sim-script-vm
   oa-formats-cob oa-options)
 
+# Language packs read from their folders, with the faces and the warm-up text
+# of the packs shown. Both games read their packs here.
+add_library(oa-app-shell-language-packs STATIC src/language_packs.cpp)
+add_library(oa::app::shell_language_packs ALIAS oa-app-shell-language-packs)
+target_include_directories(oa-app-shell-language-packs PUBLIC include)
+target_compile_features(oa-app-shell-language-packs PUBLIC cxx_std_20)
+target_link_libraries(oa-app-shell-language-packs PUBLIC oa-data-languages oa-platform-text-font
+  PRIVATE oa-formats-oamod oa-formats-tdf oa-platform-shims oa-options)
+
 # One game in the process: the hooks a game fills, the session that starts
 # it, drives its frames and shuts it down, and the table of the games the
 # build can start (src/app/games writes the table).
@@ -459,6 +468,14 @@ add_library(oa::app::shell ALIAS oa-app-shell)
 target_link_libraries(oa-app-shell INTERFACE ${oa_app_shell_parts})
 
 if(BUILD_TESTING)
+  # The files a language pack answers for the game data's language folders,
+  # a pack named for the other game, and the faces of the packs shown.
+  add_executable(oa-app-language-packs-test tests/language_packs_test.cpp)
+  target_link_libraries(oa-app-language-packs-test PRIVATE oa-app-shell-language-packs
+    oa-test-support oa-options)
+  add_test(NAME app-language-packs COMMAND oa-app-language-packs-test
+    ${CMAKE_SOURCE_DIR}/src/data/languages/tests)
+
   add_executable(oa-app-window-icon-test tests/window_icon_test.cpp)
   target_link_libraries(oa-app-window-icon-test PRIVATE oa-app-shell-window-icon oa-app-headers
     oa-formats-png oa-options)

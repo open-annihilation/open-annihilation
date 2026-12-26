@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Captions drawn over the player's own pictures while Simplified Chinese
-// is shown (src/totala/present/include/oa/present/picture_captions.hpp). A
+// is shown (src/present/picture-captions/include/oa/present/picture_captions.hpp). A
 // picture left out here, or a section with no keys, keeps its art.
 
 // The order buttons, each with its hotkey letter.

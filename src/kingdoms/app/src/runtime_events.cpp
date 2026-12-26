@@ -10,6 +10,7 @@
 #include "window.hpp"
 
 #include "oa/app/shell/game_window.hpp"
+#include "oa/kingdoms/ui/gui/list_edit.hpp"
 #include "oa/ui/key_bindings/chord.hpp"
 
 #include "oa/app/shell/graphics_packs.hpp"
@@ -326,11 +327,15 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             }
             // A paste or an on-screen keyboard gives a whole string. Control
             // characters in it must never change fields or submit the form.
-            for (const char letter : event.text)
-                if (letter >= ' ' && letter <= '~')
-                    runtime.opponents->key(letter);
+            for (const auto letter : ui::gui::letter_keys(event.text))
+                runtime.opponents->key(letter);
             return true;
         }
+        if (runtime.chooser)
+            return type_save_name(runtime, event.text);
+        if (runtime.story && !runtime.showing_battle &&
+            runtime.story->journal.screen == campaign::Screen::choice)
+            return type_campaign_name(runtime, event.text);
         if (!runtime.showing_battle || !runtime.battle || !battle_console_open(*runtime.battle))
             return take_war_room_input(runtime, event);
     }
@@ -770,7 +775,11 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         show_options(
             runtime,
             std::make_unique<options::Screen>(
-                *runtime.store, preview_settings(runtime), runtime.options.language()
+                *runtime.store,
+                preview_settings(runtime),
+                runtime.options.language(),
+                std::string{},
+                runtime.pictures.modern_fonts()
             )
         );
         runtime.pending.emplace_back("Game information preview page gamesettings");

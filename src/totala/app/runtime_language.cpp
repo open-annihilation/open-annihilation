@@ -11,7 +11,7 @@
 // game data, the player's and the engine's after it. Nothing here reaches
 // the simulation, a saved game or what a shared game sends.
 
-#include "language_packs.hpp"
+#include "oa/app/shell/language_packs.hpp"
 #include "language_state.hpp"
 #include "oa/platform/system.hpp"
 #include "oa/app/game_directory.hpp"
@@ -448,12 +448,7 @@ void Runtime::refresh_available_languages() {
             else
                 pack.entry.locales = package.locales;
             pack.entry.fallbacks = package.fallbacks;
-            if (package.needs == "game-fonts")
-                pack.entry.needs = languages::TextNeeds::game_fonts;
-            else if (package.needs == "shaping")
-                pack.entry.needs = languages::TextNeeds::text_shaping;
-            else
-                pack.entry.needs = languages::TextNeeds::modern_fonts;
+            pack.entry.needs = content::catalogue_needs(package.needs);
             pack.publisher = package.publisher;
             pack.coverage = package.coverage;
             pack.bytes = package.size;
@@ -789,9 +784,7 @@ void Runtime::apply_language_now() {
     languages::set_unit_texts(&state.unit_texts, state.words);
     languages::set_unit_pack_layers(state.layers);
     languages::set_interface_language(&state.catalogue, *state.shown);
-    // Fonts of the packs of the words, in lookup order, and the first
-    // warm-up. A path is taken once. Past most_pack_faces, the rest are
-    // named in one line and left out.
+    // The faces of the packs of the words, in lookup order, and the first warm-up.
     const auto loaded_of =
         [&state](const languages::LanguagePack* pack) -> const LoadedLanguagePack* {
         for (const auto* group : {&state.mod_packs, &state.player_packs, &state.engine_packs})
@@ -800,53 +793,13 @@ void Runtime::apply_language_now() {
                     return loaded.get();
         return nullptr;
     };
-    std::vector<PackFontFile> fonts;
-    std::string warmup;
-    std::vector<std::string> left_out;
-    const auto consider = [&](const languages::LanguagePack* pack) {
-        const LoadedLanguagePack* loaded = loaded_of(pack);
-        if (loaded == nullptr)
-            return;
-        if (warmup.empty() && !loaded->warmup.empty())
-            warmup = loaded->warmup;
-        for (const PackFontFile& font : pack_fonts(*loaded)) {
-            const bool held =
-                std::any_of(fonts.begin(), fonts.end(), [&font](const PackFontFile& have) {
-                    return have.file == font.file;
-                });
-            if (held)
-                continue;
-            if (fonts.size() >= oa::platform::text_font::most_pack_faces) {
-                left_out.push_back(path_to_utf8(font.file));
-                continue;
-            }
-            fonts.push_back(font);
-        }
-    };
-    for (const languages::PackLayer& layer : state.layers) {
-        for (const languages::LanguagePack* pack : layer.before_data)
-            consider(pack);
-        for (const languages::LanguagePack* pack : layer.after_data)
-            consider(pack);
-    }
-    if (!left_out.empty()) {
-        std::cerr << "open-annihilation: language fonts left out:";
-        for (const std::string& path : left_out)
-            std::cerr << ' ' << path;
-        std::cerr << '\n';
-    }
-    const bool fonts_changed = fonts.size() != state.fonts.size() ||
-                               !std::equal(
-                                   fonts.begin(),
-                                   fonts.end(),
-                                   state.fonts.begin(),
-                                   [](const PackFontFile& left, const PackFontFile& right) {
-                                       return left.file == right.file && left.role == right.role;
-                                   }
-                               );
-    if (fonts_changed || warmup != state.warmup) {
+    std::vector<const LoadedLanguagePack*> shown;
+    for (const languages::PackLayer& layer : state.layers)
+        for (const auto* packs : {&layer.before_data, &layer.after_data})
+            for (const languages::LanguagePack* pack : *packs)
+                shown.push_back(loaded_of(pack));
+    if (LanguageFonts fonts = gather_language_fonts(shown); !same_fonts(fonts, state.fonts)) {
         state.fonts = std::move(fonts);
-        state.warmup = std::move(warmup);
         ++state.fonts_generation;
     }
 }
@@ -882,18 +835,11 @@ uint64_t Runtime::language_fonts_generation() const noexcept {
 }
 
 std::string_view Runtime::language_warmup() const {
-    return language_ ? std::string_view(language_->warmup) : std::string_view{};
+    return language_ ? std::string_view(language_->fonts.warmup) : std::string_view{};
 }
 
 void Runtime::use_language_fonts(oa::platform::text_font::FontStack& stack) const {
-    stack.remove_pack_faces();
-    if (language_ == nullptr)
-        return;
-    for (const PackFontFile& font : language_->fonts) {
-        if (!stack.add_face(font.file, font.role))
-            std::cerr << "open-annihilation: the language font " << path_to_utf8(font.file)
-                      << " did not open\n";
-    }
+    put_language_fonts(stack, language_ != nullptr ? language_->fonts : LanguageFonts{});
 }
 
 std::vector<std::filesystem::path> Runtime::language_pack_folders() const {

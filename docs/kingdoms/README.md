@@ -59,7 +59,10 @@ The main menu opens the installed screens.
   ([Downloads in Kingdoms](../library.md#downloads-in-kingdoms)).
 
 The languages Kingdoms shows are English, French, German, Italian and
-Spanish ([Languages](../languages.md)).
+Spanish, and any a language pack brings. A pack in a script the game's
+own fonts lack, such as Russian, Japanese or Bengali, is drawn in the
+modern fonts in every menu, in battle and in chat
+([Languages](../languages.md#packs-for-both-games)).
 
 Graphics can be Software, Hardware 2D or Full 3D. A battle opens at the
 classic angle. In Full 3D, Alt and a left drag turns the view, and Alt+R

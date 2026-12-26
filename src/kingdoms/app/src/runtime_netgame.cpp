@@ -6,6 +6,7 @@
 // room's input.
 
 #include "oa/kingdoms/netgame/launch.hpp"
+#include "oa/kingdoms/ui/gui/list_edit.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "runtime_calls.hpp"
 #include "oa/data/languages/interface_text.hpp"
@@ -463,10 +464,9 @@ bool type_room_line(Runtime& runtime, std::string_view text) {
     if (!runtime.room_open() || !runtime.menu->chatting())
         return false;
     bool changed = false;
-    for (const char byte : text) {
-        const auto letter = static_cast<unsigned char>(byte);
+    for (const auto letter : ui::gui::letter_keys(text)) {
         // The space bar presses the room's buttons until a line is begun.
-        if (letter < ' ' || letter > '~' || (letter == ' ' && runtime.menu->edit_text().empty()))
+        if (letter == ' ' && runtime.menu->edit_text().empty())
             continue;
         changed = runtime.menu->handle({MenuEvent::Kind::key, 0, 0, letter}) || changed;
     }

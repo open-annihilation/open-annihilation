@@ -7,11 +7,13 @@
 #include "oa/kingdoms/ui/frontend.hpp"
 
 #include "oa/base/text.hpp"
+#include "oa/base/text/line_break.hpp"
 
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <string_view>
 
 namespace oa::kingdoms::ui::frontend::screens {
 namespace {
@@ -45,13 +47,24 @@ void copy_limited(char* dest, const char* source, int count) {
     dest[index] = 0;
 }
 
+/// Counts the characters of a text, each of one or more bytes.
+uint32_t character_count(std::string_view text) {
+    uint32_t count = 0;
+    for (; !text.empty(); ++count)
+        text.remove_prefix(oa::base::text::break_character(text).bytes);
+    return count;
+}
+
+/// Appends to a text that may grow to `capacity - 1` characters.
 void append_limited(char* dest, uint32_t capacity, const char* source) {
-    uint32_t used = 0;
-    while (dest[used] != 0)
-        ++used;
+    const uint32_t used = character_count(dest);
     if (used >= capacity)
         return;
-    copy_limited(dest + used, source, static_cast<int>(capacity - used));
+    std::string_view rest(source);
+    for (auto room = capacity - used; room > 1 && !rest.empty(); --room)
+        rest.remove_prefix(oa::base::text::break_character(rest).bytes);
+    const auto bytes = std::strlen(source) - rest.size();
+    copy_limited(dest + std::strlen(dest), source, static_cast<int>(bytes + 1));
 }
 
 void store_token(

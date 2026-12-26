@@ -16,6 +16,7 @@
 #include "oa/ui/library/content_question.hpp"
 
 #include "oa/kingdoms/ui/frontend/player_folders.hpp"
+#include "oa/kingdoms/ui/gui/list_edit.hpp"
 
 #include <exception>
 
@@ -322,6 +323,20 @@ bool draw_chooser(Runtime& runtime, Frame& frame) {
         }
     }
     return true;
+}
+
+bool type_save_name(Runtime& runtime, std::string_view text) {
+    constexpr std::string_view last_keyed = "\xc3\xbf";
+    const auto keyed = ui::gui::letter_keys(last_keyed).front();
+    bool typed = false;
+    for (const auto key : ui::gui::letter_keys(text)) {
+        // ASCII and the letters up to this one have come as their own keys.
+        if (key <= keyed)
+            continue;
+        runtime.chooser->input({ui::gui::window_codes().key_down, key}, {});
+        typed = true;
+    }
+    return typed;
 }
 
 bool chooser_event(Runtime& runtime, const MenuEvent& event) {

@@ -19,6 +19,7 @@
 #include "terrain.hpp"
 
 #include "oa/app/shell/game_hooks.hpp"
+#include "oa/app/shell/language_packs.hpp"
 #include "oa/app/shell/web_address_opener.hpp"
 #include "oa/data/mod_profile.hpp"
 #include "oa/kingdoms/app/extension.hpp"
@@ -510,10 +511,21 @@ struct Runtime {
     [[nodiscard]] const oa::data::limits::MapSide* played_side() const;
 };
 
-/// Offers the language packs this game can use. A pack that names only
-/// Total Annihilation is left out. A mod's pack is offered before the
-/// player's, so its wording wins.
-void offer_language_packs(const Runtime& runtime);
+/// The language packs one reading found.
+using LoadedPacks = std::vector<std::unique_ptr<oa::app::LoadedLanguagePack>>;
+
+/// Offers the language packs this game can use.
+///
+/// Each one accepted becomes a language this run can choose. A mod's pack comes
+/// before the player's, so its wording wins. A pack that names only Total
+/// Annihilation gives the words of Open Annihilation's own screens, in its own
+/// fonts, and no text of the game; one without such words is left out. A pack
+/// for the game's own fonts with a letter outside their code page is reported
+/// and left out.
+///
+/// @param runtime names the mod's folder and the player's
+/// @return the packs, those for this game first
+LoadedPacks offer_language_packs(const Runtime& runtime);
 
 /// Binds the interface word, then the packs this run offers.
 void show_interface_language(Runtime& runtime);

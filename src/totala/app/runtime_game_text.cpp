@@ -11,7 +11,7 @@
 
 #include "oa/app/runtime.hpp"
 #include "oa/app/view_rules.hpp"
-#include "language_packs.hpp"
+#include "oa/app/shell/language_packs.hpp"
 
 #include "oa/platform/files.hpp"
 #include "oa/platform/log_files.hpp"
@@ -44,18 +44,6 @@ namespace text_font = oa::platform::text_font;
 /// The most drawn lines kept; past it, the line drawn again longest ago is
 /// forgotten first.
 constexpr std::size_t kept_lines = 512;
-
-/// Tells whether a language is written in Chinese, Japanese or Korean.
-///
-/// @param language the language
-/// @return true for the tags zh, ja and ko and theirs
-bool writes_cjk(const oa::data::languages::Language& language) {
-    const std::string_view tag = language.tag;
-    for (const std::string_view primary : {"zh", "ja", "ko"})
-        if (tag.substr(0, 2) == primary && (tag.size() == 2 || tag[2] == '-'))
-            return true;
-    return false;
-}
 
 /// The pixel size and weight of each face at a scale of 1 and the game
 /// fonts' size. DejaVu Sans Bold at message_log_pixel_size stands as tall as
@@ -143,7 +131,7 @@ void apply_preview_faces(
         if (stack != nullptr)
             runtime.use_language_fonts(*stack);
         fonts.preview_on_stack = false;
-        fonts.least_cjk_size = writes_cjk(shown) ? text_font::least_cjk_language_pixel_size : 0;
+        fonts.least_cjk_size = least_ideograph_size(shown);
         fonts.lines.clear();
         fonts.order.clear();
         return;
@@ -212,7 +200,7 @@ void follow_language(
     // The language in use replaced the faces, including one the welcome had
     // added for a language it is only showing.
     fonts.preview_on_stack = false;
-    fonts.least_cjk_size = writes_cjk(language) ? text_font::least_cjk_language_pixel_size : 0;
+    fonts.least_cjk_size = least_ideograph_size(language);
     fonts.lines.clear();
     fonts.order.clear();
     const std::string_view warmup = runtime.language_warmup();

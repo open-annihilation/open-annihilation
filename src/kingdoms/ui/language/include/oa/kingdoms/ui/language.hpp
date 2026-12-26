@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The language a Kingdoms game shows, and the speech folder that goes with it.
-// One shared setting serves both games. Kingdoms shows the registry languages
-// whose letters its own fonts draw.
+// One shared setting serves both games. Kingdoms shows its installed languages
+// and those of the installed packs that this build can draw.
 #pragma once
 
 #include "oa/kingdoms/data/languages.hpp"
@@ -34,7 +34,7 @@ namespace oa::kingdoms::ui::language {
 /// Returns the interface word a bare command-line word names.
 ///
 /// The match ignores ASCII case. A built-in game-font language is one of
-/// these, and so is an installed pack whose letters are in the code page.
+/// these, and so is that of an installed pack this build can draw.
 /// A tag, a switch, or any other word is not.
 ///
 /// @param word the command word, or empty
@@ -57,8 +57,8 @@ namespace oa::kingdoms::ui::language {
 /// A bare command word wins. Otherwise a shared choice Kingdoms shows wins,
 /// including the operating system's language when the choice is "system".
 /// A shared choice Kingdoms does not show leaves the stored interface word.
-/// With none of those, the word is english. A tag Kingdoms does not show,
-/// such as zh-Hans, uses that stored word rather than english.
+/// With none of those, the word is english. A tag Kingdoms does not show, such
+/// as zh-Hans without its pack, uses that stored word rather than english.
 ///
 /// @param command a bare command word, or null
 /// @param shared the shared setting, or null when it has not been stored
@@ -134,8 +134,9 @@ void bind_word(const char* interface_word) noexcept;
 /// Installs the language packs this run offers.
 ///
 /// A pack's text replaces the shipped wording of the string ids it names,
-/// for its own word, in the game's code page. A letter with no code-page
-/// form, and a pack that needs modern fonts, is left out. A pack's speech
+/// for its own word. Text the game's own fonts draw is kept in their code
+/// page, and a pack for them with a letter outside it is left out. Text of a
+/// pack that needs the modern fonts stays UTF-8. A pack's speech
 /// line replaces the Speech row for that word. An earlier pack wins when
 /// two name the same id. An empty list clears them, so the installation's
 /// own wording and speech line show. `folders` are the pack folders, in
@@ -150,24 +151,32 @@ void bind_packs(
 
 /// Why Kingdoms will not show a pack.
 ///
-/// Empty when the pack's letters are in the code page. Otherwise the
-/// reason: the pack needs modern fonts, a letter has no code-page form,
-/// or the text is not UTF-8.
+/// Empty for a pack that needs the modern fonts and for one whose letters are
+/// in the code page. Otherwise the reason: a letter has no code-page form, or
+/// the text is not UTF-8.
 ///
 /// @param pack the pack
 /// @return the reason, or empty when the pack can be shown
 [[nodiscard]] std::string pack_refusal(const oa::data::languages::LanguagePack& pack);
 
-/// Returns a file the active pack replaces, in the game's code page.
+/// Returns a file the active pack replaces, in the form the pack's texts have.
 ///
 /// The path is the one the installation uses, such as missions/hello.txt,
-/// and the bytes come from that pack's files/ folder. A letter with no
-/// code-page form leaves the installation's own file. The text stays valid
-/// until the next bind_packs.
+/// and the bytes come from that pack's files/ folder. In a pack for the game's
+/// own fonts, a letter with no code-page form leaves the installation's own
+/// file. The text stays valid until the next bind_packs.
 ///
 /// @param path the file's path in the game data
 /// @return the bytes, or null when this run's pack has none
 [[nodiscard]] const char* file_text(std::string_view path);
+
+/// Returns whether the game's texts are drawn in the modern fonts.
+///
+/// They are while the language shown has a pack that needs those fonts and
+/// holds texts of Kingdoms. Without such a pack the game's own fonts draw them.
+///
+/// @return true for such a language
+[[nodiscard]] bool modern_fonts_shown() noexcept;
 
 /// Returns whether a pack is bound for the word this run shows.
 ///

@@ -402,6 +402,12 @@ bool start_chapter(
     const std::vector<oa::data::mutators::ResolvedMutator>* mutators = nullptr
 );
 
+/// Types the letters of a window's text that no key gives in the campaign player's name.
+///
+/// @param text the window's UTF-8 text
+/// @return true when a letter was typed
+bool type_campaign_name(Runtime& runtime, std::string_view text);
+
 /// Gives the adventure its keys and the toolkit's completed button clicks.
 bool adventure_input(Runtime& runtime, const MenuEvent& event);
 
@@ -932,6 +938,12 @@ bool take_options_dialog(Runtime& runtime, const MenuEvent& event);
 
 /// Draw the same dialog over either a battle frame or the pause menu preview.
 bool draw_chooser(Runtime& runtime, Frame& frame);
+
+/// Types the letters of a window's text that no key gives in the name of a saved game.
+///
+/// @param text the window's UTF-8 text
+/// @return true when a letter was typed
+bool type_save_name(Runtime& runtime, std::string_view text);
 
 /// Keep the paused menu behind the dialog, with the same pointer and no click through.
 bool chooser_event(Runtime& runtime, const MenuEvent& event);

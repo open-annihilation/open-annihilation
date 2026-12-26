@@ -9,7 +9,7 @@
 // time the setting changes, and puts it in effect.
 #pragma once
 
-#include "language_packs.hpp"
+#include "oa/app/shell/language_packs.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/data/languages.hpp"
 #include "oa/data/languages/interface_text.hpp"
@@ -96,14 +96,10 @@ struct Runtime::LanguageState {
     std::vector<std::unique_ptr<LoadedLanguagePack>> engine_packs;
     /// The packs each of words is looked up in, set with the language.
     std::vector<oa::data::languages::PackLayer> layers;
-    /// The font files of the language shown, in the order a stack adds
-    /// them: each word's packs before the game data, then those after it,
-    /// each pack's fonts in manifest order, a path once, and at most
-    /// oa::platform::text_font::most_pack_faces.
-    std::vector<PackFontFile> fonts;
-    /// The warm-up text of the first of those packs that has one.
-    std::string warmup;
-    /// Bumped when fonts or warmup change, so the modern fonts follow them.
+    /// The faces and the warm-up text of the language shown: each word's packs
+    /// before the game data, then those after it.
+    LanguageFonts fonts;
+    /// Bumped when the fonts change, so the modern fonts follow them.
     uint64_t fonts_generation{};
     /// The captions drawn over pictures in the language shown.
     oa::data::languages::PictureCaptions pictures;

@@ -13,6 +13,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace oa::kingdoms::ui::gui {
 
@@ -174,6 +175,21 @@ void gui_write_stream_type_tag(
 /// @param store owner of the control and its character bytes
 void set_edit_line(KingdomsSingleEdit& edit, std::string_view text, const ToolkitStore& store);
 
+/// Gives the keys that type a text, one for each of its characters.
+///
+/// A printable ASCII character is its own key. Any other letter has a key of its own, which
+/// `edits_line` and `edit_line_key` take and which no key of a keyboard has.
+///
+/// @param text UTF-8 text, as a window gives it; its control characters are left out
+/// @return the keys in the order of the characters
+[[nodiscard]] std::vector<int32_t> letter_keys(std::string_view text);
+
+/// Tells whether a key is one `letter_keys` gives for a letter outside ASCII.
+///
+/// @param key a key in the toolkit's codes
+/// @return true for such a letter
+[[nodiscard]] bool is_letter_key(int32_t key) noexcept;
+
 /// Tells whether a single-line edit takes a key: a character, Backspace, Delete or a key
 /// that moves the caret along the line.
 ///
@@ -189,7 +205,9 @@ struct LineModifiers {
 
 /// Handles a character, Backspace, Delete or a caret key in a fixed edit buffer.
 ///
-/// @param[in,out] edit control with a byte per character, whose screen chooses the part in view
+/// A UTF-8 character of several bytes is typed, erased and passed as one.
+///
+/// @param[in,out] edit control whose screen chooses the part in view
 /// @param message key press in the toolkit's codes
 /// @param store owner of the control and its character bytes
 /// @param held the modifier keys held with it

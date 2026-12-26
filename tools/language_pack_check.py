@@ -16,7 +16,8 @@ tool's archive listing: the pack's translate.tdf is compared with the game
 data's gamedata/translate.tdf (the English keys it covers and misses), and
 its units.tdf with the units' own files (units it misses, units the game
 data lacks, and the name-from and description-from fields that no longer
-match the English, which the game skips as stale).
+match the English, which the game skips as stale). A pack's Kingdoms texts
+are compared with an installed Kingdoms by `oa-tool check PACK --game-dir DIR`.
 
 With --catalogue, each file is an interface catalogue whose sections name
 the engine's English words; the pack's interface.tdf is compared with them.
@@ -41,7 +42,10 @@ import oamod_yaml  # noqa: E402
 SKIPPED = 77
 """The status of a run with no pack to check (ctest's SKIP_RETURN_CODE)."""
 
-TABLES = ("translate.tdf", "units.tdf", "missions.tdf", "interface.tdf", "pictures.tdf")
+TABLES = (
+    "translate.tdf", "units.tdf", "missions.tdf", "interface.tdf", "pictures.tdf", "text.tdf",
+    "speech.tdf",
+)
 """The tables a pack may hold."""
 
 LICENCE = "SPDX-License-Identifier: GPL-3.0-only"
@@ -269,8 +273,8 @@ def check_manifest(pack: Path, report: Report) -> dict:
             if key == "engine":
                 continue
             if key == "base":
-                if value != "ta-3.1c":
-                    report.fail("language.yaml's requires.base must be ta-3.1c")
+                if value not in ("ta-3.1c", "tak-30bb"):
+                    report.fail("language.yaml's requires.base must be ta-3.1c or tak-30bb")
                 continue
             report.fail("language.yaml's requires takes engine and base")
     for problem in oamod_yaml.package_key_problems(values, requires if isinstance(requires, dict) else None):
@@ -302,9 +306,9 @@ def check_tables(pack: Path, report: Report) -> dict:
             report.fail(f"{name} does not parse: {error}")
             continue
         seen = set()
-        # The game looks translate.tdf's and interface.tdf's sections up by
-        # their exact text, and the other tables' by name in any case.
-        exact = name in ("translate.tdf", "interface.tdf")
+        # The game looks the sections of translate.tdf, interface.tdf and
+        # text.tdf up by their exact text, and the other tables' in any case.
+        exact = name in ("translate.tdf", "interface.tdf", "text.tdf")
         for section in sections:
             folded = section[0] if exact else section[0].lower()
             if folded in seen:

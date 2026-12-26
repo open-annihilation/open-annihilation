@@ -43,6 +43,7 @@
 #include "oa/kingdoms/ui/console/startup.hpp"
 #include "oa/kingdoms/ui/console/unit_commands.hpp"
 #include "oa/kingdoms/ui/frontend/messages.hpp"
+#include "oa/kingdoms/ui/gui/list_edit.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/sim/ai_shared.hpp"
@@ -1004,11 +1005,11 @@ void type_console_line(Setup& state, std::string_view text) {
             *state.report << "Frame rate meter on\n";
         if (!profile && state.game.phase_timer.phase_marks)
             *state.report << "Profile meters on\n";
-        if (ch < ' ' || ch > '~')
-            continue;
+    }
+    for (const auto key : ui::gui::letter_keys(text)) {
         MenuEvent typed;
         typed.kind = MenuEvent::Kind::key;
-        typed.key = ch;
+        typed.key = key;
         state.console_line.menu->handle(typed);
     }
 }

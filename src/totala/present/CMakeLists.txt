@@ -28,7 +28,6 @@ if(BUILD_TESTING)
   list(REMOVE_ITEM oa_present_tests
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/blit_test.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/game_text_test.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/tests/picture_captions_test.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/span_sample_test.cpp")
   add_executable(oa-present-blit-test tests/blit_test.cpp)
   target_link_libraries(oa-present-blit-test PRIVATE oa-present oa-options)
@@ -39,10 +38,7 @@ if(BUILD_TESTING)
   add_executable(oa-present-game-text-test tests/game_text_test.cpp)
   target_link_libraries(oa-present-game-text-test PRIVATE oa-present oa-options oa-test-support)
   add_test(NAME present-game-text COMMAND oa-present-game-text-test)
-  add_executable(oa-present-picture-captions-test tests/picture_captions_test.cpp)
-  target_link_libraries(oa-present-picture-captions-test PRIVATE oa-present oa-options oa-test-support)
-  add_test(NAME present-picture-captions COMMAND oa-present-picture-captions-test)
-  set_tests_properties(present-blit present-game-text present-picture-captions present-span-sample PROPERTIES TIMEOUT 120)
+  set_tests_properties(present-blit present-game-text present-span-sample PROPERTIES TIMEOUT 120)
 
   foreach(test_source IN LISTS oa_present_tests)
     # tests/<case>_test.cpp builds oa-present-<case>-test, run as

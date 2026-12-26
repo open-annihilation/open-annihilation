@@ -40,7 +40,6 @@ LANGUAGE = """oalang: 1
 tag: qps-ploc
 name: Pseudo
 word: Pseudo
-fallbacks: [fr]
 supportedGames: ["kingdoms"]
 version: "{version}"
 """
@@ -173,7 +172,10 @@ def check_played(native, home, client, game, player):
 
 
 def check_language(native, home, client, game, player):
-    """What the packs change shows with no restart between them."""
+    """What the packs change shows with no restart between them.
+
+    The language names no fallback, so what it has no word for stays English.
+    """
     args = ["--game", "kingdoms", "--data-dir", str(home / "data")]
 
     def help_line(caption):
