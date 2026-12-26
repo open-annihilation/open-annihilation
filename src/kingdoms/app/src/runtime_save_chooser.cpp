@@ -393,7 +393,7 @@ void open_chooser(Runtime& runtime, std::string_view button) {
                     note_battle(runtime, request.path);
                     runtime.pending.emplace_back("Saved battle to " + path);
                 } else
-                    runtime.pending.emplace_back("Could not save battle to " + path);
+                    refuse_save(runtime, "Could not save battle to " + path);
                 return;
             }
             if (request.loading) {

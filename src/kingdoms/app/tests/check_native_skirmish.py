@@ -1057,6 +1057,14 @@ def key_families(command):
                                                  key(13, 40)] + [None] * 4, None,
               "OA screen savegame", "Saved battle to ", "OA screen loadgame",
               "Restored chapter at tick ", profile_home=home)
+        # A directory in place of the file rejects the write, and a box says so.
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "Saves" / "f.tak").mkdir(parents=True)
+            check(command, "cannot write a skirmish", start + [
+                save, key(102, 9), key(13, 40), None, key(13, 40), None, key(1073741882, 58)], None,
+                  extra=["--user-folder", folder],
+                  ordered=("OA screen savegame", "Could not save battle to ", "Message box ok",
+                           "Message answer 1", "F2Menu at "))
         # A new room has never started this battle. Load from it, then press
         # Exit and Restart. The monarch takes orders again at the fixed start.
         resume = [None, click(121, 298), click(143, 434), key(13, 40), None, None]

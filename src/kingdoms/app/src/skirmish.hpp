@@ -377,12 +377,6 @@ void track_menu_pointer(LiveBattle& battle, int32_t x, int32_t y, bool focused);
     LiveBattle& battle, const Campaign& story, const AssetStore& store, const char* path
 );
 
-/// Writes a paused chapter through the match's current unit, script and radar owners.
-/// @param battle running campaign with its pause menu open
-/// @param path UTF-8 file selected in the saved game chooser
-/// @return whether the complete bank was written
-[[nodiscard]] bool save_chapter(LiveBattle& battle, const char* path);
-
 /// Writes a running skirmish or chapter without opening the pause menu.
 /// @param battle match that has finished at least its setup
 /// @param path UTF-8 file selected in the saved game chooser

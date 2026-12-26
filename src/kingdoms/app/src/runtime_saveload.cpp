@@ -380,13 +380,6 @@ std::optional<ChapterLocation> prepare_chapter_resume(
     return chapter;
 }
 
-bool save_chapter(LiveBattle& battle, const char* path) {
-    auto& state = *battle.state;
-    if (!state.chapter || !state.pause_menu)
-        return false;
-    return write_battle_save(state, path);
-}
-
 bool save_match(LiveBattle& battle, const char* path) {
     if (!battle.state)
         return false;
