@@ -2291,6 +2291,10 @@ void Runtime::close_match_panel() {
     while (!match_panels_below_.empty()) {
         const auto below = std::move(match_panels_below_.back());
         match_panels_below_.pop_back();
+        // A panel opened from the tab menu closes the bar with it. A silent
+        // player's window only interrupts the bar, so it comes back then.
+        if (below.file == oa::data::defs::gui_path("TABMENU.GUI") && !silent_player_shown())
+            continue;
         match_panels_keyboard_ = below.keyboard;
         if (reopen_match_panel(below.file))
             return;

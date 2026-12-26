@@ -3461,7 +3461,11 @@ prompts, Settings › Updates and the headers name one state with one size.
   `ui/hud/team_panels.hpp` and `share_panel.hpp`; what they tell the other
   players' machines goes through the extension's `TeamPanelHost`.
   Only over the tab menu itself does Tab close it; over the windows and the
-  in-game menu it opens, Tab moves the frame. The removal question takes no
+  in-game menu it opens, Tab moves the frame. Closing Allies, Share, Control
+  or Options Menu closes the bar too. F2 then opens the game menu. With the
+  bar still open, F2 dismisses it. `native-net-host-surrender` plays two
+  games over loopback and checks the guest wins when the host surrenders
+  after changing an alliance. The removal question takes no
   Escape. SHARE.GUI opened by 'h' over the running match takes Escape or
   the pad's B as Cancel. Its buttons still take their letters and the pointer,
   but Tab, Enter and Space do nothing (`match_panels_keyboard_`). A press on SHARE.GUI's

@@ -519,6 +519,12 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${OA_GAME_DIR}")
       --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
       --scratch-root "${oa_netgame_checks}")
     set_tests_properties(native-net-options PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+    # The host opens Allies from the Tab menu, then surrenders through F2.
+    add_test(NAME native-net-host-surrender COMMAND ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_host_surrender.py"
+      --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+      --scratch-root "${oa_netgame_checks}")
+    set_tests_properties(native-net-host-surrender PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
     # A joiner over loopback is announced. The host speaks with the
     # screen-reader preference on, and the joiner's arrival is an announce
     # note. Nothing on the wire changes.

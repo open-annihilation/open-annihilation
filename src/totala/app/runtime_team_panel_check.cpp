@@ -1173,19 +1173,21 @@ void Runtime::check_team_panels() {
             "ARMOPT.GUI opened from the tab menu does not cover the side column's panel"
         );
         key(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
-        // The menu gives way to the tab menu it opened over, as it was, and
-        // Enter there closes that and opens the chat line, as in 3.1c.
-        const auto back_on_tab_menu = [&](const std::string& closed) {
-            require(
-                team_panel_open() && match_paused_ && match_panels_keyboard_ &&
-                    match_hud_panel_ == oa::data::defs::gui_path("TABMENU.GUI"),
-                "the tab menu did not come back after " + closed + " closed"
-            );
-        };
-        back_on_tab_menu("ARMOPT.GUI");
         require(
-            differing_from(tab_menu, tab_root, false) == 0,
-            "the tab menu came back changed from under ARMOPT.GUI"
+            !team_panel_open() && !match_paused_,
+            "Escape did not close ARMOPT.GUI opened from the tab menu"
+        );
+        // A silent player's window interrupts the tab menu. It comes back
+        // unchanged when the player returns, and Enter opens the chat line.
+        key(SDLK_TAB, SDL_SCANCODE_TAB);
+        show_silent_player(computer, 90);
+        require(silent_player_shown(), "the silent player's window did not open");
+        close_silent_player();
+        require(
+            team_panel_open() && match_paused_ && match_panels_keyboard_ &&
+                match_hud_panel_ == oa::data::defs::gui_path("TABMENU.GUI") &&
+                differing_from(tab_menu, tab_root, false) == 0,
+            "the tab menu did not come back unchanged after the player returned"
         );
         std::vector<std::string> heard;
         heard_interface_sounds_ = &heard;
@@ -1424,9 +1426,7 @@ void Runtime::check_team_panels() {
             "the alliance was not said in chat"
         );
         click("OK");
-        back_on_tab_menu("ALLIES.GUI");
-        key(SDLK_TAB, SDL_SCANCODE_TAB);
-        require(!team_panel_open() && !match_paused_, "Tab did not close the tab menu");
+        require(!team_panel_open() && !match_paused_, "OK did not close ALLIES.GUI");
 
         // CONTROL.GUI shows for the host; WATCHING and a removal tell the others.
         my_info->role = static_cast<uint8_t>(my_info->role | kHostRole);
@@ -1516,9 +1516,7 @@ void Runtime::check_team_panels() {
             "CONTROL.GUI came back from the removal question over other panels"
         );
         click("OK");
-        back_on_tab_menu("CONTROL.GUI");
-        key(SDLK_TAB, SDL_SCANCODE_TAB);
-        require(!team_panel_open() && !match_paused_, "Tab did not close the tab menu");
+        require(!team_panel_open() && !match_paused_, "OK did not close CONTROL.GUI");
         const auto removed = "remove " + std::to_string(computer) + " 1";
         require(
             told.log == std::vector<std::string>{"setup", removed, "game"},
@@ -1845,8 +1843,7 @@ void Runtime::check_team_panel_windows(uint8_t other) {
             rule(shown(gui), std::string("Tab closed ") + gui);
             rule(focus() != before, std::string("Tab did not move the frame of ") + gui);
             escape();
-            tab();
-            rule(!match_paused_, std::string("Tab did not close the tab menu after ") + gui);
+            rule(!match_paused_, std::string("Escape left a menu open after ") + gui);
         });
 
     // The removal question takes no Escape, Tab moves its frame, and the

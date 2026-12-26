@@ -6790,9 +6790,9 @@ class Runtime final : public menu::Host,
     /// finished.
     void show_match_pause_menu();
 
-    /// Closes the in-game menu or team panel on screen: the menu or panel it
-    /// opened over comes back, as 3.1c's does, and with none the match
-    /// resumes (resume_match_pause). Nothing once the match is finished.
+    /// Closes the current panel and the tab menu that opened it. A silent
+    /// player's window restores the panel it interrupted, even the tab menu.
+    /// With no panel left the match resumes. Does nothing after the match.
     void close_match_panel();
 
     /// Opens again a panel that lay under the one that closed.
@@ -7498,8 +7498,7 @@ class Runtime final : public menu::Host,
     /// and gives on OK (ui::hud::share_panel_click); ALLIES.GUI and CONTROL.GUI
     /// follow ui::hud::allies_panel_click and control_panel_click, and the
     /// alliance line is said in chat through the chat formatter; the removal
-    /// question removes on CHOICE1. A panel that closes gives way to the one
-    /// it opened over (close_match_panel).
+    /// question removes on CHOICE1 and returns to CONTROL.GUI.
     ///
     /// @param name control name in the loaded panel
     void click_team_panel(std::string_view name);
