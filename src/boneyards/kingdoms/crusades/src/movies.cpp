@@ -41,6 +41,7 @@ constexpr std::string_view kViewerScreen = "bymovieviewerdialogue";
 constexpr int32_t kViewerMapWidth = 367;
 constexpr int32_t kViewerMapHeight = 240;
 constexpr int32_t kViewerPageFrames = 3;
+constexpr int32_t kDownloadHeight = 22;
 constexpr int32_t kTurnMapWidth = 492;
 constexpr int32_t kTurnMapHeight = 319;
 
@@ -1297,11 +1298,13 @@ struct MovieDialogues::State {
         if (playback.frame_count() > 0)
             return;
         if (auto* track = parts::find(panel, "MovieSlider")) {
-            track->maximum = 0;
-            track->value = 0;
             const auto index = static_cast<std::size_t>(track - panel.children.data());
             if (auto items = parts::slider_at(panel, index); !items.empty()) {
                 parts::ScrollBar bar(items);
+                // Place the thumb while the panel still has its initial range.
+                if (bar.slider.maximum > 0)
+                    ops::slider_set_index(&bar.slider, 0, bar.access());
+                track->maximum = 0;
                 ops::slider_state(&bar.slider.window, face(first_file_in), bar.access());
                 bar.display();
             }
@@ -1355,7 +1358,6 @@ struct MovieDialogues::State {
         if (first) {
             playback.load(script);
             first_file_in = true;
-            repaint_replay();
             playback.play();
         } else {
             playback.extend(script);
@@ -1364,14 +1366,41 @@ struct MovieDialogues::State {
         panel_dirty = true;
         if (read.more)
             start_download(next_file + 1);
+        if (first)
+            repaint_replay();
+        else if (pending_url.empty())
+            replay_pictures();
     }
 
+    /// Shades the caption and its background together while a file is on the way.
     void replay_pictures() {
         pictures.clear();
         const std::span<const uint16_t> map = viewer_map.samples();
-        if (map.empty())
+        if (!map.empty())
+            cut_pieces(map, viewer_map.width(), viewer_map.height(), false);
+        if (pending_url.empty())
             return;
-        cut_pieces(map, viewer_map.width(), viewer_map.height(), false);
+        // The right edge is one column beyond the map. It ends above the bottom edge.
+        constexpr int32_t width = kViewerMapWidth + 1;
+        static const Layer band = [] {
+            constexpr uint16_t edge = 0xb148, black = 0x8000;
+            constexpr uint8_t opaque = 255, shade = 128;
+            Layer line;
+            line.samples.reserve(width * kDownloadHeight);
+            line.alpha.reserve(width * kDownloadHeight);
+            for (int y = 0; y < kDownloadHeight; ++y) {
+                for (int x = 0; x < width; ++x) {
+                    const bool rim = x == 0 || x == width - 1 || y == 0 || y == kDownloadHeight - 1;
+                    line.samples.push_back(rim ? edge : black);
+                    line.alpha.push_back(rim ? opaque : shade);
+                }
+            }
+            line.samples.back() = kClear;
+            return line;
+        }();
+        pictures.push_back(
+            {"Message", width, kDownloadHeight, band.samples, -1, 0, band.alpha, false}
+        );
     }
 
     /// Cuts a small map into the panel's four pieces, each its own picture.
@@ -1754,6 +1783,7 @@ void MovieDialogues::on_file_arrived(const char* url, const char* path, int32_t 
     std::vector<uint8_t> bytes;
     if (status == kFetchFailed || path == nullptr || !read_file(path, &bytes)) {
         state.download_failed();
+        state.replay_pictures();
         return;
     }
     state.take_file(bytes);
@@ -1818,6 +1848,10 @@ void MovieDialogues::opened(Widget& panel, const oa::AssetStore&) {
     state.pieces = map_pieces(panel);
     state.panel_box = MovieLabel{panel.x, panel.y, panel.width, panel.height};
     if (state.mode == State::Mode::replay) {
+        if (auto* message = parts::find(panel, "Message")) {
+            message->height = kDownloadHeight;
+            message->font.name.text = "B_Times New Roman (100).gaf";
+        }
         if (Widget* slider = parts::find(panel, "MovieSlider"))
             slider->step = kViewerPageFrames;
         if (!state.from_end_of_war)

@@ -760,6 +760,9 @@ void check_history(Yard& yard) {
         OA_CHECK(yard.at(button).state == 0);
     OA_CHECK(yard.at("Cancel").width == 0);
     OA_CHECK(yard.at("MovieSlider").width == 160 && !yard.at("sbutton").frames.empty());
+    OA_CHECK(yard.at("Message").font.name.text == "B_Times New Roman (100).gaf");
+    OA_CHECK(yard.at("Message").height == 22);
+    OA_CHECK(yard.at("sbutton").x == 328 && yard.at("sbutton").y == 374);
     yard.click("incbutton");
     yard.click(Point{404, 384});
     OA_CHECK(position() == 0 && yard.at("MovieSlider").value == 0);

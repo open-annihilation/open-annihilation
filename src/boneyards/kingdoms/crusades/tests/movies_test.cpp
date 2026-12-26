@@ -2566,7 +2566,15 @@ void check_replay(const oa::AssetStore& files) {
     control(panel, "Message").texts.clear();
     dialogues.opened(panel, files);
     OA_CHECK(caption(panel, "Message") == "Downloading Darien0...");
-    OA_CHECK(dialogues.pictures().empty());
+    const auto* bar = picture_at(dialogues, "Message");
+    const bool complete = bar && bar->width == 368 && bar->height == 22 &&
+                          bar->samples.size() == 368 * 22 && bar->alpha.size() == 368 * 22;
+    OA_CHECK(complete);
+    if (complete) {
+        OA_CHECK(!bar->under && bar->x == -1 && bar->y == 0);
+        OA_CHECK(sample_of(*bar, 0, 0) == 0xb148 && alpha_of(*bar, 0, 0) == 255);
+        OA_CHECK(sample_of(*bar, 1, 1) == 0x8000 && alpha_of(*bar, 1, 1) == 128);
+    }
     const auto first = write_arrival(folder, "first.frd", "10 CHT\n12 101 H 0\n12 102 T 0\n");
     dialogues.on_file_arrived("70.frd", first.string().c_str(), 0);
     OA_CHECK((fake.urls == std::vector<std::string>{"70.frd", "71.frd"}));
@@ -2575,10 +2583,12 @@ void check_replay(const oa::AssetStore& files) {
     OA_CHECK(fake.urls.size() == 2);
     OA_CHECK(dialogues.refresh(panel, files));
     OA_CHECK(caption(panel, "Message") == "Downloading Darien1...");
+    OA_CHECK(picture_at(dialogues, "Message") != nullptr);
     dialogues.on_file_arrived("71.frd", "", oa::boneyards::kFetchFailed);
     OA_CHECK(dialogues.take_notice().text == kMovieDownloadFailed);
     OA_CHECK(dialogues.refresh(panel, files));
     OA_CHECK(caption(panel, "Message") == kMovieDownloadFailed);
+    OA_CHECK(picture_at(dialogues, "Message") == nullptr);
     // The viewer's map is 367 by 240, cut into the panel's four pieces.
     OA_CHECK(dialogues.pictures().size() == 4);
     const shown::DialoguePicture* second = picture_at(dialogues, "LargeMap1");
@@ -2646,7 +2656,8 @@ void check_replay(const oa::AssetStore& files) {
         control(flat_panel, "LargeMap3").height = 0;
         flat.opened(flat_panel, files);
         flat.on_file_arrived(fake.urls.back().c_str(), first.string().c_str(), 0);
-        OA_CHECK(flat.pictures().size() == 3);
+        OA_CHECK(flat.pictures().size() == 4);
+        OA_CHECK(picture_at(flat, "Message") != nullptr);
         OA_CHECK(picture_at(flat, "LargeMap3") == nullptr);
     }
 
