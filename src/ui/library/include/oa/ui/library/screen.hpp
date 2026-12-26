@@ -440,7 +440,9 @@ focused_field(const ScreenState& state, const kit::DisplayList& list) noexcept;
 /// press on a pane's scroll bar, the mouse's or a finger's, holds it: on the
 /// thumb it grabs the thumb at the row pressed, on the well the thumb's
 /// middle jumps to the pointer, and the thumb then follows the pointer until
-/// the release. A press outside an open drop-down closes it.
+/// the release. A press outside an open drop-down closes it. The later
+/// presses of a double click do nothing on a game's button, because the first
+/// one may have put Cancel where Install stood.
 ///
 /// @param[in,out] library the model
 /// @param[in,out] state the screen's state
@@ -450,6 +452,7 @@ focused_field(const ScreenState& state, const kit::DisplayList& list) noexcept;
 /// @param at the pointer, in the window's points; it may lie outside the window
 /// @param finger_reach how far a finger's press may lie from a control, in
 ///     points; 0 for a mouse
+/// @param clicks how many presses landed as one; 1 for a single click
 /// @return what the host is to do
 ScreenResult library_pointer(
     Library& library,
@@ -458,7 +461,8 @@ ScreenResult library_pointer(
     PointerKind kind,
     uint8_t button,
     kit::Point at,
-    int32_t finger_reach
+    int32_t finger_reach,
+    uint8_t clicks = 1
 );
 
 /// Takes a key, as the kit names it.

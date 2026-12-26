@@ -109,16 +109,28 @@ struct LibraryDemoDownload::State {
 #if defined(OA_LIBRARY_DEMO_FIXTURE)
         // "check" has the registry ask for the check that the player is a
         // person, in a run of either game, and "check-expires" has the first
-        // such check run out. "1" sends the file slowly.
+        // such check run out. "check-slowly" answers with its list after a
+        // while and then asks, too. "not-offered" lists other files than the
+        // published installers, after a while. "1" sends the file slowly.
         const auto fixture = platform::environment_value("OA_LIBRARY_DEMO_FIXTURE").value_or("");
-        const bool asks = fixture == "check" || fixture == "check-expires";
-        if (!local && (asks || (options.check_library && fixture == "1"))) {
+        const bool asks =
+            fixture == "check" || fixture == "check-slowly" || fixture == "check-expires";
+        const bool refuses = fixture == "not-offered";
+        if (!local && (asks || refuses || (options.check_library && fixture == "1"))) {
             example = std::make_unique<DemoSite>();
+            if (refuses) {
+                example->source.totala = demo_1997;
+                example->source.kingdoms = kingdoms_demo;
+            }
             local = &example->source;
         }
         if (example) {
             const Demo& chosen = slot == Slot::totala_demo ? example->ta : example->kingdoms;
-            if (asks) {
+            if (refuses) {
+                example->site.list_slowly();
+            } else if (asks) {
+                if (fixture == "check-slowly")
+                    example->site.list_slowly();
                 example->site.issue(chosen);
                 const bool first = !std::exchange(asked, true);
                 example->site.ask_for_check(

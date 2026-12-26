@@ -1829,6 +1829,8 @@ void games_are_the_first_section() {
         );
         OA_CHECK(click(library, state, list, actions[0], 12).game == lib::GameSlot::totala_demo);
         OA_CHECK(click(library, state, list, actions[2]).game == lib::GameSlot::kingdoms_demo);
+        // The second press of a double click finds Cancel where Install was.
+        const auto twice = centre_of(control(actions[2]));
         rows[3].installing = true;
         rows[3].percent = 37;
         list = lay_out();
@@ -1842,6 +1844,17 @@ void games_are_the_first_section() {
             click(library, state, list, "library.games.kingdoms-demo.cancel", 12).game ==
             lib::GameSlot::kingdoms_demo
         );
+        for (const int32_t reach : {0, 12}) {
+            OA_CHECK(kit::hit(list, twice) == id_of(list, "library.games.kingdoms-demo.cancel"));
+            for (const uint8_t clicks : {uint8_t{2}, uint8_t{3}, uint8_t{1}}) {
+                for (const auto kind : {lib::PointerKind::down, lib::PointerKind::up}) {
+                    const auto result =
+                        lib::library_pointer(library, state, list, kind, 1, twice, reach, clicks);
+                    const bool cancels = clicks == 1 && kind == lib::PointerKind::up;
+                    OA_CHECK(result.game.has_value() == cancels);
+                }
+            }
+        }
         rows[3].status = "Enter this code on the verification page.";
         rows[3].verification = "downloads.example.net/verify · HXQ7-4KP2";
         list = lay_out();

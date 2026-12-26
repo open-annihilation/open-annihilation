@@ -210,9 +210,11 @@ class Game:
     """The running game, whose output the check keeps; arguments are added to its command line.
 
     keeps_data is false for a game that takes no --data-dir. stored is more lines of
-    the preferences it starts with. profile=False starts without a preferences file."""
+    the preferences it starts with. profile=False starts without a preferences file.
+    variables is more of its environment."""
 
-    def __init__(self, native, game_dir, workdir, arguments=(), keeps_data=True, stored="", profile=True):
+    def __init__(self, native, game_dir, workdir, arguments=(), keeps_data=True, stored="", profile=True,
+                 variables=None):
         self.lines = []
         self._queue = queue.Queue()
         self.preferences = workdir / "automation.conf"
@@ -223,7 +225,7 @@ class Game:
         data_dir.mkdir(parents=True, exist_ok=True)
         self.file = workdir / "endpoint" / "automation.json"
         environment = dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy",
-                           SDL_RENDER_DRIVER="software")
+                           SDL_RENDER_DRIVER="software", **(variables or {}))
         command = [*RUNNER, str(native), "--game-dir", str(game_dir), "--skip-intro", "--mute",
                    *(["--preferences-file", str(self.preferences)] if profile else []),
                    "--fark", "--fark-file", str(self.file), *arguments]

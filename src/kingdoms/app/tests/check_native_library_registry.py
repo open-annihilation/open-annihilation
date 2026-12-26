@@ -26,7 +26,8 @@ which cannot play it, so no run names it and the Maps tab says why.
 A registry that asks for the check that the player is a person has it shown
 over the Library, for a package and for the Total Annihilation demo in Games.
 Cancel gives the package up. Once the registry has its answer the window goes
-and the download goes on, with nothing pressed.
+and the download goes on, with nothing pressed. A double click on the demo's
+Install is one press, and Cancel stops it.
 
 An unsigned registry on this machine offers its pack only while Enable
 Developer Mode is on in Kingdoms' own Settings.
@@ -271,7 +272,17 @@ def check_person(shelf, registry):
     shelf.player = Player(shelf.player.game, shelf.player.home / "demo", shelf.player.keep, "library demo",
                           '"open-annihilation.last-game" "kingdoms"')
     shelf.chosen = ()
-    shown = shelf.walk("demo", BOOKS, "library.tab.games", f"{DEMO}.install", WAITING)
+    opened = BOOKS, "library.tab.games"
+    install = shelf.walk("demo offered", *opened).press(f"{DEMO}.install")
+    # A double click is one press, though its second finds Cancel where Install
+    # was. Cancel pressed by itself stops the download.
+    twice = install, [dict(event, clicks=2) for event in install[1:]]
+    os.environ["OA_LIBRARY_DEMO_FIXTURE"] = "not-offered"
+    stopped = shelf.walk("demo stopped", *opened, *twice, f"{DEMO}.cancel")
+    require(stopped, offers(stopped, f"{DEMO}.install") and not offers(stopped, f"{DEMO}.cancel"),
+            "Cancel did not stop the demo")
+    os.environ["OA_LIBRARY_DEMO_FIXTURE"] = "check"
+    shown = shelf.walk("demo", *opened, *twice, WAITING)
     require(shown, SHOWN_CODE in shown.report, "the demo's check does not show")
     require(shown, not offers(shown, CANCEL_CHECK) and offers(shown, f"{DEMO}.play"),
             "the demo did not go on")

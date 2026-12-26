@@ -553,6 +553,8 @@ Core Prime there is one list, so the switch over it goes too.
     the Playing pill. An installed game offers Play, a missing full game
     Locate… and a missing demo Install. A download shows its progress
     and offers Cancel. Until it finishes, the other actions stay off.
+    A double click on a game's button counts as one press, so one on
+    Install does not land on Cancel.
     A match or a launch with a fixed game disables every action and
     explains why in the footer. A host that provides only Games sets
     `Inputs::games.only_section` to omit the other sections and refresh.

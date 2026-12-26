@@ -267,7 +267,7 @@ LayerAnswer LibraryScreen::pointer_with_clicks(
     uint8_t button,
     kit::Point at,
     int32_t finger_reach,
-    uint8_t /*clicks*/,
+    uint8_t clicks,
     uint16_t modifiers
 ) {
     if (host_ == nullptr)
@@ -286,7 +286,9 @@ LayerAnswer LibraryScreen::pointer_with_clicks(
                                     : library::ReplayPick::only;
     }
     return apply(
-        library::library_pointer(host_->model, host_->state, list_, moved, button, at, finger_reach)
+        library::library_pointer(
+            host_->model, host_->state, list_, moved, button, at, finger_reach, clicks
+        )
     );
 }
 

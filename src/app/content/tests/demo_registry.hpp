@@ -119,6 +119,7 @@ struct Registry {
     fixture::Server server;
     content::ServiceOptions options;
     content::DownloadsOptions downloads;
+    Bytes listed; ///< the catalogue's bytes
 
     /// Serves the catalogue, detached signature and unchanged files.
     Registry(const Demo& ta, const Demo& kingdoms) {
@@ -152,6 +153,7 @@ struct Registry {
             R"("expires":"2026-02-01T00:00:00Z","packages":[)" +
             ta.entry() + "," + kingdoms.entry() + "]}";
         const Bytes bytes(catalogue.begin(), catalogue.end());
+        listed = bytes;
         const auto signature =
             oa::data::catalogue::signature_file_text({key.id, signing::sign(secret, bytes)});
         secret.fill(0);
@@ -177,6 +179,15 @@ struct Registry {
         const auto body = R"({"download":"ridge-dl","expires":"2026-02-01T00:00:00Z","url":")" +
                           server.url(demo.path) + R"("})";
         server.handle("POST", "/api/v1/downloads", [body](const auto&) { return json(201, body); });
+    }
+
+    /// Holds the next catalogue back, so a player can press again before it comes.
+    void list_slowly() {
+        fixture::Reply reply;
+        reply.headers.push_back({"Content-Type", "application/json"});
+        reply.body = listed;
+        reply.head_delay_ms = 3000;
+        server.override_next("/v1/catalogue.json", std::move(reply));
     }
 
     /// Asks once for the check that the player is a person, and has its

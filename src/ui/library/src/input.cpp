@@ -1950,6 +1950,18 @@ account_question_text(Library& library, const ScreenState& state, std::string_vi
     return changed ? redrawn() : ScreenResult{};
 }
 
+/// Tells whether a control is a game's button on the Games tab: Play, Locate,
+/// Install or Cancel.
+///
+/// @param library the model
+/// @param id the control
+/// @return true for a game's button
+bool game_button(const Library& library, kit::ControlId id) noexcept {
+    const auto rows = static_cast<kit::ControlId>(library.inputs.games.rows.size());
+    return (id >= controls::first_game_action && id < controls::first_game_action + rows) ||
+           (id >= controls::first_game_cancel && id < controls::first_game_cancel + rows);
+}
+
 } // namespace
 
 void focus_tab_search(const Library& library, ScreenState& state) {
@@ -1990,7 +2002,8 @@ ScreenResult library_pointer(
     PointerKind kind,
     uint8_t button,
     kit::Point at,
-    int32_t finger_reach
+    int32_t finger_reach,
+    uint8_t clicks
 ) {
     kit::Interaction& interaction = state.interaction;
     // The chooser, USE's question, Export, sign-in and share cover the Library.
@@ -2105,15 +2118,19 @@ ScreenResult library_pointer(
         state.drag = {};
         state.tab_drag = {};
         state.bar_held = Pane::none;
+        const kit::ControlId under =
+            finger_reach > 0 ? kit::reach(list, at, finger_reach).control : kit::hit(list, at);
         if (state.menu != MenuKind::none) {
-            const kit::ControlId under =
-                finger_reach > 0 ? kit::reach(list, at, finger_reach).control : kit::hit(list, at);
             if (!menu_item_control(under) && under != field_of(state.menu)) {
                 // A press outside an open drop-down only closes it.
                 state.menu = MenuKind::none;
                 return redrawn();
             }
         }
+        // A double click on Install is one press: its second must not cancel
+        // the download the first began.
+        if (clicks >= 2 && game_button(library, under))
+            return {};
         for (const Pane pane : {Pane::maps, Pane::details, Pane::list, Pane::sections}) {
             const std::optional<kit::ScrollArea> area = bar_area(library, state, list, pane);
             if (!area || !kit::contains(area->well, at))

@@ -14,7 +14,8 @@ campaign setup and a battle room, a map is asked for in the map browser, and a
 mutator in the Library. Each time the window opens over that menu with the
 registry's code, and once the registry has its answer the window closes and
 the download goes on, with nothing pressed. The Library's demo, which has a
-download of its own, does the same with a registry inside the game. In the campaign the check comes
+download of its own, does the same with a registry inside the game, and says why
+when that registry does not offer it. In the campaign the check comes
 while Get mutators waits for the download, and opens over it. In the skirmish
 it runs out first, and Try again asks for another.
 
@@ -26,7 +27,6 @@ Every part has a game, a player and a registry of its own, and all run at once.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-import os
 from pathlib import Path
 import sys
 import tempfile
@@ -86,6 +86,14 @@ class Part:
         """Waits for a control and clicks it, on the screen shown unless one is named."""
         wait_control(self.client, name, lambda control: control.get("enabled", True))
         automation.click_control(self.client, name, screen or self.screen())
+
+    def double_click(self, name):
+        """Double-clicks a control: the second press lands in the same place, whatever stands there by then."""
+        x, y, width, height = wait_control(self.client, name)["rect"]
+        self.press(name)
+        again = [dict(event, clicks=2) for event in automation.click_events(x + width // 2, y + height // 2)[1:]]
+        answer = self.client.request("input", expect_screen=self.screen(), events=again)
+        require(answer.get("ok"), f"the second press on {name} was answered {answer}")
 
     def type(self, letters):
         """Types lower-case letters into the field that was clicked, a key and its text at a time."""
@@ -213,10 +221,13 @@ def library(part):
 
 
 def demo(part):
-    """A demo from the Library's Games, whose registry answers after two looks (demo_registry.hpp)."""
+    """A demo from the Library's Games, with a double click on Install.
+
+    The registry lists it after a while, and answers after two looks (demo_registry.hpp)."""
     part.press("oa.button")
     part.press("oa.library.tab.games")
-    part.press(f"{DEMO}.install")
+    part.double_click(f"{DEMO}.install")
+    wait_control(part.client, f"{DEMO}.cancel")
     wait_control(part.client, SHOWN_CODE, lambda control: control.get("text") == CODE)
     require(part.dialog() == "oa.challenge", "the check is not on top of the Library")
     wait_gone(part.client, SHOWN_CODE)
@@ -224,8 +235,21 @@ def demo(part):
     wait_control(part.client, f"{DEMO}.play")
 
 
+def demo_not_offered(part):
+    """A demo the registry does not list, with Install pressed twice before the registry answers."""
+    part.press("oa.button")
+    part.press("oa.library.tab.games")
+    part.press(f"{DEMO}.install")
+    part.press(f"{DEMO}.cancel")
+    wait_control(part.client, f"{DEMO}.install")
+    wait_control(part.client, f"{DEMO}.state",
+                 lambda control: control.get("text") == "The demo is unavailable.")
+
+
 PARTS = {part.__name__: part
-         for part in (skirmish, campaign, battle_room, map_browser, library, demo)}
+         for part in (skirmish, campaign, battle_room, map_browser, library, demo, demo_not_offered)}
+# A build with tests holds the demos' registry (OA_LIBRARY_DEMO_FIXTURE).
+DEMO_REGISTRY = {"demo": "check-slowly", "demo_not_offered": "not-offered"}
 
 
 def packages(folder):
@@ -262,7 +286,8 @@ def check(name, arguments, folder):
     # The battle room is hosted on any free port: other checks host beside this one.
     game = automation.Game(arguments.native, arguments.game_dir, folder,
                            ["--user-folder", str(user), "--resolution", arguments.resolution,
-                            "--dplay-port", "0"])
+                            "--dplay-port", "0"],
+                           variables={"OA_LIBRARY_DEMO_FIXTURE": DEMO_REGISTRY.get(name, "check")})
     client = None
     try:
         endpoint = game.endpoint()
@@ -275,7 +300,7 @@ def check(name, arguments, folder):
         PARTS[name](part)
         client.request("quit")
         game.wait_end()
-        print(f"{name}: the check opened over its menu and the download went on")
+        print(f"{name}: passed")
     except (automation.AutomationFailure, OSError, ValueError) as failure:
         game.stop()
         game.take_output()
@@ -294,8 +319,6 @@ def main():
     parser.add_argument("--tool", required=True, help="oa-tool, which packs and signs")
     parser.add_argument("--game-dir", required=True)
     parser.add_argument("--resolution", default="1280x960")
-    # A build with tests holds the demo's registry (OA_LIBRARY_DEMO_FIXTURE).
-    os.environ["OA_LIBRARY_DEMO_FIXTURE"] = "check"
     parser.add_argument("parts", nargs="*", help="the parts to run; all of them without one")
     arguments = parser.parse_args()
     names = arguments.parts or list(PARTS)

@@ -3372,10 +3372,12 @@ void Runtime::tick_library() {
         if (!replay_holding_choice)
             reopen_kept_library();
     }
-    // Keep a download moving while the Library is closed, too.
+    // A demo's row moves on while the Library shows, even once its Install was
+    // taken back, and a download goes on after the Library has closed.
     const auto& rows = host.model.inputs.games.rows;
     if (screen_ != Screen::match && screen_ != Screen::loading &&
-        std::any_of(rows.begin(), rows.end(), [](const auto& row) { return row.installing; })) {
+        (oa_layer().find(library_screen_name) != nullptr ||
+         std::any_of(rows.begin(), rows.end(), [](const auto& row) { return row.installing; }))) {
         auto games = oa::ui::game_switch::current_games();
         if (host.model.inputs.games != games) {
             host.model.inputs.games = std::move(games);
