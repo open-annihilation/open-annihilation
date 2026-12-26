@@ -2027,6 +2027,9 @@ void LibraryPlace::keep(const Library& model, const ScreenState& state) {
     list_scroll = state.list_scroll;
     details_open = model.details_open;
     details_page = state.details_page;
+    replay_filter = model.replays.filter;
+    replay_kind = model.replays.kind;
+    replay_sort = model.replays.sort;
 }
 
 void LibraryPlace::restore(Library& model, ScreenState& state) const {
@@ -2047,6 +2050,9 @@ void LibraryPlace::restore(Library& model, ScreenState& state) const {
         open_details(model);
         state.details_page = details_page;
     }
+    set_replay_filter(model, replay_filter);
+    set_replay_kind(model, replay_kind);
+    set_replay_sort(model, replay_sort);
 }
 
 void focus_tab_search(const Library& library, ScreenState& state) {

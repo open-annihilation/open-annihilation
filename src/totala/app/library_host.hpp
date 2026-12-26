@@ -327,10 +327,6 @@ inline constexpr uint32_t kept_library_wait_ms = 5000;
 /// What the Library showed when a switch of the mod from it ended a run.
 /// The next run opens it again with them.
 struct Runtime::LibraryReturn : oa::ui::library::LibraryPlace {
-    /// The Replays section's filter, kind and sort.
-    oa::ui::library::ReplayFilter replay_filter{oa::ui::library::ReplayFilter::this_month};
-    std::string replay_kind{}; ///< the kind shown; empty for every kind
-    oa::ui::library::ReplaySort replay_sort{oa::ui::library::ReplaySort::newest}; ///< the order
     /// The replay selected, by its path below Recordings, or a Core Prime
     /// replay's id; none for none.
     std::optional<std::string> replay{};

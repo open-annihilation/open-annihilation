@@ -191,6 +191,10 @@ struct LibraryPlace {
     int32_t list_scroll{};    ///< in points
     bool details_open{};
     bool details_page{}; ///< Compact showed the details on their own page
+    /// The Replays section's filter, kind and order.
+    ReplayFilter replay_filter{ReplayFilter::this_month};
+    std::string replay_kind{}; ///< empty for every kind
+    ReplaySort replay_sort{ReplaySort::newest};
 
     /// Keeps the tab, filters, search, selection and scroll for the next run.
     ///

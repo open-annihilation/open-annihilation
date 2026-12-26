@@ -3122,9 +3122,6 @@ void Runtime::keep_library_for_restart() {
     const LibraryHost& host = *library_;
     auto shown = std::make_shared<LibraryReturn>();
     shown->keep(host.model, host.state);
-    shown->replay_filter = host.model.replays.filter;
-    shown->replay_kind = host.model.replays.kind;
-    shown->replay_sort = host.model.replays.sort;
     shown->replay_source = host.model.replays.source;
     shown->core_filter = host.model.replays.core_filter;
     shown->core_planet = host.model.replays.planet;
@@ -3197,9 +3194,6 @@ void Runtime::reopen_kept_library() {
     shown.restore(host.model, host.state);
     // The Replays section comes back on the replay it showed, at the scroll
     // it had: a Library left for WATCH, or for a switch of the mod.
-    library::set_replay_filter(host.model, shown.replay_filter);
-    library::set_replay_kind(host.model, shown.replay_kind);
-    library::set_replay_sort(host.model, shown.replay_sort);
     library::set_replay_source(host.model, shown.replay_source);
     library::set_core_filter(host.model, shown.core_filter);
     if (!shown.core_planet.empty())

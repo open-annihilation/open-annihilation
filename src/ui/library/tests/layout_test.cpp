@@ -10280,7 +10280,28 @@ void a_phones_window_fills_its_room_with_controls_a_finger_can_touch() {
     }
 }
 
+/// A change of mod gives the next run the Replays section as the player left it.
+void the_replays_section_returns_after_a_switch() {
+    lib::Library left = screen_fixture::replay_library();
+    lib::set_replay_filter(left, lib::ReplayFilter::older);
+    lib::set_replay_kind(left, "campaign");
+    lib::set_replay_sort(left, lib::ReplaySort::longest);
+    lib::set_tab(left, lib::Tab::mods);
+    lib::LibraryPlace place;
+    place.keep(left, {});
+
+    lib::Library next = screen_fixture::replay_library();
+    lib::ScreenState state;
+    place.restore(next, state);
+    OA_CHECK(next.tab == lib::Tab::mods);
+    OA_CHECK(next.replays.filter == lib::ReplayFilter::older);
+    OA_CHECK(next.replays.kind == "campaign");
+    OA_CHECK(next.replays.sort == lib::ReplaySort::longest);
+    OA_CHECK(next.replays.visible.size() == 1);
+}
+
 int main() {
+    the_replays_section_returns_after_a_switch();
     package_controls_fit();
     section_focus_and_scroll();
     a_phones_window_fills_its_room_with_controls_a_finger_can_touch();
