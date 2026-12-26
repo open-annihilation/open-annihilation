@@ -41,6 +41,8 @@ inline constexpr std::string_view interface_words[] = {
     "There is not enough free space to copy the game into Open Annihilation. Free some space "
     "and start the game again.",
     "The Kingdoms folder already holds a game.",
+    "Open Annihilation, or another copy of it, is still changing its folder. Try again in a "
+    "moment.",
     "The incoming game folder is a link.",
     "The incoming game folder could not be cleared.",
     "This folder does not hold a Kingdoms installation.",

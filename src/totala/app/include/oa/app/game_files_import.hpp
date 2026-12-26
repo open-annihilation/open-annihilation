@@ -1062,8 +1062,8 @@ struct KingdomsCopiedFile {
 /// all there and the game accepts them. A copy that is stopped removes them. One that failed,
 /// or whose program ended, leaves them, and the next one goes on from the bytes already written
 /// that match its source. Anything else the Kingdoms folder holds, such as saved games, stays.
-/// A folder that already holds a playable Kingdoms is left as it is and the copy fails. The
-/// source is only read.
+/// A folder that already holds a playable Kingdoms is left as it is and the copy fails, and so
+/// does a copy while another one gathers its files there. The source is only read.
 ///
 /// @param source the open place
 /// @param request the player's folder, the progress and the stop flag; a place that holds an

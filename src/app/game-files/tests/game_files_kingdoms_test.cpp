@@ -789,6 +789,16 @@ void unfinished_copy(const fs::path& player) {
         OA_CHECK(held != nullptr);
         drop_unfinished_kingdoms_copy(player);
         OA_CHECK(fs::exists(staging / "data.hpi"));
+        // A second copy, stopped at its first bytes, leaves the first one's files.
+        write_bytes(player / "source" / "data.hpi", version_two);
+        Reports reports;
+        reports.stop.store(true);
+        std::vector<KingdomsCopiedFile> copied;
+        OA_CHECK(
+            copy_place(player / "source", player, reports, copied).status ==
+            oa::app::CopyStatus::failed
+        );
+        OA_CHECK(copied.empty() && fs::exists(staging / "data.hpi"));
     }
     drop_unfinished_kingdoms_copy(player);
     OA_CHECK(!fs::exists(staging) && !fs::exists(lock));

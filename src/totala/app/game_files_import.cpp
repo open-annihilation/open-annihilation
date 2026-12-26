@@ -1985,8 +1985,12 @@ CopyResult copy_kingdoms_to_player(
     if (passes_through_link(request.user_folder, staging))
         return fail("The incoming game folder is a link.");
     const IncomingHold hold(request.user_folder);
+    // Another copy of the game gathers its files there. Stopping this one must not remove them.
     if (!hold.taken())
-        return fail("the copy could not be stored");
+        return fail(
+            "Open Annihilation, or another copy of it, is still changing its folder. Try "
+            "again in a moment."
+        );
     const uint64_t staged = staged_bytes(staging);
     const uint64_t left = progress.bytes_total - std::min(progress.bytes_total, staged);
     const FreeSpace free = kingdoms_free_space(request, request.user_folder);
