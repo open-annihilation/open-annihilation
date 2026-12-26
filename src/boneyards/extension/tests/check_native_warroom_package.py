@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Enter Kingdoms against the local catalogue used by Total Annihilation's entry."""
+
+import argparse
+import os
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import zipfile
+
+import check_native_boneyards_entry as entry
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "kingdoms/app/tests"))
+from check_native_fark import Player, automation, connect, expect, listed  # noqa: E402
+
+
+class Handler(entry.CountingHandler):
+    """Hold a package for Cancel, without delaying the catalogue or update feed."""
+
+    release = threading.Event()
+    requested = threading.Event()
+
+    def do_GET(self):
+        if self.path.endswith(".oaexp"):
+            self.requested.set()
+            if not self.release.wait(60):
+                self.send_error(408)
+                return
+        super().do_GET()
+
+
+def publish(site, revision, case):
+    """Sign a real listing, optionally serving another game's manifest or damaged bytes."""
+    folder = site.work / f"{case}-{revision}"
+    folder.mkdir()
+    other = case in ("foreign", "mismatch")
+    game, key = ("totala", "boneyards") if other else ("kingdoms", "kingdoms-boneyards")
+    version = "2" if revision == 2 else "1"
+    entry.stage_expansion(None, folder, [], revision, game, key, version)
+    package = folder / "entry.oaexp"
+    with zipfile.ZipFile(package, "w") as archive:
+        archive.write(folder / "oaexp.yaml", "oaexp.yaml")
+        archive.writestr("Boneyards/version.txt", f"{version}\n")
+    if case == "mismatch":
+        game, key = "kingdoms", "kingdoms-boneyards"
+    digest = entry.publish_catalogue(
+        site.arguments.tool, site.serve_dir, site.key, site.passphrase, package, revision,
+        game=game, package_id=key, version=version)
+    if case == "damaged":
+        (site.serve_dir / "v1/p" / (digest + ".oaexp")).write_bytes(b"!" * package.stat().st_size)
+    return digest
+
+
+def visit(site, arguments, case):
+    """Press the War Room button, then inspect the actual login or failure prompt."""
+    work = site.work
+    (work / "endpoint/automation.json").unlink(missing_ok=True)
+    run = automation.Game(site.arguments.game, Path(os.environ["OA_KINGDOMS_GAME_DIR"]), work,
+                          arguments, profile=False)
+    client = None
+    try:
+        client = connect(run)
+        player = Player(client, run)
+        player.reach("mainmenu1", [])
+        player.press("PlayPlayer")
+        player.reach("selectgame")
+        player.press("Boneyards")
+        if case == "cancel":
+            button = "oa.expansion-fetch.cancel"
+            player.until("a cancellable fetch", lambda _: Handler.requested.is_set()
+                         and button in listed(client))
+            player.press(button)
+            player.until("connection list", lambda shown: shown["screen"] == "selectgame"
+                         and button not in listed(client))
+        elif case in ("damaged", "mismatch"):
+            body = "oa.prompt.body"
+            player.until("a failed package", lambda _: body in listed(client))
+            message = listed(client)[body]["text"]
+            if case == "mismatch" and "not one of the game's expansions" not in message:
+                raise automation.AutomationFailure(message)
+            if case == "damaged" and "catalogue promised" not in message:
+                raise automation.AutomationFailure(message)
+        else:
+            player.reach("byloginconsole")
+        client.send_raw(automation.encode({"id": client.next_id + 1, "op": "quit"}))
+        run.wait_end()
+        opened = any("War Room: session opened" in line for line in run.lines)
+        expect(case, opened, case not in ("cancel", "damaged", "mismatch"))
+        return "\n".join(run.lines)
+    except Exception:
+        run.take_output()
+        print("\n".join(run.lines[-30:]), file=sys.stderr)
+        raise
+    finally:
+        Handler.release.set()
+        if client:
+            client.close()
+        run.stop()
+
+
+def check(site):
+    work = site.work
+    prefs = work / "prefs.conf"
+    entry.write_preferences(prefs, False)
+    with prefs.open("a", encoding="utf-8") as out:
+        out.write('"open-annihilation.update-check" "when-asked"\n'
+                  '"open-annihilation.content-updates" "library"\n')
+    install = work / "update"
+    install.mkdir()
+    arguments = ["--game", "kingdoms", "--user-folder", str(work / "user"),
+                 "--preferences-file", str(prefs), *entry.feed_arguments(site, install)]
+    Handler.release.set()
+    publish(site, 1, "foreign")
+    visit(site, arguments, "foreign")
+    expect("only the other game listed", entry.fetched_count(), 0)
+    marker = site.folder / "Boneyards/version.txt"
+    kept = marker.with_name("player.txt")
+    for revision in (1, 2):
+        digest = publish(site, revision, "install")
+        for attempt in ("install", "again"):
+            output = visit(site, arguments, attempt)
+            expect("package fetches", entry.fetched_count(), revision)
+            expect("record", entry.recorded_package(site.folder), (digest, revision))
+            expect("installed bytes", marker.read_text(), f"{revision}\n")
+            source = f"War Room: using Boneyards version {revision} from {marker}"
+            expect("War Room version and folder", source in output, True)
+            expect("no mod or repair question", "OA screen expansion-mod" in output or
+                   "OA screen expansion-files" in output, False)
+            if revision == 1 and attempt == "install":
+                kept.write_bytes(entry.WAR_MAP)
+            expect("player file", kept.read_bytes(), entry.WAR_MAP)
+            print(revision, attempt, "passed", flush=True)
+    for revision, case in enumerate(("damaged", "mismatch", "cancel"), 3):
+        publish(site, revision, case)
+        Handler.requested.clear()
+        if case == "cancel":
+            Handler.release.clear()
+        visit(site, arguments, case)
+        expect(case, Handler.requested.is_set(), True)
+        expect("old record", entry.recorded_package(site.folder), (digest, 2))
+        expect("old file", marker.read_bytes(), b"2\n")
+        expect("other game", (work / "user/Expansions/totala").exists(), False)
+        print(case, "passed", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("game", type=Path)
+    parser.add_argument("tool", type=Path)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as work:
+        site = entry.Fixture(args, Path(work), game="kingdoms", handler=Handler)
+        try:
+            check(site)
+        finally:
+            site.close()
+
+
+if __name__ == "__main__":
+    main()

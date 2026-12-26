@@ -23,6 +23,7 @@
 #include "update_state.hpp"
 
 #include "oa/app/content/downloads.hpp"
+#include "oa/app/content/expansion.hpp"
 #include "oa/app/content/settings.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/update/build.hpp"
@@ -39,7 +40,6 @@
 #include "oa/ui/kit/components_more.hpp"
 #include "oa/ui/library/text.hpp"
 
-#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <exception>
@@ -62,12 +62,6 @@ using oa::ui::game_switch::EntryUpdate;
 
 /// How many polls a finished download may stay invisible before the entry stops.
 constexpr int k_entry_polls = 30;
-
-/// How long a check may stay unanswered before the entry records that and goes on.
-///
-/// A download that reports a new percent starts this wait again. The wait is
-/// what stops a feed, a catalogue refresh or a fetch from sitting forever.
-constexpr int64_t k_unanswered_ms = 30000;
 
 /// The sentence a missing catalogue uses, before its first letter is raised.
 constexpr std::string_view k_no_package = "the catalogue has no such package";
@@ -96,18 +90,7 @@ std::string_view shown_word(void* /*context*/, std::string_view english) {
     return oa::data::languages::interface_text(english);
 }
 
-/// The fields of a catalogue's package the entry reads.
-///
-/// They are copied out of the snapshot that lists them: the catalogue
-/// worker can publish a new snapshot at any time, which frees the old one's
-/// catalogues.
-struct ListedPackage {
-    std::string registry{};            ///< the registry that lists it
-    bool built_in{false};              ///< that registry is one the game ships with
-    std::string version{};             ///< the package's version text
-    int64_t release{0};                ///< the package's release
-    oa::base::sha256::Digest sha256{}; ///< the whole package file's SHA-256
-};
+using content::ListedPackage;
 
 /// The record's word for a copy, as the entry's decisions read it.
 ///
@@ -234,28 +217,6 @@ fs::path first_archive(const fs::path& folder) {
     return {};
 }
 
-/// The whole percent a download is showing, 0 to 100.
-///
-/// @param item the queued package
-/// @return the percent
-int download_percent(const content::DownloadView& item) {
-    switch (item.state) {
-    case content::DownloadState::verifying:
-    case content::DownloadState::handing_over:
-    case content::DownloadState::installing:
-    case content::DownloadState::done:
-        return 100;
-    default:
-        break;
-    }
-    if (item.target.size == 0 || item.done == 0)
-        return 0;
-    const uint64_t percent = item.done * 100 / item.target.size;
-    if (percent > 100)
-        return 100;
-    return static_cast<int>(percent);
-}
-
 /// What a snapshot says for the decisions in expansion_entry.hpp.
 ///
 /// @param answered the snapshot
@@ -277,11 +238,7 @@ FeedAnswer feed_answer(const update::CheckSnapshot& answered) noexcept {
 } // namespace
 
 bool UpdateFlow::entry_timed_out(int64_t& began) {
-    const auto elapsed = std::chrono::steady_clock::now().time_since_epoch();
-    const int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
-    if (began == 0)
-        began = now;
-    return now - began >= k_unanswered_ms;
+    return content::entry_timed_out(began);
 }
 
 EntryUpdate UpdateFlow::entry_answer(const update::CheckSnapshot& answered, bool quiet) {
@@ -700,16 +657,6 @@ struct EntryDriver {
         runtime.request_soft_restart();
     }
 
-    /// The folder an installed expansion is mounted from.
-    ///
-    /// @param bundle the expansion
-    /// @return `Expansions/<game>/<id>` under the player's folder
-    fs::path expansion_folder(const oa::data::content_bundles::Bundle& bundle) const {
-        return runtime.user_folder() /
-               std::string(oa::data::content_bundles::managed_expansions_folder) /
-               std::string(bundle.extends[0]) / std::string(bundle.id);
-    }
-
     /// Reports whether that folder holds an archive.
     ///
     /// @param folder the expansion's folder
@@ -823,7 +770,7 @@ struct EntryDriver {
         const fs::path user = runtime.user_folder();
         const bool recorded = holds_id(registry_content_bundles(user), state().ask.key) ||
                               holds_id(copied_content_bundles(user), state().ask.key);
-        const fs::path folder = expansion_folder(bundle);
+        const fs::path folder = content::expansion_folder(runtime.user_folder(), bundle);
         if (!recorded && !folder_has_archive(folder))
             return false;
         if (!mount_archives(folder)) {
@@ -836,51 +783,9 @@ struct EntryDriver {
         return turn_on(bundle);
     }
 
-    /// Reports whether any catalogue is still being fetched.
-    ///
-    /// @return true while a refresh is queued or running
-    bool refreshing() const {
-        const std::shared_ptr<const content::Snapshot> snapshot =
-            runtime.content_service().snapshot();
-        if (!snapshot)
-            return false;
-        for (const content::RegistryView& row : snapshot->registries) {
-            if (row.refreshing)
-                return true;
-        }
-        return false;
-    }
-
-    /// Asks the catalogues once more, as Check now does: the package a
-    /// catalogue listed earlier may no longer be its current one.
-    ///
-    /// Every entry asks every registry, a quiet one too, so a machine nobody
-    /// watches takes a newly published package on its own. One of the
-    /// game's own checks asks only the registries the player added
-    /// (registry_reached): a check never contacts a built-in registry.
-    void ask_catalogues() const {
-        const bool own_check = state().ask.own_check;
-        if (!own_check) {
-            runtime.content_service().refresh(content::RefreshReason::check_now);
-            return;
-        }
-        const std::shared_ptr<const content::Snapshot> snapshot =
-            runtime.content_service().snapshot();
-        if (!snapshot)
-            return;
-        for (const content::RegistryView& row : snapshot->registries) {
-            const bool built_in = row.registry.origin != oa::data::registry::Origin::added;
-            if (!registry_reached(built_in, own_check) || !row.registry.enabled)
-                continue;
-            runtime.content_service().refresh(
-                content::RefreshReason::check_now, row.registry.descriptor.id
-            );
-        }
-    }
-
     /// Waits for the catalogues' answer about the package.
     ///
-    /// Each entry asks once (ask_catalogues) and waits while a catalogue is
+    /// Each entry asks once and waits while a catalogue is
     /// fetching, up to the unanswered wait. A catalogue that cannot be
     /// asked, or that fails, leaves what it listed.
     ///
@@ -891,9 +796,9 @@ struct EntryDriver {
         if (!current.refresh_asked) {
             current.refresh_asked = true;
             clear_wait();
-            ask_catalogues();
+            content::refresh_expansions(runtime.content_service(), current.ask.own_check);
         }
-        if (refreshing()) {
+        if (content::refreshing_expansions(runtime.content_service())) {
             current.phase = Runtime::EntryState::Phase::fetch_wait;
             if (!timed_out())
                 return false;
@@ -950,43 +855,25 @@ struct EntryDriver {
     /// @param bundle the expansion
     void watch(const oa::data::content_bundles::Bundle& bundle) const {
         Runtime::EntryState& current = state();
-        const std::vector<content::DownloadView> items = runtime.content_downloads().view();
-        const content::DownloadView* found = nullptr;
-        for (const content::DownloadView& item : items) {
-            if (item.item == current.download_id) {
-                found = &item;
-                break;
-            }
-        }
-        if (found == nullptr) {
+        const auto progress =
+            content::watch_expansion(runtime.content_downloads(), current.download_id);
+        if (!progress) {
             if (++current.polls >= k_entry_polls)
                 fail(std::string(k_not_installed));
             return;
         }
-        if (found->state == content::DownloadState::challenge) {
-            runtime.content_downloads().cancel(found->item);
-            content::DownloadView forced = *found;
-            forced.failure = content::DownloadFailure::server_check;
-            forced.detail.clear();
-            fail(content::failure_message(forced, &oa::data::languages::interface_text));
+        if (!progress->failure.empty()) {
+            fail(progress->failure);
             return;
         }
-        if (found->state == content::DownloadState::failed ||
-            found->state == content::DownloadState::cancelled) {
-            content::DownloadView forced = *found;
-            if (forced.failure == content::DownloadFailure::none)
-                forced.failure = content::DownloadFailure::install_failed;
-            fail(content::failure_message(forced, &oa::data::languages::interface_text));
-            return;
-        }
-        if (found->state == content::DownloadState::done) {
+        if (progress->installed) {
             if (claim(bundle) || current.phase == Runtime::EntryState::Phase::failed)
                 return;
             if (++current.polls >= k_entry_polls)
                 fail(std::string(k_not_installed));
             return;
         }
-        const int percent = download_percent(*found);
+        const int percent = progress->percent;
         if (percent != current.extension_percent)
             clear_wait();
         if (timed_out()) {
@@ -1021,28 +908,10 @@ struct EntryDriver {
     ///
     /// @return the package, or nothing when none is listed
     std::optional<ListedPackage> package_listed() const {
-        const std::shared_ptr<const content::Snapshot> snapshot =
-            runtime.content_service().snapshot();
-        if (!snapshot)
-            return std::nullopt;
-        const Runtime::EntryState& current = state();
-        for (const content::Entry& row : snapshot->entries) {
-            if (row.package == nullptr || row.package->id != current.ask.key)
-                continue;
-            if (!current.ask.registry.empty() && row.registry != current.ask.registry)
-                continue;
-            if (!registry_reached(row.reviewed, current.ask.own_check))
-                continue;
-            ListedPackage listed;
-            listed.registry = row.registry;
-            listed.built_in = row.reviewed;
-            listed.version = row.package->version;
-            listed.release = row.package->release;
-            listed.sha256 = row.package->sha256;
-            state().registry_id = row.registry;
-            return listed;
-        }
-        return std::nullopt;
+        auto package = content::listed_expansion(runtime.content_service(), state().ask);
+        if (package)
+            state().registry_id = package->registry;
+        return package;
     }
 
     /// Compares the expansion's record with the catalogue's package, once.
@@ -1063,10 +932,8 @@ struct EntryDriver {
         current.package_checked = true;
         current.extension_version = package.version;
         current.extension_release = package.release;
-        const fs::path folder = expansion_folder(bundle);
-        const bundles::ContentRecord record = bundles::read_bundle_folder_record(folder, nullptr);
-        bundles::PackageCheck check =
-            bundles::check_installed_package(bundle, record, package.sha256);
+        const fs::path folder = content::expansion_folder(runtime.user_folder(), bundle);
+        auto check = content::compare_expansion(runtime.user_folder(), bundle, package);
         if (check == bundles::PackageCheck::current && !folder_has_archive(folder))
             check = bundles::PackageCheck::missing;
         current.package_check = check;

@@ -70,12 +70,17 @@ None. The table is fixed for the process. Pointers from `find_bundle`,
 
 - The ids are `totala`, `totala-demo`, `campaign`, `core-contingency`,
   `battle-tactics`, `music`, the developer's unit and tileset ids,
-  `boneyards`, `kingdoms`, `iron-plague` and `kingdoms-demo`.
+  `boneyards`, `kingdoms`, `iron-plague`, `kingdoms-demo` and `kingdoms-boneyards`.
   `oa-tool expansions` lists the expansion ids in table order.
 - Campaign, music, the tilesets and `boneyards` extend `totala` and need no
   expansion. Core Contingency and Battle Tactics need the campaign. The
-  developer's units need Core Contingency. The Iron Plague extends
-  `kingdoms` and needs no other expansion. Nothing extends `totala-demo` or `kingdoms-demo`.
+  developer's units need Core Contingency. The Iron Plague and `kingdoms-boneyards` extend
+  `kingdoms` and need no other expansion. Nothing extends `totala-demo` or `kingdoms-demo`.
+- The optional `kingdoms-boneyards` package is named The Boneyards. Its
+  catalogue entry lists `kingdoms` in both `supportedGames` and `extends`.
+  The console ships with the game, so the package holds just
+  `Boneyards/version.txt` with a version digit (1 or 2) and a line feed.
+  The package release and digest belong to the installation record.
 - A file's copy name, or a source name, plus its size, belongs to one file.
 - Results that list bundles follow the table's order.
 - The installer archive `totala3.hpi` and the sample `Example.ufo` are not

@@ -1513,7 +1513,7 @@ std::string package_json(
     json += "\",\"file\":\"/v1/p/";
     json += hash;
     json += '.';
-    json += kind;
+    json += kind == "expansion" ? "oaexp" : kind;
     json += '"';
     if (kind == "oamod")
         json += ",\"version\":\"1\",\"revision\":1";
@@ -1546,6 +1546,15 @@ std::string both_games_catalogue(std::string_view registry) {
     json += package_json("oamod", "demo", "Demo", "\"supportedGames\":[\"kingdoms-demo\"]");
     json += ',';
     json += package_json("oamod", "written", "Written", "\"supportedGames\":[\"totala\"]");
+    // Both advertise both games. Only the expansion's own base may count it.
+    const std::string games = R"("version":"1","supportedGames":["totala","kingdoms"],)";
+    json += ',';
+    json +=
+        package_json("expansion", "boneyards", "The Boneyards", games + R"("extends":["totala"])");
+    json += ',';
+    json += package_json(
+        "expansion", "kingdoms-boneyards", "The Boneyards", games + R"("extends":["kingdoms"])"
+    );
     json += "]}";
     return json;
 }
@@ -1606,8 +1615,8 @@ void test_lists_follow_the_game() {
     if (!annihilation || !kingdoms)
         return;
     expect_status(*annihilation, registry_id, content::RegistryStatus::fresh);
-    expect_listed(*annihilation, {"plain", "fr", "shared", "written"});
-    expect_listed(*kingdoms, {"aramon", "shared", "demo"});
+    expect_listed(*annihilation, {"plain", "fr", "shared", "written", "boneyards"});
+    expect_listed(*kingdoms, {"aramon", "shared", "demo", "kingdoms-boneyards"});
 
     const registry::RegistryKey trusted[]{key.key};
     catalogue::CheckRequest request;

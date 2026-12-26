@@ -187,9 +187,8 @@ refused_prompt(std::string_view file_name, const Problem& problem, bool change_f
 ///
 /// The manifest is still read against the built-in table, so the id, the
 /// name, extends and needs are that expansion's. `files` is the table the
-/// bytes are compared to. The game does not call this: install_oaexp passes
-/// the built-in bundle. A test passes its own table, whose bytes the built-in
-/// table does not know, and install_oaexp refuses that package.
+/// bytes are compared to. A catalogue install passes the built-in bundle
+/// named by the listing so another expansion cannot take its place.
 ///
 /// @param package the .oaexp file
 /// @param user_folder the player's folder

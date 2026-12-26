@@ -11,14 +11,14 @@
 add_library(oa-app-content src/service.cpp src/worker.cpp src/refresh.cpp src/cache.cpp
   src/updates.cpp src/registries_edit.cpp src/settings.cpp src/download_api.cpp
   src/download.cpp src/demo_download.cpp src/library.cpp src/library_packages.cpp src/mod_checks.cpp src/pictures.cpp
-  src/session.cpp src/offers.cpp src/language_cards.cpp)
+  src/session.cpp src/expansion.cpp src/offers.cpp src/language_cards.cpp)
 add_library(oa::app::content ALIAS oa-app-content)
 target_include_directories(oa-app-content PUBLIC include)
 target_include_directories(oa-app-content PRIVATE src)
 target_compile_features(oa-app-content PUBLIC cxx_std_20)
 # pictures.hpp hands over the badge oa-app-mod-profile decodes (read_mod_badge).
 target_link_libraries(oa-app-content
-  PUBLIC oa-data-registry oa-data-catalogue oa-netgame-http oa-formats-url oa-options
+  PUBLIC oa-app-shell-includes oa-data-registry oa-data-catalogue oa-netgame-http oa-formats-url oa-options
     oa-app-package-install oa-platform-preferences oa-ui-engine-settings oa-app-mod-profile
     oa-app-game-directory oa-ui-game-files oa-ui-library oa-ui-first-run
     oa-data-mutators oa-data-mutator-library oa-data-brain-library oa-data-key-library oa-ui-key-bindings

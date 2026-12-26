@@ -26,9 +26,18 @@ On leaving, **Switch on** restarts with that mod and **Not now** leaves it
 off. Either answer clears the reminder. A mod specified at launch requires
 starting again without the mod option.
 
-Kingdoms uses the console in its game files while the catalogue has no
-separate package for it. The update console lists the game's archives as
-the bar fills, then gives way to login. Headless and unattended runs,
+The last check asks the catalogues for the War Room's own package, id
+`kingdoms-boneyards`. With none listed the entry goes on, as the console is
+part of the game. A listed one is downloaded and installed once, under
+`Expansions/kingdoms/kingdoms-boneyards/`, and again when the catalogue
+lists another. Files the game wrote there are kept. A download that fails
+or is cancelled leaves the player at the connection list and the installed
+copy as it was. A registry that needs an install ID asks first. Total
+Annihilation's package is a different one, and neither game downloads the
+other's. Settings › Game Content does not list the War Room's package.
+
+The update console lists the game's archives as the bar fills, then gives
+way to login. Headless and unattended runs,
 game checks and Boneyards recordings skip the questions and leave the
 player's settings and pending visit alone.
 

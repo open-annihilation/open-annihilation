@@ -1523,7 +1523,10 @@ void read_installed_content(
         for (const std::string& id : copied_content_bundles(options.game_dir)) {
             const oa::data::content_bundles::Bundle* bundle =
                 oa::data::content_bundles::find_bundle(id);
-            if (bundle == nullptr || bundle->kind != oa::data::content_bundles::Kind::expansion)
+            if (bundle == nullptr || bundle->kind != oa::data::content_bundles::Kind::expansion ||
+                !oa::data::content_bundles::bundle_of_game(
+                    *bundle, oa::platform::total_annihilation().id, false
+                ))
                 continue;
             CatalogueNamed row;
             row.id = id;

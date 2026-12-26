@@ -5,6 +5,13 @@ the catalogue cached for each one. A worker thread fetches a catalogue and
 its signature, checks them, and tries the next mirror when a source cannot
 be used. The main thread reads an immutable snapshot. The service runs without a window.
 
+Both games use `oa/app/content/expansion.hpp` to refresh the catalogues,
+compare the offered package with the installed record and follow the
+Library download through installation. An expansion must extend the game
+being played and its manifest must match the id in the catalogue.
+Kingdoms can enter the War Room with its own console when no package is
+listed. The session reads a complete package as it opens.
+
 Game files and the desktop setup use `DemoDownload` to offer a demo from
 the built-in Core Prime catalogue. A request uses the registry's install ID
 and a download key. Turning the ID off leaves only local choices. The

@@ -71,7 +71,7 @@ bool same_ids(std::span<const std::string_view> got, std::initializer_list<const
 
 void test_find_bundle() {
     const std::span<const Bundle> table = bundles();
-    OA_CHECK(table.size() == 12);
+    OA_CHECK(table.size() == 13);
     OA_CHECK(table[0].id == "totala");
     OA_CHECK(table[0].english_name == "Total Annihilation 3.1c");
     OA_CHECK(table[0].kind == Kind::base_game);
@@ -103,6 +103,13 @@ void test_find_bundle() {
     OA_CHECK(plague->english_name == "Iron Plague");
     OA_CHECK(plague->extends.size() == 1 && plague->extends[0] == "kingdoms");
     OA_CHECK(plague->files.size() == 4);
+    const Bundle* war_room = find_bundle("kingdoms-boneyards");
+    OA_CHECK(war_room != nullptr && war_room->kind == Kind::expansion);
+    if (war_room) {
+        OA_CHECK(war_room->extends.size() == 1 && war_room->extends.front() == "kingdoms");
+        OA_CHECK(war_room->files.size() == 1);
+        OA_CHECK(war_room->files.front().copy_name == "Boneyards/version.txt");
+    }
     const Bundle* kingdoms_demo = find_bundle("kingdoms-demo");
     OA_CHECK(kingdoms_demo != nullptr && kingdoms_demo->kind == Kind::base_game);
     OA_CHECK(kingdoms_demo->english_name == "Total Annihilation: Kingdoms demo");
@@ -157,7 +164,7 @@ void test_closures() {
     OA_CHECK(same_ids(removal_closure(plague_id), {"iron-plague"}));
     const std::string_view kingdoms_id[]{"kingdoms"};
     const auto kingdoms_off = removal_closure(kingdoms_id);
-    OA_CHECK(same_ids(kingdoms_off, {"kingdoms", "iron-plague"}));
+    OA_CHECK(same_ids(kingdoms_off, {"kingdoms", "iron-plague", "kingdoms-boneyards"}));
     for (const std::string_view id : totala_off) {
         OA_CHECK(id != "kingdoms");
         OA_CHECK(id != "iron-plague");

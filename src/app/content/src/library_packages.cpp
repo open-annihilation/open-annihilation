@@ -13,7 +13,9 @@
 // its own mod.
 #include "oa/app/content/library.hpp"
 
+#include "oa/app/content/expansion.hpp"
 #include "oa/app/game_directory.hpp"
+#include "oa/app/package_install/oaexp.hpp"
 
 #include "oa/app/package_install/inbox.hpp"
 #include "oa/data/input_actions/actions.hpp"
@@ -288,6 +290,16 @@ std::string install_one_package(
     std::string_view game,
     const fs::path& game_folder
 ) {
+    if (const auto* kind = install::kind_for_file(file);
+        kind && kind->name == "expansion" && origin.kind == install::OriginKind::catalogue) {
+        install::Problem problem;
+        const auto* identity =
+            game.empty() ? &oa::platform::total_annihilation() : oa::platform::find_game(game);
+        const auto base = identity ? identity->id : std::string_view{};
+        if (install_game_expansion(file, user_folder, base, origin, {}, nullptr, problem))
+            return {};
+        return problem_text(file, install::oaexp::refusal_text(problem), problem.lines);
+    }
     install::PackageOptions options{};
     options.game = game;
     options.refuse_to_ask = origin.kind == install::OriginKind::catalogue;

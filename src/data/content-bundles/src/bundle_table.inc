@@ -667,6 +667,17 @@ constexpr ContentFile k_files_boneyards[]{
 
 #include "kingdoms_files.inc"
 
+// Kingdoms supplies its own console. The package carries a version line
+// ("1" or "2" followed by LF), checked like every other expansion file.
+constexpr std::string_view k_version_names[]{"Boneyards/version.txt"};
+constexpr oa::base::sha256::Digest k_version_hashes[]{
+    oa::base::sha256::parse_hex("4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865").value(),
+    oa::base::sha256::parse_hex("53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3").value(),
+};
+constexpr ContentFile k_files_kingdoms_boneyards[]{
+    ContentFile{k_version_names[0], k_version_names, 2, k_version_hashes},
+};
+
 constexpr std::string_view k_extends_campaign[]{"totala"};
 constexpr std::string_view k_extends_core_contingency[]{"totala"};
 constexpr std::string_view k_needs_core_contingency[]{"campaign"};
@@ -677,7 +688,7 @@ constexpr std::string_view k_extends_developer_units[]{"totala"};
 constexpr std::string_view k_needs_developer_units[]{"core-contingency"};
 constexpr std::string_view k_extends_developer_tilesets[]{"totala"};
 constexpr std::string_view k_extends_boneyards[]{"totala"};
-constexpr std::string_view k_extends_iron_plague[]{oa::platform::kingdoms().id};
+constexpr std::string_view k_extends_kingdoms[]{oa::platform::kingdoms().id};
 
 constexpr Bundle k_bundles[]{
     Bundle{"totala", "Total Annihilation 3.1c", Kind::base_game, {}, {}, k_files_totala},
@@ -693,9 +704,11 @@ constexpr Bundle k_bundles[]{
     Bundle{oa::platform::kingdoms().id, oa::platform::kingdoms().name, Kind::base_game, {}, {},
            k_files_kingdoms},
     Bundle{oa::platform::kingdoms().expansions[0].id, oa::platform::kingdoms().expansions[0].name,
-           Kind::expansion, k_extends_iron_plague, {}, k_files_iron_plague},
+           Kind::expansion, k_extends_kingdoms, {}, k_files_iron_plague},
     Bundle{oa::platform::kingdoms().demo_bundle_id, oa::platform::kingdoms().demo_name,
            Kind::base_game, {}, {}, k_files_kingdoms_demo},
+    Bundle{"kingdoms-boneyards", "The Boneyards", Kind::expansion, k_extends_kingdoms, {},
+           k_files_kingdoms_boneyards},
 };
 constexpr size_t k_bundle_count = sizeof k_bundles / sizeof k_bundles[0];
 

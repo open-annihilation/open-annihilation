@@ -131,6 +131,9 @@ void a_bundle_the_game_plays_is_installed() {
         }
         // Total Annihilation's page answers for each game by itself.
         const auto every = managed_content(player, options);
+        // The War Room fetches its own package. Neither page has a copy of it to add.
+        OA_CHECK(said("kingdoms-boneyards", content) == "not listed");
+        OA_CHECK(said("kingdoms-boneyards", every) == "not listed");
         OA_CHECK(said(kingdoms, every) == "Installed · not checked");
         OA_CHECK(said("totala", every) == "Not added");
     }

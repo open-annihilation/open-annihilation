@@ -7,6 +7,7 @@
 #include "oa/boneyards/kingdoms_warroom.hpp"
 
 #include "boneyards_data.hpp"
+#include "oa/app/content/expansion.hpp"
 #include "oa/app/shell/web_address.hpp"
 #include "oa/base/game_loop.hpp"
 #include "oa/boneyards/kingdoms_launch.hpp"
@@ -225,6 +226,22 @@ bool WarRoomSession::open(std::string* error) {
     );
     if (!config_.player_folder.empty())
         rover_session_set_player_folder(config_.player_folder.c_str());
+
+    // The Library's shared folder can differ from the Kingdoms player folder.
+    // The session takes the new copy on this visit, before it opens any files.
+    namespace content = oa::app::content;
+    if (const auto* user = oa::ui::game_switch::current_request().files) {
+        const auto version = content::war_room_version(*user);
+        if (!version.empty()) {
+            const auto* bundle = oa::data::content_bundles::find_bundle(content::war_room_package);
+            const auto folder =
+                oa::platform::path_to_utf8(content::expansion_folder(*user, *bundle));
+            rover_session_set_expansion_folder(folder.c_str());
+            const std::string marker(bundle->files.front().copy_name);
+            std::cout << "War Room: using Boneyards version " << version << " from "
+                      << rover_session_placed_path(marker.c_str()) << '\n';
+        }
+    }
 
     if (!config_.replay_file.empty() && !install_replay(error))
         return false;

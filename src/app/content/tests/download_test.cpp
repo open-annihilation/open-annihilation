@@ -6,6 +6,7 @@
 #include "oa/app/content/download_api.hpp"
 
 #include "oa/app/content/downloads.hpp"
+#include "oa/app/content/expansion.hpp"
 #include "oa/app/content/service.hpp"
 #include "oa/app/content/settings.hpp"
 #include "oa/base/sha256.hpp"
@@ -1977,7 +1978,7 @@ void test_final_already_there() {
     OA_CHECK(session.handed.origins[0].reason == content::DownloadReason::repair);
 }
 
-void test_no_space() {
+void test_no_space(catalogue::Kind kind) {
     fixture::Server server;
     if (!listening(server))
         return;
@@ -1986,13 +1987,15 @@ void test_no_space() {
     fs::create_directories(content::downloads_folder(scratch.data()), error);
     content::DownloadTarget target;
     target.registry = "ridge";
-    target.key = "ridge";
-    target.name = "Ridge";
-    target.kind = catalogue::Kind::oamod;
+    const bool expansion = kind == catalogue::Kind::expansion;
+    target.key = expansion ? "kingdoms-boneyards" : "ridge";
+    target.name = expansion ? "The Boneyards" : "Ridge";
+    target.kind = kind;
     target.release = 1;
     target.size = std::numeric_limits<uint64_t>::max();
     target.mode = registry::DownloadMode::direct;
-    const auto file = url::parse_http_url(server.url("/v1/p/too-big.oamod"));
+    const auto file =
+        url::parse_http_url(server.url(expansion ? "/v1/p/too-big.oaexp" : "/v1/p/too-big.oamod"));
     OA_CHECK(file.has_value());
     if (!file)
         return;
@@ -2020,6 +2023,13 @@ void test_no_space() {
     OA_CHECK(view.has_value());
     if (view)
         OA_CHECK(view->failure == content::DownloadFailure::no_space);
+    if (expansion) {
+        const auto progress = content::watch_expansion(downloads, *id);
+        OA_CHECK(
+            progress && !progress->installed &&
+            progress->failure == "There is not enough free space"
+        );
+    }
     OA_CHECK(server.requests().empty());
 }
 
@@ -2286,7 +2296,8 @@ int main() {
     test_cancel_keeps_part();
     test_cancel_registry();
     test_final_already_there();
-    test_no_space();
+    test_no_space(catalogue::Kind::oamod);
+    test_no_space(catalogue::Kind::expansion);
     test_check_on_package();
     test_check_on_key_request();
     test_page_where_package_expected();

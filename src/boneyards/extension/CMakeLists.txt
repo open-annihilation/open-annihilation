@@ -95,6 +95,19 @@ if(BUILD_TESTING)
   endif()
 endif()
 
+if(BUILD_TESTING AND TARGET oa-game)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    oa_add_kingdoms_native_check(native-kingdoms-warroom-package
+      ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_warroom_package.py"
+      $<TARGET_FILE:oa-game> $<TARGET_FILE:oa-tool>)
+    if(TEST native-kingdoms-warroom-package)
+      set_tests_properties(native-kingdoms-warroom-package PROPERTIES TIMEOUT 240)
+    endif()
+  endif()
+endif()
+
 # The installs the checks run on: the 3.1c install OA_GAME_DIR names, and
 # the multiplayer install OA_LAUNCHER_GAME_DIR names, each only when set.
 # Each Boneyards check mounts the mod folder this build writes, so the new

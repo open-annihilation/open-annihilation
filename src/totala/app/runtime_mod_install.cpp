@@ -34,11 +34,11 @@
 #include "oa/app/game_directory.hpp"
 #include "package_paths.hpp"
 
+#include "oa/app/content/expansion.hpp"
 #include "oa/app/package_install.hpp"
 #include "oa/app/package_install/handoff.hpp"
 #include "oa/app/package_install/inbox.hpp"
 #include "oa/app/package_install/oamod.hpp"
-#include "oa/app/package_install/oaexp.hpp"
 #include "oa/app/package_install/prompts.hpp"
 #include "oa/app/shell/platform_hooks.hpp"
 #include "oa/app/runtime.hpp"
@@ -882,18 +882,14 @@ void Runtime::tell_mod_installs() {
         if (kind.name == "expansion") {
             install::Problem problem{};
             fs::path installed;
-            const bool from_catalogue = state.origin.kind == install::OriginKind::catalogue;
-            const std::string_view registry_id =
-                from_catalogue ? std::string_view(state.origin.registry) : std::string_view{};
-            // The record names the package, so the next entry fetches it
-            // again only when the catalogue lists another one.
-            install::oaexp::PackageFrom from;
-            if (from_catalogue) {
-                from.sha256 = state.origin.sha256;
-                from.release = state.origin.release;
-            }
-            const bool placed = install::oaexp::install_oaexp(
-                readable, user_folder_, registry_id, &installed, problem, from
+            const bool placed = content::install_game_expansion(
+                readable,
+                user_folder_,
+                oa::platform::total_annihilation().id,
+                state.origin,
+                state.incoming.id,
+                &installed,
+                problem
             );
             if (!placed) {
                 log_line(

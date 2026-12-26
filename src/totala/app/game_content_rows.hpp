@@ -32,8 +32,9 @@ struct ManagedContent {
     const Options* options{};       ///< the parsed command line, which outlives the dialog
 };
 
-/// Returns every bundle the engine knows, in the player's folder, as Total
-/// Annihilation's settings list them.
+/// Returns the bundles Total Annihilation's settings list, in the player's
+/// folder: every one the engine knows but the War Room's package, which the
+/// War Room fetches and checks itself and no copy of a game holds.
 ///
 /// @param user_folder the player's folder
 /// @param options the parsed command line, which outlives the dialog
@@ -42,7 +43,7 @@ struct ManagedContent {
 managed_content(const std::filesystem::path& user_folder, const Options& options);
 
 /// Returns one game's own bundles in the player's folder: the game, what
-/// extends it and its demo.
+/// extends it and its demo, without the War Room's package.
 ///
 /// @param game the game
 /// @param user_folder the player's folder

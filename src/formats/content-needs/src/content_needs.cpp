@@ -36,6 +36,7 @@ constexpr CatalogEntry k_catalog[] = {
     {"kingdoms", "Total Annihilation: Kingdoms", true, {}},
     {"iron-plague", "Iron Plague", false, {"kingdoms"}},
     {"kingdoms-demo", "Total Annihilation: Kingdoms demo", true, {}},
+    {"kingdoms-boneyards", "The Boneyards", false, {"kingdoms"}},
 };
 
 /// Finds a catalog row.

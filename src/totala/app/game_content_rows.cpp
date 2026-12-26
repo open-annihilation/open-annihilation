@@ -5,6 +5,7 @@
 
 #include "game_content_rows.hpp"
 
+#include "oa/app/content/expansion.hpp"
 #include "oa/app/game_files_import.hpp"
 #include "oa/app/setup_before_game.hpp"
 #include "oa/data/languages/interface_text.hpp"
@@ -612,9 +613,15 @@ void start_game_content_copy(
 } // namespace
 
 ManagedContent managed_content(const fs::path& user_folder, const Options& options) {
-    return {
-        .bundles = oa::data::content_bundles::bundles(), .folder = user_folder, .options = &options
-    };
+    using oa::data::content_bundles::Bundle;
+    static const auto listed = [] {
+        std::vector<Bundle> bundles;
+        for (const Bundle& bundle : oa::data::content_bundles::bundles())
+            if (bundle.id != content::war_room_package)
+                bundles.push_back(bundle);
+        return bundles;
+    }();
+    return {.bundles = listed, .folder = user_folder, .options = &options};
 }
 
 ManagedContent
@@ -624,7 +631,8 @@ managed_content_of(GameId game, const fs::path& user_folder, const Options& opti
         std::array<std::vector<Bundle>, game_count> games;
         for (const GameId one : all_games) {
             for (const Bundle& bundle : oa::data::content_bundles::bundles())
-                if (oa::data::content_bundles::bundle_of_game(bundle, game_row(one).token, true))
+                if (bundle.id != content::war_room_package &&
+                    oa::data::content_bundles::bundle_of_game(bundle, game_row(one).token, true))
                     games[static_cast<std::size_t>(one)].push_back(bundle);
         }
         return games;

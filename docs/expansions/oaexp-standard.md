@@ -165,3 +165,10 @@ the images and the map. A copy writes them under
 files, including the known `by.ccx`, counts as having the expansion, the
 way a Core Contingency install counts as having that expansion's archives.
 The beta agreement, programs and libraries are not part of it.
+
+The built-in expansion `kingdoms-boneyards`, also "The Boneyards", extends
+`kingdoms` and needs nothing else. Its only file is
+`Boneyards/version.txt`, a version digit (1 or 2) and a line feed. The War
+Room fetches it on the way in
+([Entering the Boneyards](../boneyards/entry.md#kingdoms)). Its catalogue
+entry names `kingdoms` in both `supportedGames` and `extends`.

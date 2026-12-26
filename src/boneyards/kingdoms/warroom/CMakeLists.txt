@@ -17,7 +17,7 @@ target_link_libraries(oa-boneyards-kingdoms-warroom
     oa-boneyards-kingdoms-ui-screens-by-shell
     oa-boneyards-kingdoms-ui-screens-by-war oa-boneyards-kingdoms-ui-screens-by-meta
     oa-kingdoms-app-extension oa-app-shell-includes
-  PRIVATE oa-app-shell-web-address oa-boneyards-client oa-boneyards-kingdoms-launch oa-boneyards-kingdoms-report
+  PRIVATE oa-app-content oa-ui-game-switch oa-app-shell-web-address oa-boneyards-client oa-boneyards-kingdoms-launch oa-boneyards-kingdoms-report
     oa-boneyards-rover oa-kingdoms-netgame-launch
     oa-boneyards-extension-shared oa-ui-game-switch oa-ui-settings
     oa-base-game-loop oa-platform-preferences oa-platform-shims oa-platform-text-font oa-options)

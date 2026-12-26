@@ -316,9 +316,9 @@ def bundle_names(repo):
     return names
 
 
-def stage_expansion(game_dir, folder, names, revision):
+def stage_expansion(game_dir, folder, names, revision, game="totala", key="boneyards", version="1"):
     """Copies the expansion's files from the installed game and writes its manifest."""
-    index = game_index(game_dir)
+    index = game_index(game_dir) if names else {}
     for name in names:
         exact = game_dir / name
         found = exact if exact.is_file() else index.get(name.lower())
@@ -329,11 +329,11 @@ def stage_expansion(game_dir, folder, names, revision):
         shutil.copy2(found, destination, follow_symlinks=True)
     manifest = (
         "oaexp: 1\n"
-        "id: boneyards\n"
+        f"id: {key}\n"
         "name: The Boneyards\n"
-        'version: "1"\n'
+        f'version: "{version}"\n'
         "extends:\n"
-        "  - totala\n"
+        f"  - {game}\n"
         "needs: []\n"
         "author:\n"
         "  name: Ridge\n"
@@ -405,7 +405,8 @@ def registries_text(base, public, registry_id=REGISTRY_ID, name="E06 Local", dow
     )
 
 
-def publish_catalogue(tool, serve_dir, key, passphrase, package, release):
+def publish_catalogue(tool, serve_dir, key, passphrase, package, release,
+                      *, game="totala", package_id="boneyards", version="1"):
     """Lists the packed expansion in the catalogue, signed again, and returns its SHA-256."""
     digest = hashlib.sha256(package.read_bytes()).hexdigest()
     catalogue_path = serve_dir / "v1" / "catalogue.json"
@@ -416,14 +417,15 @@ def publish_catalogue(tool, serve_dir, key, passphrase, package, release):
     catalogue["packages"] = [
         {
             "kind": "expansion",
-            "id": "boneyards",
+            "id": package_id,
             "name": "The Boneyards",
-            "version": "1",
+            "version": version,
             "release": release,
             "size": package.stat().st_size,
             "sha256": digest,
             "file": "/v1/p/" + digest + ".oaexp",
-            "extends": ["totala"],
+            "extends": [game],
+            **({"supportedGames": [game]} if game != "totala" else {}),
         }
     ]
     catalogue_path.write_text(json.dumps(catalogue) + "\n", encoding="utf-8")
@@ -587,7 +589,7 @@ def duplicate_folders(folder):
 class Fixture:
     """The registry, its key and the game tree the runs share."""
 
-    def __init__(self, arguments, work, tokens=False):
+    def __init__(self, arguments, work, tokens=False, *, game="totala", handler=CountingHandler):
         self.arguments = arguments
         self.work = work
         self.tokens = tokens
@@ -595,12 +597,11 @@ class Fixture:
         self.registry_name = ID_NAME if tokens else "E06 Local"
         self.serve_dir = work / "serve"
         self.serve_dir.mkdir(parents=True)
-        self.server = serve(self.serve_dir, TokensHandler if tokens else CountingHandler)
+        self.server = serve(self.serve_dir, TokensHandler if tokens else handler)
         self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
         self.passphrase = work / "passphrase"
         self.passphrase.write_text((ID_PASS if tokens else PASSPHRASE) + "\n", encoding="utf-8")
         self.repo = Path(__file__).resolve().parents[4]
-        self.names = bundle_names(self.repo)
         self.key = work / "registry.key"
         made = require(
             run(
@@ -657,6 +658,10 @@ class Fixture:
             ),
             encoding="utf-8",
         )
+        if game == "kingdoms":
+            self.folder = user / "Expansions" / game / "kingdoms-boneyards"
+            return
+        self.names = bundle_names(self.repo)
         self.folder = user / "Expansions" / "totala" / "boneyards"
         self.game_tree = work / "game"
         link_tree(

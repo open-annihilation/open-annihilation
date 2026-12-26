@@ -14,6 +14,7 @@
 #include "runtime_camera.hpp"
 #include "screen_keys.hpp"
 
+#include "oa/app/content/expansion.hpp"
 #include "oa/app/content/language_cards.hpp"
 #include "oa/app/content/library.hpp"
 #include "oa/app/content/offers.hpp"
@@ -100,9 +101,10 @@ constexpr auto pending_entry = "open-annihilation.kingdoms.expansion.enter-once"
 constexpr auto switched_folder = "open-annihilation.kingdoms.expansion.switched-folder";
 constexpr auto switched_name = "open-annihilation.kingdoms.expansion.switched-name";
 
-/// A recording, check or unattended start never consumes a player's choices.
-bool quiet_entry(const Runtime& runtime) {
-    if (runtime.headless || game_switch::switch_hooks().density.unattended)
+/// Tells whether the run is one of the game's own checks or a recording,
+/// which asks no built-in registry (registry_reached).
+bool own_check_run(const Runtime& runtime) {
+    if (runtime.headless)
         return true;
     if (!runtime.launch)
         return false;
@@ -111,6 +113,11 @@ bool quiet_entry(const Runtime& runtime) {
            std::ranges::any_of(words, [](std::string_view word) {
                return word == "--boneyards-replay" || word.starts_with("--check-");
            });
+}
+
+/// A recording, check or unattended start never consumes a player's choices.
+bool quiet_entry(const Runtime& runtime) {
+    return own_check_run(runtime) || game_switch::switch_hooks().density.unattended;
 }
 
 /// The layer's name of the Settings screen.
@@ -473,9 +480,13 @@ struct OaScreens::Parts {
 
     // A restart carries an entry only for this game. Neither a visit to the
     // other game nor a replay consumes it.
-    enum class Entry { idle, asking, files, feed, download, repair, ready };
+    enum class Entry { idle, asking, files, feed, download, catalogue, package, repair, ready };
     Entry entry_step{};
     oa::app::ExpansionEntryAsk entry_ask{};
+    std::optional<content::ListedPackage> offered_package{};
+    uint64_t entry_download{};
+    int64_t entry_wait{};
+    int entry_percent{};
     bool entry_started{};
     bool visited{};
     bool leave_asked{};
@@ -492,6 +503,12 @@ struct OaScreens::Parts {
     );
     void switch_entry_mod(bool restore);
     void consider_entry_mod();
+    /// Refreshes the catalogue and follows the optional package through installation.
+    void check_entry_package();
+    /// Leaves the player at the connection list with the download's reason.
+    ///
+    /// @param reason why the package was not installed
+    void package_failed(std::string reason);
     bool touch{};  ///< a finger has touched the screen
     bool pad{};    ///< a gamepad has sent input
     bool finger{}; ///< the pointer is a finger now
@@ -621,8 +638,12 @@ struct OaScreens::Parts {
     void update(const library::EntryId& entry, bool answered);
     void ask_updates(const library::UpdateQuestion& asked, std::vector<library::EntryId> entries);
     void show_challenge();
-    bool
-    queue_download(const library::EntryId& entry, content::DownloadReason reason, std::string& why);
+    std::optional<uint64_t> queue_download(
+        std::string_view registry,
+        std::string_view key,
+        content::DownloadReason reason,
+        std::string& why
+    );
 
     // -- The welcome's language step
     [[nodiscard]] std::string_view check_registry() const;
@@ -2348,8 +2369,8 @@ void OaScreens::Parts::pump_offers() {
         read_library();
 }
 
-bool OaScreens::Parts::queue_download(
-    const library::EntryId& entry, content::DownloadReason reason, std::string& why
+std::optional<uint64_t> OaScreens::Parts::queue_download(
+    std::string_view source, std::string_view key, content::DownloadReason reason, std::string& why
 ) {
     const auto install_id = [](std::string_view registry) -> std::optional<std::string> {
         const auto request = game_switch::current_request();
@@ -2362,12 +2383,12 @@ bool OaScreens::Parts::queue_download(
             prefs::save(*request.profile, values);
         return id;
     };
-    return offers.session().queue(entry.registry, entry.key, reason, install_id, &why).has_value();
+    return offers.session().queue(source, key, reason, install_id, &why);
 }
 
 bool OaScreens::Parts::download(const library::EntryId& entry, content::DownloadReason reason) {
     std::string why;
-    if (queue_download(entry, reason, why))
+    if (queue_download(entry.registry, entry.key, reason, why))
         return true;
     show_failure(notice_of(
         std::string(interface_text("Couldn't download")),
@@ -3295,6 +3316,8 @@ void OaScreens::Parts::entry_work(Entry step, const char* id, std::string line, 
             check_files(EntryAction::cancel);
         else if (entry_step == Entry::feed || entry_step == Entry::download)
             check_release(EntryAction::cancel);
+        if (entry_step == Entry::package)
+            offers.session().downloads().cancel(entry_download);
         entry_step = Entry::idle;
     });
 }
@@ -3308,6 +3331,9 @@ void OaScreens::begin_online_entry() {
     parts.entry_ask = oa::app::entry_prompts(interface_text);
     auto& entry_ask = parts.entry_ask;
     entry_ask.quiet = quiet_entry(runtime);
+    entry_ask.own_check = own_check_run(runtime);
+    entry_ask.key = content::war_room_package;
+    entry_ask.progress = interface_text("Fetching the Boneyards… {percent}%");
     const auto way = entry_ask.quiet ? oa::app::EntryWay::quiet : oa::app::EntryWay::player;
     const bool mod = oa::app::chosen_mod(runtime.profile != nullptr, !runtime.mod_folder.empty());
     if (mod || !runtime.mod_file.empty()) {
@@ -3405,7 +3431,7 @@ void OaScreens::Parts::check_files(EntryAction action) {
         return;
     }
     if (entry_ask.quiet)
-        entry_step = Entry::ready;
+        consider_entry_mod();
     else
         check_release(EntryAction::check);
 }
@@ -3478,9 +3504,112 @@ void OaScreens::Parts::consider_entry_mod() {
         );
         return;
     }
-    // The Kingdoms console is part of the game. There is no separate package
-    // to fetch while it is absent from the catalogue.
-    entry_step = Entry::ready;
+    start_offers();
+    if (!offers.running()) {
+        entry_step = Entry::ready;
+        return;
+    }
+    entry_wait = 0;
+    offered_package.reset();
+    entry_step = Entry::catalogue;
+    content::refresh_expansions(offers.session().service(), entry_ask.own_check);
+    check_entry_package();
+}
+
+void OaScreens::Parts::package_failed(std::string reason) {
+    entry_step = Entry::idle;
+    std::cerr << "open-annihilation: entry: stopped: " << reason << '\n';
+    if (!entry_ask.quiet)
+        show(notice_of("Open Annihilation", std::move(reason)), "expansion-failure", {});
+}
+
+void OaScreens::Parts::check_entry_package() {
+    namespace bundles = oa::data::content_bundles;
+    auto& session = offers.session();
+    const auto& user = *game_switch::current_request().files;
+    const auto& bundle = *bundles::find_bundle(entry_ask.key);
+    const auto current_package = [&] {
+        return content::compare_expansion(user, bundle, *offered_package) ==
+                   bundles::PackageCheck::current &&
+               !content::war_room_version(user).empty();
+    };
+    if (entry_step == Entry::catalogue) {
+        if (content::refreshing_expansions(session.service()) &&
+            !content::entry_timed_out(entry_wait))
+            return;
+        offered_package = content::listed_expansion(session.service(), entry_ask);
+        // The game supplies the console even when no catalogue has a package.
+        if (!offered_package || current_package()) {
+            entry_step = Entry::ready;
+            return;
+        }
+        std::string why;
+        const auto id = queue_download(
+            offered_package->registry, entry_ask.key, content::DownloadReason::install, why
+        );
+        if (!id) {
+            if (!entry_ask.quiet &&
+                why == content::failure_text(content::DownloadFailure::install_id_off)) {
+                auto look =
+                    oa::app::entry_question(oa::app::EntryQuestion::services, entry_ask, {});
+                const auto snapshot = session.service().snapshot();
+                const auto target = content::download_target(
+                    *snapshot, offered_package->registry, entry_ask.key, nullptr
+                );
+                look.paragraph = oa::app::services_sentence(
+                    entry_ask,
+                    oa::app::ServicesWording::install_id,
+                    target && !target->registry_name.empty() ? target->registry_name
+                                                             : offered_package->registry
+                );
+                entry_question("expansion-services", std::move(look), [this] {
+                    oa::app::content::turn_install_id_on(preferences, offered_package->registry);
+                    write_preferences();
+                    offers.session().pass_install_ids(preferences);
+                    entry_step = Entry::catalogue;
+                });
+                return;
+            }
+            package_failed(std::string(interface_text(why)));
+            return;
+        }
+        entry_step = Entry::package;
+        entry_download = *id;
+        entry_percent = 0;
+        entry_wait = 0;
+    }
+    auto& downloads = session.downloads();
+    const auto progress = content::watch_expansion(downloads, entry_download);
+    if (progress && progress->percent != entry_percent) {
+        entry_wait = 0;
+        entry_percent = progress->percent;
+    }
+    const bool finished = progress && (progress->installed || !progress->failure.empty());
+    if (!finished && !content::entry_timed_out(entry_wait)) {
+        if (!entry_ask.quiet)
+            entry_work(
+                Entry::package,
+                "expansion-fetch",
+                oa::app::fill_entry_token(
+                    entry_ask.progress, "{percent}", std::to_string(entry_percent)
+                ),
+                entry_percent
+            );
+        return;
+    }
+    if (const auto* screen = layer->find("expansion-fetch"))
+        layer->close(screen);
+    if (progress && progress->installed && current_package()) {
+        entry_step = Entry::ready;
+        return;
+    }
+    if (!finished)
+        downloads.cancel(entry_download);
+    package_failed(
+        progress && !progress->failure.empty()
+            ? progress->failure
+            : std::string(interface_text("The package could not be installed."))
+    );
 }
 
 void OaScreens::Parts::switch_entry_mod(bool restore) {
@@ -3524,6 +3653,10 @@ void OaScreens::Parts::advance_entry() {
     case Entry::feed:
     case Entry::download:
         check_release(EntryAction::poll);
+        return;
+    case Entry::catalogue:
+    case Entry::package:
+        check_entry_package();
         return;
     case Entry::repair:
         entry_step = Entry::idle;
@@ -3625,7 +3758,8 @@ bool OaScreens::update() {
         parts.take_recording();
     }
     parts.pump_offers();
-    parts.show_challenge();
+    if (parts.entry_step != Parts::Entry::package)
+        parts.show_challenge();
     if (const auto& updates = game_switch::switch_hooks().updates;
         updates.tick != nullptr && updates.tick(updates.context, parts.update_scene()))
         parts.switching = true;
@@ -3800,11 +3934,8 @@ void OaScreens::Parts::get_language(const std::string& tag) {
     if (offers.running()) {
         const auto offered = content::offered_languages(*offers.session().service().snapshot());
         const auto pack = std::ranges::find(offered, tag, &content::OfferedLanguage::tag);
-        if (pack != offered.end() && queue_download(
-                                         {pack->registry, library::Kind::language, tag},
-                                         content::DownloadReason::install,
-                                         why
-                                     )) {
+        if (pack != offered.end() &&
+            queue_download(pack->registry, tag, content::DownloadReason::install, why)) {
             wanted_language = tag;
             return;
         }
