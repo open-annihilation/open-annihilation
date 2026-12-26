@@ -1,6 +1,6 @@
 # Rover replies for the Crusades movie checks: the entry replay's login, the
-# entry to war 7, whose end follows at once, then the first file of that war's
-# replay. The movie file sits beside this replay.
+# entry to war 7, whose end and the next war's beginning follow at once, then the
+# first file of that war's replay. The movie file sits beside this replay.
 
 delay 1
 progress 4 0 0 0
@@ -15,5 +15,6 @@ dossier ALLEGIANCE string A
 crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=metagame_enter_conf><I:result=0><S:darien_id=7>]}
 then {[Rover<S:command=meta_event><S:type=EOW_HONOR>]}
+then {[Rover<S:command=meta_event><S:type=BOW>]}
 
 http 70.frd war_replay0.frd

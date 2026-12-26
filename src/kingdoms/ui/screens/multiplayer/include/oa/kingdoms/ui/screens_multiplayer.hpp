@@ -251,6 +251,15 @@ class Screens {
     /// it leaves some of the screen behind it in view. Null when there is none.
     /// The panels beneath it do not dim each other.
     [[nodiscard]] const formats::gui::Widget* front_box() const;
+    /// Returns the picture that covers everything beneath a panel. It is
+    /// darkened with the rest when the panel is the front box.
+    /// @param panel one of panels()
+    /// @return a panel of that picture alone; empty when the panel has none
+    [[nodiscard]] std::optional<formats::gui::Widget>
+    backdrop(const formats::gui::Widget& panel) const;
+    /// Tells whether the War Room's dialogue hides the pointer. A message over it
+    /// shows the pointer.
+    [[nodiscard]] bool pointer_hidden() const;
     /// Shows a hint on the connection screen, in the player's language. The
     /// next press or key closes it and then does its own work, except that
     /// Escape only closes the hint.

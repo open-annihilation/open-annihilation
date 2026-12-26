@@ -436,6 +436,9 @@ struct CrusadesData {
     IndexedPicture scale_mask{};    ///< picture laid over the capture scale's flames
     IndexedPicture honor_shield{};  ///< shield of the Order of Honor
     IndexedPicture terror_shield{}; ///< shield of the Council of Terror
+    /// Owner of each territory where a replay starts, as one letter in territory-id
+    /// order: C contested, H Honor, T Terror. The replay's first file changes them.
+    std::string opening_owners{};
 };
 
 /// Loads the territory definition and every picture of the map from an
@@ -444,8 +447,9 @@ struct CrusadesData {
 /// The definition, the allegiance pictures and the side shields are files of
 /// `Boneyards/Metagame` (the same names in lower case are tried second); the
 /// crest pictures are the installation's `Anims/BYC_*.gaf`, and the capture
-/// scale's mask is `Anims/spectralHL.png`. A shield, crest or mask that is
-/// missing stays empty and does not stop the map.
+/// scale's mask is `Anims/spectralHL.png`. The replays' opening owners are
+/// `Boneyards/Metagame/PreInit.jje`. A shield, crest, mask or list of owners
+/// that is missing stays empty and does not stop the map.
 ///
 /// @param install_dir installation folder
 /// @param[out] data loaded data; untouched when loading fails

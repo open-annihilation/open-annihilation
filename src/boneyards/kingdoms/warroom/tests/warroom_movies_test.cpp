@@ -9,6 +9,9 @@
 
 #include "war_room_run.hpp"
 
+#include <array>
+#include <initializer_list>
+
 namespace {
 
 /// Gives the War Room the recorded session to play, as the command line does.
@@ -54,7 +57,7 @@ uint32_t movie_clock() {
 const std::string kPointerAway = "{\"kind\":\"pointer_move\",\"x\":5,\"y\":205}";
 
 /// Returns the steps into the Crusades, whose war ends at once. The pointer
-/// waits beside the first line.
+/// waits beside the first line, out of sight.
 std::vector<Step> war_ended() {
     auto steps = entered();
     steps.push_back(
@@ -86,13 +89,15 @@ void check_end_of_war(const std::filesystem::path& folder, const std::string& se
     const auto black = [](char level) { return level == '\0'; };
     OA_CHECK(run.requests.empty());
     OA_CHECK(std::ranges::all_of(rows_of(run, 0, 180), black));
-    // The line's middle row, away from the pointer.
+    // The line's middle row shows it, and nothing where the pointer is.
     OA_CHECK(!std::ranges::all_of(rows_of(run, 205, 206).substr(100 * 3), black));
+    for (int32_t row = 205; row < 225; ++row)
+        OA_CHECK(std::ranges::all_of(rows_of(run, row, row + 1).substr(0, 40 * 3), black));
     OA_CHECK(std::ranges::all_of(rows_of(run, 260, kRows), black));
 }
 
 /// The war's replay follows, downloads from the war's address and plays to its
-/// end with its map in the viewer. Okay gives the console back.
+/// end with its map in the viewer. Ok opens the Crusades' map.
 void check_replay(const std::filesystem::path& folder, const std::string& session) {
     struct Piece {
         const char* control{};
@@ -158,15 +163,28 @@ void check_replay(const std::filesystem::path& folder, const std::string& sessio
     steps.push_back({kPointerAway});
     wait(steps, 2);
     const Run after = play(folder, steps, session, kFetched, movie_clock);
-    check_told(after, kToViewer + "Multiplayer screen bywarconsole\n");
-    // Under the viewer stood the console alone, at half its light, with
-    // nothing of the movies.
-    std::string under(rows_of(after, dy + 426, kRows));
-    for (auto& level : under) {
-        const auto half = static_cast<unsigned>(static_cast<unsigned char>(level) >> 4);
-        level = static_cast<char>(half << 3 | half >> 2);
+    // The test entered the Crusades without their map, so the first console shows for a frame.
+    check_told(
+        after, kToViewer + "Multiplayer screen bywarconsole\nMultiplayer screen bymetaconsole\n"
+    );
+
+    // Around the viewer stands an empty console, in the original game's own colours there.
+    struct Place {
+        std::size_t x, y;
+        std::array<int, 3> levels;
+    };
+
+    for (const Place& place : std::initializer_list<Place>{
+             {20, 20, {5, 4, 3}},
+             {600, 30, {5, 5, 3}},
+             {610, 240, {3, 2, 2}},
+             {40, 460, {8, 7, 6}},
+             {620, 470, {9, 9, 7}}
+         }) {
+        std::size_t at = (place.y * kColumns + place.x) * 3;
+        for (const int level : place.levels)
+            OA_CHECK(static_cast<unsigned char>(viewer.picture[at++]) >> 3 == level);
     }
-    OA_CHECK(rows_of(viewer, dy + 426, kRows) == under);
 }
 
 } // namespace

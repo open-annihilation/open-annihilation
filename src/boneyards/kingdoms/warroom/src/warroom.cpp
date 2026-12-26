@@ -444,6 +444,7 @@ void WarRoomSession::on_territory_answer(const oa::boneyards::TerritoryAnswer* a
     profiles_.add_page_fields(kingdoms_ui_screens_by_misc::answer_fields(territories_, *answer));
     if (!war_was_over)
         (void)movies_.open_end_of_war(territories_);
+    movies_.follow_war(territories_.map);
     battles_.set_crusades(in_crusades());
     std::string_view result;
     for (const auto& field : answer->fields)
@@ -522,10 +523,16 @@ void WarRoomSession::pump(uint32_t clock_ms) {
     // goes back to it.
     const bool house_map = houses_.takes_map();
     const bool map_pressed = pump_contents() || house_map;
-    const bool crusades_pressed = status_.open && (console_.takes_crusades() || map_pressed);
+    const bool film_closed = movies_.map_wanted();
+    const bool leave_movie = movies_.war_room_wanted();
+    // The film was the last of the war that ended.
+    if (film_closed || leave_movie)
+        territories_.map.war_over = territories_.map.honor_won = territories_.map.war_begun = false;
+    const bool crusades_pressed =
+        status_.open && (console_.takes_crusades() || map_pressed || film_closed);
     if (crusades_pressed && in_meta_) {
         show_contested_land();
-        if (crusades_war_ && !territories_.map.territories.empty())
+        if ((crusades_war_ || film_closed) && !territories_.map.territories.empty())
             (void)request_overview();
         leave_gathering_for_crusades();
         crusades_war_ = false;
@@ -598,7 +605,6 @@ void WarRoomSession::pump(uint32_t clock_ms) {
         reopen_console(true, asked->battles);
         crusades_war_ = true;
     }
-    const bool leave_movie = movies_.war_room_wanted();
     if (leave_movie)
         (void)leave_crusades();
     if ((in_meta_ && meta_.war_room_wanted()) || leave_movie) {

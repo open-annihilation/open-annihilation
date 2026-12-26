@@ -848,6 +848,14 @@ struct Spoken final : oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue {
     oa::kingdoms::ui::screens_multiplayer::DialogueScroll scroll() const override { return {}; }
 
     void scroll_to(int32_t) override {}
+
+    bool alone{}; ///< has a picture behind it, and no pointer
+
+    oa::kingdoms::ui::screens_multiplayer::DialogueIcon backdrop() const override {
+        return {alone ? "Behind.gaf" : "", "", 0};
+    }
+
+    bool pointer_hidden() const override { return alone; }
 };
 
 /// The dialogue over the others is the one closed and agreed with; both are heard.
@@ -860,7 +868,10 @@ void check_front_dialogue() {
     OA_CHECK(front.take_notice().text == "Above.");
     front.agree();
     OA_CHECK(over.agreed == 1 && under.agreed == 0);
+    under.alone = true;
+    OA_CHECK(front.backdrop().file.empty() && !front.pointer_hidden());
     front.dismiss();
+    OA_CHECK(front.backdrop().file == "Behind.gaf" && front.pointer_hidden());
     OA_CHECK(front.screen() == "bywarconsole");
     front.agree();
     OA_CHECK(over.agreed == 1 && under.agreed == 1);
@@ -1783,6 +1794,26 @@ void check_movies_replay() {
         if (sent.request == oa::boneyards::ReplayRequest::fetch)
             fetched.emplace_back(sent.text);
     OA_CHECK(!fetched.empty() && fetched[0] == "70.frd");
+
+    // The next war has begun: Ok opens the map, which asks for its land's numbers, and the
+    // war that ended is over for good, so the film can be seen again without its credits.
+    OA_CHECK(session.territories().map.war_over && session.territories().map.war_begun);
+    const std::size_t asked = crusades_records().size();
+    oa::formats::gui::Widget panel;
+    panel.children.resize(1);
+    panel.children[0].name.text = "Ok";
+    panel.children[0].state = 2;
+    session.movies().press(panel, "Ok");
+    run_until([&] {
+        return shown()->screen() == "bymetaconsole" && crusades_records().size() >= asked + 2;
+    });
+    const auto records = crusades_records();
+    OA_CHECK(records.size() == asked + 2);
+    if (records.size() == asked + 2) {
+        OA_CHECK(records[asked].find("<S:type=status>") != std::string::npos);
+        OA_CHECK(records[asked + 1].find("<S:type=overview>") != std::string::npos);
+    }
+    OA_CHECK(!session.territories().map.war_over && !session.territories().map.war_begun);
 
     table.online_leave(&session);
     OA_CHECK(shown() == &session.dialogue());

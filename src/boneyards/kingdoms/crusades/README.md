@@ -11,7 +11,7 @@ Target `oa-boneyards-kingdoms-crusades`, header `oa/boneyards/kingdoms_crusades.
 - The territory details: how long a territory has been contested, its momentum, its leading houses with their painted crests, its past owners, and the map's races and rules.
 - The war: which territories each side still needs, the activity of the contested ones, and the sentence that tells of a war's end or of a territory's new holder.
 - The shields of the Order of Honor and the Council of Terror.
-- The turn movie, war replays and end-of-war screen: a replay's files, downloaded one after another from the war's address and played from the first file's arrival over a 367 by 240 map; the turn movie's timed lines, black boxes, fade, veil, red flash and 37 territory groups over a 492 by 319 map; and the end-of-war screen's lines and shields, with no map, ending in the war's replay.
+- The turn movie, war replays and end-of-war screen: a replay's files, downloaded one after another from the war's address and played from the first file's arrival over a 367 by 240 map that starts from the installed owners; the turn movie's timed lines, black boxes, fade, veil, red flash and 37 territory groups over a 492 by 319 map; and the end-of-war screen's lines and shields, with no map, ending in the war's replay.
 
 ## Entry points
 
@@ -33,9 +33,9 @@ Target `oa-boneyards-kingdoms-crusades`, header `oa/boneyards/kingdoms_crusades.
 - `boneyards-kingdoms-crusades`: recorded cases (`tests/crusades_cases.hpp`) of the contest and momentum lines, the map's races, the activity and crest texts, the war's events, the map's fill and a crest's layer; the definition reader and the painted owner colours on a made-up installation; and what each answer leaves in the map.
 - `boneyards-kingdoms-crusades-movies`: recorded cases of the lines, shields, veil and flash drawing and of the fill marks' restore.
 - `boneyards-kingdoms-crusades-movies-files`: the replay files, the playback and the small maps.
-- `boneyards-kingdoms-crusades-movies-replay`: a war's replay addresses, play from the first file when a later one fails, the viewer's map and its controls.
+- `boneyards-kingdoms-crusades-movies-replay`: a war's replay addresses, play from the first file when a later one fails, the viewer's map and its controls, the lands Stop and the slider fill again, a file later than the film's own time, lands whose owner the film does not tell, and leaving with Cancel or Escape.
 - `boneyards-kingdoms-crusades-movies-turn`: the turn movie's frames at Peace, at the veil lifting and at the first flash against the recorded cases, its lines' places and times, its opening owners and groups.
-- `boneyards-kingdoms-crusades-movies-war`: the end-of-war lines in order for either side, the shields, and the replay or the line that follows.
+- `boneyards-kingdoms-crusades-movies-war`: the end-of-war lines in order for either side, where each starts, the shields, no way to cut the screen short, and the replay or the line that follows.
 - `kingdoms-crusades-movies-data`: the viewer's and the turn movie's maps in the installed panels.
 - `kingdoms-crusades-territory-data`: reads the installed definition and pictures, then takes the answers of `tests/data/territory_answers.replay` through the War Room session and checks owners, colours, activity and crests of all 313 territories, and that every briefing text stays the definition's.
 

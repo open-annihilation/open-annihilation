@@ -341,6 +341,13 @@ class WarRoomDialogue {
     /// Returns the window that stands on one of the dialogues showing.
     [[nodiscard]] virtual DialogueWindow window() const { return {}; }
 
+    /// Returns the installed picture that covers the screens beneath the
+    /// dialogue showing. It is darkened as they would be.
+    [[nodiscard]] virtual DialogueIcon backdrop() const { return {}; }
+
+    /// Tells whether the pointer is out of sight while the dialogue shows.
+    [[nodiscard]] virtual bool pointer_hidden() const { return false; }
+
     /// Tells, once, that the player leaves the War Room.
     [[nodiscard]] virtual bool leaves() { return false; }
 };

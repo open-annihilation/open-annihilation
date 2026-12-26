@@ -27,7 +27,8 @@ up for a second row when its box is too low. The values under Game Information s
 at the left, beside their headings, and a map's name has its capitals
 (`screens_skirmish::titled_map_name`). `front_box` names the box that dims
 what is behind it: the front one of several, once, and not one that covers
-the whole screen. `show_hint` lays a hint beside a control until the next key
+the whole screen. `backdrop` gives the picture that a War Room dialogue has behind
+it in place of the screens there. `show_hint` lays a hint beside a control until the next key
 or press. Escape then closes only the hint. Accepting an
 offline connection continues online. Acknowledging a failed join searches again.
 

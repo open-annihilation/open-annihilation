@@ -255,6 +255,14 @@ class FrontDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoo
         return under_.window();
     }
 
+    /// Returns the picture that covers the screens behind the dialogue in front.
+    [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::DialogueIcon backdrop() const override {
+        return front().backdrop();
+    }
+
+    /// Tells whether the dialogue in front hides the pointer.
+    [[nodiscard]] bool pointer_hidden() const override { return front().pointer_hidden(); }
+
     /// Tells, once, that the player leaves the War Room from either dialogue.
     [[nodiscard]] bool leaves() override {
         const bool over = over_.leaves();

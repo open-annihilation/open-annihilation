@@ -462,6 +462,14 @@ bool compose_menu(Runtime& runtime) {
         const auto* front = runtime.opponents->front_box();
         for (auto& source : panels) {
             auto panel = source;
+            if (const auto behind = runtime.opponents->backdrop(source)) {
+                auto problem =
+                    draw_panel(*runtime.store, *behind, *runtime.composed, runtime.pictures);
+                if (!problem.empty()) {
+                    fail(runtime, std::move(problem));
+                    return false;
+                }
+            }
             if (&source == front)
                 dim_frame(*runtime.composed);
             // Embedded pages can have controls over their parent's picture.
@@ -674,6 +682,12 @@ uint32_t movie_time(const Runtime& runtime) {
                : static_cast<uint32_t>(runtime.frames_drawn) * kFrameWaitMs;
 }
 
+/// Whether a dialogue of the War Room, with nothing over it, hides the pointer.
+bool pointer_hidden(const Runtime& runtime) {
+    return runtime.opponents && !runtime.options_dialog && !runtime.oa_screens->modal() &&
+           runtime.opponents->pointer_hidden();
+}
+
 } // namespace
 
 namespace runtime_calls {
@@ -782,8 +796,9 @@ bool present_pointer_cursor(Runtime& runtime, std::string_view sequence, int32_t
         report_system_pointer(runtime);
         return !runtime.system_pointer;
     }
-    const bool system = runtime.options_dialog ? runtime.options_dialog->hardware_cursor()
-                                               : runtime.hardware_cursor;
+    const bool system = !pointer_hidden(runtime) &&
+                        (runtime.options_dialog ? runtime.options_dialog->hardware_cursor()
+                                                : runtime.hardware_cursor);
     if (!system) {
         if (runtime.system_pointer)
             runtime.window->show_cursor(0, nullptr);
@@ -841,7 +856,8 @@ bool draw_pointer(Runtime& runtime) {
         runtime.changed = true;
         return true;
     }
-    if (runtime.story && runtime.story->journal.screen == Screen::loading)
+    if (pointer_hidden(runtime) ||
+        (runtime.story && runtime.story->journal.screen == Screen::loading))
         return true;
     // The window draws the cursor over its layer.
     if (runtime.oa_screens->cursor_over_layer())

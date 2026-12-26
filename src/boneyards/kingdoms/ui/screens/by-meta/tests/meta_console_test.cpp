@@ -381,7 +381,7 @@ void check_visits(Yard& yard, bool returning) {
     );
     // The ways back from the news and the help, a press on the map, Details,
     // the way back from the war room, Overview, and four more presses on the
-    // map: the replay answers each in turn.
+    // map, then the map opened again by Ok on the film: the replay answers each in turn.
     OA_CHECK(sent_in_order(
         yard.sent(),
         {{"type=status"},
@@ -397,7 +397,9 @@ void check_visits(Yard& yard, bool returning) {
          {"type=status"},
          {"type=status"},
          {"type=status"},
-         {"type=status"}}
+         {"type=status"},
+         {"type=status"},
+         {"type=overview"}}
     ));
 
     // Every control of the leave box. Cancel stays; the tick only ticks.
@@ -971,7 +973,9 @@ void check_history_failure(Yard& yard, bool later) {
     OA_CHECK(movies.scroll().position > 0 && movies.pictures().size() == 4);
     yard.click("Ok");
     OA_CHECK(yard.on("bymetaconsole") && yard.text("TName") == "Geola's Inlet");
-    OA_CHECK(yard.sent().empty());
+    // The map opens again on its land and asks for the land's numbers.
+    yard.step(1);
+    OA_CHECK(sent_in_order(yard.sent(), {{"type=status"}, {"type=overview"}}));
 }
 
 /// A player who was never told of the Crusades is told once, by the first

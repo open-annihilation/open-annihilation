@@ -207,12 +207,12 @@ class MoviePlayback {
     void seek(int32_t frame) noexcept;
 
     /// Advances while playing, by the larger of half a frame and a
-    /// thousandth of the replay's length. At the end, waits for a later file.
-    ///
-    /// @return true on the call that reaches the last frame
-    bool tick() noexcept;
+    /// thousandth of the replay's length. The place runs on past the end, so a
+    /// later file's changes that it has passed are not played.
+    void tick() noexcept;
 
     /// Returns where the replay stands, in frames from its first frame.
+    /// While it plays this can be past the last one.
     [[nodiscard]] double position() const noexcept;
 
     /// Returns where the replay stands.
@@ -493,19 +493,38 @@ class MovieDialogues final : public oa::kingdoms::ui::screens_multiplayer::WarRo
     /// @param control the control's name
     void press(oa::formats::gui::Widget& panel, std::string_view control) override;
 
-    /// Closes the screen in front without sending anything.
+    /// Closes the screen in front without sending anything. The end-of-war
+    /// screen stays: it plays to its end.
     void dismiss() override;
 
     /// Returns what the player is to read in a message box, once.
     [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::DialogueNotice take_notice() override;
 
-    /// Leaves the replay when the player acknowledges a failed first download.
+    /// Leaves the replay when the player acknowledges a failed first download, or
+    /// that the war that ended has none.
     void agree() override;
 
     /// Takes the request to leave the Crusades for the public War Room.
     ///
-    /// @return true once after Cancel or acknowledgement of a failed first download
+    /// @return true once after Cancel or either acknowledgement agree() takes
     [[nodiscard]] bool war_room_wanted();
+
+    /// Takes the request to open the Crusades' map again.
+    ///
+    /// @return true once after the replay's Ok
+    [[nodiscard]] bool map_wanted();
+
+    /// Learns whether the next war has begun. Until then Ok does nothing in
+    /// the replay that follows a war's end.
+    ///
+    /// @param map the territory map after the service's last answer
+    void follow_war(const kingdoms_crusades::DarienMap& map);
+
+    /// Returns the picture that covers the War Room behind the replay viewer.
+    [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::DialogueIcon backdrop() const override;
+
+    /// Tells whether the pointer is out of sight, as it is during the end-of-war screen.
+    [[nodiscard]] bool pointer_hidden() const override;
 
     /// Returns the characters an entry takes; the movie screens have none.
     ///

@@ -15,6 +15,7 @@
 #include <cmath>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <utility>
 
 namespace oa::boneyards::kingdoms_crusades_movies {
@@ -203,14 +204,19 @@ int scan_change(Scanner& in, uint32_t* frame, uint32_t* terr_id, std::string* ow
 // ----------------------------------------------------------------------------
 // The panel.
 
-void set_caption(Widget& panel, std::string_view name, const std::string& text) {
+void set_caption(
+    Widget& panel,
+    std::string_view name,
+    const std::string& text,
+    std::optional<int32_t> alignment = {}
+) {
     Widget* control = parts::find(panel, name);
     if (control == nullptr)
         return;
     // Movie labels use the first face even when no face is selected.
     const auto state = control->state;
     control->state = std::max(state, 0);
-    parts::caption(*control, text);
+    parts::caption(*control, text, alignment);
     control->state = state;
 }
 
@@ -707,16 +713,14 @@ const char* no_replay_line() {
     return shown_text("No replay is available for this war.");
 }
 
-void restore_run(
-    std::span<uint8_t> grid, int32_t width, int32_t height, int32_t left, int32_t point, int32_t y
-) {
+void restore_run(std::span<uint8_t> grid, int32_t width, int32_t height, int32_t left, int32_t y) {
     const std::size_t row = static_cast<std::size_t>(y) * static_cast<std::size_t>(width);
     int32_t end = left;
     while (end < width && grid[row + static_cast<std::size_t>(end)] == '\n') {
         grid[row + static_cast<std::size_t>(end)] = 1;
         ++end;
     }
-    while (end != 0 && point <= end) {
+    while (end != 0 && left <= end) {
         const int32_t column = end - 1;
         const std::size_t at = static_cast<std::size_t>(column);
         if (y + 1 < height &&
@@ -744,7 +748,7 @@ bool restore_movie_marks(
     const std::size_t row = static_cast<std::size_t>(y) * static_cast<std::size_t>(width);
     while (left != 0 && grid[row + static_cast<std::size_t>(left - 1)] == '\n')
         --left;
-    restore_run(grid, width, height, left, x, y);
+    restore_run(grid, width, height, left, y);
     return true;
 }
 
@@ -936,13 +940,9 @@ void MoviePlayback::seek(int32_t frame) noexcept {
     position_ = std::clamp(frame, 0, std::max(0, script_.frame_count));
 }
 
-bool MoviePlayback::tick() noexcept {
-    const double last = script_.frame_count;
-    if (state_ != MovieState::playing || position_ >= last)
-        return false;
-    const double step = std::max(0.5, last * 0.001);
-    position_ = std::min(position_ + step, last);
-    return position_ >= last;
+void MoviePlayback::tick() noexcept {
+    if (state_ == MovieState::playing)
+        position_ += std::max(0.5, script_.frame_count * 0.001);
 }
 
 double MoviePlayback::position() const noexcept {
@@ -954,7 +954,6 @@ MovieState MoviePlayback::state() const noexcept {
 }
 
 int32_t MoviePlayback::frame() const noexcept {
-    // The place never passes the last frame: playing and seeking stop there.
     return static_cast<int32_t>(
         static_cast<uint32_t>(script_.first_frame) + static_cast<uint32_t>(position_)
     );
@@ -1235,8 +1234,9 @@ struct MovieDialogues::State {
     int32_t next_file{};
     bool first_file_in{};
     MovieMap viewer_map{};
+    std::vector<Owner> viewer_owners{}; ///< who holds each territory on the viewer's map
     std::vector<MapPiece> pieces{};
-    double painted_upto{};
+    bool map_wanted{};
 
     // The turn movie and the end of war.
     std::span<const MovieItem> items{};
@@ -1335,44 +1335,59 @@ struct MovieDialogues::State {
         }
     }
 
-    void repaint_replay() {
+    /// Paints the whole map as it is before the film's first change.
+    void paint_opening() {
         DarienMap map = data.map;
         auto owner = script.initial.begin();
-        for (Territory& territory : map.territories) {
-            if (owner == script.initial.end())
-                break;
+        for (Territory& territory : map.territories)
             territory.owner = *owner++;
-        }
+        viewer_owners = script.initial;
         viewer_map.paint(map, data.pictures, kViewerMapWidth, kViewerMapHeight);
-        const int32_t now = playback.frame();
-        for (const MovieEvent& event : playback.script().events)
-            if (static_cast<uint32_t>(event.frame) < static_cast<uint32_t>(now))
-                fill_event(event);
-        painted_upto = playback.position();
         replay_pictures();
     }
 
-    void fill_event(const MovieEvent& event) {
-        const int index = kingdoms_crusades::find_territory(data.map, event.terr_id);
-        if (index >= 0)
-            viewer_map.fill(static_cast<std::size_t>(index), event.owner);
+    /// Brings the map to the replay's place by filling the territories that change hands.
+    ///
+    /// @quirk Two neighbours share the samples of their border, which show the one filled last.
+    /// The territories that keep their owner are not filled again, so these samples depend on
+    /// what the map showed before.
+    void refill_to_place() {
+        std::vector<Owner> wanted = script.initial;
+        const auto now = static_cast<uint32_t>(playback.frame());
+        for (const MovieEvent& event : playback.script().events)
+            if (static_cast<uint32_t>(event.frame) < now)
+                wanted[territory_of(event)] = event.owner;
+        for (std::size_t index = 0; index < wanted.size(); ++index)
+            if (viewer_owners[index] != wanted[index])
+                fill_territory(index, wanted[index]);
+        replay_pictures();
     }
 
-    /// Paints the changes the replay passed since the last frame.
+    /// Returns the place in the map of the territory a change is for: the film's reader keeps
+    /// no change of any other.
+    std::size_t territory_of(const MovieEvent& event) const {
+        return static_cast<std::size_t>(kingdoms_crusades::find_territory(data.map, event.terr_id));
+    }
+
+    void fill_territory(std::size_t index, Owner owner) {
+        viewer_owners[index] = owner;
+        viewer_map.fill(index, owner);
+    }
+
+    /// Fills the changes the replay passes in this frame. A change that a late file brings
+    /// for a frame gone by waits until the player moves the slider or stops the film.
     void advance_replay() {
-        const double before = painted_upto;
+        const double before = playback.position();
         playback.tick();
         const double after = playback.position();
         if (after == before)
             return;
         const auto start = static_cast<uint32_t>(playback.script().first_frame);
-        const double from = start + before;
-        const double to = start + after;
-        for (const MovieEvent& event : playback.script().events)
-            if (static_cast<uint32_t>(event.frame) >= from &&
-                static_cast<uint32_t>(event.frame) < to)
-                fill_event(event);
-        painted_upto = after;
+        for (const MovieEvent& event : playback.script().events) {
+            const double place = static_cast<uint32_t>(event.frame);
+            if (place >= start + before && place < start + after)
+                fill_territory(territory_of(event), event.owner);
+        }
         replay_pictures();
     }
 
@@ -1399,7 +1414,7 @@ struct MovieDialogues::State {
         if (read.more && script.events.size() > previous)
             start_download(next_file + 1);
         if (first)
-            repaint_replay();
+            paint_opening();
         else if (pending_url.empty())
             replay_pictures();
     }
@@ -1726,8 +1741,10 @@ struct MovieDialogues::State {
         frame_dirty = true;
     }
 
-    /// Puts the labels' places, widths and captions in the panel.
+    /// Puts the labels' places, widths and captions in the panel. The first label's lines stand
+    /// in its middle, the others' start at its left.
     void place_labels(Widget& panel) {
+        constexpr int32_t centred = 0, left = 1;
         std::size_t index = 0;
         for (const MovieLabel& label : labels) {
             const std::string name = "Text" + std::to_string(++index);
@@ -1737,7 +1754,12 @@ struct MovieDialogues::State {
             control->x = label.x;
             control->y = label.y;
             control->width = label.width;
-            set_caption(panel, name, label_shown[index - 1] ? captions[index - 1] : std::string{});
+            set_caption(
+                panel,
+                name,
+                label_shown[index - 1] ? captions[index - 1] : std::string{},
+                index == 1 ? centred : left
+            );
         }
     }
 };
@@ -1749,7 +1771,7 @@ MovieDialogues::~MovieDialogues() = default;
 
 void MovieDialogues::bind(const BoneyardsService* service) {
     state_->service = service;
-    state_->war_room_wanted = false;
+    state_->war_room_wanted = state_->map_wanted = false;
     state_->close();
 }
 
@@ -1794,6 +1816,12 @@ bool MovieDialogues::open_replay(const CrusadesData& data) {
     State& state = *state_;
     const bool from_end = state.mode == State::Mode::end_of_war;
     state.data = data;
+    // The film starts from the owners the game is installed with, not from today's.
+    auto letter = data.opening_owners.begin();
+    for (Territory& territory : state.data.map.territories)
+        territory.owner = letter == data.opening_owners.end()
+                              ? Owner::contested
+                              : letter_owner(*letter++, Owner::contested);
     state.mode = State::Mode::replay;
     state.from_end_of_war = from_end;
     state.script = MovieScript{};
@@ -1896,8 +1924,11 @@ void MovieDialogues::opened(Widget& panel, const oa::AssetStore&) {
         }
         if (Widget* slider = parts::find(panel, "MovieSlider"))
             slider->step = kViewerPageFrames;
-        if (!state.from_end_of_war)
+        if (!state.from_end_of_war && !state.data.map.war_begun) {
+            // Escape presses Cancel, also while it is out of sight.
             parts::hide(panel, "Cancel");
+            parts::set_face(panel, "Cancel", ops::face::unpressed);
+        }
         state.replay_controls(panel);
         state.replay_pictures();
         set_caption(panel, "Message", state.status);
@@ -1945,16 +1976,21 @@ void MovieDialogues::press(Widget& panel, std::string_view control) {
             dismiss();
         return;
     }
+    const auto leave = [&state](bool& wanted) {
+        wanted = true;
+        state.close();
+    };
     const auto* button = parts::find(panel, control);
     if (!button || button->state == ops::face::disabled)
         return;
-    if (control == "Cancel" && state.from_end_of_war) {
-        state.war_room_wanted = true;
-        dismiss();
+    if (control == "Cancel") {
+        leave(state.war_room_wanted);
         return;
     }
     if (control == "Ok") {
-        dismiss();
+        // After a war's end a film stays until the next war has begun.
+        if (!state.first_file_in || !state.data.map.war_over || state.data.map.war_begun)
+            leave(state.map_wanted);
         return;
     }
     if (!state.first_file_in)
@@ -1965,7 +2001,7 @@ void MovieDialogues::press(Widget& panel, std::string_view control) {
         state.playback.pause();
     else if (control == "Stop") {
         state.playback.stop();
-        state.repaint_replay();
+        state.refill_to_place();
     } else
         return;
     state.panel_dirty = true;
@@ -1977,7 +2013,9 @@ bool MovieDialogues::holds(std::string_view screen) const {
 }
 
 void MovieDialogues::dismiss() {
-    state_->close();
+    // The end of a war plays to its end.
+    if (state_->mode != State::Mode::end_of_war)
+        state_->close();
 }
 
 shown::DialogueNotice MovieDialogues::take_notice() {
@@ -1992,12 +2030,30 @@ shown::DialogueNotice MovieDialogues::take_notice() {
 void MovieDialogues::agree() {
     if (state_->mode == State::Mode::replay && !state_->first_file_in) {
         state_->war_room_wanted = true;
-        dismiss();
+        state_->close();
     }
 }
 
 bool MovieDialogues::war_room_wanted() {
     return std::exchange(state_->war_room_wanted, false);
+}
+
+bool MovieDialogues::map_wanted() {
+    return std::exchange(state_->map_wanted, false);
+}
+
+void MovieDialogues::follow_war(const DarienMap& map) {
+    state_->data.map.war_begun = map.war_begun;
+}
+
+shown::DialogueIcon MovieDialogues::backdrop() const {
+    if (state_->mode != State::Mode::replay)
+        return {};
+    return {"BYFakeMetaMapBG.GAF", "BYFakeMetaMapBG", 0};
+}
+
+bool MovieDialogues::pointer_hidden() const {
+    return state_->mode == State::Mode::end_of_war;
 }
 
 std::size_t MovieDialogues::text_limit(std::string_view) const {
@@ -2013,10 +2069,12 @@ std::span<const shown::DialoguePicture> MovieDialogues::pictures() const {
 }
 
 shown::DialogueScroll MovieDialogues::scroll() const {
-    const auto& playback = state_->playback;
-    if (state_->mode != State::Mode::replay || playback.frame_count() <= 0)
+    const int32_t last = state_->mode == State::Mode::replay ? state_->playback.frame_count() : 0;
+    if (last <= 0)
         return {};
-    return {"MovieSlider", playback.frame_count(), static_cast<int32_t>(playback.position())};
+    // The film runs on past its end while it plays; the slider waits there.
+    const double place = std::min<double>(state_->playback.position(), last);
+    return {"MovieSlider", last, static_cast<int32_t>(place)};
 }
 
 void MovieDialogues::scroll_to(int32_t position) {
@@ -2024,7 +2082,7 @@ void MovieDialogues::scroll_to(int32_t position) {
     if (state.mode != State::Mode::replay || !state.first_file_in)
         return;
     state.playback.seek(position);
-    state.repaint_replay();
+    state.refill_to_place();
 }
 
 } // namespace oa::boneyards::kingdoms_crusades_movies

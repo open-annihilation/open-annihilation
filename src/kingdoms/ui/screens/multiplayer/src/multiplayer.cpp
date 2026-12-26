@@ -3041,4 +3041,26 @@ const Widget* Screens::front_box() const {
     return covers ? nullptr : &box;
 }
 
+std::optional<Widget> Screens::backdrop(const Widget& panel) const {
+    const auto& s = *state_;
+    const auto* shown = in_war_room() ? s.dialogue() : nullptr;
+    const auto picture = shown ? shown->backdrop() : DialogueIcon{};
+    // The panel of the dialogue in front can have a message over it.
+    const auto place = static_cast<std::size_t>(&panel - s.layers.data());
+    if (picture.file.empty() ||
+        shown->screen() != (place < s.parents.size() ? s.parents[place] : s.screen))
+        return std::nullopt;
+    Widget behind;
+    auto& face = behind.frames.emplace_back();
+    face.gaf.text = picture.file;
+    face.sequence.text = picture.sequence;
+    face.frame = picture.frame;
+    return behind;
+}
+
+bool Screens::pointer_hidden() const {
+    const auto* shown = in_war_room() ? state_->dialogue() : nullptr;
+    return shown && !state_->on_message() && shown->pointer_hidden();
+}
+
 } // namespace oa::kingdoms::ui::screens_multiplayer

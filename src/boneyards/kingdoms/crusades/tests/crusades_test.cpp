@@ -1027,6 +1027,10 @@ void check_scratch_install() {
     OA_CHECK(data.painted.pixels.size() == 24);
     if (data.painted.pixels.size() == 24)
         OA_CHECK(data.painted.pixels[0] == 0xfc00);
+    // Without the replays' list of owners the map still loads.
+    OA_CHECK(data.opening_owners.empty());
+    std::ofstream(metagame / "PreInit.jje", std::ios::binary) << "TH";
+    OA_CHECK(load_crusades_data(folder.string(), &data, &error) && data.opening_owners == "TH");
 
     // Crest pictures that cannot be read leave their sheet empty; the map loads.
     std::filesystem::create_directories(folder / "Anims");

@@ -658,6 +658,13 @@ struct NamedDialogue : mp::WarRoomDialogue {
     mp::DialogueWindow window() const override { return over; }
 
     bool leaves() override { return std::exchange(leaving, false); }
+
+    mp::DialogueIcon behind{};
+    bool hides{};
+
+    mp::DialogueIcon backdrop() const override { return behind; }
+
+    bool pointer_hidden() const override { return hides; }
 };
 
 /// The screens show whatever dialogue the session has over the War Room.
@@ -3825,7 +3832,19 @@ void boxes_over_the_connection_screen(oa::AssetStore& store) {
     dialogue.notice = {"The gates are shut.", false};
     OA_CHECK(war_room.update() && war_room.current() == "ok");
     OA_CHECK(war_room.front_box() == &war_room.panels().back());
-    OA_CHECK(war_room.key(13) == Action::none);
+    // A dialogue's own picture is behind its panel, not behind the message over it, and the
+    // message brings a hidden pointer back.
+    OA_CHECK(!war_room.backdrop(war_room.panels()[war_room.panels().size() - 2]));
+    dialogue.behind = {"BYFakeMetaMapBG.GAF", "BYFakeMetaMapBG", 0};
+    dialogue.hides = true;
+    OA_CHECK(!war_room.backdrop(war_room.panels().back()) && !war_room.pointer_hidden());
+    OA_CHECK(war_room.backdrop(war_room.panels()[war_room.panels().size() - 2]).has_value());
+    OA_CHECK(war_room.key(13) == Action::none && war_room.pointer_hidden());
+    const auto behind = war_room.backdrop(war_room.panels().back());
+    OA_CHECK(behind && behind->frames.at(0).gaf.text == dialogue.behind.file);
+    OA_CHECK(!war_room.backdrop(war_room.panels().front()));
+    dialogue.behind = {};
+    dialogue.hides = false;
 
     // Only the refusal leaves the console bright. A later lookup fails on the same screens.
     dialogue.name = "bywarconsole";

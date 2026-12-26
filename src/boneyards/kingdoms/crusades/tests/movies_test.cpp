@@ -2120,6 +2120,11 @@ void check_restore_marks() {
         }
         OA_CHECK(grid == expected);
     }
+    // A run is searched from its left end, wherever in it the point lies: the cell under that
+    // end is found from the other end too.
+    std::vector<uint8_t> bent = grid_of({10, 10, 10, 10, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0});
+    OA_CHECK(restore_movie_marks(bent, 8, 4, 3, 0));
+    OA_CHECK(bent == grid_of({1, 1, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0}));
     // A grid shorter than its sides changes nothing.
     std::vector<uint8_t> grid = grid_of({1, 10, 1});
     grid.resize(31);
@@ -2272,11 +2277,12 @@ void check_playback() {
     playback.load(script);
     playback.play();
     // Half a frame a tick while a thousandth of the length is less.
-    OA_CHECK(!playback.tick());
+    playback.tick();
     OA_CHECK(playback.position() == 0.5);
-    while (!playback.tick()) {
-    }
-    OA_CHECK(playback.frame() == 4 && playback.state() == MovieState::playing);
+    // The place runs on past the end; a player's own move does not.
+    for (int tick = 0; tick < 9; ++tick)
+        playback.tick();
+    OA_CHECK(playback.frame() == 5 && playback.state() == MovieState::playing);
     playback.seek(99);
     OA_CHECK(playback.frame() == 4);
     playback.stop();
@@ -2298,18 +2304,21 @@ void check_playback() {
     MoviePlayback empty{};
     empty.load(MovieScript{});
     empty.play();
-    OA_CHECK(empty.state() == MovieState::playing && !empty.tick());
+    empty.tick();
+    OA_CHECK(empty.state() == MovieState::playing && empty.position() == 0.5);
     empty.seek(5);
     OA_CHECK(empty.position() == 0.0 && empty.frame() == 0);
     // A stopped movie stays stopped when paused, and neither moves.
     playback.load(script);
     playback.pause();
     OA_CHECK(playback.state() == MovieState::stopped);
-    OA_CHECK(!playback.tick() && playback.position() == 0.0);
+    playback.tick();
+    OA_CHECK(playback.position() == 0.0);
     playback.play();
     playback.pause();
     OA_CHECK(playback.state() == MovieState::paused);
-    OA_CHECK(!playback.tick() && playback.position() == 0.0);
+    playback.tick();
+    OA_CHECK(playback.position() == 0.0);
     OA_CHECK(movie_step(10.0) == 1.0f);
     OA_CHECK(movie_step(21.0) == 0.5f);
     OA_CHECK(movie_step(0.0) == 1.0f);
@@ -2479,6 +2488,7 @@ Widget viewer_panel() {
         415,
         {
             {"Ok", Kind::button, 415, 362, 38, 53},
+            {"Cancel", Kind::button, 53, 362, 38, 53},
             {"Message", Kind::static_widget, 70, 313, 365, 20},
             {"Play", Kind::button, 111, 345, 35, 32},
             {"Pause", Kind::button, 154, 345, 35, 32},
@@ -2524,6 +2534,18 @@ uint8_t alpha_of(const shown::DialoguePicture& picture, int32_t x, int32_t y) {
         [static_cast<std::size_t>(y) * static_cast<std::size_t>(picture.width) +
          static_cast<std::size_t>(x)];
 }
+
+/// The sample of the viewer's map at one of its columns, in row 37.
+uint16_t viewer_sample(const MovieDialogues& dialogues, int32_t x) {
+    constexpr int32_t split = 256, row = 37;
+    const auto* piece = picture_at(dialogues, x < split ? "LargeMap0" : "LargeMap1");
+    OA_CHECK(piece != nullptr);
+    return piece == nullptr ? uint16_t{0} : sample_of(*piece, x < split ? x : x - split, row);
+}
+
+/// Columns of the viewer's map inside the first and second territories, and on the border
+/// between them.
+constexpr int32_t kLeftLand = 37, kRightLand = 356, kBorder = 492 * 367 / kPictureWidth;
 
 /// Pumps the screens a tenth of a second at a time, a step of 1 each,
 /// until the frame drawn last is the one at `elapsed`.
@@ -2630,8 +2652,11 @@ void check_replay(const oa::AssetStore& files) {
     OA_CHECK(sample_of(*picture_at(dialogues, "LargeMap1"), 100, 37) == kHonor);
     dialogues.scroll_to(3);
     OA_CHECK(sample_of(*picture_at(dialogues, "LargeMap1"), 100, 37) == kTerror);
+    OA_CHECK(!dialogues.map_wanted());
     dialogues.press(panel, "Ok");
     OA_CHECK(dialogues.screen().empty() && dialogues.pictures().empty());
+    // Ok asks once for the Crusades' map.
+    OA_CHECK(dialogues.map_wanted() && !dialogues.map_wanted() && !dialogues.war_room_wanted());
 
     // A download that ends after its screen closed, or one with no address,
     // is left alone.
@@ -2685,6 +2710,115 @@ void check_replay(const oa::AssetStore& files) {
     over.to(dialogues, panel, files, 0);
     OA_CHECK(dialogues.screen() == "bymetamovie");
     std::filesystem::remove_all(folder);
+}
+
+/// A war's replay with its viewer open and its panel loaded.
+struct Viewer {
+    FakeDownload fake{};
+    oa::boneyards::BoneyardsService service{service_for(fake)};
+    MovieDialogues dialogues{};
+    Widget panel{viewer_panel()};
+    Clock clock{};
+    const oa::AssetStore& files;
+    std::filesystem::path folder{oa::test::make_scratch_directory("oa-movies-test-viewer")};
+
+    Viewer(const oa::AssetStore& store, const CrusadesData& data) : files(store) {
+        dialogues.bind(&service);
+        OA_CHECK(dialogues.open_replay(data));
+        control(panel, "Cancel").state = 2; // raised, as in the game's own panel
+        dialogues.opened(panel, files);
+    }
+
+    ~Viewer() { std::filesystem::remove_all(folder); }
+
+    /// Hands over the file the viewer waits for.
+    void arrive(std::string_view body) {
+        const auto file = write_arrival(folder, "film.frd", body);
+        dialogues.on_file_arrived(fake.urls.back().c_str(), file.string().c_str(), 0);
+        dialogues.refresh(panel, files);
+        clock.start(dialogues);
+    }
+};
+
+/// Stop and the slider fill only the lands that change hands, in the map's order. The
+/// border two lands share shows the one filled last, so it can differ from a map painted anew.
+void check_refill(const oa::AssetStore& files) {
+    CrusadesData data = movie_data();
+    data.map.darien_id = "7";
+    Viewer viewer(files, data);
+    auto& film = viewer.dialogues;
+    // Left contested and right Honor's; right falls to Terror, then left to Honor.
+    viewer.arrive("10 CHC\n11 102 T 0\n13 101 H 0\n0\n");
+    OA_CHECK(viewer_sample(film, kLeftLand) == kContested);
+    OA_CHECK(viewer_sample(film, kBorder) == kContested);
+    viewer.clock.to(film, viewer.panel, files, 8);
+    OA_CHECK(viewer_sample(film, kRightLand) == kTerror);
+    OA_CHECK(viewer_sample(film, kBorder) == kHonor);
+    // Back to the start both lands are filled again, the right one last.
+    film.press(viewer.panel, "Stop");
+    OA_CHECK(viewer_sample(film, kLeftLand) == kContested);
+    OA_CHECK(viewer_sample(film, kRightLand) == kHonor);
+    OA_CHECK(viewer_sample(film, kBorder) == kHonor);
+    // A move that changes the right land alone leaves the left one as it is.
+    film.scroll_to(2);
+    OA_CHECK(viewer_sample(film, kLeftLand) == kContested);
+    OA_CHECK(viewer_sample(film, kBorder) == kTerror);
+    // To the end only the left land changes, and the border goes with it.
+    film.scroll_to(4);
+    OA_CHECK(viewer_sample(film, kRightLand) == kTerror);
+    OA_CHECK(viewer_sample(film, kBorder) == kHonor);
+}
+
+/// A film runs on past its end, so the changes a late file brings for frames gone by show
+/// only when the player moves the slider.
+void check_late_file(const oa::AssetStore& files) {
+    CrusadesData data = movie_data();
+    data.map.darien_id = "7";
+    Viewer viewer(files, data);
+    auto& film = viewer.dialogues;
+    viewer.arrive("10 CHC\n11 101 H 0\n");
+    viewer.clock.to(film, viewer.panel, files, 19);
+    // Two frames long, and twenty steps of half a frame gone.
+    OA_CHECK(film.scroll().last == 2 && film.scroll().position == 2);
+    viewer.arrive("12 CHC\n14 102 T 0\n2f 101 T 0\n0\n");
+    OA_CHECK(film.scroll().last == 32 && film.scroll().position == 10);
+    viewer.clock.to(film, viewer.panel, files, 9);
+    OA_CHECK(film.scroll().position == 15);
+    OA_CHECK(viewer_sample(film, kRightLand) == kHonor);
+    film.scroll_to(16);
+    OA_CHECK(viewer_sample(film, kRightLand) == kTerror);
+}
+
+/// Cancel shows only around a war's end. Escape presses it out of sight too, and the player
+/// goes to the War Room, not to the map.
+void check_leaving(const oa::AssetStore& files) {
+    CrusadesData data = movie_data();
+    data.map.darien_id = "7";
+    for (const bool begun : {false, true}) {
+        data.map.war_begun = begun;
+        Viewer viewer(files, data);
+        viewer.arrive("1 CHT\n9 103 T 0\n");
+        const Widget& cancel = control(viewer.panel, "Cancel");
+        OA_CHECK((cancel.width > 0) == begun);
+        OA_CHECK(cancel.state != 0);
+        viewer.dialogues.press(viewer.panel, "Cancel");
+        OA_CHECK(viewer.dialogues.screen().empty());
+        OA_CHECK(!viewer.dialogues.map_wanted() && viewer.dialogues.war_room_wanted());
+    }
+}
+
+/// A land whose owner the film does not tell starts with the owner the game is installed
+/// with, not today's.
+void check_installed_owners(const oa::AssetStore& files) {
+    CrusadesData data = movie_data();
+    data.map.darien_id = "7";
+    for (Territory& territory : data.map.territories)
+        territory.owner = Owner::honor;
+    data.opening_owners = "TCH";
+    Viewer viewer(files, data);
+    viewer.arrive("1 ???\n9 103 T 0\n");
+    OA_CHECK(viewer_sample(viewer.dialogues, kLeftLand) == kTerror);
+    OA_CHECK(viewer_sample(viewer.dialogues, kRightLand) == kContested);
 }
 
 /// The place in the panel of a territory's anchor on the turn movie's map.
@@ -2909,6 +3043,12 @@ void check_end_of_war(const oa::AssetStore& files) {
                       "Text3 Reigns Supreme"
                   })
     );
+    // In the original game "The Order of Honor" and "Reigns Supreme" start at their script's 40
+    // and 120. Lines of the first label stand in its middle.
+    OA_CHECK(control(panel, "Text1").texts.at(0).alignment == 0);
+    OA_CHECK(control(panel, "Text2").x == 40 && control(panel, "Text3").x == 120);
+    OA_CHECK(control(panel, "Text2").texts.at(0).alignment == 1);
+    OA_CHECK(control(panel, "Text3").texts.at(0).alignment == 1);
     // The end of war has no map: nothing under the lines but the black.
     const shown::DialoguePicture& under = dialogues.pictures()[0];
     OA_CHECK(std::ranges::all_of(under.samples, [](uint16_t s) {
@@ -2968,13 +3108,39 @@ void check_end_of_war(const oa::AssetStore& files) {
         OA_CHECK(earlier.text_limit("Text1") == 0);
     }
 
-    // At its end the screen opens the war's replay.
+    // Neither Okay nor Escape cuts the screen short, and the pointer stays out of sight.
+    dialogues.press(panel, "Okay");
+    dialogues.dismiss();
+    OA_CHECK(dialogues.screen() == "bymetamovie" && dialogues.pointer_hidden());
+    OA_CHECK(dialogues.backdrop().file.empty());
+
+    // At its end the screen opens the war's replay, over a picture of its own.
     run_end_of_war(dialogues, panel, files, 400);
-    OA_CHECK(dialogues.screen() == "bymovieviewerdialogue");
+    OA_CHECK(dialogues.screen() == "bymovieviewerdialogue" && !dialogues.pointer_hidden());
+    OA_CHECK(
+        (dialogues.backdrop() == shown::DialogueIcon{"BYFakeMetaMapBG.GAF", "BYFakeMetaMapBG", 0})
+    );
     OA_CHECK((fake.urls == std::vector<std::string>{"70.frd"}));
 
+    // Ok does nothing until the next war has begun.
+    {
+        const auto folder = oa::test::make_scratch_directory("oa-movies-test-war");
+        const auto film = write_arrival(folder, "film.frd", "1 CHT\n9 103 T 0\n0 103 T 0\n");
+        Widget viewer = viewer_panel();
+        dialogues.opened(viewer, files);
+        dialogues.on_file_arrived("70.frd", film.string().c_str(), 0);
+        dialogues.refresh(viewer, files);
+        dialogues.press(viewer, "Ok");
+        OA_CHECK(dialogues.screen() == "bymovieviewerdialogue" && !dialogues.map_wanted());
+        data.map.war_begun = true;
+        dialogues.follow_war(data.map);
+        dialogues.press(viewer, "Ok");
+        OA_CHECK(dialogues.screen().empty() && dialogues.map_wanted());
+        std::filesystem::remove_all(folder);
+    }
+
     // Terror won; a war with no address can be left after its last line.
-    data.map.honor_won = false;
+    data.map.honor_won = data.map.war_begun = false;
     data.map.darien_id.clear();
     OA_CHECK(dialogues.open_end_of_war(data));
     dialogues.opened(panel, files);
@@ -2994,7 +3160,7 @@ void check_end_of_war(const oa::AssetStore& files) {
     dialogues.opened(viewer, files);
     OA_CHECK(caption(viewer, "Message") == "No replay is available for this war.");
     dialogues.press(viewer, "Ok");
-    OA_CHECK(dialogues.screen().empty());
+    OA_CHECK(dialogues.screen().empty() && dialogues.map_wanted());
     OA_CHECK(fake.urls.size() == 1);
 }
 
@@ -3097,8 +3263,13 @@ int main(int argc, char** argv) {
         check_movie_map();
     }
     const oa::AssetStore files{std::filesystem::temp_directory_path()};
-    if (all || part == "replay")
+    if (all || part == "replay") {
         check_replay(files);
+        check_refill(files);
+        check_late_file(files);
+        check_installed_owners(files);
+        check_leaving(files);
+    }
     if (all || part == "turn")
         check_turn_movie(files);
     if (all || part == "war")

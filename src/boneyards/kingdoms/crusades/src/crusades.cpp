@@ -1092,6 +1092,9 @@ bool load_crusades_data(const std::string& install_dir, CrusadesData* data, std:
     load_picture(
         metagame_path(install_dir, "tarosShield.png"), &loaded.terror_shield, &local_error
     );
+    std::vector<uint8_t> owners;
+    if (read_file(metagame_path(install_dir, "PreInit.jje"), &owners, &local_error))
+        loaded.opening_owners.assign(owners.begin(), owners.end());
     loaded.crests =
         load_crest_pictures(install_dir, &loaded.map_frame, &loaded.scale_mask, loaded.markers);
     *data = std::move(loaded);
