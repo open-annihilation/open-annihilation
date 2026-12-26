@@ -1192,24 +1192,12 @@ std::vector<Listed> list_resolved(
     return rows;
 }
 
-/// Identifies commands neither game takes by key. The screens ignore Yes,
-/// No and Information. The two map gestures need a place on the map.
-///
-/// @param id the action id
-/// @return true when the command takes no key
-bool takes_no_key(std::string_view id) {
-    return id == "ui.screen-yes" || id == "ui.screen-no" || id == "ui.screen-info" ||
-           id == "megamap.jump" || id == "pointer.select-type-on-screen";
-}
-
 /// Reports which commands the editor can show.
 ///
 /// @param inputs the editor inputs
 /// @param id the action id
 /// @return how the game reads this command
 keys::ActionUse editor_use(const EditorInputs& inputs, std::string_view id) {
-    if (takes_no_key(id))
-        return keys::ActionUse::none;
     return inputs.action_use ? inputs.action_use(inputs.action_context, id)
                              : keys::ActionUse::bound;
 }
@@ -1232,11 +1220,8 @@ keys::ResolveInput editor_bindings(
     input.game = &inputs.game;
     input.chosen = chosen ? &chosen->layout : nullptr;
     input.mod = &inputs.mod;
-    input.action_use = [](void* context, std::string_view id) {
-        return editor_use(*static_cast<const EditorInputs*>(context), id);
-    };
-    // The hook takes a mutable context but only reads the editor inputs.
-    input.action_context = const_cast<EditorInputs*>(&inputs);
+    input.action_use = inputs.action_use;
+    input.action_context = inputs.action_context;
     input.own = &own;
     input.hacks_on = inputs.hacks_on;
     input.scheme = inputs.scheme;
@@ -2502,14 +2487,29 @@ bool Editor::accepts_binding(std::string_view id) const {
     return editor_use(inputs_, id) == keys::ActionUse::bound;
 }
 
+bool Editor::takes(std::string_view id, const keys::Chord& chord) const {
+    const acts::Action* action = acts::find(id);
+    if (action == nullptr || keys::takes_chord(*action, chord))
+        return true;
+    // A saved layout may hold one. It stays until the player takes it away.
+    const auto same = [&](const keys::Chord& held) {
+        return keys::same_key(held, chord, &inputs_.keyboard);
+    };
+    const std::vector<ChordDetail> shown = details(id).chords;
+    return std::ranges::any_of(shown, [&](const ChordDetail& one) { return same(one.chord); });
+}
+
 bool Editor::set_chords(std::string_view id, std::vector<keys::Chord> chords) {
     const EditStep step(*this);
     constexpr std::size_t chord_limit = 4;
-    if (chords.size() > chord_limit || takes_no_key(id))
+    if (chords.size() > chord_limit)
         return false;
     const std::optional<Listed> row =
         listed_alone(inputs_, own_, effective_helpers(), in_use()->resolved, id);
-    // The same hack-hidden actions: the binding is kept for when the hack is on.
+    if (!std::ranges::all_of(chords, [&](const keys::Chord& chord) { return takes(id, chord); }))
+        return false;
+    // An action only the other game has, or one of a hack that is off: the
+    // binding is kept for where it answers.
     if (!row) {
         if (acts::find(id) == nullptr)
             return false;

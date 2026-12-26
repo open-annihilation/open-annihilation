@@ -157,6 +157,9 @@ ApplyResult apply_capture(Editor& editor, const Capture& capture, ClashChoice ch
         const Details other = editor.details(partner);
         if (other.id.empty() || other.read_only)
             return result;
+        // The other action cannot use the chord it would get, so it only loses its own.
+        if (!editor.takes(partner, replaced))
+            return apply_capture(editor, capture, ClashChoice::replace);
         std::vector<keys::Chord> swapped;
         bool found = false;
         swapped.reserve(other.chords.size());

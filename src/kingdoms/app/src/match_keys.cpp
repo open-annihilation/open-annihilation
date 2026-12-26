@@ -408,9 +408,11 @@ input::ActionUse action_use(std::span<const TableRow> rows, std::string_view act
     static constexpr std::string_view shared[] = {
         "pointer.pan", "pointer.camera-pan", "ui.keys-overlay", "ui.settings"
     };
-    const bool answered = std::ranges::find(shared, action) != std::end(shared) ||
-                          action.starts_with("ui.screen-") || camera_reads(action) ||
-                          !plain_command(rows, action).empty();
+    // No window of this game answers Yes, No or Information.
+    const bool screen = action.starts_with("ui.screen-") && action != "ui.screen-yes" &&
+                        action != "ui.screen-no" && action != "ui.screen-info";
+    const bool answered = std::ranges::find(shared, action) != std::end(shared) || screen ||
+                          camera_reads(action) || !plain_command(rows, action).empty();
     return answered ? ActionUse::bound : ActionUse::none;
 }
 

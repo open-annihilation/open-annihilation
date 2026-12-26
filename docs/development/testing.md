@@ -2540,7 +2540,9 @@ a host and a guest as two programs; the guest runs
 Enhanced Mode switch, both grayed with their lamps out, and, with the room's own controls moved where
 Total Mayhem's and TA Zero's GUIs put them, meeting no control of the room
 nor the Enhanced Mode switch, inside the room, at 640x480 and 1280x720, and
-back beside the switch once the controls return. It keeps the guest's
+back beside the switch once the controls return. A layout then moves Yes and
+Information, and the moved keys open the host's mutators and the button's
+card. It keeps the guest's
 `guest-mutators-<state>-<w>x<h>.png` in `native-checks/guest-mutators`.
 `frontend-room-parts` draws the rooms' parts (a plate wider than its art,
 the notch, the OA stamp, a lamp, the bar and a list's rows) against a gray

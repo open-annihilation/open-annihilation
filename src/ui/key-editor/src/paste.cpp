@@ -256,6 +256,10 @@ void take_binding(
             );
             continue;
         }
+        if (editor.accepts_binding(action) && !editor.takes(action, *parsed)) {
+            add_problem(preview, text.line, text.column, action, refused_trigger(editor, action));
+            continue;
+        }
         chords.push_back(*parsed);
     }
     add_row(preview, editor, std::move(action), line, column, std::move(chords));

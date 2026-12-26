@@ -6,6 +6,8 @@
 // With --installed the table is the installed keys.tdf.
 
 #include "match_keys.hpp"
+#include "oa/app/shell/battle_camera.hpp"
+#include "oa/app/shell/battle_camera_state.hpp"
 #include "oa/app/shell/game_surface.hpp"
 #include "oa/data/input_actions/actions.hpp"
 #include "oa/formats/hpi.hpp"
@@ -13,17 +15,19 @@
 #include "oa/kingdoms/ui/screens_options.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
+#include "oa/ui/engine_settings.hpp"
 #include "oa/ui/key_bindings/input.hpp"
 #include "oa/ui/key_bindings/key_codes.hpp"
-#include "oa/ui/key_bindings/layout_file.hpp"
 #include "oa/ui/key_editor/model.hpp"
 #include "oa/ui/key_editor/text.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -774,88 +778,104 @@ void every_listed_action_is_answered(const console::UnitKeys& table) {
     OA_CHECK(layout.press(letter('s')) == "UnitCommand Stop");
 }
 
-/// Move each editable command to a fresh key and press it in its own context.
-/// The game table above also checks the commands the battle runs for those keys.
+/// A battlefield for the shared camera, which reads the commands the battle's
+/// table does not.
+struct Field {
+    [[nodiscard]] oa::app::CameraAdapter adapter() {
+        oa::app::CameraAdapter made;
+        made.context = this;
+        made.play_area = [](void*) { return oa::app::CameraArea{0, 0, 800, 600}; };
+        made.shown_map = [](void*) { return std::array<int32_t, 2>{2000, 1500}; };
+        made.height_at = [](void*, int32_t, int32_t) { return 0.0F; };
+        made.scroll_distance = [](void*, uint64_t) { return 0.0; };
+        made.start_view = [](void*) { return std::optional<std::array<int32_t, 2>>{{300, 200}}; };
+        return made;
+    }
+};
+
+/// Presses what a layout gives a command and reports whether the battle runs
+/// a command for it or its camera answers.
 ///
-/// @param table the installed table, or null for the engine defaults
-void editor_keys(const console::UnitKeys* table) {
+/// @param table the key table
+/// @param id the command
+/// @param text the key, button or turn it has
+/// @return true when something answered
+bool battle_answers(const console::UnitKeys& table, const std::string& id, const char* text) {
+    Battle battle(table, {{id.c_str(), text}});
+    keys::ChordError error;
+    const auto chord = keys::parse_chord(text, error);
+    OA_CHECK(chord.has_value());
+    Field field;
+    oa::app::BattleCamera camera(field.adapter());
+    camera.configure({});
+    camera.use_renderer({.turned_drawable = true});
+    camera.use_layout(battle.battle->bindings(), {});
+    camera.start_battle();
+    if (chord->kind == keys::TriggerKind::mouse)
+        return camera.role_button(id) == chord->button;
+    if (chord->kind == keys::TriggerKind::wheel) {
+        keys::InputEvent turn;
+        turn.kind = keys::InputKind::wheel;
+        turn.wheel_y = static_cast<float>(chord->wheel);
+        turn.modifiers = chord->modifiers;
+        oa::app::CameraPointer pointer;
+        pointer.x = 400;
+        pointer.y = 300;
+        pointer.wheel = turn.wheel_y;
+        const float before = camera.state().zoom_target;
+        (void)camera.take_wheel(turn, pointer);
+        return camera.state().zoom_target != before;
+    }
+    return !battle.press(letter('j')).empty() || camera.take_action(id, nullptr);
+}
+
+/// Every command the editor offers for the battle is given a new key, or a
+/// button or a turn where it takes no key, and answers it. The windows'
+/// commands are pressed in the windows (oa_screens_test.cpp).
+///
+/// @param table the key table
+void editor_keys(const console::UnitKeys& table) {
     namespace editor = oa::ui::key_editor;
     namespace actions = oa::data::input_actions;
     editor::EditorInputs inputs;
-    std::vector<app::TableRow> rows;
-    if (table) {
-        rows = app::table_rows(*table);
-        auto game = app::game_keys(rows);
-        inputs.game = std::move(game.table);
-        inputs.mod = std::move(game.menus);
-        inputs.action_context = &rows;
-        inputs.action_use = [](void* context, std::string_view id) {
-            return app::action_use(*static_cast<std::vector<app::TableRow>*>(context), id);
-        };
-    } else {
-        inputs.developer_mode = true;
-        for (const auto hack : actions::hack_ids())
-            inputs.hacks_on.emplace_back(hack);
-    }
+    auto rows = app::table_rows(table);
+    auto game = app::game_keys(rows);
+    inputs.game = std::move(game.table);
+    inputs.mod = std::move(game.menus);
+    inputs.action_context = &rows;
+    inputs.action_use = [](void* context, std::string_view id) {
+        return app::action_use(*static_cast<std::vector<app::TableRow>*>(context), id);
+    };
     const editor::Editor stock(inputs);
-    const auto commands = stock.rows("all", editor::Filter::all, "");
-    OA_CHECK(!commands.empty());
-    OA_CHECK(stock.details("order.queue-modifier").latch_offered == (table == nullptr));
-    keys::ResolveInput input;
-    input.game = &inputs.game;
-    input.mod = &inputs.mod;
-    input.keyboard = &inputs.keyboard;
-    input.hacks_on = inputs.hacks_on;
-    input.action_use = inputs.action_use;
-    input.action_context = inputs.action_context;
-    for (const auto& row : commands) {
-        if (row.read_only)
+    OA_CHECK(!stock.details("order.queue-modifier").latch_offered);
+    std::size_t pressed = 0;
+    for (const auto& row : stock.rows("all", editor::Filter::all, "")) {
+        if (row.read_only || row.id.starts_with("ui."))
             continue;
-        OA_CHECK(row.id != "ui.screen-yes" && row.id != "ui.screen-no");
-        OA_CHECK(row.id != "ui.screen-info" && row.id != "megamap.jump");
-        OA_CHECK(row.id != "pointer.select-type-on-screen");
-        const auto* action = actions::find(row.id);
-        const bool modifier = action && action->kind == actions::Kind::modifier;
-        keys::ChordError error;
-        const auto chord = keys::parse_chord(modifier ? "Shift" : "J", error);
-        OA_CHECK(chord.has_value());
-        editor::Editor draft(stock);
-        std::vector<keys::Chord> chords{chord.value()};
-        for (const auto& held : stock.details(row.id).chords)
-            if (held.fixed)
-                chords.push_back(held.chord);
-        OA_CHECK(draft.set_chords(row.id, std::move(chords)));
-        keys::Layout own;
-        std::vector<keys::LayoutProblem> problems;
-        OA_CHECK(
-            keys::layout_from_manifest(draft.result().manifest, input.keyboard, own, problems)
-        );
-        input.own = &own;
-        auto resolved = keys::resolve(input);
-        keys::Contexts contexts;
-        for (const auto& bound : resolved.actions) {
-            if (bound.id == row.id)
-                contexts = {bound.contexts, bound.when};
+        bool taken = false;
+        for (const char* text : {"J", "MouseBack", "Alt+WheelUp", "Alt+WheelDown"}) {
+            keys::ChordError error;
+            const auto chord = keys::parse_chord(text, error);
+            OA_CHECK(chord.has_value());
+            const auto* action = actions::find(row.id);
+            // A command a key works may take a button or a turn as well.
+            if (taken && (!action || action->kind != actions::Kind::wheel))
+                break;
+            editor::Editor draft(stock);
+            if (!draft.set_chords(row.id, {chord.value()}))
+                continue;
+            taken = true;
+            const bool answered = battle_answers(table, row.id, text);
+            if (!answered)
+                std::fprintf(stderr, "No answer for %s on %s\n", row.id.c_str(), text);
+            OA_CHECK(answered);
         }
-        keys::Dispatcher dispatcher;
-        dispatcher.set_keyboard(inputs.keyboard);
-        dispatcher.set_bindings(std::move(resolved));
-        dispatcher.set_contexts(contexts);
-        auto event = Battle::event(letter('j'), 0);
-        if (modifier) {
-            event.scancode = keys::scancode_of("ShiftLeft").value();
-            event.key_code = 0;
-            event.modifiers = keys::shift;
-        }
-        const auto fed = dispatcher.feed(event);
-        const bool answered = std::ranges::any_of(fed.events, [&](const auto& fired) {
-            return fired.action == row.id &&
-                   fired.phase == (modifier ? keys::Phase::active : keys::Phase::pressed);
-        });
-        if (!answered)
-            std::fprintf(stderr, "No answer for %s\n", row.id.c_str());
-        OA_CHECK(answered);
+        if (!taken)
+            std::fprintf(stderr, "%s takes nothing\n", row.id.c_str());
+        OA_CHECK(taken);
+        ++pressed;
     }
+    OA_CHECK(pressed > 40);
 
     // A layout shared between the games includes a fixed key and a command
     // only Total Annihilation has. Neither changes a Kingdoms key.
@@ -870,7 +890,7 @@ void editor_keys(const console::UnitKeys* table) {
         editor::paste_preview(stock, {reinterpret_cast<const uint8_t*>(text.data()), text.size()});
     OA_CHECK(preview.problems.empty());
     OA_CHECK(preview.changes == 2);
-    OA_CHECK(preview.rows.size() == (table ? 2 : 4));
+    OA_CHECK(preview.rows.size() == 2);
 
     // A saved key for a command no longer offered survives an unrelated edit.
     keys::ChordError error;
@@ -878,7 +898,6 @@ void editor_keys(const console::UnitKeys* table) {
     inputs.own.bindings.push_back({.action = "ui.screen-info", .chords = {original}});
     editor::Editor saved(inputs);
     const auto changed = keys::parse_chord("J", error).value();
-    OA_CHECK(!saved.set_chords("ui.screen-info", {changed}));
     OA_CHECK(saved.set_chords("order.stop", {changed}));
     const auto result = saved.result();
     OA_CHECK(std::ranges::any_of(result.manifest.bindings, [](const auto& binding) {
@@ -934,7 +953,7 @@ int main(int argc, char** argv) {
         more_keys_than_an_action_keeps();
         actions_the_table_leaves_out(*table);
     }
-    editor_keys(installed ? table.get() : nullptr);
+    editor_keys(*table);
     every_press(*table, installed);
     moved_actions(*table);
     every_listed_action_is_answered(*table);

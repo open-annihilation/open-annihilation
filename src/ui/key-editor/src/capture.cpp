@@ -329,6 +329,15 @@ std::optional<keys::Chord> paired_chord(const keys::Chord& chord, keys::Platform
     return paired;
 }
 
+std::string refused_trigger(const Editor& editor, std::string_view action) {
+    const acts::Action* entry = acts::find(action);
+    const bool wheel = entry != nullptr && entry->kind == acts::Kind::wheel;
+    return fill(
+        show(editor.text(), wheel ? words::wheel_only : words::button_only),
+        {{"name", editor.details(action).name}}
+    );
+}
+
 std::string context_phrase(const Editor& editor, std::string_view action) {
     const Details shown = editor.details(action);
     const std::string& where = shown.where;
@@ -499,6 +508,12 @@ CaptureStatus capture_status(const Editor& editor, const Capture& capture) {
     const keys::Chord chord = comparable(*capture.chord);
     const std::string shown = keys::display_text(chord, editor.keyboard(), editor.platform());
     const std::string context = context_phrase(editor, capture.action);
+    if (!editor.takes(capture.action, chord)) {
+        status.refused = true;
+        status.ok_enabled = false;
+        status.line = refused_trigger(editor, capture.action);
+        return status;
+    }
     // A fixed action's own chord, in a context that meets this action's, is
     // refused. The chord it holds is the one resolution kept, so a captured
     // Escape matches the parsed one even when one of them stored no position.

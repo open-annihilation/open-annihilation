@@ -10,6 +10,7 @@
 // The runtime's own ways to the layer are here too: making it, registering
 // its overlay, and the settings dialog, which is the layer's.
 
+#include "action_use.hpp"
 #include "brain_seats_room.hpp"
 #include "controls.hpp"
 #include "device_events.hpp"
@@ -717,11 +718,7 @@ GameSurface Runtime::game_surface() {
     game.own_keys_generation = [](void* context) {
         return runtime_of(context).own_keys_generation();
     };
-    game.action_use = [](void*, std::string_view action) {
-        // The system asks the program to quit; no key of the game does.
-        return action == "ui.quit" ? ui::key_bindings::ActionUse::none
-                                   : ui::key_bindings::ActionUse::bound;
-    };
+    game.action_use = [](void*, std::string_view action) { return action_use(action); };
     game.key_contexts = [](void* context) { return runtime_of(context).input_contexts(); };
     game.library_facts = [](void* context, LibraryFacts& facts) {
         runtime_of(context).fill_library_facts(facts);

@@ -8,6 +8,7 @@
 
 #include "input_events.hpp"
 #include "game_sound.hpp"
+#include "match_keys.hpp"
 #include "oa_screens_probe.hpp"
 #include "runtime.hpp"
 
@@ -27,6 +28,7 @@
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/game_switch/game_switch.hpp"
 #include "oa/ui/key_bindings/loader.hpp"
+#include "oa/ui/key_editor/model.hpp"
 #include "oa/ui/library/replays.hpp"
 #include "oa/ui/oa_layer/library_screen.hpp"
 #include "oa/ui/settings/pages.hpp"
@@ -1532,6 +1534,119 @@ void offer_mutators(oa::netgame::http_fixture::Server& server, const fs::path& f
     });
 }
 
+/// One window the walk below opens, and what is done in it before the key.
+struct WalkStep {
+    const char* window{};
+    std::vector<const char*> pressed{};
+    std::vector<int32_t> typed{};
+};
+
+/// What a run shows: the screens, the controls and where the focus is.
+std::string picture_of(const Run& run) {
+    std::string made = run.screens.screen_line();
+    std::vector<oa::app::AutomationControl> controls;
+    run.screens.list_controls(controls);
+    for (const auto& one : controls)
+        made += '\n' + one.name + '|' + one.text + '|' + std::to_string(one.x) + ',' +
+                std::to_string(one.y) + (one.focused ? "|focused" : "") +
+                (one.focus_shown ? "|ring" : "") + (one.checked ? "|checked" : "");
+    for (const auto& item : run.probe.list().items)
+        made += '\n' + (item.lines.empty() ? std::string() : item.lines.front()) + '@' +
+                std::to_string(item.rect.x) + ',' + std::to_string(item.rect.y);
+    return made;
+}
+
+/// Every command the key editor offers for the engine's own windows changes
+/// one of them on a new key. J with no command changes none, so a command
+/// nothing answers fails here.
+void the_windows_answer_every_offered_command() {
+    OA_CHECK(SDL_InitSubSystem(SDL_INIT_VIDEO));
+    namespace editor = oa::ui::key_editor;
+    editor::EditorInputs inputs;
+    inputs.action_use = [](void*, std::string_view id) { return app::action_use({}, id); };
+    const editor::Editor stock(inputs);
+    const std::vector<WalkStep> steps{
+        {"settings", {}, {keys::down}},
+        {"settings", {}, {keys::tab}},
+        {"settings", {"settings.nav.controls"}, {keys::tab, keys::tab, keys::end}},
+        {"library", {}, {}},
+        {"registry", {}, {}},
+        {"library", {}, {keys::tab, keys::tab}},
+        {"library", {"library.tab.mods"}, {keys::down}},
+        {"editor", {}, {}},
+        {"editor", {}, {keys::end}},
+        {"editor", {"key-editor.search"}, {}},
+        {"editor", {"key-editor.row.order.stop"}, {}},
+    };
+    // Whether J changes what one step shows, with J given to a command or to none.
+    const auto changes = [&](const std::string& id, const WalkStep& step) {
+        Shell shell("oa-screens-walk", {{"open-annihilation.kingdoms.developer-mode", "1"}});
+        const auto folder = shell.files / "Keys" / "walk";
+        fs::create_directories(folder);
+        std::ofstream(folder / "oakeys.yaml", std::ios::binary)
+            << "oakeys: 1\nid: walk\nname: \"Walk\"\nversion: \"1.0\"\n"
+               "author: {name: \"Open Annihilation\"}\ndescription: \"One key moved.\"\n"
+               "tags: [mouse]\nbase: oa-default\nbindings:\n  "
+            << (id.empty() ? "order.stop" : id) << ": ["
+            << (id == "ui.screen-cancel" ? "\"Escape\", " : "") << (id.empty() ? "\"K\"" : "\"J\"")
+            << "]\n";
+        auto values = shell.values();
+        values[std::string(oa::ui::key_bindings::layout_preference)] = "walk";
+        prefs::save(shell.profile, values);
+        shell.bind();
+        app::Launch launch;
+        launch.preferences_file = shell.profile;
+        launch.user_folder = shell.files;
+        Run run;
+        run.runtime.launch = &launch;
+        run.runtime.preferences_file = shell.profile;
+        const std::string_view window = step.window;
+        oa::netgame::http_fixture::Server server;
+        if (window == "registry") {
+            offer_mutators(server, shell.files);
+            launch.headless = true;
+            launch.data_folder = shell.folder / "data";
+            run.runtime.user_folder = shell.files / "Kingdoms";
+        }
+        if (window == "library" || window == "registry") {
+            OA_CHECK(run.probe.key(keys::tab) && run.probe.key(keys::enter));
+            OA_CHECK(run.shows("oa_library"));
+        } else {
+            OA_CHECK(run.screens.open_settings());
+            if (window == "editor") {
+                OA_CHECK(run.probe.press("settings.nav.controls"));
+                OA_CHECK(run.probe.press("settings.key-layout.edit"));
+            }
+        }
+        for (const char* control : step.pressed)
+            OA_CHECK(run.probe.press(control));
+        for (const int32_t key : step.typed)
+            (void)run.probe.key(key);
+        OA_CHECK(SDL_SetClipboardText("stop"));
+        (void)run.screens.update();
+        const auto before = picture_of(run);
+        (void)run.probe.key('j');
+        (void)run.screens.update();
+        return picture_of(run) != before;
+    };
+    for (const auto& step : steps)
+        OA_CHECK(!changes({}, step));
+    std::size_t pressed = 0;
+    for (const auto& row : stock.rows("all", editor::Filter::all, "")) {
+        // The keys overlay shows over a battle (native-kingdoms-key-layouts).
+        if (row.read_only || !row.id.starts_with("ui.") || row.id == "ui.keys-overlay")
+            continue;
+        const bool answered =
+            std::ranges::any_of(steps, [&](const auto& step) { return changes(row.id, step); });
+        if (!answered)
+            std::fprintf(stderr, "No window answers %s\n", row.id.c_str());
+        OA_CHECK(answered);
+        ++pressed;
+    }
+    OA_CHECK(pressed > 12);
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+}
+
 /// Only Automatically asks for the catalogue before the Library opens.
 void startup_catalogue(int width, int height) {
     namespace fixture = oa::netgame::http_fixture;
@@ -2563,6 +2678,7 @@ int main() {
     edit_keys_lists_kingdoms_commands();
     a_held_escape_leaves_the_capture_open();
     the_library_uses_a_layout();
+    the_windows_answer_every_offered_command();
     games_asks_for_the_games_own_keys();
     the_library_button_counts_the_packages();
     settings_lists_the_librarys_mods();

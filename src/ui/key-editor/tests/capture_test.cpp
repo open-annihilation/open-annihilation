@@ -275,6 +275,44 @@ void wheel_with_modifiers() {
     }
 }
 
+/// A mouse command takes no key and a wheel command only a turn, and the box
+/// says so. A swap never gives the other command such a chord.
+void only_the_mouse_works_it() {
+    editor::Editor model(editor_fixture());
+    const auto refused = [&](const char* id, const editor::Capture& capture) {
+        const editor::CaptureStatus status = editor::capture_status(model, capture);
+        expect(status.refused && !status.ok_enabled, std::string(id) + " took the chord");
+        const std::string name = model.details(id).name;
+        return status.line.starts_with(name) ? status.line.substr(name.size()) : status.line;
+    };
+    editor::Capture select = begin("pointer.select");
+    editor::capture_key(select, model, key_event("KeyJ", 'j', 0, 10, true));
+    const std::string button = refused("pointer.select", select);
+    expect(button == " takes only a mouse button.", "the box says" + button);
+    editor::Capture zoom = begin("camera.zoom-in");
+    editor::capture_key(zoom, model, key_event("KeyJ", 'j', 0, 10, true));
+    const std::string turn = refused("camera.zoom-in", zoom);
+    expect(turn == " takes only a turn of the wheel.", "the box says" + turn);
+    editor::Capture key = begin("camera.zoom-in-key");
+    editor::capture_key(key, model, key_event("KeyJ", 'j', 0, 10, true));
+    expect(!editor::capture_status(model, key).refused, "Zoom in by key took no key");
+
+    // A saved layout has Select on J. Select takes Pan's button, and Pan is not given J.
+    editor::EditorInputs inputs = editor_fixture();
+    keys::LayoutBinding held;
+    held.action = "pointer.select";
+    held.chords = {parsed_chord("J")};
+    inputs.own.bindings.push_back(std::move(held));
+    editor::Editor saved(std::move(inputs));
+    editor::Capture swap = begin("pointer.select", 0);
+    swap.chord = parsed_chord("MouseMiddle");
+    swap.state = editor::CaptureState::clash;
+    expect(
+        editor::apply_capture(saved, swap, editor::ClashChoice::swap).applied, "the swap failed"
+    );
+    expect(saved.details("pointer.pan").chords.empty(), "Pan was given a key");
+}
+
 /// Letter or place follows the registry, and the prompt can switch either, and the gesture.
 void means_and_gestures() {
     editor::Editor model(editor_fixture());
@@ -1437,6 +1475,7 @@ int main() {
     held_modifier_then_key();
     button_and_wheel();
     wheel_with_modifiers();
+    only_the_mouse_works_it();
     means_and_gestures();
     lone_shift();
     escape_timer();

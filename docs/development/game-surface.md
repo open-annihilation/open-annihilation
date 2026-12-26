@@ -241,7 +241,7 @@ answers `chosen_mutators` with `chosen_from_resolved` and takes a set in
 |---|---|---|
 | `own_keys` | a `GameKeys`: the game's own key table, and the quick keys and unit categories its menus and panels show | an empty table, and the quick keys of its GUI files |
 | `own_keys_generation` | a count that moves when `own_keys` would fill something else | another side's order file, other category letters, the GUI keys gathered again |
-| `action_use` | what the game does with an action of the registry: nothing, reads its default keys itself, or answers the keys a layout gives it | every action answers its bindings, except `ui.quit`, which no key does |
+| `action_use` | what the game does with an action of the registry: nothing, reads its default keys itself, or answers the keys a layout gives it | every action answers its bindings, except `ui.quit`, `camera.edge-scroll` and `ui.screen-no`, which no key works (`src/totala/app/action_use.hpp`) |
 | `key_contexts` | what is open in the game now, which a binding's contexts are tested by | `input_contexts()` |
 
 The table is a layout under the player's

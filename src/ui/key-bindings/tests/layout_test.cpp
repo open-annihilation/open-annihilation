@@ -1111,6 +1111,24 @@ void replay_keys_clash_only_where_they_meet() {
     OA_CHECK(!clash_of(map_clashes, "megamap.toggle", "watch.next-player-view"));
 }
 
+/// A mouse action takes a button, a wheel action a turn, and any other
+/// action every chord.
+void chords_an_action_takes() {
+    const auto takes = [](std::string_view id, const char* text) {
+        const auto* action = oa::data::input_actions::find(id);
+        keys::ChordError error;
+        const auto chord = keys::parse_chord(text, error);
+        OA_CHECK(action != nullptr && chord.has_value());
+        return keys::takes_chord(*action, *chord);
+    };
+    OA_CHECK(takes("pointer.select", "MouseBack") && takes("megamap.jump", "MouseLeft:double"));
+    OA_CHECK(!takes("pointer.select", "J") && !takes("pointer.select", "WheelUp"));
+    OA_CHECK(takes("camera.zoom-in", "Alt+WheelUp"));
+    OA_CHECK(!takes("camera.zoom-in", "J") && !takes("camera.zoom-in", "MouseBack"));
+    OA_CHECK(takes("camera.zoom-in-key", "J") && takes("order.stop", "MouseBack"));
+    OA_CHECK(takes("order.stop", "WheelUp") && takes("order.queue-modifier", "Shift"));
+}
+
 } // namespace
 
 int main() {
@@ -1136,5 +1154,6 @@ int main() {
     tag_words_resolve();
     resource_rows_keep_both_chords();
     primary_clashes_as_pressed();
+    chords_an_action_takes();
     return oa::test::check_exit_status();
 }

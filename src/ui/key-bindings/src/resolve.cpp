@@ -1259,6 +1259,17 @@ Bound bound_of(Row& row) {
 
 } // namespace
 
+bool takes_chord(const oa::data::input_actions::Action& action, const Chord& chord) noexcept {
+    using oa::data::input_actions::Kind;
+    if (chord.kind == TriggerKind::pad)
+        return true;
+    if (action.kind == Kind::pointer)
+        return chord.kind == TriggerKind::mouse;
+    if (action.kind == Kind::wheel)
+        return chord.kind == TriggerKind::wheel;
+    return true;
+}
+
 Resolved resolve(const ResolveInput& input) {
     std::vector<Row> rows = registry_rows(input);
     if (input.mod != nullptr)

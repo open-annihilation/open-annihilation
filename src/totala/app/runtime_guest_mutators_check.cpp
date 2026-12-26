@@ -14,7 +14,9 @@
 // or its label, stays in the room and draws its word whole; GET MUTATORS
 // meets none of them either. Once the controls return, the button returns
 // to the strip. Each state's frame is written as
-// guest-mutators-<state>-<w>x<h>.png before the place is checked.
+// guest-mutators-<state>-<w>x<h>.png before the place is checked. Last, a
+// layout moves Yes and Information, and the moved keys open the list of the
+// host's mutators and the button's card.
 
 #include "brain_seats_room.hpp"
 #include "oa_layer.hpp"
@@ -33,6 +35,7 @@
 #include "oa/ui/frontend_multiplayer/panel.hpp"
 #include "oa/ui/frontend_multiplayer/screens.hpp"
 #include "oa/ui/kit/layout.hpp"
+#include "oa/ui/mutator_picker/screen.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -451,6 +454,77 @@ void Runtime::check_guest_mutators() {
                   << " Tab and Shift+Tab reach GET MAP and Mutators, Return offers Add registry"
                   << std::endl;
     }
+
+    const auto press = [&](SDL_Keycode key, SDL_Scancode place) {
+        SDL_Event event{};
+        event.key.key = key;
+        event.key.scancode = place;
+        for (const bool down : {true, false}) {
+            event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+            event.key.down = down;
+            dispatch_event(event, running);
+            require(running, "a key ended the run");
+        }
+        frames(2);
+    };
+    const auto list_open = [&] {
+        return oa_layer().find(oa::ui::mutator_picker::screen_name) != nullptr;
+    };
+    const auto parts = [&] {
+        LayerScreen* row = oa_layer().find("get-mutators");
+        require(row != nullptr, "the guest's row left the room");
+        return row->display_list().items.size();
+    };
+    const auto focus_button = [&] {
+        for (int32_t step = 0; step < 40; ++step) {
+            if (oa_layer().find("get-mutators")->interaction().focused != kit::no_control)
+                return;
+            press(SDLK_TAB, SDL_SCANCODE_TAB);
+        }
+        require(false, "Tab does not reach the button");
+    };
+    focus_button();
+    const std::size_t closed = parts();
+    press(SDLK_F9, SDL_SCANCODE_F9);
+    press(SDLK_F10, SDL_SCANCODE_F10);
+    require(!list_open() && parts() == closed, "a key no command has did something");
+    const fs::path keys_folder = user_folder() / "guest-room-keys";
+    fs::create_directories(keys_folder);
+    {
+        std::ofstream out(keys_folder / "oakeys.yaml", std::ios::binary);
+        out << "oakeys: 1\nid: guest-room-keys\nname: \"Guest room keys\"\nversion: \"1.0\"\n"
+               "author: {name: \"Open Annihilation\"}\n"
+               "description: \"Yes is F9 and Information is F10.\"\n"
+               "tags: [window]\nbase: oa-default\nbindings:\n"
+               "  ui.screen-yes: [\"F9\"]\n  ui.screen-info: [\"F10\"]\n";
+        require(static_cast<bool>(out), "could not write the layout");
+    }
+    const std::string kept_keys = options_.keys;
+    options_.keys = oa::platform::path_to_utf8(keys_folder);
+    reload_key_bindings();
+    ensure_key_bindings(false);
+    require(key_bindings_refusal_.empty(), "the layout was refused: " + key_bindings_refusal_);
+    press(SDLK_F10, SDL_SCANCODE_F10);
+    require(parts() > closed, "Information's new key did not open the button's card");
+    press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
+    require(joined() && parts() == closed, "Escape did not close the card alone");
+    // The host plays none. The list opens once its records name one.
+    press(SDLK_F9, SDL_SCANCODE_F9);
+    require(!list_open(), "Yes opened a list for a host that plays no mutator");
+    oa::netgame::PresenceLoadoutAssembly& shared =
+        mp::multiplayer_lobby().presence_records.host_loadout;
+    const oa::netgame::PresenceLoadoutAssembly none = shared;
+    shared.mutators.resize(1);
+    shared.mutators.front().id = "ridge-tough";
+    shared.total = 1;
+    press(SDLK_F9, SDL_SCANCODE_F9);
+    require(list_open(), "Yes's new key did not open the host's mutators");
+    shared = none;
+    options_.keys = kept_keys;
+    reload_key_bindings();
+    std::cout << "guest mutators check: new keys for Yes and Information open the host's "
+                 "mutators and the button's card"
+              << std::endl;
     std::cout << "guest mutators check: passed" << std::endl;
 }
 

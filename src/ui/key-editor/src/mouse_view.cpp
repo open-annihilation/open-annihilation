@@ -373,6 +373,7 @@ std::vector<RoleLine> mouse_table(const Editor& editor, keys::PointerScheme sche
     const PlaceWant places[] = {
         {"playing", words::card_while_playing, acts::Target::battlefield, false},
         {"minimap", words::place_minimap, acts::Target::minimap, false},
+        {"megamap", words::place_megamap, acts::Target::megamap, false},
         {"build-button", words::place_build, acts::Target::build_button, false},
         {"whiteboard", words::place_whiteboard, acts::Target::marker, false},
         {"photo", words::card_in_photo_mode, acts::Target::none, true},
@@ -413,7 +414,10 @@ std::vector<RoleLine> mouse_table(const Editor& editor, keys::PointerScheme sche
                 rows.push_back(std::move(line));
             }
         }
-        if (rows.size() == before && place_in_game(place, editor.resolve_input())) {
+        // The megamap is an option of the game. Its place shows only while a
+        // button or a turn works there.
+        if (rows.size() == before && place.target != acts::Target::megamap &&
+            place_in_game(place, editor.resolve_input())) {
             RoleLine empty;
             empty.place = show(hooks, place.word);
             empty.place_id = std::string(place.id);

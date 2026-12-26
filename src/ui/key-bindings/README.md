@@ -223,6 +223,11 @@ is `bound`:
 
 `KeyResolver` takes the same answer through `ResolverFacts::action_use`.
 
+`takes_chord` says whether a chord can work an action: a `pointer` action is
+read from a mouse button and a `wheel` action from a turn. The key editor and
+a pasted layout refuse any other chord for them. Resolution keeps one a saved
+layout already has, and it does nothing.
+
 ## Loading and keeping the bindings
 
 - `load_key_bindings` (`loader.hpp`) chooses the layouts of a run from what

@@ -308,6 +308,10 @@ inline constexpr std::string_view clash_line =
 /// A fixed chord. `{description}` is that action's description, with a small first letter.
 inline constexpr std::string_view always_fixed =
     "Always {description} in Open Annihilation. Choose another key.";
+/// A chord a mouse action cannot take. `{name}` is the action.
+inline constexpr std::string_view button_only = "{name} takes only a mouse button.";
+/// A chord a wheel action cannot take. `{name}` is the action.
+inline constexpr std::string_view wheel_only = "{name} takes only a turn of the wheel.";
 /// A letter no key on this keyboard types.
 inline constexpr std::string_view not_on_keyboard = "Not on this keyboard";
 /// The capture prompt's footer.
@@ -369,6 +373,7 @@ inline constexpr std::string_view role_select_type = "select all of that type";
 /// Free is the catalogue's word.
 inline constexpr std::string_view free_role = "Free";
 inline constexpr std::string_view place_minimap = "On the minimap";
+inline constexpr std::string_view place_megamap = "On the megamap";
 inline constexpr std::string_view place_build = "On a build button";
 inline constexpr std::string_view place_whiteboard = "Whiteboard held";
 inline constexpr std::string_view mouse_note =

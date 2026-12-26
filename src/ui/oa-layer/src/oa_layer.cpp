@@ -3510,8 +3510,6 @@ std::optional<kit::Key> screen_kit_key(std::string_view action) {
         return kit::Key::end;
     if (action == "ui.screen-yes")
         return kit::Key::yes;
-    if (action == "ui.screen-no")
-        return kit::Key::no;
     if (action == "ui.screen-info")
         return kit::Key::info;
     return std::nullopt;

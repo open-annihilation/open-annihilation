@@ -806,7 +806,7 @@ if(BUILD_TESTING)
       oa-kingdoms-ui-screens-options oa-kingdoms-ui-screens-ingame-menus
       oa-kingdoms-ui-screens-loadsave oa-kingdoms-ui-screens-dialogs oa-kingdoms-ui-screens-movies
       oa-kingdoms-ui-shell oa-kingdoms-audio-sound oa-kingdoms-audio-music oa-audio-output
-      oa-ui-key-bindings oa-platform-shims oa-test-support ${oa_kingdoms_app_test_pattern} oa-options)
+      oa-ui-key-bindings oa-ui-key-editor oa-platform-shims oa-test-support ${oa_kingdoms_app_test_pattern} oa-options)
     oa_copy_text_fonts(oa-kingdoms-app-oa-screens-test
       "$<TARGET_FILE_DIR:oa-kingdoms-app-oa-screens-test>")
     add_test(NAME kingdoms-app-oa-screens COMMAND oa-kingdoms-app-oa-screens-test)

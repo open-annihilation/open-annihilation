@@ -579,6 +579,11 @@ if(BUILD_TESTING)
   add_executable(oa-app-gui-actions-test src/totala/app/gui_actions_test.cpp src/totala/app/gui_actions.cpp)
   target_link_libraries(oa-app-gui-actions-test PRIVATE oa-data-input-actions oa-test-support oa-options)
   add_test(NAME app-gui-actions COMMAND oa-app-gui-actions-test)
+  # The commands the key editor offers here, against the key tables and the code that reads them.
+  add_executable(oa-app-action-use-test src/totala/app/action_use_test.cpp)
+  target_link_libraries(oa-app-action-use-test PRIVATE oa-data-input-actions oa-ui-key-bindings
+    oa-ui-key-editor oa-test-support oa-options)
+  add_test(NAME app-action-use COMMAND oa-app-action-use-test "${CMAKE_CURRENT_SOURCE_DIR}")
   add_executable(oa-app-menu-reading-order-test src/totala/app/menu_reading_order_test.cpp
     src/totala/app/menu_reading_order.cpp)
   target_link_libraries(oa-app-menu-reading-order-test PRIVATE oa-app-headers oa-test-support)

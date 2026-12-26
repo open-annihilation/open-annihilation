@@ -595,10 +595,20 @@ class Editor {
     /// @return false for fixed keys and commands that do not answer a key
     [[nodiscard]] bool accepts_binding(std::string_view id) const;
 
+    /// Whether an action may be given a chord. A mouse action takes a button
+    /// and a wheel action a turn (`takes_chord`). A chord the action already
+    /// has from a saved layout may stay.
+    ///
+    /// @param id the action id
+    /// @param chord the chord
+    /// @return false for a chord the game would not answer
+    [[nodiscard]] bool takes(std::string_view id, const oa::ui::key_bindings::Chord& chord) const;
+
     /// Replaces the chords an action uses. An empty list writes an unbound
     /// draft, which overrides the layout under it. More than four chords are
-    /// refused, and so is dropping Escape from a fixed action, or any change
-    /// to an action this version does not know.
+    /// refused, and so is a chord the action does not take (`takes`), dropping
+    /// Escape from a fixed action, or any change to an action this version
+    /// does not know.
     ///
     /// @param id the action id
     /// @param chords the chords that remain, in list order
@@ -965,8 +975,9 @@ mouse_look(const Editor& editor, oa::ui::key_bindings::PointerScheme scheme);
 
 /// The mouse table for one pointer scheme, by place.
 ///
-/// The places are while playing, the minimap, a build button and the
-/// whiteboard. A place with no role has one Free row. The scheme is the one
+/// The places are while playing, the minimap, the megamap, a build button and
+/// the whiteboard. A place with no role has one Free row, but the megamap,
+/// which is an option of the game, has none. The scheme is the one
 /// passed in. The layout's bindings are not changed.
 ///
 /// @param editor the bindings and the words
@@ -1098,6 +1109,13 @@ paired_chord(const oa::ui::key_bindings::Chord& chord, oa::ui::key_bindings::Pla
 /// @param action the action id
 /// @return the phrase
 [[nodiscard]] std::string context_phrase(const Editor& editor, std::string_view action);
+
+/// What a player reads when an action cannot take a chord (`Editor::takes`).
+///
+/// @param editor the editor
+/// @param action a mouse or wheel action's id
+/// @return the sentence, already looked up
+[[nodiscard]] std::string refused_trigger(const Editor& editor, std::string_view action);
 
 /// Takes a key while the prompt is waiting.
 ///

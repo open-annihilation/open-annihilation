@@ -1285,6 +1285,14 @@
 	it=Sulle schermate di Open Annihilation;
 	}
 
+[On the megamap]
+	{
+	de=Auf der Großkarte;
+	fr=Sur la mégacarte;
+	es=En el megamapa;
+	it=Sulla megamappa;
+	}
+
 [On the minimap]
 	{
 	de=Auf der Minikarte;
@@ -1651,6 +1659,22 @@
 	fr={list} et {last};
 	es={list} y {last};
 	it={list} e {last};
+	}
+
+[{name} takes only a mouse button.]
+	{
+	de={name} nimmt nur eine Maustaste an.;
+	fr={name} n'accepte qu'un bouton de la souris.;
+	es={name} solo acepta un botón del ratón.;
+	it={name} accetta solo un pulsante del mouse.;
+	}
+
+[{name} takes only a turn of the wheel.]
+	{
+	de={name} nimmt nur eine Raddrehung an.;
+	fr={name} n'accepte qu'un tour de molette.;
+	es={name} solo acepta un giro de la rueda.;
+	it={name} accetta solo un giro della rotella.;
 	}
 
 [{name}: {description} {context}. OK asks what to do.]

@@ -85,6 +85,16 @@ enum class ActionUse : uint8_t {
 /// action by its bindings.
 using ActionUseHook = ActionUse (*)(void* context, std::string_view action);
 
+/// Reports whether what reads an action can take a chord. A mouse action is
+/// read from a button and a wheel action from a turn, so any other chord of
+/// one does nothing. A gamepad's chord is not judged here.
+///
+/// @param action the action
+/// @param chord the chord
+/// @return false for a chord that would do nothing
+[[nodiscard]] bool
+takes_chord(const oa::data::input_actions::Action& action, const Chord& chord) noexcept;
+
 /// Everything resolution is allowed to read.
 struct ResolveInput {
     Base base{Base::oa_default}; ///< which base to start from

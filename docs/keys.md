@@ -182,7 +182,10 @@ Change… or + Add a key opens "New key for {command}" and listens. Press
 the key, with its modifiers, or click or turn the wheel in the well.
 Escape tapped cancels. Escape held for a second binds Escape. A line
 under the well then says the chord is free, or names the commands that
-already use it, or says why it is refused.
+already use it, or says why it is refused. A command only the mouse
+works takes no key: Select takes a button, and Zoom in a turn of the
+wheel. Zoom in key is the one that takes a key. A layout saved with such
+a key still loads, and the key does nothing.
 
 ![A finished chord in the capture, with Use this key still to press.](images/keys/key-editor-capture-complete-regular.png)
 
@@ -344,7 +347,8 @@ changed, the line says so and both cards' buttons are off.
   this version. **Apply** writes it into the draft. A chord that is
   already in use stays where it is and is listed as a clash, which holds
   Save changes until it is settled. A command this version does not know
-  is kept for a version that has it. A clipboard that holds no key layout
+  is kept for a version that has it. A key for a command only the mouse
+  works is left out and listed as a problem. A clipboard that holds no key layout
   is refused, with what to do instead.
 
 Nothing in Share, Paste or Import is in use until you save.
@@ -529,7 +533,9 @@ These are `oa-default`, with no hack on. A dash means the command has no
 default chord. The chords are the text the game stores: a place is `@`
 and the key's name, Primary is Command on a Mac and Ctrl elsewhere, and
 `:double` is a double press. Developer is listed while Developer Mode is
-on.
+on. The editor lists only what the game being played answers: it leaves
+out **Edge scroll** and **No**, which no key works, and in Kingdoms
+**Yes** and **Information** too.
 
 ### Orders
 
