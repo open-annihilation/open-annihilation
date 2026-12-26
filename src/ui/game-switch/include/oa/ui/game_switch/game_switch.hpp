@@ -32,6 +32,10 @@ struct Dialog;
 struct GameContentStray;
 } // namespace oa::ui::engine_settings
 
+namespace oa::ui::library {
+struct LibraryPlace;
+} // namespace oa::ui::library
+
 namespace oa::ui::oa_layer {
 class OaLayer;
 } // namespace oa::ui::oa_layer
@@ -338,6 +342,9 @@ struct SwitchHooks {
     /// Starts the same game again with the newly stored mod choice. Null
     /// when a change cannot take effect during this run.
     void (*restart)(void*, const std::filesystem::path& folder){};
+    /// The player's place across a restart from the Library. The shell keeps
+    /// it until the next run takes it. Null when the game handles its own restart.
+    std::optional<library::LibraryPlace>* library_return{};
     /// Handles a package action. Play now and Switch off run at once.
     /// Uninstall runs only after the question's Uninstall button: the menu
     /// asks first. `reload` asks the Library to be read again.

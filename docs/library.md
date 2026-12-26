@@ -1247,16 +1247,18 @@ opens the Library again over the main menu once the game has reloaded: on
 the tab you left, with each tab's filter, the tag, the search and the
 details as they were, and the entry you had chosen selected. The list is
 scrolled as it was, or, when that entry is no longer where it was, so that
-its row is in view. The Library waits until the game has found your
+its row is in view. An entry the Library does not list yet is selected
+once it does, unless you have chosen another.
+
+In Total Annihilation, the Library waits until the game has found your
 installed packages, so that no row moves as they arrive, and the switch's
 dialog stays over the main menu meanwhile. A message or notice on the main
 menu comes first, and neither the dialog nor the Library opens over it.
 The wait lasts at most five seconds from the main menu's first frame: the
 Library then opens with what has been found, and if the main menu is still
 not free, as when a notice is still open, it stays closed and does not
-open later. An entry the Library does not list yet is selected once it
-does, unless you have chosen another. Any other reload, such as Roll back
-on the mod you play, comes back to the main menu with the Library closed.
+open later. Any other reload, such as Roll back on the mod you play,
+comes back to the main menu with the Library closed.
 
 ## Choosing a language
 
@@ -1517,6 +1519,9 @@ lists what they hold for Kingdoms. **Get**, **Update**, **Update all**,
 **Refresh** and **Remove** work as this page describes. An update keeps
 your choice in Settings: a graphics pack you turned off stays off.
 
+**Play now** and **Switch off** reload Kingdoms and [reopen the Library
+where you left it](#after-a-switch).
+
 A few things differ:
 
 - the registries are asked for their lists when you open the Library, not
@@ -1524,8 +1529,6 @@ A few things differ:
 - a download never takes the place of a copy that came from a file or from
   another registry. Its row says so; uninstall that copy, then try again;
 - the mod you are playing is not updated. Switch it off first;
-- **Play now** and **Switch off** reload the game with the mod you chose or
-  with none, and leave you at the main menu with the Library closed;
 - **Add registry** and **Add mirror** are in Total Annihilation's Library.
   What you add there shows in both games;
 - rows show the packages' initials, not their pictures;

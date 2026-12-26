@@ -2149,7 +2149,7 @@ void OaScreens::Parts::read_library() {
     inputs.replays.resume_offered = false;
     inputs.replays.export_offered = false;
     inputs.replays.core_prime_offered = false;
-    library::refresh(library_host.model, std::move(inputs));
+    library::refresh_screen(library_host.model, library_host.state, std::move(inputs));
     library_host.update_count = library::update_count(library_host.model);
     library_host.refreshed = true;
     ++library_host.model_revision;
@@ -2303,6 +2303,8 @@ void OaScreens::Parts::switch_mod(library::Action action, const library::EntryId
     if (!hooks.act_on_package(hooks.context, action, model, id).reload)
         return;
     if (hooks.restart && hooks.request.profile) {
+        if (hooks.library_return && layer->find(oa_layer::library_screen_name))
+            hooks.library_return->emplace().keep(model, library_host.state);
         // This run keeps the old mod's files open. The next start reads the
         // stored choice, and the Library then changes no folder in use.
         hooks.restart(hooks.context, runtime.folder);
@@ -3421,7 +3423,16 @@ void OaScreens::open_menu(const char* menu, kit::Point shift) {
         // The button's dot tells of the updates the lists of an earlier run show.
         if (parts_->runtime.launch != nullptr && !tour_facts(*parts_->runtime.launch).unattended)
             parts_->start_offers();
-        parts_->read_library();
+        auto* kept = game_switch::switch_hooks().library_return;
+        if (kept && *kept) {
+            auto& host = parts_->library_host;
+            oa_layer::open_library(&host, (*kept)->tab);
+            if (layer_->find(oa_layer::library_screen_name))
+                (*kept)->restore(host.model, host.state);
+            kept->reset();
+        } else {
+            parts_->read_library();
+        }
     }
     parts_->mark_focus();
 }

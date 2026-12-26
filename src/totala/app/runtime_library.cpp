@@ -806,34 +806,6 @@ void Runtime::LibraryHost::look_again(Runtime& runtime) {
         work.wake.notify_all();
 }
 
-void Runtime::LibraryHost::select_kept() {
-    if (!kept_selection)
-        return;
-    const std::optional<library::EntryId> before = model.selected;
-    const auto visible = [this](const library::EntryId& id) {
-        for (const std::size_t index : model.visible)
-            if (model.entries[index].id == id)
-                return true;
-        return false;
-    };
-    if (visible(*kept_selection)) {
-        library::select(model, *kept_selection);
-        kept_selection.reset();
-        kept_selection_shown.reset();
-    } else {
-        for (const std::size_t index : model.visible) {
-            const library::EntryId& id = model.entries[index].id;
-            if (id.kind == kept_selection->kind && id.key == kept_selection->key) {
-                library::select(model, id);
-                break;
-            }
-        }
-        kept_selection_shown = model.selected;
-    }
-    if (model.selected != before)
-        state.reveal_row = selected_row();
-}
-
 int32_t Runtime::LibraryHost::selected_row() const {
     if (!model.selected)
         return -1;
@@ -847,12 +819,6 @@ void Runtime::LibraryHost::rebuild(Runtime& runtime) {
     oa::ui::oa_layer::note_library_facts(screen);
     shown_checked = false;
     shown_maps.clear();
-    // A selection the player made since the kept one was applied stays.
-    const bool keeping = kept_selection && model.selected == kept_selection_shown;
-    if (!keeping) {
-        kept_selection.reset();
-        kept_selection_shown.reset();
-    }
     library::Inputs inputs = feed.inputs != nullptr ? feed.inputs(feed.context) : library::Inputs{};
     // What the installer noted of the mods chosen here: a refused item fails
     // with the installer's reason, and an item whose change waits for the
@@ -986,9 +952,7 @@ void Runtime::LibraryHost::rebuild(Runtime& runtime) {
     }
     inputs.games = oa::ui::game_switch::current_games();
     fill_replay_inputs(runtime, inputs);
-    library::refresh(model, std::move(inputs));
-    if (keeping)
-        select_kept();
+    library::refresh_screen(model, state, std::move(inputs));
     const std::size_t offered = library::update_count(model);
     if (offered != update_count)
         std::cerr << "open-annihilation: library: updates offered: " << offered << '\n';
@@ -1530,8 +1494,8 @@ Runtime::LibraryHost& Runtime::library_host() {
             // A return's replay and selection are chosen again after the open.
             shown.kept_replay.reset();
             if (runtime.oa_layer().find(library_screen_name) == nullptr) {
-                shown.kept_selection.reset();
-                shown.kept_selection_shown.reset();
+                shown.state.kept_selection.reset();
+                shown.state.kept_selection_shown.reset();
             }
             if (paused) {
                 shown.model.inputs.version_text = content::this_engine_text();
@@ -3157,15 +3121,7 @@ void Runtime::keep_library_for_restart() {
         return;
     const LibraryHost& host = *library_;
     auto shown = std::make_shared<LibraryReturn>();
-    shown->tab = host.model.tab;
-    shown->filters = host.model.filters;
-    shown->tag = host.model.tag;
-    shown->query = host.model.query;
-    shown->selected = host.model.selected;
-    shown->selected_row = host.selected_row();
-    shown->list_scroll = host.state.list_scroll;
-    shown->details_open = host.model.details_open;
-    shown->details_page = host.state.details_page;
+    shown->keep(host.model, host.state);
     shown->replay_filter = host.model.replays.filter;
     shown->replay_kind = host.model.replays.kind;
     shown->replay_sort = host.model.replays.sort;
@@ -3238,29 +3194,7 @@ void Runtime::reopen_kept_library() {
         layer.close(work);
     if (layer.find(library_screen_name) == nullptr)
         return;
-    for (std::size_t index = 0; index < library::tab_total; ++index) {
-        library::set_tab(host.model, static_cast<library::Tab>(index));
-        library::set_filter(host.model, shown.filters[index]);
-    }
-    library::set_tab(host.model, shown.tab);
-    library::set_tag(host.model, shown.tag);
-    library::set_query(host.model, shown.query);
-    host.state.search = {host.model.query, host.model.query.size()};
-    // An entry its feed does not list yet is selected once it does.
-    host.kept_selection = shown.selected;
-    host.kept_selection_shown = host.model.selected;
-    host.select_kept();
-    // The list is scrolled as it was while the entry chosen is where it was;
-    // otherwise its row is brought into view.
-    host.state.list_scroll = shown.list_scroll;
-    host.state.reveal_row =
-        host.model.selected == shown.selected && host.selected_row() == shown.selected_row
-            ? -1
-            : host.selected_row();
-    if (shown.details_open && host.model.selected == shown.selected) {
-        library::open_details(host.model);
-        host.state.details_page = shown.details_page;
-    }
+    shown.restore(host.model, host.state);
     // The Replays section comes back on the replay it showed, at the scroll
     // it had: a Library left for WATCH, or for a switch of the mod.
     library::set_replay_filter(host.model, shown.replay_filter);

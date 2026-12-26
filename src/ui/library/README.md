@@ -49,6 +49,11 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
 
 ## Entry points
 
+- `LibraryPlace::keep` saves the tab, filters, tag, search, selection, scroll
+  and details page when the player changes mods. Both games open the Library
+  on that tab and call `LibraryPlace::restore` with the new run's entries.
+  `refresh_screen` retries a selection waiting for a registry until the
+  entry appears or the player selects something else.
 - `refresh(library, inputs)` rebuilds the entries from new inputs:
   - one entry per listing (registry, kind and key), joined with the package
     installed from the same registry, kind and key, and one per installed

@@ -100,6 +100,7 @@
 #include "oa/ui/first_run/first_run.hpp"
 #include "oa/ui/kit/first_run.hpp"
 #include "oa/ui/library/games.hpp"
+#include "oa/ui/library/screen.hpp"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <atomic>
@@ -1969,6 +1970,8 @@ struct GameLibrary {
     };
 
     std::optional<StartFiles> start_files{}; ///< made anew for each start of Kingdoms
+
+    std::optional<library::LibraryPlace> library_return{};
 
     /// Has the outer loop start `slot` once the game that runs has closed, in
     /// the same window.
@@ -3957,6 +3960,7 @@ void bind_kingdoms_menu(GameTurn& turn) {
         games.folders[games.playing] = folder;
         games.ask_for(games.playing);
     };
+    turn.hooks.library_return = &loop.games.library_return;
     turn.hooks.act_on_package = GameLibrary::act_on_package;
 }
 

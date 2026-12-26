@@ -24,8 +24,9 @@ GET installs a mod too, and Settings offers it beside one the player placed in
 Kingdoms' own Mods folder. The registry updates both the mod and the brain.
 Only the mod offers ROLL BACK. In one run the mod is then played, switched off,
 updated, played again, switched off and rolled back. Each switch reloads the
-game, which reads the version installed by then. The map pack the registry lists is for Kingdoms,
-which cannot play it, so no run names it and the Maps tab says why.
+game and returns to the same installed mod in the Library. The map pack the
+registry lists is for Kingdoms, which cannot play it, so no run names it and
+the Maps tab says why.
 
 A registry that asks for the check that the player is a person has it shown
 over the Library, for a package and for the Total Annihilation demo in Games.
@@ -221,31 +222,36 @@ def play_and_change(shelf, manifest):
              if name in ("HOME", "CFFIXED_USER_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME")}
     run = fark.automation.Game(
         shelf.player.game, os.environ["OA_KINGDOMS_GAME_DIR"], work,
-        ["--game", "kingdoms", "--preferences-file", str(shelf.player.preferences)],
+        ["--game", "kingdoms", "--resolution", "1280x960", "--preferences-file", str(shelf.player.preferences)],
         profile=False, variables=homes)
     client = None
     try:
         client = fark.connect(run)
         player = fark.Player(client, run)
 
+        row = f"library.row.{packs.REGISTRY}.{MOD}"
+
+        def ready(control):
+            name = f"oa.{control}"
+
+            def enabled(_):
+                found = fark.listed(client).get(name)
+                return found and found["visible"] and found["enabled"]
+
+            player.until(name, enabled)
+
         def press(*controls):
             for control in controls:
-                name = f"oa.{control}"
+                ready(control)
+                player.press(f"oa.{control}")
 
-                def ready(_, name=name):
-                    found = fark.listed(client).get(name)
-                    return found and found["visible"] and found["enabled"]
-
-                player.until(name, ready)
-                player.press(name)
-
-        def open_mod():
-            player.reach("mainmenu1", [])
-            press("button", "library.refresh", "library.tab.mods", f"library.row.{packs.REGISTRY}.{MOD}")
-
-        def loads(*versions):
-            """The menu is back with the Library closed, and these are the mods loaded so far."""
-            player.reach("mainmenu1", [])
+        def on_mod(action, *versions):
+            """Wait for the new action, then check the same page without navigating to it."""
+            ready(action)
+            player.reach("mainmenu1", ["oa.library"])
+            controls = fark.listed(client)
+            for name in ("library.tab.mods", "library.filter.installed", row):
+                fark.expect(name, controls[f"oa.{name}"]["checked"], True)
             run.take_output()
             found = re.findall(rf"mod profile {MOD} (\S+) resolved", "\n".join(run.lines))
             fark.expect("the versions loaded", found, list(versions))
@@ -257,22 +263,21 @@ def play_and_change(shelf, manifest):
                     raise fark.Failure(f"{version} was not installed: {manifest.read_text(encoding='utf-8')}")
                 time.sleep(0.05)
 
-        loads("1.0")
-        open_mod()
+        player.reach("mainmenu1", [])
+        press("button", REFRESH, "library.tab.mods", "library.filter.installed", row)
+        on_mod("library.action.switch-off", "1.0")
         press("library.action.switch-off", "prompt.switch")
-        loads("1.0")
+        on_mod(UPDATE, "1.0")
         fark.expect("the stored mod", shelf.player.stored(chosen), None)
-        open_mod()
-        press("library.action.update", "prompt.update")
+        press(UPDATE, "prompt.update")
         installs("2.0")
         press("library.action.play-now")
-        loads("1.0", "2.0")
-        open_mod()
+        on_mod("library.action.switch-off", "1.0", "2.0")
         press("library.action.switch-off", "prompt.switch")
-        loads("1.0", "2.0")
-        open_mod()
-        press("library.action.roll-back", "prompt.roll-back")
+        on_mod(ROLL_BACK, "1.0", "2.0")
+        press(ROLL_BACK, "prompt.roll-back")
         installs("1.0")
+        on_mod(UPDATE, "1.0", "2.0")
         client.send_raw(fark.automation.encode({"id": client.next_id + 1, "op": "quit"}))
         run.wait_end()
     except Exception as failure:
@@ -529,7 +534,7 @@ def main():
     if failures:
         sys.exit("\n".join(str(failure) for failure in failures))
     print("Kingdoms updated the graphics pack, mod and brain, rolled back the pack and mod, "
-          "reloaded for each switch of the mod between them, "
+          "returned to the same installed mod in the Library after each switch, "
           "and offered no roll back on the brain. A battle played the mutator and brain, "
           "Settings offered the mod, the check showed over the Library, and an unsigned "
           "registry needed Developer Mode.")

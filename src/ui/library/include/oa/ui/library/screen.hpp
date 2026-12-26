@@ -19,6 +19,7 @@
 #include "oa/ui/library/library.hpp"
 #include "oa/ui/library/replays.hpp"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -172,7 +173,44 @@ struct ScreenState {
     /// Compact shows the selected replay's details page: the Replays
     /// section's own, beside the catalogue's details_page.
     bool replay_page{};
+    /// After a restart, wait for the catalogue to name the selected entry's
+    /// registry. A different choice by the player ends the wait.
+    std::optional<EntryId> kept_selection{};
+    std::optional<EntryId> kept_selection_shown{};
 };
+
+/// The player's place in the Library across a change of mod. Only values
+/// survive the restart, so no entry refers to the previous game's files.
+struct LibraryPlace {
+    Tab tab{Tab::games};
+    std::array<Filter, tab_total> filters{};
+    std::string tag{};
+    std::string query{};
+    std::optional<EntryId> selected{};
+    int32_t selected_row{-1}; ///< from 0 among visible entries, -1 for none
+    int32_t list_scroll{};    ///< in points
+    bool details_open{};
+    bool details_page{}; ///< Compact showed the details on their own page
+
+    /// Keeps the tab, filters, search, selection and scroll for the next run.
+    ///
+    /// @param model the Library before the switch
+    /// @param state its screen
+    void keep(const Library& model, const ScreenState& state);
+
+    /// Returns to the same entry, bringing it into view if its row moved.
+    ///
+    /// @param[in,out] model the new run's Library, opened on the kept tab
+    /// @param[in,out] state its screen
+    void restore(Library& model, ScreenState& state) const;
+};
+
+/// Refreshes the screen's entries, retrying a selection waiting for its registry.
+///
+/// @param[in,out] model the Library
+/// @param[in,out] state its screen
+/// @param inputs the new lists
+void refresh_screen(Library& model, ScreenState& state, Inputs inputs);
 
 /// One registry's refresh, as the inputs name it for one step of the marks.
 struct RegistryPulse {

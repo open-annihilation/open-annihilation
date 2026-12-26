@@ -1972,7 +1972,82 @@ bool game_button(const Library& library, kit::ControlId id) noexcept {
            (id >= controls::first_game_cancel && id < controls::first_game_cancel + rows);
 }
 
+/// Returns the row for the layout to reveal, or -1 for no selection.
+int32_t selection_row(const Library& model) {
+    const auto place = selected_place(model);
+    return place ? static_cast<int32_t>(*place) : -1;
+}
+
+/// Selects the installed copy by key until the catalogue names its registry.
+void select_kept(Library& model, ScreenState& state) {
+    if (!state.kept_selection)
+        return;
+    const auto before = model.selected;
+    const auto& wanted = *state.kept_selection;
+    const EntryId* match = nullptr;
+    for (const auto index : model.visible) {
+        const auto& id = model.entries[index].id;
+        if (id == wanted) {
+            match = &id;
+            break;
+        }
+        if (!match && id.kind == wanted.kind && id.key == wanted.key)
+            match = &id;
+    }
+    if (match)
+        select(model, *match);
+    if (model.selected == wanted) {
+        state.kept_selection.reset();
+        state.kept_selection_shown.reset();
+    } else {
+        state.kept_selection_shown = model.selected;
+    }
+    if (model.selected != before)
+        state.reveal_row = selection_row(model);
+}
+
 } // namespace
+
+void refresh_screen(Library& model, ScreenState& state, Inputs inputs) {
+    if (state.kept_selection && model.selected != state.kept_selection_shown) {
+        state.kept_selection.reset();
+        state.kept_selection_shown.reset();
+    }
+    refresh(model, std::move(inputs));
+    select_kept(model, state);
+}
+
+void LibraryPlace::keep(const Library& model, const ScreenState& state) {
+    tab = model.tab;
+    filters = model.filters;
+    tag = model.tag;
+    query = model.query;
+    selected = model.selected;
+    selected_row = selection_row(model);
+    list_scroll = state.list_scroll;
+    details_open = model.details_open;
+    details_page = state.details_page;
+}
+
+void LibraryPlace::restore(Library& model, ScreenState& state) const {
+    for (std::size_t index = 0; index < tab_total; ++index) {
+        set_tab(model, static_cast<Tab>(index));
+        set_filter(model, filters[index]);
+    }
+    set_tab(model, tab);
+    set_tag(model, tag);
+    set_query(model, query);
+    state.search = {model.query, model.query.size()};
+    state.kept_selection = selected;
+    select_kept(model, state);
+    state.list_scroll = list_scroll;
+    const int32_t row = selection_row(model);
+    state.reveal_row = model.selected == selected && row == selected_row ? -1 : row;
+    if (details_open && model.selected == selected) {
+        open_details(model);
+        state.details_page = details_page;
+    }
+}
 
 void focus_tab_search(const Library& library, ScreenState& state) {
     if (without_search(library))

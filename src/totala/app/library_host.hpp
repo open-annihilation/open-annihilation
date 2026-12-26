@@ -322,17 +322,7 @@ inline constexpr uint32_t kept_library_wait_ms = 5000;
 
 /// What the Library showed when a switch of the mod from it ended a run.
 /// The next run opens it again with them.
-struct Runtime::LibraryReturn {
-    oa::ui::library::Tab tab{oa::ui::library::Tab::games}; ///< the tab shown
-    /// Each tab's own filter, by Tab's order.
-    std::array<oa::ui::library::Filter, oa::ui::library::tab_total> filters{};
-    std::string tag{};                                  ///< the tag shown; empty for every tag
-    std::string query{};                                ///< the search
-    std::optional<oa::ui::library::EntryId> selected{}; ///< the entry selected; none for none
-    int32_t selected_row{-1}; ///< its place among the entries shown, from 0; -1 for none
-    int32_t list_scroll{};    ///< how far the list was scrolled, in points
-    bool details_open{};      ///< the selected entry's details were open
-    bool details_page{};      ///< they showed as their own page
+struct Runtime::LibraryReturn : oa::ui::library::LibraryPlace {
     /// The Replays section's filter, kind and sort.
     oa::ui::library::ReplayFilter replay_filter{oa::ui::library::ReplayFilter::this_month};
     std::string replay_kind{}; ///< the kind shown; empty for every kind
@@ -491,12 +481,6 @@ struct Runtime::LibraryHost {
     /// Whether the last mutator of the list resolved for an id declares the
     /// maps layer.
     std::map<std::string, bool, std::less<>> shown_maps{};
-    /// The entry a Library opened again after a soft restart selects once
-    /// its feed lists it, while the player has not selected another; none
-    /// for none (select_kept).
-    std::optional<oa::ui::library::EntryId> kept_selection{};
-    /// The selection the Library showed as kept_selection was last applied.
-    std::optional<oa::ui::library::EntryId> kept_selection_shown{};
     /// The replay a restarted run still has to select, once Recordings has
     /// been read. None once that row is selected, or when the return named none.
     std::optional<std::string> kept_replay{};
@@ -511,12 +495,6 @@ struct Runtime::LibraryHost {
     /// forgets it. close_sign_in itself does not: success closes the question
     /// and then opens the share.
     std::optional<std::string> share_after_sign_in{};
-
-    /// Selects kept_selection when it shows, and forgets it then. Until it
-    /// shows, the visible mod with the same key is selected, when there is
-    /// one: the catalogue that names its registry may not have arrived yet.
-    /// A selection it changes is brought into view (ScreenState::reveal_row).
-    void select_kept();
 
     /// Selects kept_replay once Recordings has been read, at the scroll the
     /// return kept, and forgets it then. Until that row is listed, it stays.
