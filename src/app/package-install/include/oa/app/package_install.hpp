@@ -218,9 +218,9 @@ struct PackageOptions {
     /// as Total Annihilation, which is what an install does when this is left unset.
     /// The view must outlive open_package.
     std::string_view game{};
-    /// When set, install_package_file puts nothing in place where the plan
-    /// asks the player first. A caller that asks no questions sets it for a
-    /// download, so a copy from somewhere else is not replaced unasked.
+    /// A download may replace a copy without asking only for a newer
+    /// release of the same entry in the same registry. A caller that cannot
+    /// ask sets this so a copy from somewhere else stays in place.
     bool refuse_to_ask{};
 };
 

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// What the Library's entries ask of the game: ROLL BACK, which asks the Roll
-// Back Mod question over the Library and rolls the folder back, a refusal
+// What the Library's entries ask of the game: ROLL BACK, which asks before
+// exchanging a mod or graphics pack with its kept copy, a refusal
 // told in a prompt; PLAY NOW, which switches the game to the mod, a refusal
 // told in a note; SWITCH OFF, which asks the Switch Mod question and plays
 // the game with no mod; UPDATE and UPDATE ALL, which start updates through
@@ -23,7 +23,6 @@
 #include "oa/app/content/library.hpp"
 #include "oa/app/content/service.hpp"
 #include "oa/app/package_install.hpp"
-#include "oa/app/package_install/oamod.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/base/threads.hpp"
 #include "oa/data/languages/interface_text.hpp"
@@ -226,43 +225,38 @@ void Runtime::library_entry_action(library::Action action, const library::EntryI
         );
         return;
     }
-    if (action != library::Action::roll_back)
+    if (action != library::Action::roll_back || base_game || host.model.inputs.in_match ||
+        !found->installed->kept ||
+        (entry.kind != library::Kind::mod && entry.kind != library::Kind::graphics_pack))
         return;
-    // A refusal is told in a prompt over the Library (MOD NOT ROLLED BACK)
-    // and in the status line, and the Library's feed looks again: the
-    // version put back may have an update.
-    const auto roll_back = [this, folder] {
-        std::string refusal;
-        if (!roll_back_mod_folder(folder, refusal)) {
-            status_ = refusal;
-            library_log("ROLL BACK: " + refusal);
-            mod_install_state().tell_roll_back_refusal(*this);
+    auto asked = content::library_roll_back_question(*found->installed, host.model.text);
+    const auto roll_back = [this, row = *found->installed] {
+        if (row.kind == library::Kind::graphics_pack) {
+            const auto& model = library_host().model;
+            if (auto failure = content::roll_back_library_package(
+                    user_folder_, options_.game_dir, model.inputs, row, model.text
+                )) {
+                OaLayer& overlay = oa_layer();
+                overlay.push(
+                    std::make_unique<QuestionScreen>(
+                        overlay, Screen::main_menu, std::move(*failure), QuestionScreen::Host{}
+                    )
+                );
+            }
+        } else {
+            // A mod in use reloads the game when its folder changes.
+            std::string refusal;
+            if (!roll_back_mod_folder(row.folder, refusal)) {
+                status_ = refusal;
+                library_log("ROLL BACK: " + refusal);
+                mod_install_state().tell_roll_back_refusal(*this);
+            }
         }
         if (library_) {
             library_->look_again(*this);
             library_->refreshed = false;
         }
     };
-    // With no version kept that can be read there is nothing to ask:
-    // roll_back_mod_folder refuses it, changing nothing.
-    const install::InstalledPackage installed = install::oamod::read_installed_mod(folder);
-    const auto kept = install::oamod::read_backup(folder);
-    if (!kept || kept->kind != install::FolderKind::package) {
-        roll_back();
-        return;
-    }
-    // The Roll Back Mod question over the Library: CANCEL closes it, ROLL
-    // BACK rolls the folder back.
-    const bool same_version = installed.version == kept->version;
-    const std::string title =
-        installed.name.empty() ? std::string(library::entry_name(*found)) : installed.name;
-    oa::ui::kit::Question asked = library::roll_back_question(
-        title,
-        install::oamod::version_label(installed.version, installed.revision, same_version),
-        install::oamod::version_label(kept->version, kept->revision, same_version),
-        package_target_in_use(install::mod_kind(), folder),
-        host.model.text
-    );
     const int32_t roll_back_button = button_named(asked, library::roll_back_button_id);
     QuestionScreen::Host answers;
     answers.answer = [roll_back, roll_back_button](int32_t button) {

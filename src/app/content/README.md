@@ -55,7 +55,14 @@ offers onto the Library's lists: registries, listings, updates and the
 queue. `offer_library_packages` does all of it for a game whose Library has
 no worker, and asks it for a registry's picture. `fill_library_packages` then installs what was downloaded. It asks
 no question, so a download that would replace a copy from somewhere else is
-refused (`PackageOptions::refuse_to_ask`).
+refused (`PackageOptions::refuse_to_ask`). The installer checks the folder
+it chose for the download. Only a later release of the same entry in the
+same registry may replace that copy.
+
+Both games offer Roll back for graphics packs with a readable kept copy.
+Kingdoms also offers it for an inactive mod whose kept copy the game can
+play. Total Annihilation can reload a mod in use. Restoring an older
+release brings back its update in the Library.
 
 `app-content-demo-screens` drives both startup windows on the dummy video
 driver against the signed loopback catalogue shared with `app-content-demo`.

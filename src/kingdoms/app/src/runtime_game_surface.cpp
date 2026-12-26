@@ -2121,6 +2121,29 @@ LayerAnswer OaScreens::Parts::perform(const library::ScreenResult& result) {
     }
     const auto& model = library_host.model;
     const auto* entry = library::find_entry(model, result.entry);
+    if (result.action == library::Action::roll_back) {
+        const auto* user = game_switch::current_request().files;
+        if (user && !inputs.in_match && entry && entry->installed && entry->installed->kept) {
+            auto asked = content::library_roll_back_question(*entry->installed, model.text);
+            const auto confirm = asked.primary_button;
+            show(
+                std::move(asked),
+                library_id,
+                [this, row = *entry->installed, confirm, folder = *user](int32_t button) {
+                    if (button != confirm)
+                        return;
+                    const auto& current_model = library_host.model;
+                    auto failure = content::roll_back_library_package(
+                        folder, runtime.folder, current_model.inputs, row, current_model.text
+                    );
+                    read_library();
+                    if (failure)
+                        show_failure(std::move(*failure));
+                }
+            );
+        }
+        return LayerAnswer::redraw;
+    }
     if (result.action == library::Action::check_with_mod) {
         if (!inputs.in_match && entry && entry->installed) {
             const auto& package = *entry->installed;

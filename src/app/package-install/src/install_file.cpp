@@ -122,12 +122,20 @@ PlacedPackage install_package_file(
         const InstallPlan plan = kind.plan(incoming, folder_hooks(kind, root));
         if (plan.kind == PlanKind::refuse)
             return not_placed("the package was refused", {});
-        if (options.refuse_to_ask && plan.kind != PlanKind::install) {
+        // Mods ask about a different version even when the player already
+        // chose Update. Check the origin of the actual target the plan chose.
+        const PlannedChange chosen = change_from_plan(plan);
+        const auto& held = plan.installed.origin;
+        const bool update =
+            origin.kind == OriginKind::catalogue && held && held->kind == OriginKind::catalogue &&
+            held->registry == origin.registry && held->catalogue_id == origin.catalogue_id &&
+            held->release < origin.release;
+        if (options.refuse_to_ask &&
+            (chosen.change == Change::install ? plan.kind != PlanKind::install : !update)) {
             PlacedPackage kept = not_placed("a copy from somewhere else is kept", {});
             kept.would_ask = true;
             return kept;
         }
-        const PlannedChange chosen = change_from_plan(plan);
         if (chosen.folder.empty())
             return not_placed("the package names no folder", {});
         Problem problem{};

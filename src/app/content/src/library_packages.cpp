@@ -16,11 +16,14 @@
 #include "oa/app/content/expansion.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/package_install/oaexp.hpp"
+#include "oa/app/package_install/oamod.hpp"
+#include "oa/app/shell/user_folder.hpp"
 
 #include "oa/app/package_install/inbox.hpp"
 #include "oa/data/input_actions/actions.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/data/map_pack/manifest.hpp"
+#include "oa/formats/content_needs.hpp"
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/key_bindings/layout.hpp"
 #include "oa/ui/key_bindings/layout_file.hpp"
@@ -326,6 +329,22 @@ bool one_folder(const fs::path& left, const fs::path& right) {
     if (left.empty() || right.empty())
         return false;
     return same_folder(kept_path(left), kept_path(right));
+}
+
+/// Checks the kept mod against the game that would load it.
+///
+/// @param folder the installed mod
+/// @param game_folder where the game's files are
+/// @param game the game's profile id
+/// @return true if the kept copy has a profile the game can play
+bool playable_backup(const fs::path& folder, const fs::path& game_folder, std::string_view game) {
+    const auto kept = entry_without_case(folder, install::backup_folder_name);
+    if (!kept)
+        return false;
+    ModChoice choice;
+    choice.game = game;
+    const auto check = check_picked_mod_folder(*kept, game_folder, choice);
+    return check.refusal.empty() && !check.without_profile;
 }
 
 /// Copies one installed map pack's maps onto the Library's inputs.
@@ -925,6 +944,70 @@ void append_library_map_pack(
     pack.maps.push_back(std::move(line));
 }
 
+ui::kit::Question
+library_roll_back_question(const library::Installed& row, const library::TextHooks& text) {
+    const auto& kept = row.kept.value();
+    const bool revision = row.kind == library::Kind::mod && row.version == kept.version;
+    auto asked = library::roll_back_question(
+        row.name.empty() ? row.key : row.name,
+        install::oamod::version_label(row.version, row.revision, revision),
+        install::oamod::version_label(kept.version, kept.revision, revision),
+        row.playing,
+        text
+    );
+    if (row.kind == library::Kind::graphics_pack)
+        asked.title = library::shown(text, library::words::action_roll_back);
+    return asked;
+}
+
+std::optional<ui::kit::Question> roll_back_library_package(
+    const fs::path& user_folder,
+    const fs::path& game_folder,
+    const library::Inputs& inputs,
+    const library::Installed& row,
+    const library::TextHooks& text
+) {
+    const auto failure = [&] {
+        auto note = install::oamod::roll_back_failed_prompt(row.name).prompt;
+        if (row.kind == library::Kind::graphics_pack)
+            note.title = library::shown(text, library::words::action_roll_back);
+        return note;
+    };
+    const bool mod = row.kind == library::Kind::mod;
+    if ((!mod && row.kind != library::Kind::graphics_pack) || row.playing || inputs.in_match ||
+        !row.kept || user_folder.empty())
+        return failure();
+    const auto* kind = install::find_kind(package_kind_name(row.kind));
+    if (!kind ||
+        !one_folder(row.folder.parent_path(), user_folder / std::string(kind->root_folder)))
+        return failure();
+    const auto current = kind->read_installed(row.folder);
+    const auto kept = kind->read_backup(row.folder);
+    if (current.kind != install::FolderKind::package || current.version != row.version ||
+        current.revision != row.revision || !kept || kept->kind != install::FolderKind::package ||
+        kept->version != row.kept->version || kept->revision != row.kept->revision ||
+        !formats::content_needs::package_game_refusal(
+             kept->supported_games, library::library_game_id(inputs)
+        )
+             .empty() ||
+        (mod && !playable_backup(row.folder, game_folder, profile_game(inputs))))
+        return failure();
+    install::ChangeOptions options{};
+    options.expected = current;
+    options.first_retry_ms = 0;
+    options.most_wait_ms = 0;
+    const auto result = install::commit_change(
+        *kind,
+        row.folder.parent_path(),
+        path_to_utf8(row.folder.filename()),
+        install::Change::roll_back,
+        options
+    );
+    if (!result.changed)
+        return failure();
+    return std::nullopt;
+}
+
 LibraryRemoval remove_library_package(
     const fs::path& user_folder,
     const install::PackageKind& kind,
@@ -1023,7 +1106,8 @@ std::string fill_library_packages(
                       << error.what() << '\n';
         }
     }
-    for (const InstalledPackage& package : list_installed(user_folder)) {
+    for (const InstalledPackage& package :
+         list_installed(user_folder, library::library_game_id(inputs))) {
         if (package.kind == nullptr || own_key_layout(package))
             continue;
         const std::optional<ui::library::Kind> kind = library_kind(package.kind->name);
@@ -1033,6 +1117,9 @@ std::string fill_library_packages(
         const bool playing =
             *kind == ui::library::Kind::mod && one_folder(package.folder, played_mod);
         copy_installed_row(row, *kind, package.key, package, package.author, playing);
+        if (package.has_backup && !playing &&
+            (*kind != library::Kind::mod || playable_backup(package.folder, game_folder, game)))
+            row.kept = library::Kept{package.backup_version, package.backup_revision};
         if (*kind == ui::library::Kind::mutator) {
             if (const auto* mutator = mutator_at(mutators, package.folder))
                 row.mutator = facts_of(mutator->manifest);

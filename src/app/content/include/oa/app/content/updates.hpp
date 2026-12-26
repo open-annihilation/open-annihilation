@@ -143,9 +143,10 @@ struct UpdateRules {
 /// an unchanged mod again. Changes nothing on disk.
 ///
 /// @param user_folder the player's folder
+/// @param game only offer kept copies this game can use
 /// @return the packages, kinds in table order
 [[nodiscard]] std::vector<InstalledPackage>
-list_installed(const std::filesystem::path& user_folder);
+list_installed(const std::filesystem::path& user_folder, std::string_view game = "totala");
 
 /// Matches an installed package to a catalogue release.
 ///

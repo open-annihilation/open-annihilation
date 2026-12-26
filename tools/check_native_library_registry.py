@@ -11,8 +11,9 @@ display, and every press goes through the automation endpoint as input events.
 The refresh icon fetches the list. Graphics then shows Total Annihilation's
 pack and never the other. GET downloads and installs it. Settings turns it
 off, the registry lists a second release, and UPDATE installs that: the pack
-is still off in Settings. UNINSTALL asks and removes the folder, and the pack
-is offered again. The Kingdoms half is
+is still off in Settings. ROLL BACK exchanges the two versions twice, and
+UPDATE returns only on the older version. UNINSTALL asks and removes the
+folder, and the pack is offered again. The Kingdoms half is
 src/kingdoms/app/tests/check_native_library_registry.py.
 """
 import argparse
@@ -33,6 +34,7 @@ TAB = "oa.library.tab.graphics"
 LISTED = f"oa.library.row.{packs.REGISTRY}.{PACK}"
 GET = "oa.library.action.get"
 UPDATE = "oa.library.action.update"
+ROLL_BACK = "oa.library.action.roll-back"
 UNINSTALL = "oa.library.action.uninstall"
 SWITCH = "oa.settings.graphics-pack-1"
 OK = "oa.settings.ok"
@@ -121,6 +123,18 @@ def drive(client, registry, user):
     wait_gone(client, OK)
 
     open_graphics(client)
+    for version in ("1.1", "1.2"):
+        wait_control(client, ROLL_BACK, lambda control: control.get("visible"))
+        click(client, ROLL_BACK)
+        wait_control(client, "oa.prompt.body")
+        require(any(c["name"] == "oa.prompt.roll-back" for c in listed(client)),
+                "Roll back did not ask before restoring the graphics pack")
+        click(client, "oa.prompt.roll-back")
+        wait_installed(user, version)
+        if version == "1.1":
+            wait_control(client, UPDATE, lambda control: control.get("visible"))
+        else:
+            wait_gone(client, UPDATE)
     click(client, UNINSTALL)
     wait_control(client, "oa.prompt.uninstall")
     require((user / "Graphics" / PACK).is_dir(), "UNINSTALL removed the pack before asking")
@@ -173,7 +187,7 @@ def main():
         except automation.AutomationFailure as failure:
             print(f"library registry check: {failure}", file=sys.stderr)
             return 1
-    print(f"library registry check: {NAME} was installed, updated and removed")
+    print(f"library registry check: {NAME} was installed, updated, rolled back twice and removed")
     return 0
 
 

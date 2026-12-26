@@ -13,6 +13,7 @@
 #include "oa/data/mod_profile.hpp"
 #include "oa/data/mod_profile/registry.hpp"
 #include "oa/data/registry/descriptor.hpp"
+#include "oa/formats/content_needs.hpp"
 #include "oa/formats/oamod.hpp"
 
 #include <algorithm>
@@ -322,7 +323,7 @@ std::string this_engine_text() {
     return "v" + formats::oamod::engine_version_text(this_engine_rules().engine);
 }
 
-std::vector<InstalledPackage> list_installed(const fs::path& user_folder) {
+std::vector<InstalledPackage> list_installed(const fs::path& user_folder, std::string_view game) {
     std::vector<InstalledPackage> listed;
     for (const install::PackageKind& kind : install::package_kinds()) {
         if (kind.read_installed == nullptr || kind.root_folder.empty())
@@ -358,9 +359,12 @@ std::vector<InstalledPackage> list_installed(const fs::path& user_folder) {
             package.required_expansions = held.required_expansions;
             package.bundled_packages = held.bundled_packages;
             package.origin = install::read_origin(entry->path());
-            if (kind.read_backup != nullptr) {
-                if (const std::optional<install::InstalledPackage> backup =
-                        kind.read_backup(entry->path())) {
+            // Only kinds with a Library action can offer the kept copy.
+            if (kind.name == "oamod" || kind.name == "oagfx") {
+                if (const auto backup = kind.read_backup(entry->path());
+                    backup && backup->kind == install::FolderKind::package &&
+                    formats::content_needs::package_game_refusal(backup->supported_games, game)
+                        .empty()) {
                     package.has_backup = true;
                     package.backup_version = backup->version;
                     package.backup_revision = backup->revision;

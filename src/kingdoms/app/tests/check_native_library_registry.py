@@ -12,15 +12,17 @@ says its controls are.
 The refresh icon fetches the list. Graphics then shows Kingdoms' pack, and no
 run ever names the other. GET downloads and installs it. Settings turns it
 off, the registry lists a second release, and UPDATE installs that: Settings
-shows the new version, still off. UNINSTALL asks and removes the folder, and
-the pack is offered again.
+shows the new version, still off. ROLL BACK restores the first release after
+confirmation. UPDATE ALL installs the third. UNINSTALL asks and removes the
+folder, and the pack is offered again.
 
 The registry also lists a mutator and a brain. GET installs both, a battle
 room offers them, and the match plays them. No run names a user folder, so
 Kingdoms' saves are in another folder than its packages.
 
 GET installs a mod too, and Settings offers it beside one the player placed in
-Kingdoms' own Mods folder. The map pack the registry lists is for Kingdoms,
+Kingdoms' own Mods folder. The registry updates both the mod and the brain.
+Only the mod offers ROLL BACK. The map pack the registry lists is for Kingdoms,
 which cannot play it, so no run names it and the Maps tab says why.
 
 A registry that asks for the check that the player is a person has it shown
@@ -63,6 +65,7 @@ TAB = "library.tab.graphics"
 LISTED = f"library.row.{packs.REGISTRY}.{PACK}"
 GET = "library.action.get"
 UPDATE = "library.action.update"
+ROLL_BACK = "library.action.roll-back"
 UNINSTALL = "library.action.uninstall"
 MUTATOR, BRAIN = "keep-range", "ridge-walker"
 MUTATOR_TITLE, MUTATOR_RANGE = MUTATORS[MUTATOR]
@@ -186,7 +189,19 @@ def write_mod(folder, mod, name):
     (folder / mod / "oamod.yaml").write_text(PROFILE.format(id=mod, name=name), encoding="utf-8")
 
 
-def check_mods(shelf, _):
+def publish_update(registry, package):
+    """List a second release with the same id, signed by the same registry."""
+    source = next(item for item in registry.others if item[0].name == package)
+    folder, kind, name, facts = source
+    manifest = folder / f"{kind}.yaml"
+    text = manifest.read_text(encoding="utf-8")
+    manifest.write_text(text.replace('version: "1.0"', 'version: "2.0"'), encoding="utf-8")
+    registry.others = [item for item in registry.others if item != source]
+    registry.entries.append(registry.serve_package(folder, kind, package, name, 2, "2.0", facts))
+    registry.publish(2)
+
+
+def check_mods(shelf, registry):
     """Gets the mod and finds it in Settings, beside the player's own; then reads the empty Maps tab."""
     write_mod(shelf.user / "Kingdoms" / "Mods", OWN_MOD, OWN_NAME)
     before = shelf.walk("mods before", GEAR, LAST_SECTIONS, "settings.nav.mods", MOD_ROW)
@@ -198,11 +213,20 @@ def check_mods(shelf, _):
     after = shelf.walk("mods after", GEAR, LAST_SECTIONS, "settings.nav.mods", MOD_ROW)
     require(after, offers(after, OWN_ROW) and offers(after, GOT_ROW),
             "Settings does not offer both mods")
+    publish_update(registry, MOD)
+    steps = BOOKS, REFRESH, "library.tab.mods", f"library.row.{packs.REGISTRY}.{MOD}"
+    changed = shelf.walk("updated mod", *steps, UPDATE, "prompt.update")
+    manifest = shelf.user / "Mods" / MOD / "oamod.yaml"
+    require(changed, 'version: "2.0"' in manifest.read_text(encoding="utf-8"),
+            "the registry could not update its own mod")
+    restored = shelf.walk("restored mod", *steps, ROLL_BACK, "prompt.roll-back")
+    require(restored, 'version: "1.0"' in manifest.read_text(encoding="utf-8")
+            and offers(restored, UPDATE), "the mod or its update did not return")
     maps = shelf.walk("maps", BOOKS, REFRESH, "library.tab.maps")
     require(maps, NO_MAPS in maps.last, "the Maps tab does not say why it is empty")
 
 
-def check_room(shelf, _):
+def check_room(shelf, registry):
     """Gets the mutator and the brain, then chooses and plays both in a battle room."""
     for kind, package in (("mutators", MUTATOR), ("brains", BRAIN)):
         got = shelf.walk(f"got {package}", BOOKS, REFRESH, f"library.tab.{kind}",
@@ -217,6 +241,13 @@ def check_room(shelf, _):
     found = MATCH.findall(played.report)
     require(played, len(found) == 1 and int(found[0][0]) == MUTATOR_RANGE and MUTATOR in found[0][1],
             f"the match played {found}, not {MUTATOR}")
+
+    publish_update(registry, BRAIN)
+    changed = shelf.walk("updated brain", BOOKS, REFRESH, "library.tab.brains",
+                         f"library.row.{packs.REGISTRY}.{BRAIN}", UPDATE)
+    manifest = shelf.user / "Brains" / BRAIN / "oabrain.yaml"
+    require(changed, 'version: "2.0"' in manifest.read_text(encoding="utf-8")
+            and not offers(changed, ROLL_BACK), "the brain did not update without Roll back")
 
 
 def colours(shown, x, y, width, height):
@@ -344,6 +375,13 @@ def check_packs(shelf, registry):
     require(still, still.values.get(ROW) == "Off" and "Dialog line Version 1.2" in still.last,
             "the updated pack is not shown Off at its new version")
 
+    cancelled = shelf.library("cancelled roll back", LISTED, ROLL_BACK, "prompt.cancel")
+    require(cancelled, packs.installed_version(shelf.user, "kingdoms") == "1.2",
+            "Cancel changed the pack")
+    restored = shelf.library("rolled back", LISTED, ROLL_BACK, "prompt.roll-back")
+    require(restored, packs.installed_version(shelf.user, "kingdoms") == "1.1"
+            and offers(restored, UPDATE), "the pack or its update did not return")
+
     registry.publish(3)
     bulk = shelf.walk("update all", BOOKS, REFRESH, "library.tab.updates", "library.action.update-all")
     require(bulk, packs.installed_version(shelf.user, "kingdoms") == "1.3",
@@ -405,9 +443,10 @@ def main():
     failures = [part.exception() for part in parts if part.exception()]
     if failures:
         sys.exit("\n".join(str(failure) for failure in failures))
-    print("Kingdoms' Library installed, updated and removed the registry's pack, and a battle played its "
-          "mutator and brain, Settings offered its mod, its check showed over the Library, and an "
-          "unsigned registry needed Developer Mode")
+    print("Kingdoms updated the graphics pack, mod and brain, rolled back the pack and mod, "
+          "and offered no roll back on the brain. A battle played the mutator and brain, "
+          "Settings offered the mod, the check showed over the Library, and an unsigned "
+          "registry needed Developer Mode.")
 
 
 if __name__ == "__main__":

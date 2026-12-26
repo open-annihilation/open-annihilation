@@ -18,6 +18,7 @@
 #include "oa/ui/key_bindings/layout.hpp"
 #include "oa/ui/library/facts.hpp"
 #include "oa/ui/library/library.hpp"
+#include "oa/ui/library/mod_questions.hpp"
 #include "oa/ui/library/uninstall.hpp"
 
 #include <cstddef>
@@ -136,6 +137,30 @@ void copy_installed_row(
     const InstalledPackage& package,
     std::string author,
     bool playing
+);
+
+/// Asks to exchange the installed version with its kept copy.
+///
+/// @param row the installed row with a kept version
+/// @param text the Library's language
+/// @return the question with Cancel marked
+[[nodiscard]] ui::kit::Question
+library_roll_back_question(const ui::library::Installed& row, const ui::library::TextHooks& text);
+
+/// Restores a graphics pack or an inactive mod after confirmation.
+///
+/// @param user_folder the player's folder
+/// @param game_folder where the game's files are
+/// @param inputs the game currently shown
+/// @param row the installed copy and kept version the question named
+/// @param text the Library's language
+/// @return a notice on failure, nothing on success
+[[nodiscard]] std::optional<ui::kit::Question> roll_back_library_package(
+    const std::filesystem::path& user_folder,
+    const std::filesystem::path& game_folder,
+    const ui::library::Inputs& inputs,
+    const ui::library::Installed& row,
+    const ui::library::TextHooks& text
 );
 
 /// Copies one map pack's name, and one of its maps, onto a Library pack.

@@ -574,6 +574,51 @@ void test_packages() {
     OA_CHECK(!mentions_mod_directory(hold.user));
 }
 
+/// Only a later release of the same catalogue entry can replace a downloaded mod.
+void test_catalogue_mod() {
+    Scratch scratch;
+    const fs::path file = scratch.path() / "ridge.oamod";
+    const fs::path user = scratch.path() / "player";
+    const fs::path mod = user / "Mods" / "tak-ridge";
+    lib::Inputs inputs;
+    play(inputs, true);
+    install::Origin source;
+    source.kind = install::OriginKind::catalogue;
+    source.registry = "ridge";
+    source.catalogue_id = "tak-ridge";
+    source.release = 1;
+    const auto offer = [&](std::string_view version) {
+        write_zip(file, {{"oamod.yaml", bytes_of(mod_text_at(version))}});
+        install::post_package_file(file, source);
+        return content::fill_library_packages(inputs, user, {}, scratch.path(), game_facts(true));
+    };
+    OA_CHECK(offer("1.0").empty());
+    source.release = 2;
+    source.registry = "elsewhere";
+    OA_CHECK(!offer("2.0").empty());
+    source.registry = "ridge";
+    source.catalogue_id = "other";
+    OA_CHECK(!offer("2.0").empty());
+    source.catalogue_id = "tak-ridge";
+    OA_CHECK(offer("2.0").empty());
+    const auto current = install::read_origin(mod);
+    const auto previous = install::read_origin(mod / ".backup");
+    OA_CHECK(current && current->release == 2 && current->registry == "ridge");
+    OA_CHECK(previous && previous->release == 1 && previous->catalogue_id == "tak-ridge");
+    OA_CHECK(inputs.installed.size() == 1);
+    if (inputs.installed.size() == 1) {
+        const auto& row = inputs.installed.front();
+        OA_CHECK(row.version == "2.0" && row.kept && row.kept->version == "1.0");
+    }
+    source.release = 1;
+    OA_CHECK(!offer("1.0").empty());
+    std::ofstream(mod / ".backup/oamod.yaml") << ta_text();
+    OA_CHECK(
+        content::fill_library_packages(inputs, user, {}, scratch.path(), game_facts(true)).empty()
+    );
+    OA_CHECK(inputs.installed.size() == 1 && !inputs.installed.front().kept);
+}
+
 /// Installs and replaces a catalogue pack for each game, then removes it from Graphics.
 void test_graphics_releases() {
     Scratch scratch;
@@ -595,12 +640,20 @@ void test_graphics_releases() {
             OA_CHECK(library.visible.size() == 1);
             const lib::Entry* row = lib::selected_entry(library);
             OA_CHECK(row && row->installed && row->installed->version == version);
+            if (row && row->installed) {
+                const auto& kept = row->installed->kept;
+                OA_CHECK(version == "1.0" ? !kept : kept && kept->version == "1.0");
+            }
             reload(library, hold, lib::Tab::graphics, !kingdoms);
             OA_CHECK(library.visible.empty());
         }
+        const auto backup = hold.user / "Graphics/example-units/.backup/oagfx.yaml";
+        std::ofstream(backup) << gfx_text() << "supportedGames: ["
+                              << (kingdoms ? "totala" : "kingdoms") << "]\n";
         reload(library, hold, lib::Tab::graphics, kingdoms);
         const lib::Entry* row = lib::selected_entry(library);
         OA_CHECK(row && row->id.key == "example-units");
+        OA_CHECK(row && row->installed && !row->installed->kept);
         if (row == nullptr)
             return;
         const auto removed = content::act_on_library_package(
@@ -1416,6 +1469,7 @@ int main() {
     try {
         test_packages();
         test_installed_shader();
+        test_catalogue_mod();
         test_graphics_releases();
         test_download_outcomes();
         test_base_game_in_play();
