@@ -388,6 +388,12 @@ read_content_record(const std::filesystem::path& file, std::string* error);
 [[nodiscard]] const ContentRecordFile*
 find_recorded(const ContentRecord& record, std::string_view copy_name) noexcept;
 
+/// Records a file, in place of what the record held under its name.
+///
+/// @param[in,out] record the record
+/// @param file the file
+void record_file(ContentRecord& record, ContentRecordFile file);
+
 /// Tells whether a file still has the size and time a record gives it, so its recorded hash
 /// stands without a read.
 ///
@@ -696,6 +702,68 @@ struct CopyRequest {
 /// @return the folder, which may not exist yet
 [[nodiscard]] std::filesystem::path bundle_folder(
     const std::filesystem::path& user_folder, const oa::data::content_bundles::Bundle& bundle
+);
+
+/// Holds the copied files that replace ones a running game may have open, laid out as the
+/// player's folder is. They go into the games once those archives are closed.
+inline constexpr std::string_view waiting_content_folder = "Content.waiting";
+
+/// Removes the old file a copy replaces, and says which folder takes the new one. Windows
+/// keeps a file the running game has open, and then the new one has to wait.
+///
+/// @param user_folder the player's folder
+/// @param bundle the file's bundle
+/// @param copy_name the name the file is stored under
+/// @return the bundle's folder, or its folder among the waiting files
+[[nodiscard]] std::filesystem::path clear_for_copy(
+    const std::filesystem::path& user_folder,
+    const oa::data::content_bundles::Bundle& bundle,
+    std::string_view copy_name
+);
+
+/// Records a file that waits, beside it. Only a recorded file is put in place later.
+///
+/// @param folder its bundle's folder among the waiting files
+/// @param bundle_id the bundle
+/// @param source where it was copied from
+/// @param file the file
+/// @param[out] error why it was not recorded; may be null
+/// @return true when it was
+[[nodiscard]] bool record_waiting_file(
+    const std::filesystem::path& folder,
+    std::string_view bundle_id,
+    std::string_view source,
+    ContentRecordFile file,
+    std::string* error
+);
+
+/// Tells whether copied files wait for the game to close.
+///
+/// @param user_folder the player's folder
+/// @param table the bundles asked about
+/// @return true when files of one of them wait
+[[nodiscard]] bool content_waits(
+    const std::filesystem::path& user_folder,
+    std::span<const oa::data::content_bundles::Bundle> table
+);
+
+/// Finds where a bundle's folder keeps a file.
+using ContentTarget =
+    std::filesystem::path (*)(const std::filesystem::path& folder, std::string_view copy_name);
+
+/// Moves a bundle's waiting files over the old ones and records them. Each takes its place in
+/// one step, so a run cut short leaves every file whole, and the next call moves the rest.
+///
+/// @param waiting the bundle's folder among the waiting files
+/// @param folder the bundle's own folder; one that is gone takes no file
+/// @param target finds a file in `folder`; null for its stored name
+/// @param[out] error why a file still waits
+/// @return true when none waits any more
+[[nodiscard]] bool place_waiting_bundle(
+    const std::filesystem::path& waiting,
+    const std::filesystem::path& folder,
+    ContentTarget target,
+    std::string& error
 );
 
 /// Reports whether the player's folder already holds a managed base game.
@@ -1151,6 +1219,17 @@ using ContentCheckProgress =
     ContentCheckProgress on_progress = nullptr,
     void* progress_context = nullptr,
     const std::atomic<bool>* stop = nullptr
+);
+
+/// Takes the files whose right bytes wait for the game to close out of a check's differences.
+///
+/// @param[in,out] check the check of the player's folder
+/// @param user_folder the player's folder
+/// @param table the bundles that were checked
+void count_waiting_content(
+    ContentCheck& check,
+    const std::filesystem::path& user_folder,
+    std::span<const oa::data::content_bundles::Bundle> table
 );
 
 /// Hashes every byte of a regular file. A file that cannot be read fails,

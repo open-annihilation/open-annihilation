@@ -353,6 +353,8 @@ struct Slot {
     bool complete{};
     fs::path dest{};
     fs::path partial{};
+    /// Its folder while it waits for the running game to close; empty otherwise.
+    fs::path waiting{};
     uint64_t prefix{};
     oa::base::sha256::Digest digest{};
     bool have_digest{};
@@ -516,8 +518,10 @@ struct Pump {
                     slot.partial = partial_path(slot.dest);
                     const ContentRecordFile* recorded =
                         find_recorded(records[bundle_index], file.copy_name);
-                    slot.complete =
-                        recorded != nullptr && file_matches_record(slot.dest, *recorded, file.size);
+                    // A check records a damaged file as it found it. That one is copied again.
+                    slot.complete = recorded != nullptr &&
+                                    bundles::known_hash(file, recorded->digest) &&
+                                    file_matches_record(slot.dest, *recorded, file.size);
                     if (!slot.complete) {
                         slot.prefix = regular_size(slot.partial);
                         if (slot.prefix > file.size) {
@@ -595,7 +599,23 @@ struct Pump {
                 fail("the folder could not be created");
                 return false;
             }
-            remove_file(slot.dest);
+            const fs::path folder =
+                clear_for_copy(request->user_folder, *slot.bundle, slot.file->copy_name);
+            if (folder != bundle_folder(request->user_folder, *slot.bundle)) {
+                slot.waiting = folder;
+                slot.dest = stored_path(folder, slot.file->copy_name);
+                slot.partial = partial_path(slot.dest);
+                slot.prefix = regular_size(slot.partial);
+                if (slot.prefix > slot.file->size) {
+                    remove_file(slot.partial);
+                    slot.prefix = 0;
+                }
+                fs::create_directories(slot.dest.parent_path(), failure);
+                if (failure) {
+                    fail("the folder could not be created");
+                    return false;
+                }
+            }
             target.prefix = slot.prefix;
             const char* mode = target.prefix == 0 ? "wb" : "r+b";
             target.part = OwnedFile(oa::platform::open_file(slot.partial, mode));
@@ -725,20 +745,22 @@ struct Pump {
         stored.modified = not_in_source ? 0 : modified;
         stored.digest = not_in_source ? oa::base::sha256::Digest{} : slot.digest;
         stored.not_in_source = not_in_source;
-        bool replaced = false;
-        for (ContentRecordFile& item : record.files) {
-            if (item.copy_name == stored.copy_name) {
-                item = stored;
-                replaced = true;
-                break;
-            }
-        }
-        if (!replaced)
-            record.files.push_back(std::move(stored));
-        const fs::path record_path =
-            bundle_folder(request->user_folder, *slot.bundle) / std::string(content_record_name);
         std::string problem;
-        if (!write_content_record(record_path, record, &problem)) {
+        bool recorded = false;
+        if (!slot.waiting.empty()) {
+            recorded = record_waiting_file(
+                slot.waiting, slot.bundle->id, origin_text, std::move(stored), &problem
+            );
+        } else {
+            record_file(record, std::move(stored));
+            recorded = write_content_record(
+                bundle_folder(request->user_folder, *slot.bundle) /
+                    std::string(content_record_name),
+                record,
+                &problem
+            );
+        }
+        if (!recorded) {
             fail(problem.empty() ? "the record could not be written" : problem);
             return false;
         }

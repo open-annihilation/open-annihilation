@@ -14,8 +14,10 @@ the wrong size, choose another source.
 
 The game checks the new files before replacing the old ones. If you cancel
 or the copy fails, you keep the previous copy. Your saved games, packages
-and settings stay in place. Restart Kingdoms to play with the repaired
-files. For an extra archive listed in Game Content, use **Remove…** beside
+and settings stay in place. Restart Kingdoms to finish the repair: the new
+files go in when the game closes, or at the next start if they could not.
+If the source has no films or music, a damaged one is still listed; copy
+again from a source that has it. For an extra archive listed in Game Content, use **Remove…** beside
 its name.
 
 ## What you can play

@@ -386,11 +386,15 @@ void paint_strays(settings::Dialog& dialog, const ContentCheck& check) {
         }
 }
 
+/// What Game Content says while a repair waits for the game to close.
+constexpr std::string_view repair_waits = "Restart the game to finish the repair.";
+
 /// Says beside Check again what the check the player asked for found.
 ///
 /// @param[in,out] dialog the dialog
 /// @param check the check; one that lists no bundle found no copy
-void say_what_was_found(settings::Dialog& dialog, const ContentCheck& check) {
+/// @param waits a repair is ready, for when the game has closed
+void say_what_was_found(settings::Dialog& dialog, const ContentCheck& check, bool waits) {
     if (!std::exchange(dialog.game_content_asked, false))
         return;
     const bool differ = std::ranges::any_of(check.bundles, [](const ContentBundleCheck& bundle) {
@@ -400,16 +404,17 @@ void say_what_was_found(settings::Dialog& dialog, const ContentCheck& check) {
         oa::data::languages::interface_text(
             check.bundles.empty()
                 ? "OA has no copy of its own to check. The game plays from its own folder."
-            : differ ? "Checked. Some files differ; copy them again."
-                     : "Checked. Every file OA copied is right."
+            : differ && waits ? repair_waits
+            : differ          ? "Checked. Some files differ; copy them again."
+                              : "Checked. Every file OA copied is right."
         )
     );
 }
 
 /// Writes a finished check onto the rows. `found` is not kept.
-void paint_check_result(settings::Dialog& dialog, const ContentCheck& check) {
+void paint_check_result(settings::Dialog& dialog, const ContentCheck& check, bool waits) {
     paint_strays(dialog, check);
-    say_what_was_found(dialog, check);
+    say_what_was_found(dialog, check, waits);
     for (settings::GameContentRow& row : dialog.game_content) {
         const ContentBundleCheck* found = nullptr;
         for (const ContentBundleCheck& checked : check.bundles) {
@@ -679,6 +684,9 @@ bool refresh_game_content_rows(settings::Dialog& dialog, std::optional<ContentCh
         if (!view.running && !view.hashing) {
             const bool resume = cancelled_bytes && rows_checking(watch.before);
             const ManagedContent content = watch.content;
+            if (!cancelled_bytes && content_waits(content.folder, content.bundles))
+                dialog.game_content_result =
+                    std::string(oa::data::languages::interface_text(repair_waits));
             setup_stop_join();
             setup_release_located();
             if (watch.awake)
@@ -697,6 +705,7 @@ bool refresh_game_content_rows(settings::Dialog& dialog, std::optional<ContentCh
     uint32_t done = 0;
     uint32_t total = 0;
     ContentCheck result;
+    ManagedContent content;
     {
         const std::lock_guard<std::mutex> lock(job.mutex);
         running = job.running || !job.exited.load();
@@ -705,6 +714,7 @@ bool refresh_game_content_rows(settings::Dialog& dialog, std::optional<ContentCh
         if (job.result_ready) {
             apply = true;
             result = std::move(job.result);
+            content = job.content;
             job.result_ready = false;
             running = false;
         }
@@ -712,7 +722,7 @@ bool refresh_game_content_rows(settings::Dialog& dialog, std::optional<ContentCh
     if (apply) {
         const std::vector<settings::GameContentRow> saved = dialog.game_content;
         const std::size_t strays = dialog.game_content_strays.size();
-        paint_check_result(dialog, result);
+        paint_check_result(dialog, result, content_waits(content.folder, content.bundles));
         checked = std::move(result);
         return strays != dialog.game_content_strays.size() ||
                content_rows_differ(saved, dialog.game_content);
@@ -739,7 +749,7 @@ void take_game_content_request(
         dialog.game_content_result.clear();
         // With no copy there is nothing to read, and the row says so at once.
         if (content.folder.empty()) {
-            say_what_was_found(dialog, {});
+            say_what_was_found(dialog, {}, false);
             return;
         }
         paint_checking(dialog, 0, 0);

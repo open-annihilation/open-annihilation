@@ -35178,6 +35178,14 @@
 	it=Controllato. Alcuni file sono diversi: copiali di nuovo.;
 	}
 
+[Restart the game to finish the repair.]
+	{
+	de=Starte das Spiel neu, um die Reparatur abzuschließen.;
+	fr=Redémarre le jeu pour terminer la réparation.;
+	es=Reinicia el juego para terminar la reparación.;
+	it=Riavvia il gioco per completare la riparazione.;
+	}
+
 [OA has no copy of its own to check. The game plays from its own folder.]
 	{
 	de=OA hat keine eigene Kopie zum Prüfen. Das Spiel läuft aus seinem eigenen Ordner.;

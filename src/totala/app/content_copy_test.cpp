@@ -9,6 +9,7 @@
 // or of an expansion the source holds, at another size stops the copy
 // before anything is copied.
 #include "oa/app/content_copy.hpp"
+#include "oa/app/game_files_import.hpp"
 #include "oa/formats/content_needs.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/platform/file_clone.hpp"
@@ -22,6 +23,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <limits>
 #include <span>
 #include <sstream>
@@ -1044,6 +1046,55 @@ void test_movie_size_differs(const fs::path& scratch) {
     );
 }
 
+/// An archive that cannot be replaced, as Windows holds one the running game has open, keeps
+/// its old bytes. The new file waits, and takes its place once the archive is free.
+void test_archive_held_open(const fs::path& scratch) {
+    const fs::path install = scratch / "install";
+    const fs::path user = scratch / "user";
+    copy_fixture(install, user);
+    const auto files = oa::app::copy_check_files();
+    const auto table = oa::app::copy_check_bundles();
+    const fs::path folder = user / std::string(oa::app::managed_games_folder) / "totala";
+    const fs::path rev = folder / "rev31.gp3";
+    std::string damaged(files[0].bytes);
+    damaged[0] = 'X';
+    place_file(rev, damaged);
+    bump_time(rev, 10);
+    OA_CHECK(oa::app::content_notice_due(oa::app::check_managed_content(user, table)));
+
+    // No file of a folder that cannot be written can be removed or renamed.
+    lock_one(folder);
+    std::error_code failure;
+    fs::permissions(folder, fs::perms::owner_exec, fs::perm_options::add, failure);
+    fs::rename(rev, folder / "moved", failure);
+    if (!failure) {
+        // A user this does not stop, such as an administrator, cannot run the rest.
+        std::cout << "content copy: a held archive is not checked for this user\n";
+        unlock_one(folder);
+        return;
+    }
+    oa::app::FolderContentSource source(install, table);
+    const oa::app::CopyResult copied = oa::app::copy_content(source, byte_request(user));
+    OA_CHECK(copied.status == oa::app::CopyStatus::finished);
+    OA_CHECK(copied.files_copied == 1);
+    OA_CHECK(read_bytes(rev) == damaged);
+    OA_CHECK(oa::app::content_waits(user, table));
+    oa::app::ContentCheck check = oa::app::check_managed_content(user, table);
+    OA_CHECK(oa::app::content_notice_due(check));
+    oa::app::count_waiting_content(check, user, table);
+    OA_CHECK(!oa::app::content_notice_due(check));
+    OA_CHECK(!oa::app::game_files::place_waiting_files(user, table));
+    OA_CHECK(read_bytes(rev) == damaged);
+    OA_CHECK(oa::app::content_waits(user, table));
+
+    unlock_one(folder);
+    OA_CHECK(oa::app::game_files::place_waiting_files(user, table));
+    OA_CHECK(read_bytes(rev) == files[0].bytes);
+    OA_CHECK(!fs::exists(user / std::string(oa::app::waiting_content_folder)));
+    const oa::app::ContentCheck clean = oa::app::check_managed_content(user, table);
+    OA_CHECK(!oa::app::content_notice_due(clean) && clean.files_hashed == 0);
+}
+
 /// A source that holds a base game's archive at another size has been
 /// changed: the copy stops before anything is copied, names the archive
 /// with both sizes, and leaves nothing taken as copied. A start's own copy
@@ -1387,6 +1438,7 @@ int main() {
     test_sibling_and_absent(scratch / "G26-music");
     test_finished_copy_counts_taken(scratch / "G59-count");
     test_movie_size_differs(scratch / "movie-size");
+    test_archive_held_open(scratch / "held-open");
     test_archive_size_differs(scratch / "archive-size");
     test_expansion_archive_size_differs(scratch / "expansion-size");
     test_archive_names();

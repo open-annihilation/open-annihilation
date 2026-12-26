@@ -13,6 +13,7 @@
 #include "oa/app/disk_image_source.hpp"
 
 #include "oa/app/game_directory.hpp"
+#include "oa/app/game_files_import.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/platform/file_clone.hpp"
@@ -751,6 +752,15 @@ find_recorded(const ContentRecord& record, std::string_view copy_name) noexcept 
     return nullptr;
 }
 
+void record_file(ContentRecord& record, ContentRecordFile file) {
+    const auto held =
+        std::ranges::find(record.files, file.copy_name, &ContentRecordFile::copy_name);
+    if (held == record.files.end())
+        record.files.push_back(std::move(file));
+    else
+        *held = std::move(file);
+}
+
 namespace {
 
 [[nodiscard]] uint64_t regular_size(const fs::path& path) {
@@ -859,16 +869,7 @@ struct PlannedFile {
     stored.size = planned.matched.size;
     stored.modified = planned.matched.modified;
     stored.digest = digest;
-    bool replaced = false;
-    for (ContentRecordFile& item : record.files) {
-        if (item.copy_name == stored.copy_name) {
-            item = stored;
-            replaced = true;
-            break;
-        }
-    }
-    if (!replaced)
-        record.files.push_back(std::move(stored));
+    record_file(record, std::move(stored));
     record.bundle_id = planned.matched.bundle_id;
     record.present = true;
     record.valid = true;
@@ -1424,6 +1425,98 @@ fs::path bundle_folder(const fs::path& user_folder, const bundles::Bundle& bundl
            id;
 }
 
+fs::path clear_for_copy(
+    const fs::path& user_folder, const bundles::Bundle& bundle, std::string_view copy_name
+) {
+    fs::path folder = bundle_folder(user_folder, bundle);
+    const fs::path old = stored_path(folder, copy_name);
+    remove_file(old);
+    std::error_code failure;
+    if (!fs::is_regular_file(old, failure))
+        return folder;
+    folder = bundle_folder(user_folder / std::string(waiting_content_folder), bundle);
+    remove_file(stored_path(folder, copy_name));
+    return folder;
+}
+
+bool record_waiting_file(
+    const fs::path& folder,
+    std::string_view bundle_id,
+    std::string_view source,
+    ContentRecordFile file,
+    std::string* error
+) {
+    const fs::path path = folder / std::string(content_record_name);
+    ContentRecord record = read_content_record(path, nullptr);
+    if (!record.valid || record.bundle_id != bundle_id)
+        record.files.clear();
+    record.bundle_id = std::string(bundle_id);
+    record.source = std::string(source);
+    record.present = true;
+    record.valid = true;
+    record_file(record, std::move(file));
+    return write_content_record(path, record, error);
+}
+
+bool content_waits(const fs::path& user_folder, std::span<const bundles::Bundle> table) {
+    const fs::path root = user_folder / std::string(waiting_content_folder);
+    std::error_code failure;
+    return !user_folder.empty() && fs::is_directory(root, failure) &&
+           std::ranges::any_of(table, [&](const bundles::Bundle& bundle) {
+               return fs::exists(
+                   bundle_folder(root, bundle) / std::string(content_record_name), failure
+               );
+           });
+}
+
+bool place_waiting_bundle(
+    const fs::path& waiting, const fs::path& folder, ContentTarget target, std::string& error
+) {
+    const std::string name(content_record_name);
+    const ContentRecord next = read_content_record(waiting / name, &error);
+    if (next.io_error)
+        return false;
+    std::error_code failure;
+    if (!next.valid || !fs::is_directory(folder, failure))
+        return true;
+    ContentRecord record = read_content_record(folder / name, &error);
+    if (record.io_error)
+        return false;
+    if (!record.valid || record.bundle_id != next.bundle_id)
+        record.files.clear();
+    record.bundle_id = next.bundle_id;
+    record.source = next.source;
+    record.present = true;
+    record.valid = true;
+    bool placed = true;
+    for (const ContentRecordFile& file : next.files) {
+        if (!safe_copy_name(file.copy_name))
+            continue;
+        const fs::path from = stored_path(waiting, file.copy_name);
+        const fs::path to = target != nullptr ? target(folder, file.copy_name)
+                                              : stored_path(folder, file.copy_name);
+        failure.clear();
+        if (game_files::passes_through_link(folder.parent_path(), to)) {
+            failure = std::make_error_code(std::errc::too_many_symbolic_link_levels);
+        } else if (fs::is_regular_file(from, failure)) {
+            fs::create_directories(to.parent_path(), failure);
+            if (!failure)
+                fs::rename(from, to, failure);
+        } else if (file_matches_record(to, file, file.size)) {
+            failure.clear(); // moved by a run that ended before it was recorded
+        } else {
+            continue;
+        }
+        if (failure) {
+            error = file.copy_name + ": " + failure.message();
+            placed = false;
+            continue;
+        }
+        record_file(record, file);
+    }
+    return write_content_record(folder / name, record, &error) && placed;
+}
+
 bool describe_source(
     ContentSource& source,
     std::span<const bundles::Bundle> table,
@@ -1694,8 +1787,13 @@ CopyResult copy_content(ContentSource& source, const CopyRequest& request) {
             item.partial = partial_path(item.dest);
             const ContentRecordFile* recorded =
                 loaded_ok ? find_recorded(loaded, matched.copy_name) : nullptr;
-            item.complete =
-                recorded != nullptr && file_matches_record(item.dest, *recorded, matched.size);
+            // A check records a damaged file as it found it. That one is copied again.
+            const auto known = std::ranges::find(
+                bundle->files, matched.copy_name, &bundles::ContentFile::copy_name
+            );
+            item.complete = recorded != nullptr && known != bundle->files.end() &&
+                            bundles::known_hash(*known, recorded->digest) &&
+                            file_matches_record(item.dest, *recorded, matched.size);
             item.prefix = item.complete ? 0 : regular_size(item.partial);
             if (item.prefix > matched.size) {
                 remove_file(item.partial);
@@ -1810,7 +1908,24 @@ CopyResult copy_content(ContentSource& source, const CopyRequest& request) {
                 say_line(request.news, "Copying the game into Open Annihilation...");
                 told = true;
             }
-            remove_file(item.dest);
+            const fs::path folder =
+                clear_for_copy(request.user_folder, *bundle, item.matched.copy_name);
+            const bool waits = folder != bundle_folder(request.user_folder, *bundle);
+            if (waits) {
+                item.dest = stored_path(folder, item.matched.copy_name);
+                item.partial = partial_path(item.dest);
+                item.prefix = regular_size(item.partial);
+                if (item.prefix > item.matched.size) {
+                    remove_file(item.partial);
+                    item.prefix = 0;
+                }
+                fs::create_directories(item.dest.parent_path(), failure);
+                if (failure) {
+                    result.status = CopyStatus::failed;
+                    result.error = player_error("the folder could not be created");
+                    return result;
+                }
+            }
             oa::base::sha256::Digest digest{};
             bool stored = false;
             bool cloned = false;
@@ -1899,15 +2014,28 @@ CopyResult copy_content(ContentSource& source, const CopyRequest& request) {
                 result.error = player_error("a file could not be copied");
                 return result;
             }
-            loaded.source = source.origin();
-            if (!remember_file(loaded, item, digest)) {
-                result.status = CopyStatus::failed;
-                result.error = player_error("the record could not be updated");
-                return result;
+            bool recorded = false;
+            if (waits) {
+                ContentRecordFile stored_file;
+                stored_file.copy_name = item.matched.copy_name;
+                stored_file.size = item.matched.size;
+                stored_file.modified = item.matched.modified;
+                stored_file.digest = digest;
+                recorded = record_waiting_file(
+                    folder, bundle->id, source.origin(), std::move(stored_file), &problem
+                );
+            } else {
+                loaded.source = source.origin();
+                if (!remember_file(loaded, item, digest)) {
+                    result.status = CopyStatus::failed;
+                    result.error = player_error("the record could not be updated");
+                    return result;
+                }
+                recorded = write_content_record(
+                    folder / std::string(content_record_name), loaded, &problem
+                );
             }
-            const fs::path record_path =
-                bundle_folder(request.user_folder, *bundle) / std::string(content_record_name);
-            if (!write_content_record(record_path, loaded, &problem)) {
+            if (!recorded) {
                 result.status = CopyStatus::failed;
                 result.error =
                     player_error(problem.empty() ? "the record could not be written" : problem);
@@ -2922,6 +3050,32 @@ ContentCheck check_managed_content(
         check.bundles.push_back(std::move(reported));
     }
     return check;
+}
+
+void count_waiting_content(
+    ContentCheck& check, const fs::path& user_folder, std::span<const bundles::Bundle> table
+) {
+    for (ContentBundleCheck& row : check.bundles) {
+        const auto bundle = std::ranges::find(table, row.id, &bundles::Bundle::id);
+        if (bundle == table.end())
+            continue;
+        const fs::path folder =
+            bundle_folder(user_folder / std::string(waiting_content_folder), *bundle);
+        const ContentRecord record =
+            read_content_record(folder / std::string(content_record_name), nullptr);
+        const auto mended = [&](const ContentFileDifference& difference) {
+            const auto* waiting = find_recorded(record, difference.copy_name);
+            const auto file = std::ranges::find(
+                bundle->files, difference.copy_name, &bundles::ContentFile::copy_name
+            );
+            return waiting != nullptr && file != bundle->files.end() &&
+                   bundles::known_hash(*file, waiting->digest) &&
+                   file_matches_record(
+                       stored_path(folder, difference.copy_name), *waiting, waiting->size
+                   );
+        };
+        row.files_differ -= static_cast<uint32_t>(std::erase_if(row.differing, mended));
+    }
 }
 
 int run_installer_check(const fs::path& file) {

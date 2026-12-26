@@ -808,6 +808,7 @@ inline constexpr std::string_view interface_words[] = {
     "Brain Lab could not start: {reason}",
     "Checked. Every file OA copied is right.",
     "Checked. Some files differ; copy them again.",
+    "Restart the game to finish the repair.",
     "{file} cannot be read",
     "{file} is longer than {size} KiB",
     "{file}: {reason}",

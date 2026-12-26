@@ -18,7 +18,9 @@ A start reads the player's own copy and shows over the main menu that files
 differ. Details lists an archive with other bytes, one that is gone and one
 that is not the game's. OK closes the notice, and the next start shows it
 again without reading the files a second time. Settings names the foreign
-archive in Game Content. Copy again from a clean place repairs a damaged archive.
+archive in Game Content. Copy again from a clean place repairs a damaged archive
+once the game has closed its files, or at the next start when it could not. A
+file that place does not hold is still told of.
 A copy with nothing wrong shows no notice.
 """
 
@@ -47,6 +49,8 @@ CHOOSE_COPY = PRESS + TAB + PRESS + TAB * 2 + PRESS + TAB * 2 + PRESS + TAB * 9 
 NOTICE = "Dialog oa_content-notice "
 EXIT = click(87, 432)
 CHANGED, MISSING, FOREIGN = "maps.hpi", "Jersey.hpi", "Foreign.hpi"
+RESTART = "Restart the game"
+PLACED = "the new files of kingdoms are in place"
 TOLD = "The following content for your game does not match our expected sizes:"
 
 
@@ -79,7 +83,12 @@ class Place:
 
     def end(self, process, what, wanted=0):
         """Wait for a run, which must end as wanted."""
-        status = process.wait(timeout=120)
+        try:
+            status = process.wait(timeout=120)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+            sys.exit(f"{what}: the game did not end\n{self.report()[-6000:]}")
         if status != wanted:
             sys.exit(f"{what}: status {status}\n{self.report()[-6000:]}")
         return self.report()
@@ -101,8 +110,8 @@ class Place:
     def must_be_gone(self, what):
         """Nothing of an unfinished copy may be there."""
         left = [entry.name for entry in self.player.glob("Kingdoms.incoming*")]
-        if (self.player / "Kingdoms.previous").exists():
-            left.append("Kingdoms.previous")
+        left += [name for name in ("Kingdoms.previous", "Content.waiting")
+                 if (self.player / name).exists()]
         if left:
             sys.exit(f"{what}: {left} stay in the player's folder\n{self.report()[-3000:]}")
 
@@ -295,9 +304,27 @@ def damaged_copy(game, size, keep):
             if snapshot() != before or (copy / CHANGED).read_bytes() != damaged:
                 sys.exit(f"{what}: the cancelled copy changed the player's files")
             place.must_be_gone(what)
-        report = place.end(watched(place, presses, copy_from=str(place.source)), what)
+        # An earlier repair that was cut short left this folder.
+        (place.player / "Kingdoms.previous").mkdir()
+        (place.player / "Kingdoms.previous" / "0").write_bytes(damaged)
+        # Windows moves no archive the game has open. Here a folder that cannot be written
+        # holds them all, past the end of the game, so the next start puts the files in.
+        held = size == SIZES[0] and os.geteuid() != 0
+        if held:
+            copy.chmod(0o555)
+        try:
+            report = place.end(watched(place, presses, copy_from=str(place.source)), what)
+        finally:
+            copy.chmod(0o755)
         in_order(report, [NOTICE, "settings.content-copy.copy-again", "cancel-copy",
-                          "All files match"], what)
+                          "All files match", RESTART], what)
+        if held:
+            if PLACED in report or snapshot() != before:
+                sys.exit(f"{what}: the game changed the files it had open\n{report[-6000:]}")
+            report = place.end(watched(place, [(900, leave)]), what)
+            if NOTICE in report:
+                sys.exit(f"{what}: the next start did not finish the repair\n{report[-6000:]}")
+        in_order(report, [PLACED], what)
         for name in protected:
             if (copy / name).read_bytes() != b"player":
                 sys.exit(f"{what}: Copy again changed {name}")
@@ -307,6 +334,17 @@ def damaged_copy(game, size, keep):
         report = place.end(watched(place, [(900, leave)]), what)
         if NOTICE in report or "The main menu is ready." not in report:
             sys.exit(f"{what}: the repaired copy did not start clean\n{report[-6000:]}")
+        if size == SIZES[0]:
+            # The place has no films, so a damaged one stays and the repair must say so.
+            film = copy / "Movies" / "Aramon.bik"
+            film.parent.mkdir()
+            film.write_bytes(b"not the film")
+            report = place.end(watched(place, presses, copy_from=str(place.source)), what)
+            in_order(report, [NOTICE, "cancel-copy", RESTART], what)
+            if "files differs" not in report[report.rfind("cancel-copy"):]:
+                sys.exit(f"{what}: the repair hides the damaged film\n{report[-6000:]}")
+            report = place.end(watched(place, [(240, enter), (260, leave)]), what)
+            in_order(report, [NOTICE], what)
     print(f"{what}: told at the start, each file listed and Copy again repaired the game")
 
 

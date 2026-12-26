@@ -2236,6 +2236,19 @@ struct GameLibrary {
             game_files::drop_unfinished_kingdoms_copy(*user);
     }
 
+    /// Puts the files a repair left waiting into the games, while neither has its archives
+    /// open. A run nobody watches does so only in a folder it was given.
+    void place_waiting_files() {
+        if (!attended && !launch.user_folder && !launch.preferences_file)
+            return;
+        // A check that still reads holds its archive open.
+        entry_check.leave();
+        if (start_files)
+            start_files->check.leave();
+        if (const auto user = launch_user_folder(launch))
+            game_files::place_waiting_files(*user);
+    }
+
     /// Checks Open Annihilation's own copy of Kingdoms once its start is up, and tells the
     /// player over the main menu when files differ. A folder the player keeps or named is
     /// theirs to change.
@@ -3813,6 +3826,7 @@ int run_totala(
         // What a stop, or the change between runs, left in the player's
         // Mods folder is settled before the mod folder is looked for.
         recover_package_installs(parsed);
+        games.place_waiting_files();
         auto options = parsed;
         options.restarts = restarts;
         options.restart_line = std::exchange(carried.line, {});
@@ -3853,6 +3867,7 @@ int run_totala(
         change.hooks.wait = wait_pumping;
         if (status != kSoftRestartStatus) {
             package_install::finish_pending_change(change);
+            games.place_waiting_files();
             const int code = automation::status_exit_code(status);
             if (!games.requested)
                 automation::finish_status_lines(code);
@@ -4176,6 +4191,7 @@ TurnEnd start_kingdoms(GameTurn& turn) {
     if (options.window_resolution)
         std::erase(options.command_words, "--resolution");
     apply_stored_interface_language(options);
+    games.place_waiting_files();
     bool cancelled = false;
     StartedBattle battle(options);
     games.battle_renderer = &battle.choice;
@@ -4221,6 +4237,7 @@ TurnEnd start_kingdoms(GameTurn& turn) {
     package_install::ChangeOptions change{};
     change.hooks.wait = wait_pumping;
     package_install::finish_pending_change(change);
+    games.place_waiting_files();
     if (cancelled) {
         game_switch::set_switch_hooks({});
         automation::finish_status_lines(0);

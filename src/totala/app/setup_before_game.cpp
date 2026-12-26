@@ -1746,6 +1746,11 @@ ContentCheck check_totala_copy(CopyJob& job, const CopyPlace& place, const fs::p
         check_managed_content(user_folder, table_of(place), on_copy_check, &job, &job.stop);
     if (job.stop.load())
         return check;
+    // The game in play kept its old files, so the next start has to check for itself.
+    if (content_waits(user_folder, table_of(place))) {
+        count_waiting_content(check, user_folder, table_of(place));
+        return check;
+    }
     // Only bundles this copy reported. One already in the folder, and not
     // part of this copy, is checked again when the menu opens.
     ContentCheck for_start;

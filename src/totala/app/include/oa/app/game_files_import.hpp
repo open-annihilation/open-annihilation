@@ -1074,13 +1074,15 @@ struct KingdomsCopiedFile {
     ContentSource& source, const CopyRequest& request, std::vector<KingdomsCopiedFile>& copied
 );
 
-/// Replaces the catalogued files of a playable Kingdoms after checking them
-/// beside the game. A failed or stopped copy keeps the previous files.
+/// Copies the catalogued files of a playable Kingdoms again and checks them beside the game.
+/// They wait there until place_waiting_files puts them in. A failed or stopped copy changes
+/// nothing.
 ///
 /// @param source the open place
 /// @param request the player's folder, progress and stop flag
 /// @param on_check reports the check through the copy's progress context
-/// @param[out] checked what the check of the new files found
+/// @param[out] checked what the check of the new files found, and of the player's files the
+///     source did not hold
 /// @return how the copy ended
 [[nodiscard]] CopyResult repair_kingdoms_copy(
     ContentSource& source,
@@ -1099,6 +1101,17 @@ struct KingdomsCopiedFile {
 ///
 /// @param user_folder the player's folder; empty does nothing
 void drop_unfinished_kingdoms_copy(const fs::path& user_folder);
+
+/// Puts the files a copy left waiting into the games, of either game. Called while no game
+/// has its archives open: after one has closed, and before one starts. A file that cannot be
+/// moved waits for the next call.
+///
+/// @param user_folder the player's folder; empty does nothing
+/// @param table the bundles; empty uses the built-in table
+/// @return true when nothing waits any more
+bool place_waiting_files(
+    const fs::path& user_folder, std::span<const oa::data::content_bundles::Bundle> table = {}
+);
 
 /// Reads a finished copy back and compares it with its source.
 ///

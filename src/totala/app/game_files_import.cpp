@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <iostream>
 #include <limits>
 #include <mutex>
 #include <optional>
@@ -1495,6 +1496,10 @@ constexpr std::string_view kingdoms_incoming_lock = "Kingdoms.incoming.lock";
 constexpr std::string_view kingdoms_no_space =
     "There is not enough free space to copy the game into Open Annihilation. Free some space and "
     "start the game again.";
+/// What a copy says while another copy of the game gathers its files.
+constexpr std::string_view kingdoms_folder_busy =
+    "Open Annihilation, or another copy of it, is still changing its folder. Try again in a "
+    "moment.";
 
 /// Marks the gathered files as in use, so that another copy of the game does not take them
 /// for what an earlier run left.
@@ -1625,93 +1630,6 @@ drop_other_files(const fs::path& staging, std::span<const KingdomsCopiedFile> co
     return true;
 }
 
-/// Installs only the checked game files and their record. The game folder
-/// also holds the player's files, so it cannot be replaced as a whole.
-bool install_kingdoms_repair(
-    const fs::path& staged,
-    const fs::path& destination,
-    const std::atomic<bool>* stop,
-    std::span<const oa::data::content_bundles::ContentFile> files,
-    std::string& error
-) {
-    struct Change {
-        fs::path from{};
-        fs::path target{};
-        fs::path previous{};
-        bool saved{};
-        bool installed{};
-    };
-
-    std::vector<Change> changes;
-    const auto backup = destination.parent_path() / "Kingdoms.previous";
-    std::error_code failure;
-    for (std::size_t i = 0; i <= files.size(); ++i) {
-        const auto name = i == files.size() ? content_record_name : files[i].copy_name;
-        const auto target = kingdoms_copy_target(destination, name, true);
-        if (passes_through_link(destination.parent_path(), target)) {
-            error = std::string(name) + ": " + std::string(kingdoms_holds_link);
-            return false;
-        }
-        if (fs::exists(target, failure) && !fs::is_regular_file(target, failure)) {
-            error = std::string(name) + ": a copied file could not be stored";
-            return false;
-        }
-        if (failure) {
-            error = failure.message();
-            return false;
-        }
-        changes.push_back({staged / path_from_utf8(name), target, backup / std::to_string(i)});
-    }
-    // A source without films or music must not erase the record of files
-    // the player already has. Keep those entries for the next start.
-    const auto record_path = staged / std::string(content_record_name);
-    auto next = read_content_record(record_path, &error);
-    if (!next.valid || next.files.size() != files.size()) {
-        error = "the record could not be read";
-        return false;
-    }
-    const auto old = read_content_record(destination / std::string(content_record_name), nullptr);
-    for (const auto& file : old.files)
-        if (!find_recorded(next, file.copy_name))
-            next.files.push_back(file);
-    if (next.files.size() != files.size() && !write_content_record(record_path, next, &error))
-        return false;
-
-    if (!fs::create_directory(backup, failure)) {
-        error = "the copy could not be stored";
-        return false;
-    }
-    for (auto& change : changes) {
-        fs::create_directories(change.target.parent_path(), failure);
-        if (!failure && fs::exists(change.target, failure)) {
-            fs::rename(change.target, change.previous, failure);
-            change.saved = !failure;
-        }
-        if (!failure) {
-            fs::rename(change.from, change.target, failure);
-            change.installed = !failure;
-        }
-        if (!failure && stop && stop->load())
-            failure = std::make_error_code(std::errc::operation_canceled);
-        if (failure)
-            break;
-    }
-    if (failure) {
-        error = failure.message();
-        // Keep any backup that the volume itself refuses to restore.
-        for (auto it = changes.rbegin(); it != changes.rend(); ++it) {
-            if (it->installed)
-                fs::rename(it->target, it->from, failure);
-            if (it->saved)
-                fs::rename(it->previous, it->target, failure);
-        }
-        fs::remove(backup, failure);
-        return false;
-    }
-    fs::remove_all(backup, failure);
-    return true;
-}
-
 /// Finds what the content table says of a file of Kingdoms or The Iron Plague.
 ///
 /// @param path the file's path below the game folder
@@ -1737,17 +1655,104 @@ kingdoms_table_file(std::string_view path) {
            (known->size == file.size && oa::data::content_bundles::known_hash(*known, file.digest));
 }
 
-/// Records a file as it was read, in place of what the record held of it.
+/// Finds a file of the table in the player's Kingdoms folder, whatever its case there.
+[[nodiscard]] fs::path kingdoms_repair_target(const fs::path& folder, std::string_view name) {
+    return kingdoms_copy_target(folder, name, true);
+}
+
+/// Adds to a repair's check the files of the player's copy the source did not hold. The next
+/// start tells of one that differs, so the repair does too.
 ///
-/// @param[in,out] record the record
-/// @param read the file
-void record_file(ContentRecord& record, ContentRecordFile read) {
-    const auto held =
-        std::ranges::find(record.files, read.copy_name, &ContentRecordFile::copy_name);
-    if (held == record.files.end())
-        record.files.push_back(std::move(read));
-    else
-        *held = std::move(read);
+/// @param folder the player's Kingdoms folder
+/// @param supplied the files the source held
+/// @param stop ends the check early; may be null
+/// @param[in,out] checked the check of the new files
+void check_files_left(
+    const fs::path& folder,
+    std::span<const oa::data::content_bundles::ContentFile> supplied,
+    const std::atomic<bool>* stop,
+    ContentCheck& checked
+) {
+    namespace bundles = oa::data::content_bundles;
+    const auto record = read_content_record(folder / std::string(content_record_name), nullptr);
+    for (const auto& bundle : kingdoms_bundles()) {
+        for (const auto& known : bundle.files) {
+            if (stop != nullptr && stop->load())
+                return;
+            if (std::ranges::find(supplied, known.copy_name, &bundles::ContentFile::copy_name) !=
+                supplied.end())
+                continue;
+            const auto path = kingdoms_repair_target(folder, known.copy_name);
+            const auto* last = find_recorded(record, known.copy_name);
+            std::error_code failure;
+            if (last == nullptr && !fs::exists(path, failure))
+                continue;
+            oa::base::sha256::Digest digest{};
+            uint64_t size = 0;
+            int64_t modified = 0;
+            bool read = true;
+            if (last != nullptr && file_matches_record(path, *last, last->size))
+                digest = last->digest;
+            else
+                read = hash_whole_file(path, digest, size, modified, stop);
+            auto row = std::ranges::find(checked.bundles, bundle.id, &ContentBundleCheck::id);
+            if (row == checked.bundles.end()) {
+                ContentBundleCheck added;
+                added.id = bundle.id;
+                added.english_name = bundle.english_name;
+                added.kind = bundle.kind;
+                row = checked.bundles.insert(row, std::move(added));
+            }
+            ++row->file_count;
+            if (read && bundles::known_hash(known, digest))
+                continue;
+            ++row->files_differ;
+            row->differing.push_back({std::string(known.copy_name)});
+        }
+    }
+}
+
+/// Leaves a checked repair waiting for the game to close, in place of an earlier one. The
+/// game in play has its archives open, and Windows moves no open file.
+///
+/// @param request the repair
+/// @param staged the checked files and their record
+/// @param game the bundle they were copied as
+/// @param[out] error why they cannot wait
+/// @return true when they do
+[[nodiscard]] bool keep_kingdoms_repair(
+    const CopyRequest& request,
+    const fs::path& staged,
+    const oa::data::content_bundles::Bundle& game,
+    std::string& error
+) {
+    const auto destination = kingdoms_copy_folder(request.user_folder);
+    for (const auto& file : game.files) {
+        const auto target = kingdoms_repair_target(destination, file.copy_name);
+        std::error_code failure;
+        if (passes_through_link(request.user_folder, target)) {
+            error = std::string(file.copy_name) + ": " + std::string(kingdoms_holds_link);
+            return false;
+        }
+        if (fs::exists(target, failure) && !fs::is_regular_file(target, failure)) {
+            error = std::string(file.copy_name) + ": a copied file could not be stored";
+            return false;
+        }
+    }
+    const auto waiting =
+        bundle_folder(request.user_folder / std::string(waiting_content_folder), game);
+    std::error_code failure;
+    if (!passes_through_link(request.user_folder, waiting)) {
+        fs::remove_all(waiting, failure);
+        if (!failure)
+            fs::create_directories(waiting.parent_path(), failure);
+        if (!failure)
+            fs::rename(staged, waiting, failure);
+        if (!failure)
+            return true;
+    }
+    error = "the copy could not be stored";
+    return false;
 }
 
 /// Writes the record of the player's copy. One that cannot be written costs the next start
@@ -1870,6 +1875,48 @@ void drop_unfinished_kingdoms_copy(const fs::path& user_folder) {
         remove_incoming(user_folder);
 }
 
+bool place_waiting_files(
+    const fs::path& user_folder, std::span<const oa::data::content_bundles::Bundle> table
+) {
+    if (table.empty())
+        table = oa::data::content_bundles::bundles();
+    const fs::path root = user_folder / std::string(waiting_content_folder);
+    std::error_code failure;
+    if (user_folder.empty() || !fs::is_directory(root, failure) ||
+        passes_through_link(user_folder, root))
+        return true;
+    const IncomingHold hold(user_folder);
+    if (!hold.taken())
+        return false;
+    bool placed = true;
+    for (const auto& bundle : table) {
+        const fs::path waiting = bundle_folder(root, bundle);
+        if (!fs::is_directory(waiting, failure))
+            continue;
+        const bool kingdoms = bundle.id == oa::platform::kingdoms().id;
+        const fs::path folder =
+            kingdoms ? kingdoms_copy_folder(user_folder) : bundle_folder(user_folder, bundle);
+        std::string error;
+        if (!place_waiting_bundle(
+                waiting, folder, kingdoms ? kingdoms_repair_target : nullptr, error
+            )) {
+            std::cerr << "open-annihilation: game content: new files of " << bundle.id
+                      << " wait for the next start: " << error << '\n';
+            placed = false;
+            continue;
+        }
+        std::cerr << "open-annihilation: game content: the new files of " << bundle.id
+                  << " are in place\n";
+        fs::remove_all(waiting, failure);
+        // An earlier repair kept the files it replaced here, and one cut short left them.
+        if (kingdoms && !passes_through_link(user_folder, user_folder / "Kingdoms.previous"))
+            fs::remove_all(user_folder / "Kingdoms.previous", failure);
+    }
+    if (placed)
+        fs::remove_all(root, failure);
+    return placed;
+}
+
 CopyResult repair_kingdoms_copy(
     ContentSource& source,
     const CopyRequest& request,
@@ -1877,7 +1924,6 @@ CopyResult repair_kingdoms_copy(
     ContentCheck& checked
 ) {
     namespace bundles = oa::data::content_bundles;
-    const auto destination = kingdoms_copy_folder(request.user_folder);
     const auto staging = request.user_folder / std::string(kingdoms_incoming_name);
     CopyResult result;
     SourceDescription described;
@@ -1903,7 +1949,7 @@ CopyResult repair_kingdoms_copy(
     const IncomingHold hold(request.user_folder);
     if (!hold.taken() || passes_through_link(request.user_folder, staging)) {
         result.status = CopyStatus::failed;
-        result.error = "the copy could not be stored";
+        result.error = hold.taken() ? "The incoming game folder is a link." : kingdoms_folder_busy;
         return result;
     }
     remove_incoming(request.user_folder);
@@ -1917,19 +1963,19 @@ CopyResult repair_kingdoms_copy(
     result = copy_content(source, copy);
     if (result.status == CopyStatus::finished) {
         checked = check_kingdoms_folder(staged, on_check, request.progress_context, request.stop);
+        const bool whole = !checked.bundles.empty() && !content_notice_due(checked) &&
+                           checked.files_hashed == files.size();
+        if (whole)
+            check_files_left(
+                kingdoms_copy_folder(request.user_folder), files, request.stop, checked
+            );
         if (request.stop && request.stop->load()) {
             result.status = CopyStatus::stopped;
-        } else if (
-            checked.bundles.empty() || content_notice_due(checked) ||
-            checked.files_hashed != files.size()
-        ) {
+        } else if (!whole) {
             result.status = CopyStatus::failed;
             result.error = "Nothing was changed.";
-        } else if (!install_kingdoms_repair(
-                       staged, destination, request.stop, files, result.error
-                   )) {
-            result.status =
-                request.stop && request.stop->load() ? CopyStatus::stopped : CopyStatus::failed;
+        } else if (!keep_kingdoms_repair(request, staged, game, result.error)) {
+            result.status = CopyStatus::failed;
         }
     }
     remove_incoming(request.user_folder);
@@ -1987,10 +2033,7 @@ CopyResult copy_kingdoms_to_player(
     const IncomingHold hold(request.user_folder);
     // Another copy of the game gathers its files there. Stopping this one must not remove them.
     if (!hold.taken())
-        return fail(
-            "Open Annihilation, or another copy of it, is still changing its folder. Try "
-            "again in a moment."
-        );
+        return fail(std::string(kingdoms_folder_busy));
     const uint64_t staged = staged_bytes(staging);
     const uint64_t left = progress.bytes_total - std::min(progress.bytes_total, staged);
     const FreeSpace free = kingdoms_free_space(request, request.user_folder);

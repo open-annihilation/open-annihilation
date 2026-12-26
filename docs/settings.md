@@ -1598,6 +1598,8 @@ The buttons under the list act on OA's own copy:
 - **Copy the files**: **Copy again from…** asks for a folder or an installer and copies from
   it into the same folders. The bundle's row shows how far the copy has
   got, its bar, and Cancel. Cancel leaves the copy that was already there.
+  Kingdoms' new files, and on Windows any file the game has open, go in when
+  the game closes. The page then says "Restart the game to finish the repair."
   The dialog stays open and keeps drawing.
 - **Show the files**: **Open folder** opens the Games folder in the system's file manager.
 

@@ -253,6 +253,26 @@ void check_again_says_what_it_found() {
     OA_CHECK(dialog.game_content_result.empty());
     checked();
     OA_CHECK(!dialog.game_content_result.empty());
+
+    // Files that differ need no other copy once their repair waits for the game to close.
+    ContentRecord record;
+    record.bundle_id = "totala";
+    record.files.push_back({.copy_name = "rev31.gp3", .size = 1});
+    const auto& totala = *oa::data::content_bundles::find_bundle("totala");
+    const auto put_record = [&](const fs::path& user) {
+        const fs::path folder = bundle_folder(user, totala);
+        fs::create_directories(folder);
+        OA_CHECK(write_content_record(folder / std::string(content_record_name), record, nullptr));
+    };
+    const auto ask = [&] {
+        take_game_content_request(dialog, settings::DialogAction::check_content, nullptr, content);
+        checked();
+        return dialog.game_content_result;
+    };
+    put_record(root / "player");
+    OA_CHECK(ask() == "Checked. Some files differ; copy them again.");
+    put_record(root / "player" / std::string(waiting_content_folder));
+    OA_CHECK(ask() == "Restart the game to finish the repair.");
     finish_game_content();
     oa::ui::game_switch::set_switch_hooks({});
     fs::remove_all(root);
