@@ -5,6 +5,7 @@
 // them in the report and the save.
 
 #include "match_setup.hpp"
+#include "package_checks.hpp"
 
 #include "menu_controls.hpp"
 
@@ -40,6 +41,26 @@
 #endif
 
 namespace oa::kingdoms::app {
+
+oa::data::mutators::PipelineInput mutator_input(
+    std::span<const oa::data::mutators::ResolvedMutator> list,
+    std::string_view id,
+    std::string_view version,
+    uint32_t seed
+) {
+    namespace mut = oa::data::mutators;
+    mut::PipelineInput input;
+    input.check_integrity = false;
+    input.mod.game = oa::data::mod_profile::kingdoms_base_game_id;
+    input.mod.id = id.empty() ? std::string_view(input.mod.game) : id;
+    input.mod.version = version;
+    input.engine_version = OA_ENGINE_VERSION;
+    input.seed = seed;
+    input.mutators.reserve(list.size());
+    for (const auto& one : list)
+        input.mutators.push_back(mut::pipeline_mutator(one));
+    return input;
+}
 
 namespace match_calls {
 
@@ -93,18 +114,13 @@ std::string mount_match_mutators(
         return {};
     }
     const auto prepare = [&](std::span<const mut::ResolvedMutator> list) {
-        mut::PipelineInput input;
-        input.check_integrity = false;
-        input.mod.id = std::string(oa::data::mod_profile::kingdoms_base_game_id);
-        input.mod.game = input.mod.id;
-        input.engine_version = OA_ENGINE_VERSION;
-        // Left unset, the pipeline uses the layout in force. The layout
-        // module is the other game's, so this start does not name it.
-        input.seed = seed ? static_cast<uint64_t>(*seed) : 1;
-        input.mutators.reserve(list.size());
-        for (const mut::ResolvedMutator& one : list)
-            input.mutators.push_back(mut::pipeline_mutator(one));
-        return input;
+        const auto& mod = setup.saved_mod;
+        return mutator_input(
+            list,
+            mod ? std::string_view(mod->id) : std::string_view{},
+            mod ? std::string_view(mod->version) : std::string_view{},
+            seed.value_or(1)
+        );
     };
     const mut::MatchMutatorRun run = mut::run_match_mutators(store, playing, prepare);
     if (!run.ok) {

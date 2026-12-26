@@ -15,6 +15,11 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
+
+namespace oa::data::mod_profile {
+struct ModProfile;
+}
 
 namespace oa::data::script_host {
 struct Bank;
@@ -49,6 +54,8 @@ struct BrainMatchDelete {
 /// What the running match hands a brain match. The pointers must outlive it.
 struct BrainMatchSources {
     KingdomsGame* game{};
+    const oa::data::mod_profile::ModProfile* profile{}; ///< the mod the match plays
+    std::vector<std::string> expansions{};              ///< expansions available to this match
     KingdomsUnit* units{};
     int unit_count{};
     const KingdomsUnitDef* defs{};

@@ -34,7 +34,6 @@ struct SetupPickers {
     oa::data::brain_library::Listing installed{}; ///< the player's Brains folder, listed
     std::string default_brain{};                  ///< chosen when the room opened
     bool shown{};                                 ///< a room showed when it was last asked
-    oa::app::MutatorPickerFeed mutator_feed{};    ///< where the mutator picker reads
     oa::app::BrainPickerFeed brain_feed{};        ///< where the brain picker reads
 };
 
@@ -108,22 +107,6 @@ void list_stops(const oa::app::SetupShown& shown, std::vector<pad_menus::Stop>& 
     for (const auto& seat : shown.seats)
         add("oa." + std::string(layer::setup_brain_control) + std::to_string(seat.slot),
             seat.button);
-}
-
-/// Lists the installed mutators for the picker (MutatorPickerFeed::inputs).
-///
-/// @param context the running session
-/// @return the mutators the picker can show
-picker::Inputs kingdoms_mutator_inputs(void* context, picker::Setup /*setup*/) {
-    auto& runtime = *static_cast<Runtime*>(context);
-    constexpr auto& base = oa::data::mod_profile::base_games[1];
-    static_assert(base.id == oa::data::mod_profile::kingdoms_base_game_id);
-    layer::MutatorListSources sources;
-    sources.folder = runtime.mutators_folder;
-    sources.played = listed_mod(runtime);
-    sources.base_game = base.id;
-    sources.base_name = base.name;
-    return layer::build_mutator_inputs(pickers_of(runtime).mutator_hold, sources).inputs;
 }
 
 /// Lists the brains for the picker (BrainPickerFeed::brains).
@@ -316,13 +299,10 @@ void set_room_brain(Runtime& runtime, int32_t slot, const brains::Choice& choice
     );
 }
 
-void fill_picker_feeds(Runtime& runtime, oa::app::EngineServices& engine) {
+void fill_brain_feed(Runtime& runtime, oa::app::EngineServices& engine) {
     auto& pickers = pickers_of(runtime);
-    pickers.mutator_feed.context = &runtime;
-    pickers.mutator_feed.inputs = kingdoms_mutator_inputs;
     pickers.brain_feed.context = &runtime;
     pickers.brain_feed.brains = kingdoms_brain_list;
-    engine.mutator_picker_feed = &pickers.mutator_feed;
     engine.brain_picker_feed = &pickers.brain_feed;
 }
 

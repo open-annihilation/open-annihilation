@@ -595,12 +595,11 @@ void set_room_brain(
     Runtime& runtime, int32_t slot, const oa::ui::brain_picker::Choice& choice, bool every_seat
 );
 
-/// Gives the OA layer's two pickers what they list: the installed mutators
-/// and the installed brains, without a catalogue or a download.
+/// Gives the OA layer's brain picker the installed brains.
 ///
 /// @param[in,out] runtime the running session, which keeps the feeds
 /// @param[in,out] engine the services
-void fill_picker_feeds(Runtime& runtime, oa::app::EngineServices& engine);
+void fill_brain_feed(Runtime& runtime, oa::app::EngineServices& engine);
 
 /// Returns what the mutator picker's list keeps (EngineServices::mutator_list_hold).
 ///

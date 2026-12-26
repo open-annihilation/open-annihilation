@@ -66,6 +66,7 @@
 #include "oa/kingdoms/ui/hud/desktop.hpp"
 #include "oa/kingdoms/ui/screens_options.hpp"
 #include "oa/platform/memory_status.hpp"
+#include "oa/platform/preferences/identity.hpp"
 #include "oa/platform/system.hpp"
 #include "oa/ui/engine_settings.hpp"
 
@@ -1049,6 +1050,10 @@ std::string check_match(
     if ((ticks || live) && pending.empty() && missing.empty()) {
         BrainMatchSources brains;
         brains.game = &setup->game;
+        brains.profile = played_profile;
+        if ((battle || !brain_match.empty()) &&
+            ui::screens_campaign::expansion_installed(store, battle && battle->suppress_expansion))
+            brains.expansions.emplace_back(oa::platform::kingdoms().expansions.front().id);
         brains.units = setup->env.units;
         brains.unit_count = setup->env.unit_count;
         brains.defs = setup->env.defs;

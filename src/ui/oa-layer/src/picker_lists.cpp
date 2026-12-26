@@ -788,6 +788,60 @@ std::optional<std::vector<oa::data::mutators::ResolvedMutator>> resolve_chosen(
     return resolved;
 }
 
+std::optional<std::vector<oa::data::mutators::ResolvedMutator>> resolve_shown_list(
+    const mutator_library::Listing& listing,
+    std::string_view id,
+    std::span<const picker::Chosen> on,
+    oa::data::mutators::FolderDigests* digests,
+    const picker::Chosen* changed
+) {
+    if (id.empty())
+        return std::nullopt;
+    std::vector<library::Need> graph;
+    graph.reserve(listing.mutators.size());
+    for (const auto& installed : listing.mutators) {
+        library::Need need;
+        need.id = installed.manifest.id;
+        for (const auto& condition : installed.manifest.requires_mutators)
+            need.needs.push_back(condition.id);
+        graph.push_back(std::move(need));
+    }
+    const std::vector<std::string> roots{std::string(id)};
+    const auto closure = library::prerequisite_closure(graph, roots);
+    if (closure.cyclic || closure.order.empty())
+        return std::nullopt;
+    if (std::ranges::find(on, id, &picker::Chosen::id) == on.end())
+        on = {};
+    std::vector<oa::data::mutators::ResolvedMutator> resolved;
+    resolved.reserve(closure.order.size());
+    for (const auto& member : closure.order) {
+        const auto* installed = mutator_library::find(listing, member);
+        if (!installed)
+            return std::nullopt;
+        const auto it = std::ranges::find(on, member, &picker::Chosen::id);
+        const auto* chosen = it == on.end() ? nullptr : &*it;
+        if (chosen && member == id && changed)
+            chosen = changed;
+        oa::data::mutators::MutatorChoice choice;
+        choice.target = member;
+        if (chosen)
+            choice.options = chosen->options;
+        auto one = oa::data::mutators::resolve_installed(choice, *installed, nullptr, digests);
+        if (!one)
+            return std::nullopt;
+        if (chosen && chosen->clash)
+            one->clashes = *chosen->clash == picker::Clash::add ? oamut::ClashMode::add
+                                                                : oamut::ClashMode::replace;
+        resolved.push_back(std::move(*one));
+    }
+    return resolved;
+}
+
+bool list_declares_maps(std::span<const oa::data::mutators::ResolvedMutator> list) {
+    return !list.empty() && std::ranges::find(list.back().manifest.layers, oamut::Layer::maps) !=
+                                list.back().manifest.layers.end();
+}
+
 std::vector<brains::Brain>
 list_picker_brains(BrainListHold& hold, const BrainListSources& sources) {
     hold.badges.clear();

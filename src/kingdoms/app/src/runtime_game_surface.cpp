@@ -7,6 +7,8 @@
 
 #include "classic_fonts.hpp"
 #include "library_offers.hpp"
+#include "match_setup.hpp"
+#include "package_checks.hpp"
 #include "pad_menus.hpp"
 #include "runtime_calls.hpp"
 #include "runtime_camera.hpp"
@@ -19,6 +21,10 @@
 #include "oa/app/package_install/inbox.hpp"
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/app/shell/game_surface.hpp"
+#include "oa/app/shell/picker_feeds.hpp"
+#include "oa/base/threads.hpp"
+#include "oa/data/mutators/choice.hpp"
+#include "oa/kingdoms/data/defs_sides.hpp"
 #include "oa/app/shell/game_window.hpp"
 #include "oa/app/shell/graphics_packs.hpp"
 #include "oa/app/shell/settings_services.hpp"
@@ -47,6 +53,7 @@
 #include "oa/ui/oa_layer/key_use.hpp"
 #include "oa/ui/oa_layer/keys_overlay_screen.hpp"
 #include "oa/ui/oa_layer/library_screen.hpp"
+#include "oa/ui/oa_layer/picker_lists.hpp"
 #include "oa/ui/oa_layer/registry_screen.hpp"
 #include "oa/ui/replay_shelf/replay_shelf.hpp"
 #include "oa/ui/settings/pages.hpp"
@@ -59,6 +66,7 @@
 #include <bit>
 #include <chrono>
 #include <cmath>
+#include <deque>
 #include <iostream>
 #include <thread>
 
@@ -67,6 +75,10 @@ namespace oa::kingdoms::app {
 namespace {
 
 namespace content = oa::app::content;
+namespace mut = oa::data::mutators;
+namespace picker = oa::ui::mutator_picker;
+using oa::app::MutatorCheck;
+using oa::app::CheckKind;
 namespace first_run = oa::ui::first_run;
 namespace graphics = oa::ui::engine_settings;
 namespace keys = oa::ui::key_bindings;
@@ -297,6 +309,90 @@ std::string package_folder_label(const library::Installed& installed) {
     return parent.empty() ? name : parent + "/" + name;
 }
 
+// Kingdoms lists its packages on the menu thread. Only the checks need a
+// worker. Run one at a time and never give the worker the live asset store.
+struct PackageChecks {
+    oa::base::threads::Thread worker{};
+    std::atomic<bool> cancel{};
+    std::atomic<bool> finished{};
+    std::optional<MutatorCheck> active{};
+    std::deque<MutatorCheck> waiting{};
+    oa::app::MutatorCheckOutcome outcome{};
+    uint64_t generation{};
+    content::CheckPackages installed{};
+    mut::FolderDigests digests{};
+    std::vector<mut::RememberedVerdict> records{};
+    bool loaded{};
+    std::map<std::string, std::pair<oa::app::BrainVerdictKey, library::Verdict>> brains{};
+
+    /// Joins before any of the job's storage goes away.
+    ~PackageChecks() {
+        cancel.store(true);
+        oa::base::threads::join_thread(worker);
+    }
+
+    /// Tests whether an exact copy and choice is already on its way.
+    bool pending(const auto& key, auto field) const {
+        const auto same = [&](const MutatorCheck& job) { return job.*field == key; };
+        return (active && same(*active)) || std::ranges::any_of(waiting, same);
+    }
+
+    /// Starts the oldest job, leaving later choices for the next frame.
+    void start() {
+        if (active || waiting.empty())
+            return;
+        active = std::move(waiting.front());
+        waiting.pop_front();
+        cancel.store(false);
+        finished.store(false);
+        if (!oa::base::threads::start_thread(
+                worker,
+                [](void* context) {
+                    auto& checks = *static_cast<PackageChecks*>(context);
+                    checks.outcome = content::run_check(*checks.active, checks.cancel);
+                    checks.finished.store(true);
+                },
+                this
+            )) {
+            outcome = {};
+            outcome.id = active->id;
+            outcome.key = active->key;
+            outcome.brain_key = active->brain_key;
+            const std::string reason(interface_text("The check could not start."));
+            if (active->key) {
+                outcome.record.emplace();
+                outcome.record->reason = reason;
+            } else {
+                outcome.brain = library::Verdict{library::Verdict::State::failed, reason};
+            }
+            finished.store(true);
+        }
+    }
+
+    /// Collects a result on the menu thread and advances the picker feed.
+    bool pump(bool playing, const std::filesystem::path& folder) {
+        if (playing) {
+            cancel.store(true);
+            waiting.clear();
+        }
+        if (!active || !finished.load())
+            return false;
+        oa::base::threads::join_thread(worker);
+        if (!cancel.load() && !outcome.cancelled) {
+            if (outcome.key && outcome.record) {
+                content::remember_mutator_verdict(folder, *outcome.key, *outcome.record);
+                mut::remember_verdict(records, {*outcome.key, *outcome.record});
+            }
+            if (outcome.brain_key && outcome.brain)
+                brains.insert_or_assign(outcome.id, std::pair{*outcome.brain_key, *outcome.brain});
+        }
+        active.reset();
+        ++generation;
+        start();
+        return true;
+    }
+};
+
 } // namespace
 
 struct OaScreens::Parts {
@@ -332,6 +428,8 @@ struct OaScreens::Parts {
     prefs::Values stored_preferences{};
     settings::KingdomsPages pages{};
     oa_layer::LibraryHost library_host{};
+    PackageChecks checks{};
+    oa::app::MutatorPickerFeed mutator_feed{};
     LibraryOffers offers{};
     oa_layer::ChallengeWatch challenges{}; ///< the checks downloads wait for
     /// The mod folder the Library's last Play now chose, empty after Switch
@@ -446,6 +544,22 @@ struct OaScreens::Parts {
 
     // -- The Library
     [[nodiscard]] oa::app::LibraryFacts library_facts() const;
+
+    /// Identifies the mounted roots, archives, profile and expansions.
+    [[nodiscard]] oa::base::sha256::Digest check_mod() const;
+    /// Resolves the shown list, reads its verdict and optionally requests a fresh check.
+    library::Verdict mutator_verdict(
+        const oa::data::mutator_library::Listing& listing,
+        std::string_view id,
+        std::span<const picker::Chosen> on,
+        const oa::base::sha256::Digest& mod,
+        bool start,
+        const picker::Chosen* changed = nullptr
+    );
+    /// Reads or requests a verdict for the installed brain and current profile.
+    library::Verdict brain_verdict(const library::Installed& row, bool start);
+    /// Lists the room's mutators with verdicts for the choices the player sees.
+    picker::Inputs mutator_inputs();
     void read_library();
     LayerAnswer perform(const library::ScreenResult& result);
     /// Changes the mod after Play now or a confirmed Switch off.
@@ -1432,7 +1546,21 @@ oa::app::EngineServices OaScreens::Parts::engine_services() {
         return game_switch::current_request().files != nullptr ? oa_layer::library_mark(host)
                                                                : kit::OaButtonMark{};
     };
-    fill_picker_feeds(runtime, engine);
+    fill_brain_feed(runtime, engine);
+    mutator_feed.context = this;
+    mutator_feed.inputs = [](void* context, picker::Setup) { return of(context).mutator_inputs(); };
+    mutator_feed.generation = [](void* context) { return of(context).checks.generation; };
+    mutator_feed.check = [](void* context, std::string_view id, const picker::Chosen& choice) {
+        auto& parts = of(context);
+        if (parts.in_match())
+            return false;
+        const auto listing =
+            oa::data::mutator_library::list_installed(parts.runtime.mutators_folder);
+        const auto& on = mutator_list_hold(parts.runtime).shown_on;
+        return parts.mutator_verdict(listing, id, on, parts.check_mod(), true, &choice).state ==
+               library::Verdict::State::checking;
+    };
+    engine.mutator_picker_feed = &mutator_feed;
     engine.mutator_list_hold = [](void* context) {
         return &mutator_list_hold(of(context).runtime);
     };
@@ -1715,6 +1843,133 @@ oa::app::LibraryFacts OaScreens::Parts::library_facts() const {
     return facts;
 }
 
+oa::base::sha256::Digest OaScreens::Parts::check_mod() const {
+    if (!runtime.store)
+        return {};
+    const auto digest = oa::base::sha256::to_hex(
+        runtime.profile ? runtime.profile->sim_hash : oa::base::sha256::Digest{}
+    );
+    return content::mod_digest_of(
+        {digest.data(), digest.size()},
+        runtime.profile.get(),
+        oa::platform::kingdoms().id,
+        library_facts().content.enabled,
+        runtime.store->loose_roots(),
+        runtime.store->mount_paths()
+    );
+}
+
+library::Verdict OaScreens::Parts::mutator_verdict(
+    const oa::data::mutator_library::Listing& listing,
+    std::string_view id,
+    std::span<const picker::Chosen> on,
+    const oa::base::sha256::Digest& mod,
+    bool start,
+    const picker::Chosen* changed
+) {
+    using State = library::Verdict::State;
+    if (!runtime.store)
+        return {};
+    const auto list = oa_layer::resolve_shown_list(listing, id, on, &checks.digests, changed);
+    if (!list)
+        return {
+            State::failed,
+            std::string(interface_text("The mutator or a prerequisite could not be read."))
+        };
+    const mut::VerdictKey key{mut::loadout_digest(mut::loadout_of(*list)), mod, OA_ENGINE_VERSION};
+    if (checks.pending(key, &MutatorCheck::key))
+        return {State::checking};
+    if (!checks.loaded) {
+        checks.records = content::read_mutator_verdicts(runtime.mutators_folder.parent_path());
+        checks.loaded = true;
+    }
+    if (start) {
+        mut::DryRunJob job;
+        const auto roots = runtime.store->loose_roots();
+        const auto mounts = runtime.store->mount_paths();
+        job.loose_roots.assign(roots.begin(), roots.end());
+        job.mounts.assign(mounts.begin(), mounts.end());
+        const auto played = listed_mod(runtime);
+        job.input = mutator_input(*list, played.id, played.version, 1);
+        job.mod_label = content::mod_label_of(runtime.profile.get());
+        job.key = key;
+        MutatorCheck request;
+        request.id = id;
+        request.key = key;
+        request.work = content::dry_run_work(std::move(job), request.id);
+        checks.waiting.push_back(std::move(request));
+        checks.start();
+        return {State::checking};
+    }
+    const auto* record = mut::find_verdict(checks.records, key);
+    if (!record)
+        return {};
+    const auto& text = library_host.model.text;
+    auto verdict = library::verdict_of_record(*record, text);
+    library::apply_map_fact(verdict, *record, oa_layer::list_declares_maps(*list), text);
+    return verdict;
+}
+
+library::Verdict OaScreens::Parts::brain_verdict(const library::Installed& row, bool start) {
+    using State = library::Verdict::State;
+    const auto* installed = content::brain_at(checks.installed.brains, row.folder);
+    if (!installed)
+        return {};
+    const auto played = listed_mod(runtime);
+    const oa::app::BrainVerdictKey key{
+        row.key, row.version, installed->package_sha256, played.id, played.version
+    };
+    if (checks.pending(key, &MutatorCheck::brain_key))
+        return {State::checking};
+    if (start) {
+        auto sides = std::make_unique<data::defs_sides::SideTable>();
+        if (!runtime.store ||
+            !read_table(
+                *runtime.store, "gamedata/sidedata.tdf", *sides, data::defs_sides::load_text
+            )) {
+            checks.brains[row.key] = {
+                key,
+                {State::failed, std::string(interface_text("Could not read the side definitions."))}
+            };
+        } else {
+            MutatorCheck request;
+            request.kind = CheckKind::brain;
+            request.id = row.key;
+            request.brain_key = key;
+            request.brain_work = brain_check(
+                row.folder,
+                row.key,
+                {sides->sides, static_cast<std::size_t>(sides->count)},
+                runtime.profile.get(),
+                library_host.model.inputs.content.enabled,
+                std::string(library::shown(library_host.model.text, library::words::fits_this_game))
+            );
+            checks.waiting.push_back(std::move(request));
+            checks.start();
+            return {State::checking};
+        }
+    }
+    const auto kept = checks.brains.find(row.key);
+    if (kept != checks.brains.end() && kept->second.first == key)
+        return kept->second.second;
+    return {};
+}
+
+picker::Inputs OaScreens::Parts::mutator_inputs() {
+    auto& hold = mutator_list_hold(runtime);
+    oa_layer::MutatorListSources sources;
+    sources.folder = runtime.mutators_folder;
+    sources.played = listed_mod(runtime);
+    sources.base_game = oa::data::mod_profile::kingdoms_base_game_id;
+    sources.base_name = oa::platform::kingdoms().profile_name;
+    auto built = oa_layer::build_mutator_inputs(hold, sources);
+    const auto mod = check_mod();
+    for (auto& row : built.inputs.mutators)
+        if (row.installed)
+            row.verdict = mutator_verdict(built.installed, row.id, hold.shown_on, mod, false);
+    return std::move(built.inputs);
+}
+
 void OaScreens::Parts::read_library() {
     library::Inputs inputs;
     inputs.in_match = in_match();
@@ -1730,7 +1985,12 @@ void OaScreens::Parts::read_library() {
             inputs.version_text += " \u00b7 " + note;
     if (request.files != nullptr) {
         const std::string problems = content::fill_library_packages(
-            inputs, *request.files, chosen_mod.value_or(runtime.mod_folder), runtime.folder, facts
+            inputs,
+            *request.files,
+            chosen_mod.value_or(runtime.mod_folder),
+            runtime.folder,
+            facts,
+            &checks.installed
         );
         if (!problems.empty())
             std::cerr << "open-annihilation: library: " << problems << '\n';
@@ -1754,7 +2014,13 @@ void OaScreens::Parts::read_library() {
         inputs.language.name = language.endonym;
     if (language.english_name != language.endonym)
         inputs.language.english = language.english_name;
+    const auto mod = check_mod();
     for (auto& package : inputs.installed) {
+        if (package.mutator)
+            package.mutator->verdict =
+                mutator_verdict(checks.installed.mutators, package.key, {}, mod, false);
+        if (package.brain)
+            package.brain->verdict = brain_verdict(package, false);
         if (package.kind != library::Kind::language || package.key != language.tag)
             continue;
         package.in_use = true;
@@ -1799,6 +2065,19 @@ LayerAnswer OaScreens::Parts::perform(const library::ScreenResult& result) {
     }
     const auto& model = library_host.model;
     const auto* entry = library::find_entry(model, result.entry);
+    if (result.action == library::Action::check_with_mod) {
+        if (!inputs.in_match && entry && entry->installed) {
+            const auto& package = *entry->installed;
+            if (package.brain)
+                (void)brain_verdict(package, true);
+            else if (package.mutator)
+                (void)mutator_verdict(
+                    checks.installed.mutators, package.key, {}, check_mod(), true
+                );
+            read_library();
+        }
+        return LayerAnswer::redraw;
+    }
     if (result.action == library::Action::open_folder) {
         if (entry && entry->installed) {
             const auto opening = open_folder(entry->installed->folder);
@@ -2928,6 +3207,10 @@ bool OaScreens::update() {
         if (games != parts.library_host.model.inputs.games)
             parts.read_library();
     }
+    if (parts.checks.active &&
+        parts.checks.pump(parts.in_match(), parts.runtime.mutators_folder.parent_path()) &&
+        library_shown)
+        parts.read_library();
     if (library_shown) {
         (void)parts.pump_recordings();
         parts.take_recording();

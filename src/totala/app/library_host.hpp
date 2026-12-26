@@ -15,6 +15,7 @@
 
 #include "oa/app/content/downloads.hpp"
 #include "oa/app/content/library.hpp"
+#include "oa/app/content/mod_checks.hpp"
 #include "oa/app/content/offers.hpp"
 #include "oa/app/content/pictures.hpp"
 #include "oa/app/content/service.hpp"
@@ -224,83 +225,6 @@ struct LibraryFeed {
     /// (Runtime::reopen_kept_library), so that no entry moves as they
     /// arrive. Null: inputs lists them from its first call.
     bool (*installed_listed)(void* context){};
-};
-
-/// Which kind of check a job on the Library's one queue is.
-enum class CheckKind : uint8_t {
-    mutator, ///< a mutator's dry run
-    brain,   ///< a brain's load and fits
-};
-
-/// What a remembered brain verdict is for: the brain and the game it was
-/// checked against. Another version, package or mod does not show this one.
-struct BrainVerdictKey {
-    /// The brain's id.
-    std::string id{};
-    /// The manifest's version, as text.
-    std::string version{};
-    /// The package file's SHA-256, hex, or empty when the folder has none.
-    std::string package_sha256{};
-    /// The played mod's id. The base game is `ta-3.1c`.
-    std::string mod_id{};
-    /// The played mod's version. The base game is `3.1c`.
-    std::string mod_version{};
-
-    /// @return true when every field is the same
-    bool operator==(const BrainVerdictKey&) const = default;
-};
-
-/// One mutator that is On, for the list a check is about.
-///
-/// A member of that list whose id is here takes these options and this clash
-/// mode. Every other member takes its defaults.
-struct MutatorCheckChoice {
-    /// The mutator's id.
-    std::string id{};
-    /// Each option's id and the text of its value, in the order shown.
-    std::vector<std::pair<std::string, std::string>> options{};
-    /// The clash mode in force. Empty when the player did not choose one.
-    std::optional<oa::formats::oamut::ClashMode> clashes{};
-};
-
-/// One check handed to the Library's worker.
-struct MutatorCheck {
-    /// The mutator's id.
-    std::string id{};
-    /// The work the worker runs, not the main thread. Empty when the main
-    /// thread still has to call `start_check` for a check that is waiting.
-    std::function<std::optional<oa::data::mutators::VerdictRecord>(const std::atomic<bool>&)>
-        work{};
-    /// The key the job carries, kept with it until the verdict is kept or the
-    /// check is dropped. Empty for a fixture's check, which keeps nothing of
-    /// its own.
-    std::optional<oa::data::mutators::VerdictKey> key{};
-    /// Which check this is. A waiting brain does not replace a waiting mutator
-    /// of the same id, and the other way round.
-    CheckKind kind{CheckKind::mutator};
-    /// The work a brain check runs. Empty when `kind` is a mutator, or when
-    /// the main thread still has to call `start_brain_check`.
-    std::function<std::optional<oa::ui::library::Verdict>(const std::atomic<bool>&)> brain_work{};
-    /// The key a brain job carries. Empty for a mutator, and for a fixture.
-    std::optional<BrainVerdictKey> brain_key{};
-};
-
-/// What a check left for the main thread.
-struct MutatorCheckOutcome {
-    /// The mutator's id.
-    std::string id{};
-    /// The check was cancelled, or gave no verdict. Nothing is kept.
-    bool cancelled{};
-    /// The verdict, when the check finished and was not cancelled.
-    std::optional<oa::data::mutators::VerdictRecord> record{};
-    /// The key the job carried. Empty when the check had none.
-    std::optional<oa::data::mutators::VerdictKey> key{};
-    /// Which check this was.
-    CheckKind kind{CheckKind::mutator};
-    /// The brain's verdict, when a brain check finished and was not cancelled.
-    std::optional<oa::ui::library::Verdict> brain{};
-    /// The key a brain job carried. Empty when the check had none.
-    std::optional<BrainVerdictKey> brain_key{};
 };
 
 /// The Library's worker: one thread of its own, started at its first job and
@@ -1216,24 +1140,6 @@ struct Runtime::LibraryHost {
     [[nodiscard]] std::optional<BrainVerdictKey>
     brain_verdict_key(Runtime& runtime, std::string_view id);
 
-    /// The list a check is about: the mutator's prerequisites, then the
-    /// mutator. Members named in `on` take those options. A cycle, or a
-    /// prerequisite that is not installed, returns nothing. The listing is
-    /// the one the caller already made; this does not list the folder again.
-    ///
-    /// @param listing the installed mutators
-    /// @param id the mutator's id
-    /// @param on the On mutators, each with the options it is shown with
-    /// @param digests the folder digests kept so far; null makes each afresh
-    /// @return the list, or nothing when it cannot be resolved
-    [[nodiscard]] static std::optional<std::vector<oa::data::mutators::ResolvedMutator>>
-    resolve_shown_list(
-        const oa::data::mutator_library::Listing& listing,
-        std::string_view id,
-        std::span<const MutatorCheckChoice> on,
-        oa::data::mutators::FolderDigests* digests = nullptr
-    );
-
     /// The remembered verdict for this list, from the cache or `stored`.
     /// The mod digest was computed once for the rebuild. A miss stores the
     /// file's answer, including none. This does not prepare a dry run.
@@ -1289,17 +1195,6 @@ struct Runtime::LibraryHost {
     /// @param runtime the runtime
     /// @param record the verdict
     static void keep_delivered(Runtime& runtime, const oa::data::mutators::VerdictRecord& record);
-
-    /// The work a worker runs for one prepared job: `run_dry_run`, then the
-    /// line a dry run logs. The function captures the job by value and
-    /// touches no runtime.
-    ///
-    /// @param job the prepared run
-    /// @param id the mutator's id, as the log line names it
-    /// @return the work
-    [[nodiscard]] static std::function<
-        std::optional<oa::data::mutators::VerdictRecord>(const std::atomic<bool>&)>
-    dry_run_work(oa::data::mutators::DryRunJob job, std::string id);
 
   private:
 

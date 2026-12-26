@@ -56,6 +56,7 @@
 #include "oa/ui/library/use_question.hpp"
 #include "oa/ui/oa_layer/key_file_dialog.hpp"
 #include "oa/ui/oa_layer/key_use.hpp"
+#include "oa/ui/oa_layer/picker_lists.hpp"
 #include "oa/data/script_host/script_host.hpp"
 #include "oa/sim/brains/check.hpp"
 #include "oa/formats/oamod/package_keys.hpp"
@@ -553,38 +554,10 @@ void library_worker(void* argument) {
         }
         if (check) {
             MutatorCheckOutcome outcome;
-            outcome.id = check->id;
-            outcome.kind = check->kind;
-            const bool stopped = match || work.check_cancel.load();
-            outcome.key = check->key;
-            outcome.brain_key = check->brain_key;
-            const bool brain = check->kind == CheckKind::brain;
-            const bool ready =
-                brain ? static_cast<bool>(check->brain_work) : static_cast<bool>(check->work);
-            if (stopped || !ready) {
+            if (match)
                 outcome.cancelled = true;
-            } else {
-                try {
-                    if (brain) {
-                        outcome.brain = check->brain_work(work.check_cancel);
-                        outcome.cancelled = !outcome.brain.has_value() || work.check_cancel.load();
-                        if (outcome.cancelled)
-                            outcome.brain.reset();
-                    } else {
-                        outcome.record = check->work(work.check_cancel);
-                        outcome.cancelled = !outcome.record.has_value() || work.check_cancel.load();
-                        if (outcome.cancelled)
-                            outcome.record.reset();
-                    }
-                } catch (const std::exception& error) {
-                    std::cerr << "open-annihilation: library: the check failed: " << error.what()
-                              << '\n';
-                    outcome.cancelled = true;
-                } catch (...) {
-                    std::cerr << "open-annihilation: library: the check failed\n";
-                    outcome.cancelled = true;
-                }
-            }
+            else
+                outcome = content::run_check(*check, work.check_cancel);
             base::threads::LockGuard guard(work.mutex);
             work.check_outcome = std::move(outcome);
         }
@@ -1659,46 +1632,6 @@ bool Runtime::LibraryHost::own_installed_listed(void* context) {
     return host.work.searches > 0;
 }
 
-namespace {
-
-/// True when a dry run stopped because it was cancelled. That verdict is not kept.
-///
-/// @param record the verdict
-/// @return true when it is the cancelled reason
-bool cancelled_dry_run(const mutators::VerdictRecord& record) {
-    return record.verdict == mutators::Verdict::failed &&
-           record.reason == mutators::dry_run_cancelled_reason;
-}
-
-/// The On choice for an id, or null when that mutator is not in the set.
-///
-/// @param on the On mutators
-/// @param id the mutator's id
-/// @return the choice, or null
-const MutatorCheckChoice* choice_for(std::span<const MutatorCheckChoice> on, std::string_view id) {
-    for (const MutatorCheckChoice& choice : on)
-        if (choice.id == id)
-            return &choice;
-    return nullptr;
-}
-
-/// True when the list's last mutator, whose verdict is shown, declares the
-/// maps layer. A prerequisite's maps layer is that prerequisite's change.
-///
-/// @param list the mutators, prerequisites included
-/// @return true when the last one does
-bool list_declares_maps(std::span<const mutators::ResolvedMutator> list) {
-    if (list.empty())
-        return false;
-    for (const formats::oamut::Layer layer : list.back().manifest.layers) {
-        if (layer == formats::oamut::Layer::maps)
-            return true;
-    }
-    return false;
-}
-
-} // namespace
-
 void Runtime::LibraryHost::ensure_shown_pass(Runtime& runtime) {
     if (shown_ready && shown_checked)
         return;
@@ -1739,55 +1672,6 @@ void Runtime::LibraryHost::ensure_shown_pass(Runtime& runtime) {
     shown_ready = true;
 }
 
-std::optional<std::vector<mutators::ResolvedMutator>> Runtime::LibraryHost::resolve_shown_list(
-    const data::mutator_library::Listing& listing,
-    std::string_view id,
-    std::span<const MutatorCheckChoice> on,
-    mutators::FolderDigests* digests
-) {
-    if (id.empty())
-        return std::nullopt;
-    std::vector<library::Need> graph;
-    graph.reserve(listing.mutators.size());
-    for (const data::mutator_library::InstalledMutator& installed : listing.mutators) {
-        library::Need need;
-        need.id = installed.manifest.id;
-        need.needs.reserve(installed.manifest.requires_mutators.size());
-        for (const formats::oamut::Condition& condition : installed.manifest.requires_mutators)
-            need.needs.push_back(condition.id);
-        graph.push_back(std::move(need));
-    }
-    const std::vector<std::string> roots{std::string(id)};
-    const library::Closure closure = library::prerequisite_closure(graph, roots);
-    if (closure.cyclic || closure.order.empty())
-        return std::nullopt;
-
-    std::vector<mutators::ResolvedMutator> resolved;
-    resolved.reserve(closure.order.size());
-    for (const std::string& member : closure.order) {
-        mutators::MutatorChoice choice;
-        choice.target = member;
-        if (const MutatorCheckChoice* chosen = choice_for(on, member))
-            choice.options = chosen->options;
-        const data::mutator_library::InstalledMutator* installed =
-            data::mutator_library::find(listing, member);
-        if (installed == nullptr)
-            return std::nullopt;
-        std::string choice_error;
-        std::optional<mutators::ResolvedMutator> one =
-            mutators::resolve_installed(choice, *installed, &choice_error, digests);
-        if (!one)
-            return std::nullopt;
-        if (const MutatorCheckChoice* chosen = choice_for(on, member))
-            if (chosen->clashes)
-                one->clashes = *chosen->clashes;
-        resolved.push_back(std::move(*one));
-    }
-    if (resolved.empty())
-        return std::nullopt;
-    return resolved;
-}
-
 std::optional<mutators::VerdictRecord> Runtime::LibraryHost::verdict_for(
     Runtime& runtime,
     std::span<const mutators::ResolvedMutator> list,
@@ -1817,29 +1701,13 @@ std::optional<mutators::VerdictRecord> Runtime::LibraryHost::verdict_for_key(
 }
 
 std::function<std::optional<mutators::VerdictRecord>(const std::atomic<bool>&)>
-Runtime::LibraryHost::dry_run_work(mutators::DryRunJob job, std::string id) {
-    return [job = std::move(job), id = std::move(id)](
-               const std::atomic<bool>& cancel
-           ) -> std::optional<mutators::VerdictRecord> {
-        const mutators::VerdictRecord record = mutators::run_dry_run(job, cancel);
-        if (!cancelled_dry_run(record)) {
-            const std::string label =
-                record.mod_label.empty() ? std::string("No Mod") : record.mod_label;
-            std::cerr << "open-annihilation: mutator check: " << id << " with " << label << ": "
-                      << mutators::verdict_word(record.verdict) << '\n';
-        }
-        return record;
-    };
-}
-
-std::function<std::optional<mutators::VerdictRecord>(const std::atomic<bool>&)>
 Runtime::LibraryHost::start_default_check(Runtime& runtime, std::string_view id) {
     const std::filesystem::path folder =
         runtime.user_folder() / std::string(data::mutator_library::mutators_folder_name);
     const data::mutator_library::Listing listing = data::mutator_library::list_installed(folder);
     LibraryHost& host = runtime.library_host();
     const std::optional<std::vector<mutators::ResolvedMutator>> list =
-        resolve_shown_list(listing, id, {}, &host.work.mutator_digests);
+        oa::ui::oa_layer::resolve_shown_list(listing, id, {}, &host.work.mutator_digests);
     if (!list)
         return {};
     mutators::DryRunJob job;
@@ -1851,7 +1719,7 @@ Runtime::LibraryHost::start_default_check(Runtime& runtime, std::string_view id)
     host.prepared_key = job.key;
     const std::string logged =
         list->back().manifest.id.empty() ? std::string(id) : list->back().manifest.id;
-    return dry_run_work(std::move(job), logged);
+    return content::dry_run_work(std::move(job), logged);
 }
 
 void Runtime::LibraryHost::keep_delivered(Runtime& runtime, const mutators::VerdictRecord& record) {
@@ -1860,7 +1728,7 @@ void Runtime::LibraryHost::keep_delivered(Runtime& runtime, const mutators::Verd
         return;
     const mutators::VerdictKey key = std::move(*host.delivered_key);
     host.delivered_key.reset();
-    if (cancelled_dry_run(record))
+    if (content::cancelled_verdict(record))
         return;
     ++runtime.mutator_dry_runs_;
     runtime.remember_mutator_verdict(key, record);
@@ -1886,10 +1754,12 @@ Runtime::LibraryHost::own_remembered_verdict(void* context, std::string_view id)
     if (row == host.shown_rows.end()) {
         ShownRow made;
         const std::optional<std::vector<mutators::ResolvedMutator>> list =
-            resolve_shown_list(host.shown_listing, id, {}, &host.work.mutator_digests);
+            oa::ui::oa_layer::resolve_shown_list(
+                host.shown_listing, id, {}, &host.work.mutator_digests
+            );
         if (list && !list->empty()) {
             made.key = runtime.verdict_key_for_list(*list, host.shown_mod);
-            made.maps = list_declares_maps(*list);
+            made.maps = oa::ui::oa_layer::list_declares_maps(*list);
         }
         row = host.shown_rows.emplace(std::string(id), std::move(made)).first;
     }
@@ -1970,87 +1840,21 @@ Runtime::LibraryHost::own_start_brain_check(void* context, std::string_view id) 
     const std::filesystem::path folder = runtime.user_folder() / std::string(brains_folder_name);
     const std::string brain_id(id);
     const oa::data::match_rules::AiDifficultyNames names = runtime.difficulty_names();
-    return [facts, summary, folder, brain_id, names](
-               const std::atomic<bool>& cancel
-           ) -> std::optional<library::Verdict> {
-        try {
-            if (cancel.load())
-                return std::nullopt;
-            std::string error;
-            const std::optional<InstalledBrain> installed =
-                read_installed_brain(folder, brain_id, error);
-            if (cancel.load())
-                return std::nullopt;
-            if (!installed) {
-                library::Verdict verdict;
-                verdict.state = library::Verdict::State::failed;
-                verdict.reason =
-                    error.empty() ? std::string("the brain could not be seated") : error;
-                return verdict;
-            }
+    return content::brain_check_work(
+        facts,
+        summary,
+        [folder,
+         brain_id,
+         names](InstalledBrain& installed, ResolvedSeat& resolved, std::string& error) {
+            auto package = read_installed_brain(folder, brain_id, error);
+            if (!package)
+                return false;
+            installed = std::move(*package);
             BrainSeatChoice choice;
             choice.id = brain_id;
-            ResolvedSeat resolved;
-            if (!resolve_seat(*installed, choice, names, resolved, error)) {
-                library::Verdict verdict;
-                verdict.state = library::Verdict::State::failed;
-                verdict.reason =
-                    error.empty() ? std::string("the brain could not be seated") : error;
-                return verdict;
-            }
-            std::vector<oa::sim::brains::PackageFile> files;
-            std::vector<oa::sim::brains::OptionValue> options;
-            std::vector<oa::sim::brains::NetworkFile> networks;
-            const oa::sim::brains::SeatSpec spec =
-                seat_spec(0, *installed, resolved, files, options, networks);
-            if (cancel.load())
-                return std::nullopt;
-            const oa::sim::brains::SeatOutcome outcome = oa::sim::brains::check_brain(spec, facts);
-            if (cancel.load())
-                return std::nullopt;
-            library::Verdict verdict;
-            switch (outcome.result) {
-            case oa::sim::brains::SeatResult::seated:
-                verdict.state = library::Verdict::State::compatible;
-                verdict.summary = summary;
-                break;
-            case oa::sim::brains::SeatResult::does_not_fit:
-                verdict.state = library::Verdict::State::incompatible;
-                if (outcome.reason[0] != '\0')
-                    verdict.reason = std::string(outcome.reason.data());
-                break;
-            case oa::sim::brains::SeatResult::refused:
-            case oa::sim::brains::SeatResult::failed:
-                verdict.state = library::Verdict::State::failed;
-                if (outcome.reason[0] != '\0')
-                    verdict.reason = std::string(outcome.reason.data());
-                else {
-                    const std::string described = oa::data::script_host::describe(outcome.error);
-                    verdict.reason = described.empty()
-                                         ? std::string("the brain could not be seated")
-                                         : described;
-                }
-                break;
-            }
-            return verdict;
-        } catch (const std::exception& thrown) {
-            if (cancel.load())
-                return std::nullopt;
-            library::Verdict verdict;
-            verdict.state = library::Verdict::State::failed;
-            verdict.reason = thrown.what();
-            if (verdict.reason.empty())
-                verdict.reason = "the brain could not be seated";
-            return verdict;
-        } catch (...) {
-            if (cancel.load())
-                return std::nullopt;
-            library::Verdict verdict;
-            verdict.state = library::Verdict::State::failed;
-            verdict.reason = "the brain could not be seated";
-            return verdict;
+            return resolve_seat(installed, choice, names, resolved, error);
         }
-    };
+    );
 }
 
 void Runtime::LibraryHost::own_keep_brain_verdict(

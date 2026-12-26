@@ -957,7 +957,8 @@ std::string fill_library_packages(
     const fs::path& user_folder,
     const fs::path& played_mod,
     const fs::path& game_folder,
-    const oa::app::LibraryFacts& facts
+    const oa::app::LibraryFacts& facts,
+    CheckPackages* checks
 ) {
     if (!facts.base_game.empty())
         inputs.base_game = std::string(facts.base_game);
@@ -1039,6 +1040,8 @@ std::string fill_library_packages(
     name_mutator_facts(inputs);
     name_brain_facts(inputs);
     name_key_facts(inputs);
+    if (checks)
+        *checks = {std::move(mutators), std::move(brains)};
     return problems;
 }
 

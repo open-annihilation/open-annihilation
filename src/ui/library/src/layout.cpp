@@ -4113,6 +4113,16 @@ int32_t add_facts(
                 clip,
                 controls::details_group
             );
+        else if (fact.long_label == shown(library.text, words::fact_checked))
+            add_label(
+                building.detail,
+                controls::checked,
+                value_box,
+                unique_name(building, named("fact.checked")),
+                value,
+                clip,
+                controls::details_group
+            );
         if (fact.opens && fact_index < controls::most_fact_links) {
             kit::Control link;
             link.id = controls::first_fact_link + static_cast<kit::ControlId>(fact_index);

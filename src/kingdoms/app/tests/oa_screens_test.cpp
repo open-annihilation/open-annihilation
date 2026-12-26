@@ -1567,7 +1567,6 @@ void the_library_actions() {
         switch (action) {
         case Action::roll_back:
         case Action::turn_on:
-        case Action::check_with_mod:
         case Action::open_brain_lab:
             hidden(action);
             break;
@@ -1576,6 +1575,12 @@ void the_library_actions() {
         case Action::add_expansion:
         case Action::ask_expansion_off:
             OA_CHECK(inputs.content.fixed && !library::active_content(model).change_offered);
+            break;
+        case Action::check_with_mod:
+            OA_CHECK(offered(brain, action));
+            OA_CHECK(offered(range, action));
+            OA_CHECK(!offered(library::built_in_brain_id(), action));
+            OA_CHECK(!offered(tower, action));
             break;
         case Action::watch_from: {
             library::ReplayRow row;

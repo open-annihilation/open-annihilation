@@ -22,7 +22,8 @@ import time
 from check_native_fark import (
     CTRL, DOWN, ENTER, ESCAPE, RIGHT, TAB, Failure, Player, automation, connect, expect, hits, listed,
 )
-from check_native_library import BRAIN as BRAIN_MANIFEST, MOD, seed
+from check_native_library import BRAIN as BRAIN_MANIFEST, MOD, MUTATOR, seed
+from check_native_pickers import SCRIPT
 from native_pack_registry import NAME, REGISTRY, PackRegistry
 from native_registry import descriptor_text, disabled_registries
 
@@ -171,6 +172,36 @@ def check_packages(player, kingdoms, user, device, folders):
     back(player, device)
 
 
+def check_mod(player):
+    """Check the installed copies against the mod, including a script refusal."""
+    def wait_for(name, expected):
+        deadline = time.monotonic() + 30
+        while (text := listed(player.client).get(name, {}).get("text")) != expected:
+            if time.monotonic() > deadline:
+                raise Failure(f"{name} says {text!r}, wanted {expected!r}")
+            time.sleep(0.05)
+        print(f"{name} {text}")
+
+    for tab, package, result in (("brains", BRAIN, "Needs another monarch"),
+                                 ("mutators", "tak-range", "changes 1 unit")):
+        select_tab(player, tab, "mouse")
+        select_row(player, "mouse", package)
+        activate(player, "action.check-with-mod", "mouse")
+        wait_for(LIBRARY + "fact.checked", "With Tak Ridge: " + result)
+    player.key(ESCAPE)
+    player.press("PlayComputer")
+    player.reach("battlemenusingle")
+    hits.click_named(player.client, "oa.mutators")
+    hits.click_named(player.client, "oa.mutators.row.tak-range.switch")
+    wait_for("oa.mutators.verdict", "Checked with Tak Ridge ✓")
+    hits.click_named(player.client, "oa.mutators.row.plain.switch")
+    wait_for("oa.mutators.verdict", "No effect with Tak Ridge: Plain")
+    hits.click_named(player.client, "oa.mutators.cancel")
+    player.key(ESCAPE)
+    player.reach("mainmenu1")
+    open_library(player, "mouse")
+
+
 def check_forms(player, device, base, registries):
     """Add the registry and a mirror of its signed catalogue through their respective forms."""
     client = player.client
@@ -229,6 +260,24 @@ def run(native, registry, kingdoms, size, device, check_folders):
         user = mod.parents[1]
         brain = BRAIN_MANIFEST.format(id=BRAIN, games='"tak-30bb", "ta-3.1c", "tak-ridge"')
         (user / "Brains" / BRAIN / "oabrain.yaml").write_text(brain, encoding="utf-8")
+        checks = kingdoms and size == "1920x1080" and device == "mouse"
+        if checks:
+            (user / "Brains" / BRAIN / "brain.lua").write_text("""
+return { fits = function()
+  if game.base ~= "kingdoms" or game.mod.id ~= "tak-ridge" or game.mod.version ~= "1.0"
+     or string.upper(game.mod.sides[1].commander) ~= "ARAKING" then return "Wrong game" end
+  return "Needs another monarch"
+end }
+""", encoding="utf-8")
+            package = user / "Mutators" / "tak-range"
+            (package / "oamut.yaml").write_text(MUTATOR.format(id="tak-range", game="tak-ridge"),
+                                               encoding="utf-8")
+            (package / "mutator.lua").write_text(SCRIPT.format(range=40), encoding="utf-8")
+            plain = user / "Mutators" / "plain"
+            plain.mkdir()
+            manifest = MUTATOR.format(id="plain", game="tak-ridge").replace("Long Range", "Plain")
+            (plain / "oamut.yaml").write_text(manifest, encoding="utf-8")
+            (plain / "mutator.lua").write_text("function mutate(ctx) return {} end", encoding="utf-8")
         registries = user / "Registries.yaml"
         disabled_registries(registries)
         if not kingdoms:
@@ -243,6 +292,8 @@ def run(native, registry, kingdoms, size, device, check_folders):
                 player = Player(client, game)
                 player.reach("mainmenu1" if kingdoms else "main_menu", [])
                 open_library(player, device)
+                if checks:
+                    check_mod(player)
                 check_packages(player, kingdoms, user, device, check_folders)
                 check_forms(player, device, registry.state.base, registries)
                 check_unload(player, device, kingdoms, prefix)

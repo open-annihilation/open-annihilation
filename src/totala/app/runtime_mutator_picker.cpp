@@ -104,48 +104,6 @@ std::optional<library::Badge> read_icon(void* /*context*/, const std::filesystem
     return badge_of(read_limited_badge(file));
 }
 
-/// True when the list's last mutator, whose verdict is shown, declares the
-/// maps layer. A prerequisite's maps layer is that prerequisite's change.
-///
-/// @param list the mutators, prerequisites included
-/// @return true when the last one does
-bool list_declares_maps(std::span<const oa::data::mutators::ResolvedMutator> list) {
-    if (list.empty())
-        return false;
-    for (const oa::formats::oamut::Layer layer : list.back().manifest.layers) {
-        if (layer == oa::formats::oamut::Layer::maps)
-            return true;
-    }
-    return false;
-}
-
-/// The clash mode a picker choice stores.
-///
-/// @param clash the mode the picker shows
-/// @return the mode a resolved mutator stores
-oa::formats::oamut::ClashMode clash_mode_of(picker::Clash clash) {
-    return clash == picker::Clash::add ? oa::formats::oamut::ClashMode::add
-                                       : oa::formats::oamut::ClashMode::replace;
-}
-
-/// The On set as the choices a check's list reads.
-///
-/// @param chosen the On mutators
-/// @return one choice each, in the same order
-std::vector<MutatorCheckChoice> choices_of(const std::vector<picker::Chosen>& chosen) {
-    std::vector<MutatorCheckChoice> choices;
-    choices.reserve(chosen.size());
-    for (const picker::Chosen& one : chosen) {
-        MutatorCheckChoice choice;
-        choice.id = one.id;
-        choice.options = one.options;
-        if (one.clash)
-            choice.clashes = clash_mode_of(*one.clash);
-        choices.push_back(std::move(choice));
-    }
-    return choices;
-}
-
 } // namespace
 
 void Runtime::destroy_mutator_list_hold(layer::MutatorListHold* hold) noexcept {
@@ -265,28 +223,20 @@ picker::Inputs Runtime::own_picker_inputs(void* context, picker::Setup /*setup*/
     const std::vector<oa::data::mutators::RememberedVerdict> stored =
         runtime.read_mutator_verdicts();
     // An On mutator is read with the On set's options. An Off one uses defaults.
-    const std::vector<MutatorCheckChoice> on = choices_of(hold.shown_on);
     for (picker::Mutator& mutator : built.inputs.mutators) {
         mutator.verdict = {};
         if (!mutator.installed)
             continue;
-        bool shown = false;
-        for (const MutatorCheckChoice& choice : on)
-            if (choice.id == mutator.id)
-                shown = true;
-        const std::span<const MutatorCheckChoice> used =
-            shown ? std::span<const MutatorCheckChoice>(on) : std::span<const MutatorCheckChoice>{};
-        const std::optional<std::vector<oa::data::mutators::ResolvedMutator>> list =
-            LibraryHost::resolve_shown_list(
-                built.installed, mutator.id, used, &host.work.mutator_digests
-            );
+        const auto list = layer::resolve_shown_list(
+            built.installed, mutator.id, hold.shown_on, &host.work.mutator_digests
+        );
         if (!list)
             continue;
         if (const std::optional<oa::data::mutators::VerdictRecord> record =
                 LibraryHost::verdict_for(runtime, *list, mod_digest, stored)) {
             mutator.verdict = library::verdict_of_record(*record, built.inputs.text);
             library::apply_map_fact(
-                mutator.verdict, *record, list_declares_maps(*list), built.inputs.text
+                mutator.verdict, *record, layer::list_declares_maps(*list), built.inputs.text
             );
         }
     }
@@ -297,33 +247,14 @@ bool Runtime::own_picker_check(void* context, std::string_view id, const picker:
     Runtime& runtime = *static_cast<Runtime*>(context);
     if (id.empty())
         return false;
-    std::vector<MutatorCheckChoice> on;
-    bool subject_on = false;
-    if (runtime.mutator_picker_ != nullptr) {
-        for (const picker::Chosen& one : runtime.mutator_picker_->shown_on)
-            if (one.id == id)
-                subject_on = true;
-        if (subject_on)
-            on = choices_of(runtime.mutator_picker_->shown_on);
-    }
-    if (subject_on) {
-        for (MutatorCheckChoice& choice : on) {
-            if (choice.id != id)
-                continue;
-            choice.options = chosen.options;
-            if (chosen.clash)
-                choice.clashes = clash_mode_of(*chosen.clash);
-            else
-                choice.clashes.reset();
-        }
-    }
+    const auto& on = runtime.mutator_list_hold().shown_on;
     const std::filesystem::path mutators_folder =
         runtime.user_folder() / std::string(data::mutator_library::mutators_folder_name);
     const data::mutator_library::Listing listing =
         data::mutator_library::list_installed(mutators_folder);
     const std::optional<std::vector<oa::data::mutators::ResolvedMutator>> list =
-        LibraryHost::resolve_shown_list(
-            listing, id, on, &runtime.library_host().work.mutator_digests
+        layer::resolve_shown_list(
+            listing, id, on, &runtime.library_host().work.mutator_digests, &chosen
         );
     if (!list)
         return false;
@@ -338,7 +269,7 @@ bool Runtime::own_picker_check(void* context, std::string_view id, const picker:
     MutatorCheck prepared;
     prepared.id = std::string(id);
     prepared.key = job.key;
-    prepared.work = LibraryHost::dry_run_work(std::move(job), logged);
+    prepared.work = content::dry_run_work(std::move(job), logged);
     runtime.library_host().enqueue_prepared_check(runtime, std::move(prepared));
     return true;
 }

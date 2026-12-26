@@ -5,6 +5,7 @@
 // sides and the monarchs are the calls this match supplies.
 #include "oa/kingdoms/app/brain_play.hpp"
 #include "oa/kingdoms/app/brain_publish.hpp"
+#include "package_checks.hpp"
 
 #include "oa/kingdoms/app/brain_order.hpp"
 #include "oa/kingdoms/core/combat.h"
@@ -20,6 +21,7 @@
 #include "oa/platform/files.hpp"
 #include "oa/sim/brains/seat.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstring>
@@ -535,23 +537,23 @@ void refuse_seat(
     error = std::string(reason);
 }
 
-oa::data::brain_facts::GameFacts facts_of(const BrainMatch& match) {
+/// Describes the active rules and sides for both a check and a computer seat.
+oa::data::brain_facts::GameFacts facts_of(
+    std::span<const KingdomsSide> sides,
+    const oa::data::mod_profile::ModProfile* profile,
+    const std::vector<std::string>& expansions
+) {
     oa::data::brain_facts::GameFacts facts;
     facts.base = "kingdoms";
     facts.mode = oa::data::brain_facts::GameMode::skirmish;
-    facts.map_name = match.map_name;
+    facts.engine = OA_ENGINE_VERSION;
+    facts.expansions = expansions;
     facts.mod.id = "kingdoms";
     facts.mod.name = "Total Annihilation Kingdoms";
     facts.mod.version = "2.0";
-    if (match.game == nullptr)
-        return facts;
-    int count = match.game->side_count;
-    if (count < 0)
-        count = 0;
-    if (count > OA_KINGDOMS_SIDE_SLOT_COUNT)
-        count = OA_KINGDOMS_SIDE_SLOT_COUNT;
-    for (int index = 0; index < count; ++index) {
-        const KingdomsSide side = match.game->sides[index];
+    if (profile)
+        facts.mod = oa::data::brain_facts::mod_facts_of(profile);
+    for (const auto& side : sides) {
         oa::data::brain_facts::SideFacts row;
         row.name = packed_text(side.name, OA_KINGDOMS_SIDE_TEXT_BYTES);
         row.prefix = packed_text(side.nameprefix, OA_KINGDOMS_SIDE_PREFIX_BYTES);
@@ -618,6 +620,35 @@ uint32_t tick_limit(uint64_t ticks) {
 
 } // namespace
 
+std::function<std::optional<oa::ui::library::Verdict>(const std::atomic<bool>&)> brain_check(
+    const std::filesystem::path& folder,
+    const std::string& id,
+    std::span<const KingdomsSide> sides,
+    const oa::data::mod_profile::ModProfile* profile,
+    const std::vector<std::string>& expansions,
+    std::string summary
+) {
+    auto facts = facts_of(sides, profile, expansions);
+    return oa::app::content::brain_check_work(
+        std::move(facts),
+        std::move(summary),
+        [folder, id](
+            oa::app::InstalledBrain& installed, oa::app::ResolvedSeat& resolved, std::string& error
+        ) {
+            auto policy = package_policy;
+            policy.expected_id = id;
+            auto package = oa::app::read_brain_package(folder, policy, error);
+            if (!package)
+                return false;
+            installed = std::move(*package);
+            if (!oa::app::resolve_package_seat(installed, {}, {}, true, resolved, error))
+                return false;
+            resolved.difficulty = static_cast<int32_t>(resolved.manifest_difficulty);
+            return true;
+        }
+    );
+}
+
 void destroy_brain_match(BrainMatch* match) {
     delete match;
 }
@@ -655,7 +686,16 @@ open_brain_match(const BrainMatchSources& sources, std::ostream& out, std::strin
         match->bank = *sources.bank;
     copy_match_view(*match, sources);
     prepare_types(*match);
-    const oa::data::brain_facts::GameFacts facts = facts_of(*match);
+    std::span<const KingdomsSide> sides;
+    if (match->game) {
+        const int count = match->game->side_count;
+        sides = {
+            match->game->sides,
+            static_cast<std::size_t>(std::clamp(count, 0, int(OA_KINGDOMS_SIDE_SLOT_COUNT)))
+        };
+    }
+    auto facts = facts_of(sides, sources.profile, sources.expansions);
+    facts.map_name = match->map_name;
 
     if (!sources.brain_match.empty()) {
         std::string parse_error;

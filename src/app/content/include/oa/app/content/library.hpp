@@ -417,6 +417,12 @@ void fill_key_preferences(
     uint32_t default_own
 );
 
+/// The installed copies behind a Library refresh, for checks of those same rows.
+struct CheckPackages {
+    oa::data::mutator_library::Listing mutators{};
+    oa::data::brain_library::Listing brains{};
+};
+
 /// Installs packages waiting in the inbox, then copies installed packages into the Library.
 ///
 /// A mod is resolved for Kingdoms when a Kingdoms row is the one playing, and
@@ -435,13 +441,15 @@ void fill_key_preferences(
 /// @param played_mod the mod folder in use; empty when the game itself is in use
 /// @param game_folder the game in play, for shaders that need expansions
 /// @param facts what the game in play says of itself: its base id and the mod it plays
+/// @param[out] checks receives both listings when the host checks packages, null otherwise
 /// @return the problems of packages that were not installed; empty when every queued file was
 [[nodiscard]] std::string fill_library_packages(
     ui::library::Inputs& inputs,
     const std::filesystem::path& user_folder,
     const std::filesystem::path& played_mod,
     const std::filesystem::path& game_folder,
-    const oa::app::LibraryFacts& facts
+    const oa::app::LibraryFacts& facts,
+    CheckPackages* checks = nullptr
 );
 
 /// What Play now, Switch off or Uninstall did.

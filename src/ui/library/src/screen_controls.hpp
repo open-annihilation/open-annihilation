@@ -127,6 +127,8 @@ inline constexpr kit::ControlId active_unload = 67;
 /// The Replays section's line in the footer: what the list shows, or how
 /// far the folder has been read.
 inline constexpr kit::ControlId replays_status = 68;
+/// The result of checking a package with the played mod.
+inline constexpr kit::ControlId checked = 69;
 /// ADD REGISTRY… on the Registries tab. 70–73 sit between UNLOAD MOD (67)
 /// and the action buttons (100); 73 is the Active tab's maps search.
 inline constexpr kit::ControlId add_registry = 70;

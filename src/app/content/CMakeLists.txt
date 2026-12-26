@@ -10,7 +10,7 @@
 # The game does not read a registry's download counts.
 add_library(oa-app-content src/service.cpp src/worker.cpp src/refresh.cpp src/cache.cpp
   src/updates.cpp src/registries_edit.cpp src/settings.cpp src/download_api.cpp
-  src/download.cpp src/demo_download.cpp src/library.cpp src/library_packages.cpp src/pictures.cpp
+  src/download.cpp src/demo_download.cpp src/library.cpp src/library_packages.cpp src/mod_checks.cpp src/pictures.cpp
   src/session.cpp src/offers.cpp src/language_cards.cpp)
 add_library(oa::app::content ALIAS oa-app-content)
 target_include_directories(oa-app-content PUBLIC include)
@@ -21,9 +21,9 @@ target_link_libraries(oa-app-content
   PUBLIC oa-data-registry oa-data-catalogue oa-netgame-http oa-formats-url oa-options
     oa-app-package-install oa-platform-preferences oa-ui-engine-settings oa-app-mod-profile
     oa-app-game-directory oa-ui-game-files oa-ui-library oa-ui-first-run
-    oa-data-mutator-library oa-data-brain-library oa-data-key-library oa-ui-key-bindings
+    oa-data-mutators oa-data-mutator-library oa-data-brain-library oa-data-key-library oa-ui-key-bindings
     oa-formats-oamut oa-formats-oabrain oa-formats-oakeys oa-data-input-actions
-  PRIVATE oa-app-game-files oa-data-languages oa-formats-oamod oa-formats-json oa-platform-shims
+  PRIVATE oa-app-brain-package oa-sim-brains oa-data-script-host oa-app-game-files oa-data-languages oa-formats-oamod oa-formats-json oa-platform-shims
     oa-base-sha256 oa-base-signing oa-base-threads oa-app-shell-user-folder oa-data-mod-profile oa-data-content-bundles
     oa-data-map-pack oa-platform-random)
 set_property(SOURCE src/updates.cpp src/download_api.cpp APPEND PROPERTY COMPILE_DEFINITIONS

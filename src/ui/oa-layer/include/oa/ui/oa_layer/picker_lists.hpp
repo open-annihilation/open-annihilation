@@ -169,6 +169,28 @@ chosen_from_resolved(std::span<const oa::data::mutators::ResolvedMutator> resolv
     std::string& error
 );
 
+/// Resolves a check in prerequisite order, ending with the package to check.
+/// Off packages use defaults for the whole list.
+///
+/// @param listing the installed mutators
+/// @param id the package to check
+/// @param on the choices in the picker, empty in the Library
+/// @param digests cached folder digests, null to read afresh
+/// @param changed a new choice for the checked package, null to use the shown one
+/// @return the list, empty on a cycle or a package that cannot be resolved
+[[nodiscard]] std::optional<std::vector<oa::data::mutators::ResolvedMutator>> resolve_shown_list(
+    const oa::data::mutator_library::Listing& listing,
+    std::string_view id,
+    std::span<const oa::ui::mutator_picker::Chosen> on,
+    oa::data::mutators::FolderDigests* digests,
+    const oa::ui::mutator_picker::Chosen* changed = nullptr
+);
+
+/// Tests whether the checked package itself declares map changes.
+/// @param list the check in prerequisite order
+/// @return true for a maps layer on the last package
+[[nodiscard]] bool list_declares_maps(std::span<const oa::data::mutators::ResolvedMutator> list);
+
 /// One mod the game lists, by which a brain's works-with entry is named.
 struct ListedMod {
     std::string id{};   ///< the mod's manifest id

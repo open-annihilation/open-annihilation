@@ -1041,7 +1041,7 @@ Core Prime there is one list, so the switch over it goes too.
     registry can be asked, while one is being asked and during a game),
     `library.details`, `library.back`, `library.close`;
   - the labels `library.status`, `library.queue`, `library.note`,
-    `library.from` and `library.rules`: controls of kind `area` that are
+    `library.from`, `library.fact.checked` and `library.rules` are controls of kind `area` that are
     neither enabled nor focusable, whose text is the words shown (the From
     fact's long value, and the Rules fact's value whole, short at Compact
     and long at Regular and Large);
