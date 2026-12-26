@@ -765,14 +765,15 @@ keep the way their names say.
 | Clear messages | `F12, Ctrl+F12` | `game.clear-messages` |
 | Screenshot | `Ctrl+F9` | `game.screenshot` |
 | Allies menu | `Tab` | `game.team-menu` |
-| Open Share in multiplayer | `H` | `game.share-panel` |
+| Share panel | `H` | `game.share-panel` |
 | Repeat command | `\` | `game.repeat-command` |
 | Open chat | `Enter` | `chat.open` |
 | Open allies chat | — | `chat.open-allies` |
 
-In Total Annihilation, Escape or a pad's B closes Share without sending
-anything. The battle keeps running. In Kingdoms, H is Heal. D opens
-Diplomacy in a network battle, and Escape cancels it.
+In Total Annihilation, H opens Share in a multiplayer game. Escape or a
+pad's B closes it without sending anything, and the battle keeps running.
+In Kingdoms, H is Heal. D opens Diplomacy in a network battle, and Escape
+cancels it.
 
 ### Photo mode
 
