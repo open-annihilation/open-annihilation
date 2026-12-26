@@ -333,19 +333,9 @@ void shutdown_game(void* context) {
     if (runtime.sound && runtime.menu && runtime.menu->quit())
         runtime.sound->play_out();
     // A battle still playing borrows its room's records, which the snapshot
-    // below may draw. The room goes with the run then.
+    // below may draw. The battle and its room go after it then.
     if (!runtime.battle)
         leave_online(runtime);
-    else {
-        // The other players hear at once that this one is gone. Leaving the War
-        // Room takes away the route that a battle from there is played over, so
-        // the battle's session closes first.
-        if (runtime.lan)
-            runtime.lan->leave();
-        if (runtime.in_war_room)
-            leave_war_room(runtime.online_table);
-    }
-    shutdown_extensions(runtime.online_table);
     // Exit clicked before the first frame still reports the menu it reached.
     if (!runtime.reported && runtime.menu && finished(runtime)) {
         write_report(runtime);
@@ -396,6 +386,20 @@ void shutdown_game(void* context) {
             runtime.failed = true;
         }
     }
+    if (runtime.battle) {
+        // The other players hear at once that this one is gone. The battle goes
+        // first: taking it down queues the end of every unit this player still
+        // has, and the session sends those before it closes. Leaving the War Room
+        // takes away the route that a battle from there is played over, so the
+        // session closes before that.
+        if (runtime.lan) {
+            drop_battle(runtime);
+            runtime.lan->leave();
+        }
+        if (runtime.in_war_room)
+            leave_war_room(runtime.online_table);
+    }
+    shutdown_extensions(runtime.online_table);
 }
 
 void write_problem(const std::string& problem) {
