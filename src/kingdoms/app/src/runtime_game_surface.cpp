@@ -2812,6 +2812,13 @@ void OaScreens::offer_room_packages(LanRoom& lan) {
                 *map,
                 parts.offers.running() ? parts.offers.session().service().snapshot().get() : nullptr
             );
+        },
+        // A pack installed from a file has no catalogue origin, but the same SHA-256.
+        [&parts](const oa::netgame::PresenceMapPack& host) {
+            const auto wanted = mp::host_pack_of(host);
+            const auto local =
+                packages::local_pack(parts.room.maps->maps(), wanted.id, wanted.sha256);
+            return local.installed && local.sha256 == wanted.sha256;
         }
     );
 }

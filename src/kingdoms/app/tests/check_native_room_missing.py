@@ -6,6 +6,7 @@
 
 from contextlib import ExitStack, closing
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 
@@ -83,6 +84,37 @@ def get(guest, button, names, manifest, host=None, registry=None):
     print(button, line["text"], "showed progress and installed", manifest.name, flush=True)
 
 
+def install_from_file(installed, folder):
+    """Give the guest the host's release as a player who opened the file has it: with no registry."""
+    shutil.copytree(installed, folder)
+    record = folder / ".oa-origin.yaml"
+    lines = record.read_text(encoding="utf-8").replace("origin: catalogue", "origin: file").splitlines()
+    record.write_text("".join(line + "\n" for line in lines
+                              if not line.startswith(("registry:", "catalogue-id:", "release:"))), encoding="utf-8")
+
+
+def ready_with_file(host, guest):
+    """The host picks the pack's map, and the guest, who has that release from a file, marks itself ready."""
+    def told(count):
+        guest.game.take_output()
+        return sum("Kingdoms host loadout:" in line for line in guest.game.lines) >= count
+
+    guest.until("host's first record", lambda _: told(1))
+    host.click(140, 434)
+    host.key(HOME)
+    host.click(502, 411)
+    guest.until("host's record with its pack", lambda _: told(2))
+    expect("no offer", "oa.get-map" in listed(guest.client), False)
+    guest.click(*lan.JOIN_BUTTONS[-1])
+
+    def ready(_):
+        guest.game.take_output()
+        return any(line.startswith("Kingdoms room ") and f"@{MAPS} players" in line for line in guest.game.lines)
+
+    guest.until("guest ready on a pack from a file", ready, seconds=20)
+    print("A guest with the host's release from a file was ready.", flush=True)
+
+
 def check(game, root, user, registry, size, pair, case):
     """Play each case in a fresh room, so an early departure cannot hide another fault."""
     folder = root / size / case
@@ -112,8 +144,11 @@ def check(game, root, user, registry, size, pair, case):
             return
 
         shelf = Shelf(game, folder / "library", None)
-        registry.add_to(shelf.user)
-        shelf.walk("guest catalogue", BOOKS, REFRESH)
+        if case == "file":
+            install_from_file(user / "Maps" / MAPS, shelf.user / "Maps" / MAPS)
+        else:
+            registry.add_to(shelf.user)
+            shelf.walk("guest catalogue", BOOKS, REFRESH)
         guest = room_player(cleanup, game, folder / "guest", shelf.user, size, "guest", addresses,
                             homes=homes_for(shelf.user))
         try:
@@ -123,6 +158,9 @@ def check(game, root, user, registry, size, pair, case):
                 host.key(HOME)
                 host.click(502, 411)
                 get(guest, "oa.get-map", (MAPS, "Glen", "Ridge Isles"), shelf.user / "Maps" / MAPS / "oamap.yaml")
+            elif case == "file":
+                guest.until("guest room", lambda _: MUTATORS in listed(guest.client))
+                ready_with_file(host, guest)
             else:
                 get(guest, "oa.get-mutators", (MUTATOR, MUTATOR_TITLE),
                     shelf.user / "Mutators" / MUTATOR / "oamut.yaml", host, registry)
@@ -155,7 +193,7 @@ def main(tool, game, root):
                       f"library.row.{packs.REGISTRY}.{package}", GET)
             expect(f"host installed {package}", (host.user / kind.capitalize() / package).is_dir(), True)
         failures = []
-        cases = ["keys", "map", "mutator"]
+        cases = ["keys", "map", "file", "mutator"]
         if sys.platform != "win32":  # The stock transfer check uses symbolic links.
             cases.append("stock")
         for index, size in enumerate(("640x480", "1920x1080")):

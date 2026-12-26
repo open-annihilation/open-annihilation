@@ -307,6 +307,7 @@ struct LanRoom::Room : MatchState {
     }
 
     std::function<std::optional<wire::PresenceMapPack>(std::string_view)> installed_pack{};
+    std::function<bool(const wire::PresenceMapPack&)> has_release{};
     bool lacking{};    ///< the last build of the host's list failed
     bool wrong_pack{}; ///< this guest has another release of the selected pack
 
@@ -1231,10 +1232,8 @@ struct LanRoom::Room : MatchState {
         const auto& pack = peer_room[host_seat]->map_pack;
         const std::string_view name(info[host_seat].map_name);
         const auto split = oa::data::map_pack::split_pack_map_name(name);
-        if (pack && split && split->id == pack->key) {
-            const auto here = installed_pack(name);
-            wrong_pack = !here || here->sha256 != pack->sha256;
-        }
+        if (pack && split && split->id == pack->key)
+            wrong_pack = !has_release(*pack);
     }
 
     /// A guest builds the host's list and answers the host with what it built.
@@ -2856,9 +2855,11 @@ void LanRoom::set_loadout(
 }
 
 void LanRoom::offer_packages(
-    std::function<std::optional<wire::PresenceMapPack>(std::string_view)> pack
+    std::function<std::optional<wire::PresenceMapPack>(std::string_view)> pack,
+    std::function<bool(const wire::PresenceMapPack&)> has_release
 ) {
     room->installed_pack = std::move(pack);
+    room->has_release = std::move(has_release);
 }
 
 const wire::PresenceRecord* LanRoom::host_loadout() const {

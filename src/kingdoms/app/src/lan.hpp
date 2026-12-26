@@ -232,10 +232,12 @@ class LanRoom {
         const std::filesystem::path& folder,
         std::function<bool()> files_differ = {}
     );
-    /// Lets a guest stay and fetch missing releases. The callback reads the
-    /// selected map's installed origin, if it has one.
+    /// Lets a guest stay and fetch missing releases. The first callback reads the
+    /// selected map's catalogue origin, if it has one. The second tells whether this
+    /// machine has the release of a pack, wherever the player got it.
     void offer_packages(
-        std::function<std::optional<oa::netgame::PresenceMapPack>(std::string_view)> pack
+        std::function<std::optional<oa::netgame::PresenceMapPack>(std::string_view)> pack,
+        std::function<bool(const oa::netgame::PresenceMapPack&)> has_release
     );
     /// The room record a guest last received. Null before it arrives or on a host.
     [[nodiscard]] const oa::netgame::PresenceRecord* host_loadout() const;
