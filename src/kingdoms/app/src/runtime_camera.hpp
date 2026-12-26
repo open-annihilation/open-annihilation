@@ -191,6 +191,12 @@ class MatchCamera {
     /// @return true for a pixel of the battlefield
     bool screen_place(const sim::map::CellPoint& point, present::core::PicturePoint& at) const;
 
+    /// Finds where the picture last drawn shows the middle of the map, at no
+    /// height.
+    ///
+    /// @return its frame pixel, with its fraction, wherever it lies
+    [[nodiscard]] std::array<double, 2> shown_map_middle() const;
+
     /// Drops that geometry, for a frame drawn from above.
     void forget_turned() noexcept { turned_camera_.reset(); }
 

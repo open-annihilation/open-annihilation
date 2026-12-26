@@ -11,6 +11,7 @@
 #include "match_models.hpp"
 #include "renderer_weapon_style.hpp"
 #include "oa/app/app.hpp"
+#include "oa/app/shell/battle_camera.hpp"
 #include "oa/app/shell/live_picture.hpp"
 #include "oa/base/fnv1a.hpp"
 #include "oa/platform/system.hpp"
@@ -27,6 +28,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 
 namespace oa::app {
@@ -166,10 +168,10 @@ int Runtime::check_turned_frame() {
     return 0;
 }
 
-int Runtime::check_full_turn(std::string_view map) {
+void Runtime::start_turned_match(std::string_view map) {
     const auto require = [&map](bool met, const std::string& what) {
         if (!met)
-            throw std::runtime_error("full turn on " + std::string(map) + ": " + what);
+            throw std::runtime_error("turned match on " + std::string(map) + ": " + what);
     };
     turned_frame_check_ = true;
     require(SDL_InitSubSystem(SDL_INIT_VIDEO), "could not initialize windowless video");
@@ -189,6 +191,114 @@ int Runtime::check_full_turn(std::string_view map) {
     require(screen_ == Screen::match && match_ && selected_tnt_, "the match did not start");
     enter_console_check_line("+nowisee");
     clear_local_selection();
+}
+
+int Runtime::check_still_view(std::string_view map) {
+    namespace choices = oa::ui::engine_settings;
+    // A zoom has this many frames to arrive, and a turned view this many more
+    // to settle, before those that are measured.
+    constexpr int most_easing_frames = 150;
+    constexpr int settling_frames = 10;
+    constexpr int resting_frames = 60;
+    constexpr uint64_t frame_ns = 33'333'333;
+    constexpr double most_moved = 1.0;
+    // From the nearest view out to the whole map, in notches of the wheel.
+    constexpr std::array notches{20.0F, -8.0F, -7.0F, -60.0F};
+    const auto number = [](const char* name, float otherwise) {
+        const auto value = oa::platform::environment_value(name);
+        return value ? std::strtof(value->c_str(), nullptr) : otherwise;
+    };
+    // OA_STILL_VIEW_WIDTH and OA_STILL_VIEW_HEIGHT are the window's size,
+    // OA_STILL_VIEW_YAW and OA_STILL_VIEW_PITCH the turn in Full 3D, and
+    // OA_STILL_VIEW_HELD=1 keeps the view on the map.
+    const auto width = static_cast<int>(number("OA_STILL_VIEW_WIDTH", 640));
+    const auto height = static_cast<int>(number("OA_STILL_VIEW_HEIGHT", 480));
+    const float yaw = number("OA_STILL_VIEW_YAW", 0);
+    const float pitch = number("OA_STILL_VIEW_PITCH", 0);
+    const auto edge = number("OA_STILL_VIEW_HELD", 0) != 0 ? choices::ViewPastMapEdge::off
+                                                           : choices::ViewPastMapEdge::one_half;
+    const bool turns = yaw != 0 || pitch != 0;
+    start_turned_match(map);
+    const auto [map_width, map_height] = shown_map_size();
+    // Where the picture last drawn shows the middle of the map.
+    const auto shown_middle = [&] {
+        const double x = map_width / 2.0;
+        const double z = map_height / 2.0;
+        if (live_renderer_active()) {
+            const auto through = live_ground_projection().value_or(renderer_live_camera::Matrix{});
+            return flat_point_shown(through, x, z);
+        }
+        const auto camera = view_camera();
+        const auto zoom = static_cast<double>(match_zoom());
+        return std::array{
+            (x - camera[0] - accelerated_.frame_offset.x) * zoom,
+            (z - camera[1] - accelerated_.frame_offset.y) * zoom
+        };
+    };
+    int moving = 0;
+    int rests = 0;
+    for (const auto renderer : {
+             choices::Renderer::software, choices::Renderer::hardware_2d, choices::Renderer::full_3d
+         }) {
+        if (turns && renderer != choices::Renderer::full_3d)
+            continue;
+        auto chosen = engine_settings();
+        chosen.set_renderer(renderer);
+        chosen.view_past_map_edge = edge;
+        apply_engine_settings(chosen);
+        match_layout_ = lay_out_match(width, height);
+        match_zoom_ = match_zoom_target_ = 1.0F;
+        if (turns)
+            std::ignore = turn_live_camera(yaw, pitch);
+        place_match_view(map_width / 3.0, map_height / 3.0);
+        // The view from above is drawn from the camera alone.
+        const auto frame = [&] {
+            frame_time_ns_ += frame_ns;
+            move_match_camera();
+            if (turns)
+                render_match_surface();
+        };
+        frame();
+        for (const float notch : notches) {
+            handle_match_zoom(
+                notch,
+                static_cast<float>(match_layout_.left + match_layout_.battlefield_width() / 2),
+                static_cast<float>(match_layout_.top + match_layout_.battlefield_height() / 2),
+                false
+            );
+            for (int eased = 0; eased < most_easing_frames && match_zoom() != match_zoom_target_;
+                 ++eased)
+                frame();
+            for (int settled = 0; settled < settling_frames; ++settled)
+                frame();
+            render_match_surface();
+            const bool drawn = live_renderer_active() == turns && !live_renderer_failed();
+            const auto first = shown_middle();
+            double moved = 0.0;
+            for (int rested = 0; rested < resting_frames; ++rested) {
+                frame();
+                const auto now = shown_middle();
+                moved = std::max(moved, std::hypot(now[0] - first[0], now[1] - first[1]));
+            }
+            const bool still = drawn && moved <= most_moved && match_zoom() == match_zoom_target_;
+            ++rests;
+            moving += still ? 0 : 1;
+            std::cout << "view at rest: " << choices::renderer_text(renderer) << " zoom "
+                      << match_zoom() << " of " << match_zoom_target_ << " moved " << moved
+                      << " pixels" << (still ? "" : ", not still") << '\n';
+        }
+    }
+    std::cout << "still view: " << map << ' ' << width << 'x' << height << ", " << rests
+              << " rests of " << resting_frames << " frames, " << moving << " moving\n";
+    return moving == 0 ? 0 : 1;
+}
+
+int Runtime::check_full_turn(std::string_view map) {
+    const auto require = [&map](bool met, const std::string& what) {
+        if (!met)
+            throw std::runtime_error("full turn on " + std::string(map) + ": " + what);
+    };
+    start_turned_match(map);
 
     // One of every type the game has, in a square about the map's middle.
     const uint32_t middle_x = selected_tnt_->tile_width * 16;

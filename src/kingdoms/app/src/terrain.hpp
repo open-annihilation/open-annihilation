@@ -118,6 +118,8 @@ struct GroundPicture {
     bool show_damage{};
     /// Report where the ground's tiles meet in a turned view's picture.
     bool tile_edges{};
+    /// Report where every picture of a battle shows the map's middle.
+    bool view_places{};
     /// Leave the view as it is where a check of the live renderer turns it.
     bool from_above{};
     /// Turn the view all the way round after the last frame, at this zoom.

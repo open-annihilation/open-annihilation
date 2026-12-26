@@ -118,6 +118,9 @@ std::unique_ptr<BattleCamera> Runtime::make_battle_camera(Runtime& runtime) {
             return std::nullopt;
         return GroundPoint{(*hit)[0], (*hit)[1], (*hit)[2]};
     };
+    adapter.ground_projection = [](void* context) {
+        return runtime_of(context).live_ground_projection();
+    };
     adapter.view_held = [](void* context) { return runtime_of(context).photo_camera_locked(); };
     adapter.scripted = [](void* context) { return runtime_of(context).director_mode(); };
     adapter.input_owned = [](void* context) { return TaCamera::input_owned(runtime_of(context)); };

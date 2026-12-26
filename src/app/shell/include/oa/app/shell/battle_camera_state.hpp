@@ -135,9 +135,21 @@ struct BattleCamera::State {
     ViewHold classic_hold{}; ///< the centre it remembered
     double pulled_x{};       ///< the column the turn pulled the view to
     double pulled_z{};       ///< the row the turn pulled the view to
-    /// The drawn ground in the turned view's middle that last moved the view
-    /// within its limits, or found it there.
-    std::optional<GroundPoint> settled_middle{};
+
+    /// How the turned view last came within its limits. While it stays where
+    /// that left it, each further move is at most half the one before, so that
+    /// a view on any ground comes to rest.
+    struct Settling {
+        bool held{};                        ///< the view has been moved so
+        bool drawn{};                       ///< by the ground the picture drew, not by the heights
+        double x{};                         ///< the column it was left at
+        double z{};                         ///< the row it was left at
+        double move{};                      ///< how far it was moved, in map pixels
+        float zoom{};                       ///< the zoom then
+        renderer_live_camera::State pose{}; ///< the turn and the tilt then
+    };
+
+    Settling settling{};
 
     // What the host told the controller.
     /// The player's camera settings (configure).

@@ -452,6 +452,7 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
     runtime.ground.view_unit = runtime.script.view_unit;
     runtime.ground.show_damage = runtime.script.show_damage;
     runtime.ground.tile_edges = runtime.script.tile_edges;
+    runtime.ground.view_places = runtime.script.view_places;
     runtime.ground.from_above = runtime.script.from_above;
     runtime.ground.full_turn = runtime.script.full_turn;
     runtime.ground.camera_stops = runtime.script.camera_stops;

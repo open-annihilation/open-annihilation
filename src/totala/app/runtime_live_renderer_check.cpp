@@ -126,6 +126,10 @@ int Runtime::check_live_renderer() {
     const auto full_turn = oa::platform::environment_value("OA_FULL_TURN");
     if (full_turn.has_value() && !full_turn->empty())
         return check_full_turn(*full_turn);
+    // OA_STILL_VIEW names a map to zoom over and rest, the view held still.
+    const auto still_view = oa::platform::environment_value("OA_STILL_VIEW");
+    if (still_view.has_value() && !still_view->empty())
+        return check_still_view(*still_view);
     // OA_MOD_PACKS=draws or none runs the mod's graphics packs match.
     const auto mod_packs = oa::platform::environment_value("OA_MOD_PACKS");
     if (mod_packs.has_value() && !mod_packs->empty())

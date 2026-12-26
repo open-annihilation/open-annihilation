@@ -2112,6 +2112,12 @@ if(OA_BUILD_PLATFORM)
           "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_full_turn.py"
           $<TARGET_FILE:oa-game> "${OA_GAME_DIR}" stops)
         set_tests_properties(native-live-camera-stops PROPERTIES TIMEOUT 300 PROCESSORS 3)
+        # The view holds still at every zoom from the nearest to the whole
+        # map, from above and turned, and every zoom arrives.
+        add_test(NAME native-live-still-view COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_still_view.py"
+          $<TARGET_FILE:oa-game> "${OA_GAME_DIR}")
+        set_tests_properties(native-live-still-view PROPERTIES TIMEOUT 600 PROCESSORS 12)
       endif()
       add_test(NAME native-renderer-proof COMMAND oa-game --game-dir "${OA_GAME_DIR}"
         --check-renderer-proof --snapshot "${CMAKE_CURRENT_BINARY_DIR}/native-checks/renderer-proof"

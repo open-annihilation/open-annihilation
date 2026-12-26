@@ -419,6 +419,12 @@ LivePictureHooks LiveBattle::hooks() noexcept {
             return std::nullopt;
         return parts.held->ground_hit(x, y, parts.map_width, parts.map_height);
     };
+    hooks.ground_projection = [](void* context) -> std::optional<renderer_live_camera::Matrix> {
+        const auto& parts = *static_cast<const Parts*>(context);
+        if (!parts.drawn)
+            return std::nullopt;
+        return parts.held->picked_projection;
+    };
     hooks.forget = [](void* context) { static_cast<Parts*>(context)->forget(); };
     hooks.release = [](void* context) { static_cast<Parts*>(context)->release(); };
     return hooks;

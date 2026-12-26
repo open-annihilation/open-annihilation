@@ -34,6 +34,8 @@ struct SmallGame {
     std::optional<GroundPoint> followed{};
     std::array<int32_t, 2> shake{};
     PlacedView placed{};
+    /// The transform of the picture an adapter's ground_hit answers for.
+    std::optional<renderer_live_camera::Matrix> pictured{};
     CameraArea area{0, 0, 800, 600};
     std::array<int32_t, 2> map{2000, 1500};
     int stops{};
@@ -614,11 +616,15 @@ void check_reset_takes_the_drawn_ground() {
             return std::nullopt;
         return GroundPoint{900 * 65536, 80 * 65536, 700 * 65536};
     };
+    adapter.ground_projection = [](void* context) {
+        return static_cast<SmallGame*>(context)->pictured;
+    };
     BattleCamera camera(adapter);
     camera.start_battle();
     camera.use_renderer({.turned_drawable = true, .furthest_zoom = 0.5F});
     camera.turn_by(20.0F, 0.0F);
     draw_turned(camera, adapter);
+    game.pictured = camera.state().projection;
     OA_CHECK(camera.take_action("camera.classic-view", nullptr));
     OA_CHECK(camera.view_place() == (std::array<double, 2>{500.0, 360.0}));
     OA_CHECK(camera.take_action("camera.classic-view", nullptr));
@@ -640,6 +646,129 @@ void check_reset_takes_the_drawn_ground() {
     const auto middle = past.pick(400.0F, 300.0F);
     OA_CHECK(past.take_action("camera.classic-view", nullptr));
     OA_CHECK(middle && in_classic_middle(past, *middle));
+}
+
+/// A battle over steep hills whose pictures say what ground they show, drawn
+/// as a game's renderer draws them.
+struct HillyGame {
+    SmallGame facts{};
+    /// The transform the last picture was drawn through, or nothing before one.
+    std::optional<renderer_live_camera::Matrix> pictured{};
+
+    /// The ground's height in map pixels: ridges a hundred high.
+    static float height(float x, float z) {
+        return 100.0F + 50.0F * std::sin(x / 23.0F) + 50.0F * std::sin(z / 31.0F);
+    }
+
+    /// The first ground the picture's ray meets from above.
+    static std::optional<GroundPoint> hit(void* context, float x, float y) {
+        const auto& game = *static_cast<const HillyGame*>(context);
+        if (!game.pictured)
+            return std::nullopt;
+        for (float level = 200.0F; level >= 0.0F; level -= 0.25F) {
+            float map_x{};
+            float map_z{};
+            if (!renderer_live_camera::world_at_height(*game.pictured, x, y, level, map_x, map_z))
+                return std::nullopt;
+            if (height(map_x, map_z) >= level)
+                return GroundPoint{
+                    static_cast<int32_t>(map_x * 65536.0F),
+                    static_cast<int32_t>(level * 65536.0F),
+                    static_cast<int32_t>(map_z * 65536.0F)
+                };
+        }
+        return std::nullopt;
+    }
+
+    [[nodiscard]] CameraAdapter adapter() {
+        CameraAdapter made;
+        made.context = this;
+        made.play_area = [](void* context) { return static_cast<HillyGame*>(context)->facts.area; };
+        made.shown_map = [](void* context) { return static_cast<HillyGame*>(context)->facts.map; };
+        made.height_at = [](void*, int32_t map_x, int32_t map_z) {
+            return height(static_cast<float>(map_x), static_cast<float>(map_z));
+        };
+        made.scroll_distance = [](void*, uint64_t) { return 0.0; };
+        made.start_view = [](void*) { return std::optional<std::array<int32_t, 2>>{{300, 200}}; };
+        made.ground_hit = hit;
+        made.ground_projection = [](void* context) {
+            return static_cast<HillyGame*>(context)->pictured;
+        };
+        return made;
+    }
+
+    /// Aims the turned view as a frame does before its picture is drawn.
+    void aim(BattleCamera& camera) const {
+        camera.settle_turn();
+        auto& state = camera.state();
+        const auto place = camera.view_place();
+        const float half_width = static_cast<float>(facts.area.width) / 2.0F;
+        const float half_height = static_cast<float>(facts.area.height) / 2.0F;
+        const float column = static_cast<float>(place[0]) + half_width / camera.zoom();
+        const float row = static_cast<float>(place[1]) + half_height / camera.zoom();
+        const float about = state.pivot_held ? state.view.focus_y : height(column, row);
+        const renderer_live_camera::View view{
+            column, about, row + about / 2.0F, half_width, half_height, camera.zoom()
+        };
+        renderer_live_camera::Matrix matrix{};
+        OA_CHECK(renderer_live_camera::projection(camera.pose(), view, matrix));
+        state.pivot_held = true;
+        camera.note_drawn(view, matrix);
+    }
+};
+
+/// Zoomed out to the whole map, a turned view comes to rest over the middle of
+/// the map and stays there, on any ground, whether a game aims the view once
+/// or twice for each picture.
+void check_a_turned_whole_map_holds_still() {
+    namespace choices = ui::engine_settings;
+    choices::EngineSettings settings;
+    settings.max_zoom_out = choices::ZoomOutLimit::whole_map;
+    // Wider than the battlefield, as high as it is wide, and higher.
+    constexpr std::array<std::array<int32_t, 2>, 3> maps{
+        {{3552, 1504}, {3552, 3456}, {2528, 5120}}
+    };
+    constexpr std::array<std::array<int32_t, 2>, 2> fields{{{512, 432}, {1792, 1032}}};
+    constexpr std::array<std::array<float, 2>, 4> looks{
+        {{0, -10}, {0, 17}, {35, -20}, {-150, -38}}
+    };
+    for (const auto& map : maps)
+        for (const auto& field : fields)
+            for (const auto& look : looks)
+                for (const int aims : {1, 2})
+                    for (const auto past :
+                         {choices::ViewPastMapEdge::off, choices::ViewPastMapEdge::one_half}) {
+                        HillyGame game;
+                        game.facts.map = map;
+                        game.facts.area = {0, 0, field[0], field[1]};
+                        BattleCamera camera(game.adapter());
+                        settings.view_past_map_edge = past;
+                        settings.unlocked_camera = true;
+                        camera.configure(settings);
+                        camera.start_battle();
+                        camera.use_renderer({.turned_drawable = true, .furthest_zoom = 0.5F});
+                        camera.turn_by(look[0], look[1]);
+                        CameraFrame frame;
+                        const auto draw = [&] {
+                            frame.time_ns += 33'333'333;
+                            camera.ease_zoom(frame);
+                            for (int aim = 0; aim < aims; ++aim)
+                                game.aim(camera);
+                            game.pictured = camera.state().projection;
+                        };
+                        draw();
+                        camera.zoom_by_steps(-60.0F);
+                        for (int eased = 0; eased < 180; ++eased)
+                            draw();
+                        OA_CHECK(camera.zoom() == camera.zoom_limits()[0]);
+                        const auto rests = game.pictured;
+                        bool still = true;
+                        for (int rested = 0; rested < 60; ++rested) {
+                            draw();
+                            still = still && game.pictured == rests;
+                        }
+                        OA_CHECK(still);
+                    }
 }
 
 void check_stock_chords() {
@@ -723,6 +852,7 @@ int main() {
     oa::app::check_reset_keeps_the_middle_at_the_edge();
     oa::app::check_the_view_told_again();
     oa::app::check_reset_takes_the_drawn_ground();
+    oa::app::check_a_turned_whole_map_holds_still();
     oa::app::check_stock_chords();
     oa::app::check_role_presses();
     return oa::test::check_exit_status();

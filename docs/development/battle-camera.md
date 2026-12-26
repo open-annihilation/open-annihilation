@@ -43,7 +43,10 @@ every renderer (Software, Hardware 2D and Full 3D):
   zoom's limits pulls it in, and dragging the turn back puts it where it was.
   The limits hold the ground in the turned view's middle as well as its place, so
   that the classic view can show that ground in its middle too, at the map's edge
-  and on uneven ground.
+  and on uneven ground. That ground comes from the last picture, and only while
+  the picture shows the view's present place. A view that rests is pulled again
+  only by half as far as the last time or less, so it comes to a stop on any
+  ground.
 - **Classic reset.** *Reset view* (`camera.classic-view`) returns to the exact
   classic projection and keeps the ground in the middle of the view there, within
   this zoom's limits, whatever turned, tilted, zoomed or scrolled the view before;
@@ -159,6 +162,7 @@ its game needs one:
 | `followed_point` | The point the view follows this frame: a unit's, or the next step of a glide. | No follow. |
 | `follow_stopped` | Told when a scroll, a pan, a saved view or a zoom of the turned view ends the follow. A game whose own jump ends one ends it itself. | Nothing is told. |
 | `ground_hit` | The ground the drawn picture shows at a frame point. | The turned pick steps down `height_at`. |
+| `ground_projection` | The transform of the picture that `ground_hit` answers for. A game may aim the view more than once before it draws, so this is not always the last one given to `note_drawn`. | The heights alone hold the turned view's middle within the limits. |
 | `view_held` | The view is held where it is (a picture being copied). | Never held. |
 | `scripted` | A script or a film moves the view, so no input does. | Never scripted. |
 | `input_owned` | A panel, a question or text entry owns the keys and the pointer. | Never owned. |

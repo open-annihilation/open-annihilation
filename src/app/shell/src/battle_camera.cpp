@@ -462,6 +462,26 @@ std::optional<std::array<double, 2>> BattleCamera::within_turned_limits(double x
 }
 
 std::array<double, 2> BattleCamera::settled_turn(const std::array<double, 2>& from) {
+    bool by_picture = false;
+    const auto to = settled_place(from, by_picture);
+    if (to == from)
+        return from;
+    State::Settling& last = state_->settling;
+    const live::State& pose = state_->pose;
+    const double move = std::hypot(to[0] - from[0], to[1] - from[1]);
+    const bool rests = last.held && last.x == from[0] && last.z == from[1] &&
+                       last.zoom == state_->zoom && last.pose.yaw_degrees == pose.yaw_degrees &&
+                       last.pose.pitch_degrees == pose.pitch_degrees;
+    // Rough ground can show other ground in the middle after every move. The
+    // picture has the last word over the heights, and either only comes nearer.
+    if (rests && (last.drawn != by_picture ? last.drawn : move > last.move / 2.0))
+        return from;
+    last = {true, by_picture, to[0], to[1], move, state_->zoom, pose};
+    return to;
+}
+
+std::array<double, 2>
+BattleCamera::settled_place(const std::array<double, 2>& from, bool& by_picture) const {
     auto stepped = within_turned_limits(from[0], from[1]).value_or(from);
     // A camera on a whole map pixel is within the limits up to the next one.
     if (stepped == within_limits(from[0], from[1]) && same_place(stepped[0], from[0]) &&
@@ -487,10 +507,7 @@ std::array<double, 2> BattleCamera::settled_turn(const std::array<double, 2>& fr
     const auto drawn = drawn_middle();
     if (!drawn)
         return stepped;
-    // One picture moves the view once: the next shows whether it is enough.
-    const auto used = std::exchange(state_->settled_middle, drawn);
-    if (used && used->x == drawn->x && used->y == drawn->y && used->z == drawn->z)
-        return from;
+    by_picture = true;
     const auto classic = classic_at(*drawn);
     const auto kept = kept_at(classic);
     return {from[0] + kept[0] - classic[0], from[1] + kept[1] - classic[1]};
@@ -1017,7 +1034,17 @@ void BattleCamera::zoom_view(float zoom, double focus_x, double focus_y, double 
         const bool on_map = edge_share() == 0.0;
         const double fit_x = on_map ? double(before.area.width) / before.map[0] : fit;
         const double fit_z = on_map ? double(before.area.height) / before.map[1] : fit;
-        const auto from = view_place();
+        // A turned view is over the middle of the map when the ground in its
+        // own middle is, which settle_turn holds within the same limits.
+        auto from = view_place();
+        std::array<double, 2> aside{};
+        if (shows_turn()) {
+            if (const auto middle = middle_ground(true)) {
+                const auto classic = classic_place(ground_pixels(*middle));
+                aside = {from[0] - classic[0], from[1] - classic[1]};
+                from = within_limits(classic[0], classic[1]).value_or(classic);
+            }
+        }
         const double dx = (from[0] - (before.map[0] - before.visible_x) / 2) * before.zoom;
         const double dz = (from[1] - (before.map[1] - before.visible_z) / 2) * before.zoom;
         // Screen pixels travelled per unit of zoom, until that axis fits.
@@ -1041,14 +1068,16 @@ void BattleCamera::zoom_view(float zoom, double focus_x, double focus_y, double 
             return !on_map && !shows_turn() && margin >= kSameMiddle &&
                    std::abs(distance) <= kSameMiddle && std::abs(focus - span / 2.0) <= kSameMiddle;
         };
-        const double x = keep_focus(dx, focus_x, before.area.width, before.map[0])
-                             ? from[0] + focus_x / before.zoom - focus_x / after.zoom
-                             : (after.map[0] - after.visible_x) / 2 +
-                                   rate_x * std::max(0.0, after.zoom - fit_x) / after.zoom;
-        const double z = keep_focus(dz, focus_y, before.area.height, before.map[1])
-                             ? from[1] + focus_y / before.zoom - focus_y / after.zoom
-                             : (after.map[1] - after.visible_z) / 2 +
-                                   rate_z * std::max(0.0, after.zoom - fit_z) / after.zoom;
+        const double x =
+            aside[0] + (keep_focus(dx, focus_x, before.area.width, before.map[0])
+                            ? from[0] + focus_x / before.zoom - focus_x / after.zoom
+                            : (after.map[0] - after.visible_x) / 2 +
+                                  rate_x * std::max(0.0, after.zoom - fit_x) / after.zoom);
+        const double z =
+            aside[1] + (keep_focus(dz, focus_y, before.area.height, before.map[1])
+                            ? from[1] + focus_y / before.zoom - focus_y / after.zoom
+                            : (after.map[1] - after.visible_z) / 2 +
+                                  rate_z * std::max(0.0, after.zoom - fit_z) / after.zoom);
         put_exact(x, z);
         remember_view(x, z);
         return;
@@ -1190,11 +1219,16 @@ std::optional<GroundPoint> BattleCamera::drawn_middle() const {
     const Viewport shown = viewport();
     const live::View view = undrawn_view(view_place());
     live::Matrix matrix{};
-    if (!state_->pivot_held || adapter_.ground_hit == nullptr || !shown.loaded() ||
+    if (!state_->pivot_held || adapter_.ground_hit == nullptr ||
+        adapter_.ground_projection == nullptr || !shown.loaded() ||
         !live::projection(state_->pose, view, matrix))
         return std::nullopt;
-    // The last picture had this turn, tilt and zoom, and the same middle.
-    const live::Matrix& last = state_->projection;
+    // The picture the ground is read from had this turn, tilt and zoom, and
+    // the same middle. A game may aim the view more than once before it draws.
+    const auto pictured = adapter_.ground_projection(adapter_.context);
+    if (!pictured)
+        return std::nullopt;
+    const live::Matrix& last = *pictured;
     for (const std::size_t term : {0U, 1U, 2U, 4U, 5U, 6U})
         if (last[term] != matrix[term])
             return std::nullopt;

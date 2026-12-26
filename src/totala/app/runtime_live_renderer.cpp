@@ -1964,6 +1964,12 @@ std::optional<oa::sim::ground_orders::Point> Runtime::live_ground_hit(float x, f
     return oa::sim::ground_orders::Point{(*hit)[0], (*hit)[1], (*hit)[2]};
 }
 
+std::optional<renderer_live_camera::Matrix> Runtime::live_ground_projection() const {
+    if (!live_renderer_ || live_renderer_->failed)
+        return std::nullopt;
+    return live_renderer_->picked_projection;
+}
+
 uint16_t Runtime::live_unit_under(float x, float y) const {
     if (!live_renderer_ || live_renderer_->failed || !battlefield_contains(x, y))
         return 0;

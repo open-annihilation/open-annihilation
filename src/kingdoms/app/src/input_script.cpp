@@ -154,6 +154,12 @@ InputScript read_input_script(std::string_view text) {
             return refused("The tile edge report needs a boolean.");
         script.tile_edges = *enabled;
     }
+    if (const auto* value = parsed->find("view_places")) {
+        const auto enabled = value->boolean();
+        if (!enabled)
+            return refused("The view's places need a boolean.");
+        script.view_places = *enabled;
+    }
     if (const auto* value = parsed->find("from_above")) {
         const auto enabled = value->boolean();
         if (!enabled)

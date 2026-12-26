@@ -491,6 +491,13 @@ std::string step_battle(
     if (report_picture || finished)
         messages.push_back(battle.report.str());
     battle.report.str({});
+    if (ground && ground->view_places && state.camera) {
+        const auto middle = state.camera->shown_map_middle();
+        std::ostringstream place;
+        place << "Map middle drawn at " << middle[0] << ',' << middle[1] << " zoom "
+              << state.camera->zoom() << '.';
+        messages.push_back(place.str());
+    }
     return {};
 }
 

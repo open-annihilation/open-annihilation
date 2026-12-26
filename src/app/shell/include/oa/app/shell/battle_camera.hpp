@@ -11,6 +11,7 @@
 #include "oa/ui/key_bindings/input.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -40,6 +41,22 @@ struct GroundPoint {
     int32_t y{};
     int32_t z{};
 };
+
+/// Finds where a picture shows a point of the map at no height, with its
+/// fraction of a pixel.
+///
+/// @param through the picture's transform
+/// @param x the point's column, in map pixels
+/// @param z the point's row, in map pixels
+/// @return its column and row in the battlefield, wherever they lie
+[[nodiscard]] inline std::array<double, 2>
+flat_point_shown(const renderer_live_camera::Matrix& through, double x, double z) noexcept {
+    const auto along = [&](std::size_t row) {
+        return static_cast<double>(through[row]) * x + static_cast<double>(through[row + 2]) * z +
+               static_cast<double>(through[row + 3]);
+    };
+    return {along(0), along(4)};
+}
 
 /// The view the controller drew from, its shake included, as a game's record
 /// keeps it.
@@ -159,6 +176,11 @@ struct CameraAdapter {
     /// ground. Null, and nothing while no ground has been drawn: the turned
     /// pick steps down height_at.
     std::optional<GroundPoint> (*ground_hit)(void* context, float x, float y){};
+
+    /// The transform of the picture ground_hit answers for, or nothing while
+    /// none has been drawn. The view may have moved since. Null: the ground
+    /// drawn does not say what lies in the turned view's middle.
+    std::optional<renderer_live_camera::Matrix> (*ground_projection)(void* context){};
 
     /// The view is held where it is, such as while a picture is copied.
     /// Null: never held.
@@ -652,12 +674,21 @@ class BattleCamera {
     [[nodiscard]] std::optional<std::array<double, 2>>
     within_turned_limits(double x, double z) const;
 
-    /// Returns where a turned view about to be drawn lies: within_turned_limits,
-    /// or near the limits by the ground the last picture drew in its middle.
+    /// Returns where a turned view about to be drawn lies: settled_place, or
+    /// where it is once a view that rests would only be moved to and fro.
     ///
     /// @param from the view's place
     /// @return the place, the same where the view is within its limits
     [[nodiscard]] std::array<double, 2> settled_turn(const std::array<double, 2>& from);
+
+    /// Returns where the limits put a turned view: within_turned_limits, or
+    /// near the limits by the ground the last picture drew in its middle.
+    ///
+    /// @param from the view's place
+    /// @param[out] by_picture whether the drawn ground decided it
+    /// @return the place, the same where the view is within its limits
+    [[nodiscard]] std::array<double, 2>
+    settled_place(const std::array<double, 2>& from, bool& by_picture) const;
 
     /// Returns the classic view's place with a ground point in its middle.
     ///

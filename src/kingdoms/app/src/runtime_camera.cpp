@@ -267,6 +267,15 @@ namespace {
             return std::nullopt;
         return oa::app::GroundPoint{(*hit)[0], (*hit)[1], (*hit)[2]};
     };
+    adapter.ground_projection =
+        [](void* context) -> std::optional<oa::app::renderer_live_camera::Matrix> {
+        const auto& setup = setup_of(context);
+        if (!setup.picture || !setup.picture->choice ||
+            setup.picture->choice->live.ground_projection == nullptr)
+            return std::nullopt;
+        const auto& live = setup.picture->choice->live;
+        return live.ground_projection(live.context);
+    };
     adapter.shake_offset = [](void* context) {
         auto& setup = setup_of(context);
         if (!setup.camera)
@@ -419,6 +428,31 @@ bool MatchCamera::screen_place(
     );
     at = {found[0] + screen_.x1, found[1] + screen_.y1};
     return inside();
+}
+
+std::array<double, 2> MatchCamera::shown_map_middle() const {
+    const auto& game = state_.game;
+    const double x = static_cast<double>(game.screen_div_x) / 2.0;
+    const double z = static_cast<double>(game.screen_div_y) / 2.0;
+    if (turned_camera_) {
+        const auto shown = oa::app::flat_point_shown(turned_camera_->projection, x, z);
+        return {shown[0] + screen_.x1, shown[1] + screen_.y1};
+    }
+    // The card draws the view from above at its zoom; Software draws it whole
+    // and scales it into the field.
+    if (places_points())
+        return {
+            (x - game.view_x + beside_.x) * static_cast<double>(zoom()) + screen_.x1,
+            (z - game.view_y + beside_.y) * static_cast<double>(zoom()) + screen_.y1
+        };
+    const auto& area = state_.play_area;
+    const auto scaled = [](double at, int32_t shown, int32_t drawn) {
+        return at * static_cast<double>(shown) / static_cast<double>(drawn);
+    };
+    return {
+        scaled(x - game.view_x, field_.x2 - field_.x1 + 1, area.x2 - area.x1 + 1) + field_.x1,
+        scaled(z - game.view_y, field_.y2 - field_.y1 + 1, area.y2 - area.y1 + 1) + field_.y1
+    };
 }
 
 bool MatchCamera::came_to_rest() noexcept {

@@ -11878,6 +11878,9 @@ class Runtime final : public menu::Host,
     /// @param y frame row in pixels
     /// @return fixed-point world position, or no terrain intersection
     std::optional<oa::sim::ground_orders::Point> live_ground_hit(float x, float y) const;
+    /// The transform of the picture live_ground_hit answers for, or nothing
+    /// while there is none.
+    std::optional<renderer_live_camera::Matrix> live_ground_projection() const;
     /// Picks the ground beneath a frame point in the rotated view as orders
     /// and placement take it, as a classic pick gives it: the whole map
     /// pixel the drawn terrain is hit in (live_ground_hit), at the
@@ -12177,6 +12180,19 @@ class Runtime final : public menu::Host,
     /// @param map the map's name
     /// @return zero when every frame showed what was asked
     int check_full_turn(std::string_view map);
+    /// One windowless match on a map, zoomed by the wheel from the nearest
+    /// view out to the whole map, from above and turned, in each renderer.
+    /// At each zoom the view rests, and the check follows where the pictures
+    /// show the map's middle. It prints how many rests moved.
+    ///
+    /// @param map the map's name
+    /// @return zero when every view at rest held still
+    int check_still_view(std::string_view map);
+    /// Starts the windowless skirmish the turned view's checks look at: two
+    /// seats, the whole map seen, up to the whole map's zoom.
+    ///
+    /// @param map the map's name
+    void start_turned_match(std::string_view map);
     /// One windowless match of the mod played. With OA_MOD_PACKS=draws the
     /// mod carries graphics packs: the last one, written with a picture for
     /// each of the commander's faces, is drawn; a pack of the player's own at

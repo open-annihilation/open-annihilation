@@ -1946,6 +1946,15 @@ Ticks run: 3000 of 3000.
         set_tests_properties(native-kingdoms-whole-map-${renderer} PROPERTIES TIMEOUT 600)
       endif()
     endforeach()
+    # The view holds still at every zoom from the nearest to the whole map.
+    foreach(renderer IN ITEMS software hardware-2d full-3d)
+      oa_add_kingdoms_native_check(native-kingdoms-still-view-${renderer} ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_still_view.py" ${renderer}
+        $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+      if(TEST native-kingdoms-still-view-${renderer})
+        set_tests_properties(native-kingdoms-still-view-${renderer} PROPERTIES TIMEOUT 600 PROCESSORS 8)
+      endif()
+    endforeach()
     # Escape takes back an order, then the selection, then opens the menu.
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-escape ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_key_families.py" --escape

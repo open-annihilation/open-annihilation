@@ -234,6 +234,12 @@ struct LivePictureHooks {
     ///     and before a picture was drawn
     std::optional<std::array<int32_t, 3>> (*ground_hit)(void* context, float x, float y){};
 
+    /// Tells the transform of the picture ground_hit answers for.
+    ///
+    /// @param context LivePictureHooks::context
+    /// @return its projection, or nothing before a picture was drawn
+    std::optional<renderer_live_camera::Matrix> (*ground_projection)(void* context){};
+
     /// Forgets the last picture and the match's pictures, at a match's end.
     ///
     /// @param context LivePictureHooks::context
