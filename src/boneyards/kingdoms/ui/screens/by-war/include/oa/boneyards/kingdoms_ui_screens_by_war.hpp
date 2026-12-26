@@ -49,8 +49,8 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     /// @param session the player's session record; its area is the one whose
     ///        gathering the player enters, the first when it is 0
     /// @param profiles the session's profile dialogues, which a person's menu
-    ///        opens, and a player without a side who wants a battle or a
-    ///        gathering of the Crusades; kept until close()
+    ///        opens, and a player without a side who hosts or joins a
+    ///        battle of the Crusades; kept until close()
     /// @param battles the session's battles, whose window is the console's
     ///        fourth tab; kept until close()
     /// @param gatherings the session's gathering, locator and Quick Play
