@@ -448,6 +448,10 @@ app removes the folder (`Runtime::library_uninstall`,
   (`Installed::playing`) and for a language pack the game shows its words
   from (`Installed::in_use`), and the question for every other installed
   package.
+- While the app removes or rolls back a package whose files another program
+  holds, `Inputs::changing` names it: its status line says "Uninstalling" or
+  "Rolling back", its buttons are off, and no other package can be
+  uninstalled or rolled back.
 - `uninstall_question(entry, folder)` makes the kit question: "Uninstall
   {name}", "Uninstall {name}? Its folder, {folder}, is removed." with ",
   and with it the copy Roll back keeps." when a copy is kept, then "Get

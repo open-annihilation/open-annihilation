@@ -53,6 +53,10 @@ namespace oa::data::mod_profile {
 struct ModProfile;
 }
 
+namespace oa::app::package_install {
+struct ChangeOptions;
+}
+
 namespace oa::kingdoms::app {
 
 struct MatchFinish;
@@ -107,6 +111,9 @@ struct Runtime {
     bool campaign_win{true};
     const oa::app::FolderOpenerHooks* opener{};
     WebLinks web_links{};
+    /// How long a change to the player's packages waits for files another
+    /// program holds, and its hooks; null for the usual.
+    const oa::app::package_install::ChangeOptions* package_timing{};
     bool demo{};
     bool skip_intro{};
     bool intro_played{};

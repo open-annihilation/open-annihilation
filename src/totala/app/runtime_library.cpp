@@ -21,6 +21,7 @@
 #include "oa/app/battle_recording.hpp"
 #include "oa/app/brain_seats.hpp"
 #include "oa/app/content/downloads.hpp"
+#include "oa/app/content/package_changes.hpp"
 #include "oa/app/content/pictures.hpp"
 #include "oa/app/content/service.hpp"
 #include "oa/app/content/session.hpp"
@@ -729,6 +730,12 @@ bool Runtime::LibraryHost::ensure_worker() {
 void Runtime::LibraryHost::look_again(Runtime& runtime) {
     if (!own_feed)
         return;
+    // Halfway through a change a package's folder has another name for a
+    // moment. The folders are listed once it has ended.
+    const ModInstallState* state = runtime.mod_install_state_.get();
+    look_due = state != nullptr && (state->changing() || state->library_change.busy());
+    if (look_due)
+        return;
     std::shared_ptr<const content::Snapshot> snapshot = runtime.content_service().snapshot();
     // The game's own key table is read here, on the main thread, for the
     // worker to resolve each installed layout over.
@@ -767,6 +774,11 @@ void Runtime::LibraryHost::rebuild(Runtime& runtime) {
     // with the installer's reason, and an item whose change waits for the
     // player to leave the mod being played is held while it waits.
     if (runtime.mod_install_state_) {
+        inputs.changing = runtime.mod_install_state_->change_shown;
+        if (inputs.changing)
+            content::keep_changing_row(
+                inputs, model.inputs, inputs.changing->kind, inputs.changing->key
+            );
         using Phase = library::QueueItem::Phase;
         const std::optional<std::string> waiting = package_install::pending_change_target();
         std::vector<library::QueueItem> staying;
@@ -3181,6 +3193,10 @@ void Runtime::tick_library() {
     // The Library and its dot are the main menu's.
     if (screen_ != Screen::main_menu)
         return;
+    if (mod_install_state_)
+        mod_install_state_->pump_library_change();
+    if (host.look_due)
+        host.look_again(*this);
     if (host.own_feed) {
         // A catalogue that moved on, or a package the queue installed,
         // sends the worker to search for updates again.

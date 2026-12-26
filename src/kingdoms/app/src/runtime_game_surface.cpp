@@ -18,12 +18,14 @@
 #include "oa/app/content/language_cards.hpp"
 #include "oa/app/content/library.hpp"
 #include "oa/app/content/offers.hpp"
+#include "oa/app/content/package_changes.hpp"
 #include "oa/app/content/pictures.hpp"
 #include "oa/app/content/replay_feed.hpp"
 #include "oa/app/content/settings.hpp"
 #include "oa/formats/url.hpp"
 #include "oa/kingdoms/session/recording/game_file.hpp"
 #include "oa/ui/replay_shelf/share.hpp"
+#include "oa/app/package_install/change_worker.hpp"
 #include "oa/app/package_install/inbox.hpp"
 #include "oa/app/package_install/oamap.hpp"
 #include "oa/data/map_pack/map_name.hpp"
@@ -603,6 +605,11 @@ struct OaScreens::Parts {
     /// The kinds of the catalogue's packages installed as the Library was
     /// read, until the run takes them in.
     std::vector<const install::PackageKind*> arrived_kinds{};
+    content::PackageArrivals arrivals{}; ///< installs them
+    /// The entry that is uninstalled or rolled back while the change waits
+    /// for files another program holds; nothing otherwise.
+    std::optional<library::PackageChange> changing{};
+    install::ChangeWorker roll_back_worker{}; ///< makes Roll back
     fs::path replay_source{};
     fs::path replay_copy{};
     std::unique_ptr<oa_layer::OaLayer> layer{};
@@ -719,6 +726,20 @@ struct OaScreens::Parts {
     [[nodiscard]] library::KeyMoves layout_moves(std::string_view from, std::string_view to);
     void ask_uninstall(const library::EntryId& entry);
     void uninstall(const library::EntryId& entry);
+    /// Shows what an Uninstall did.
+    ///
+    /// @param entry the entry
+    /// @param done what became of it
+    void
+    show_uninstalled(const library::EntryId& entry, const game_switch::PackageActionResult& done);
+    /// Restores the version a package keeps, once the player has confirmed.
+    ///
+    /// @param entry the entry
+    /// @param row its installed copy, as the question named it
+    void roll_back(const library::EntryId& entry, const library::Installed& row);
+    /// Takes in the changes to packages that waited and have ended. A battle
+    /// with no Library over it hears of them once it is over.
+    void pump_changes();
 
     // -- What the registries offer the Library
     void start_offers();
@@ -2246,6 +2267,8 @@ void OaScreens::Parts::read_library() {
         if (const std::string note = updates.note(updates.context); !note.empty())
             inputs.version_text += " \u00b7 " + note;
     if (request.files != nullptr) {
+        if (runtime.package_timing != nullptr)
+            arrivals.timing = *runtime.package_timing;
         const std::string problems = content::fill_library_packages(
             inputs,
             *request.files,
@@ -2254,13 +2277,20 @@ void OaScreens::Parts::read_library() {
             facts,
             &checks.installed,
             true,
-            &arrived_kinds
+            &arrived_kinds,
+            &arrivals
         );
         if (!problems.empty())
             std::cerr << "open-annihilation: library: " << problems << '\n';
         if (offers.running() && request.profile != nullptr)
             offers.add_to(inputs, *request.files, prefs::load(*request.profile));
+        const auto& shown = library_host.model.inputs;
+        if (changing)
+            content::keep_changing_row(inputs, shown, changing->kind, changing->key);
+        if (const auto arriving = arrivals.waiting())
+            content::keep_changing_row(inputs, shown, arriving->kind, arriving->key);
     }
+    inputs.changing = changing;
     read_layout_choice();
     oa::app::content::fill_key_preferences(
         inputs,
@@ -2343,16 +2373,9 @@ LayerAnswer OaScreens::Parts::perform(const library::ScreenResult& result) {
             show(
                 std::move(asked),
                 library_id,
-                [this, row = *entry->installed, confirm, folder = *user](int32_t button) {
-                    if (button != confirm)
-                        return;
-                    const auto& current_model = library_host.model;
-                    auto failure = content::roll_back_library_package(
-                        folder, runtime.folder, current_model.inputs, row, current_model.text
-                    );
-                    read_library();
-                    if (failure)
-                        show_failure(std::move(*failure));
+                [this, id = entry->id, row = *entry->installed, confirm](int32_t button) {
+                    if (button == confirm)
+                        roll_back(id, row);
                 }
             );
         }
@@ -2551,6 +2574,64 @@ void OaScreens::Parts::uninstall(const library::EntryId& entry) {
         return;
     const auto& model = library_host.model;
     const auto done = hooks.act_on_package(hooks.context, library::Action::uninstall, model, entry);
+    if (done.waiting) {
+        changing = library::PackageChange{entry.registry, entry.kind, entry.key, true};
+        read_library();
+        return;
+    }
+    show_uninstalled(entry, done);
+}
+
+void OaScreens::Parts::roll_back(const library::EntryId& entry, const library::Installed& row) {
+    const auto* user = game_switch::current_request().files;
+    if (user == nullptr)
+        return;
+    if (runtime.package_timing != nullptr)
+        roll_back_worker.timing = *runtime.package_timing;
+    const auto& model = library_host.model;
+    content::roll_back_library_package(
+        roll_back_worker,
+        *user,
+        runtime.folder,
+        model.inputs,
+        row,
+        model.text,
+        [this](std::optional<kit::Question> failure) {
+            changing.reset();
+            read_library();
+            if (failure)
+                show_failure(std::move(*failure));
+        }
+    );
+    if (!roll_back_worker.busy())
+        return;
+    changing = library::PackageChange{entry.registry, entry.kind, entry.key, false};
+    read_library();
+}
+
+void OaScreens::Parts::pump_changes() {
+    if (in_match() && layer->find(oa_layer::library_screen_name) == nullptr)
+        return;
+    (void)roll_back_worker.pump();
+    const auto& hooks = game_switch::switch_hooks();
+    if (changing && changing->removes && hooks.end_package_action != nullptr) {
+        if (const auto done = hooks.end_package_action(hooks.context); !done.waiting) {
+            const library::EntryId entry{changing->registry, changing->kind, changing->key};
+            changing.reset();
+            read_library();
+            show_uninstalled(entry, done);
+        }
+    }
+    // Reading the folders installs the next package that waits, which is not
+    // done while a battle uses the player's files.
+    if (arrivals.ended() && !in_match())
+        read_library();
+}
+
+void OaScreens::Parts::show_uninstalled(
+    const library::EntryId& entry, const game_switch::PackageActionResult& done
+) {
+    const auto& model = library_host.model;
     const library::Entry* still = library::find_entry(model, entry);
     if (done.blocked && *done.blocked != library::UninstallStep::ask &&
         *done.blocked != library::UninstallStep::off && still != nullptr) {
@@ -2592,6 +2673,9 @@ void OaScreens::Parts::pump_files() {
     if (switching || !main_marks_shown() || layer->modal_shown(false) || !replay_source.empty())
         return;
     if (installer.tell_waited_change())
+        return;
+    // One change to the player's packages at a time.
+    if (changing || arrivals.busy())
         return;
     const auto* user = game_switch::current_request().files;
     if (user && !user->empty()) {
@@ -3172,6 +3256,7 @@ void OaScreens::Parts::pump_offers() {
     // while a battle uses the player's files.
     const auto next = install::next_package_file();
     const bool waiting = !playing && installer.stage == Installer::Stage::idle && next &&
+                         !arrivals.busy() && !changing &&
                          next->origin.kind == install::OriginKind::catalogue;
     if (waiting || (moved && (shown || main_marks_shown()))) {
         read_library();
@@ -4795,6 +4880,7 @@ bool OaScreens::update() {
         parts.replay_feed.pump(parts.replay_access());
     }
     parts.step_export();
+    parts.pump_changes();
     parts.pump_files();
     parts.pump_offers();
     if (parts.entry_step != Parts::Entry::package)

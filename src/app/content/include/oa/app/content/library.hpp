@@ -33,6 +33,9 @@
 
 namespace oa::app::content {
 
+class PackageArrivals;
+struct PackageRemoval;
+
 /// Returns where a queued download stands, as the Library's queue line says it.
 ///
 /// @param state the queue's state
@@ -155,22 +158,6 @@ void copy_installed_row(
 /// @return the question with Cancel marked
 [[nodiscard]] ui::kit::Question
 library_roll_back_question(const ui::library::Installed& row, const ui::library::TextHooks& text);
-
-/// Restores a graphics pack or an inactive mod after confirmation.
-///
-/// @param user_folder the player's folder
-/// @param game_folder where the game's files are
-/// @param inputs the game currently shown
-/// @param row the installed copy and kept version the question named
-/// @param text the Library's language
-/// @return a notice on failure, nothing on success
-[[nodiscard]] std::optional<ui::kit::Question> roll_back_library_package(
-    const std::filesystem::path& user_folder,
-    const std::filesystem::path& game_folder,
-    const ui::library::Inputs& inputs,
-    const ui::library::Installed& row,
-    const ui::library::TextHooks& text
-);
 
 /// Copies one map pack's name, and one of its maps, onto a Library pack.
 ///
@@ -478,6 +465,8 @@ struct CheckPackages {
 /// @param[out] checks receives both listings when the host checks packages, null otherwise
 /// @param catalogue_only leave desktop files for the menu's questions
 /// @param[in,out] arrived gains the kind of each package installed, null for no list
+/// @param arrivals installs the packages that wait, so that one whose files
+///     another program holds is taken in by a later call; null waits for it here
 /// @return the problems of packages that were not installed; empty when every queued file was
 [[nodiscard]] std::string fill_library_packages(
     ui::library::Inputs& inputs,
@@ -487,13 +476,17 @@ struct CheckPackages {
     const oa::app::LibraryFacts& facts,
     CheckPackages* checks = nullptr,
     bool catalogue_only = false,
-    std::vector<const package_install::PackageKind*>* arrived = nullptr
+    std::vector<const package_install::PackageKind*>* arrived = nullptr,
+    PackageArrivals* arrivals = nullptr
 );
 
 /// What Play now, Switch off or Uninstall did.
 struct LibraryActionResult {
     /// True when the Library should be read again.
     bool reload{false};
+    /// Uninstall waits for files another program holds: end_library_removal
+    /// says what came of it.
+    bool waiting{false};
     /// What Uninstall did. Empty for Play now and Switch off.
     std::optional<LibraryRemoval> removal{};
 };
@@ -515,6 +508,8 @@ struct LibraryActionResult {
 ///     null stores nothing. Play now writes the folder, and Switch off and
 ///     uninstall of that folder clear it. Uninstalling a key layout takes
 ///     away every choice of it (forget_key_layout). The Total Annihilation key is not written.
+/// @param removal makes the Uninstall, so that one that must wait does not
+///     hold up the caller; null waits for it here
 /// @return whether the Library should be read again, and what Uninstall did
 [[nodiscard]] LibraryActionResult act_on_library_package(
     const std::filesystem::path& user_folder,
@@ -522,7 +517,8 @@ struct LibraryActionResult {
     ui::library::Action action,
     const ui::library::Library& library,
     const ui::library::EntryId& entry,
-    oa::platform::preferences::Values* remembered = nullptr
+    oa::platform::preferences::Values* remembered = nullptr,
+    PackageRemoval* removal = nullptr
 );
 
 } // namespace oa::app::content

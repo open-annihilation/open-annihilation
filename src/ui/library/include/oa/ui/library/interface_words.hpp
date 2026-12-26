@@ -101,6 +101,8 @@ inline constexpr std::string_view interface_words[] = {
     words::status_installed_default,
     words::queue_installed,
     words::status_installing,
+    words::status_uninstalling,
+    words::status_rolling_back,
     words::queue_installing,
     words::question_finishes,
     words::uninstall_off_queued,

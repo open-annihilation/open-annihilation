@@ -66,6 +66,13 @@ same registry may replace that copy.
 Kinds installed this way are added to the caller's `arrived` list. Kingdoms
 reads it to show a language pack or a key layout at once.
 
+`oa/app/content/package_changes.hpp` holds the changes that go on while
+another program holds the files: `PackageArrivals` for downloads, given to
+`fill_library_packages`, `PackageRemoval` for an Uninstall, given to
+`act_on_library_package`, and `roll_back_library_package`. Without the first
+two, both functions wait themselves. A download given up as the game closes
+goes back to the inbox.
+
 Both games offer Roll back for graphics packs with a readable kept copy.
 Kingdoms also offers it for an inactive mod whose kept copy the game can
 play. Total Annihilation can reload a mod in use. Restoring an older

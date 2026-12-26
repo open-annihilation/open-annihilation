@@ -6,6 +6,7 @@
 // questions, worked with the pointer, the keys and a gamepad. The run has no
 // window, so the screens stand on the 640x480 picture.
 
+#include "held_files.hpp"
 #include "input_events.hpp"
 #include "game_sound.hpp"
 #include "match_keys.hpp"
@@ -13,11 +14,13 @@
 #include "runtime.hpp"
 
 #include "oa/app/content/library.hpp"
+#include "oa/app/package_install/inbox.hpp"
 #include "oa/app/package_install/oamod.hpp"
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/app/shell/web_address_opener.hpp"
 #include "oa/data/languages.hpp"
 #include "oa/data/languages/interface_text.hpp"
+#include "oa/formats/zip.hpp"
 #include "oa/kingdoms/app/menu_input.hpp"
 #include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/ui/language.hpp"
@@ -1395,16 +1398,20 @@ struct Shelf {
         fs::remove_all(files, ignored);
     }
 
-    /// Writes a mod made for Kingdoms into the player's Mods folder.
-    void install(const std::string& id) const {
-        fs::create_directories(files / "Mods" / id);
-        std::ofstream(files / "Mods" / id / "oamod.yaml")
-            << "oamod: 1\nid: " << id << "\nname: " << id
-            << "\nversion: \"1.0\"\ndescription: A mod.\n"
+    /// Returns the manifest of a mod made for Kingdoms.
+    static std::string manifest(const std::string& id, const std::string& version) {
+        return "oamod: 1\nid: " + id + "\nname: " + id + "\nversion: \"" + version +
+               "\"\ndescription: A mod.\n"
                "requires: {base: tak-30bb, catalogue: 1}\n"
                "supportedGames: [\"kingdoms\"]\n"
                "author: {name: unknown}\n"
                "packaging: {revision: 1, date: 2026-10-04, packager: Open Annihilation}\n";
+    }
+
+    /// Writes a mod made for Kingdoms into the player's Mods folder.
+    void install(const std::string& id) const {
+        fs::create_directories(files / "Mods" / id);
+        std::ofstream(files / "Mods" / id / "oamod.yaml") << manifest(id, "1.0");
     }
 
     game_switch::SwitchHooks hooks() {
@@ -2202,6 +2209,146 @@ void uninstall_asks_first() {
     game_switch::set_switch_hooks({});
 }
 
+/// While another program holds a package's files, the Library goes on: the
+/// entry says what is done to it and offers nothing, until the change ends.
+void the_library_waits_for_held_files() {
+    namespace install = oa::app::package_install;
+    Shelf shelf;
+    const fs::path mod = shelf.files / "Mods" / "ridge";
+    fs::create_directories(mod / ".backup");
+    std::ofstream(mod / ".backup" / "oamod.yaml") << Shelf::manifest("ridge", "0.9");
+    const auto version = [&] { return install::oamod::read_installed_mod(mod).version; };
+
+    // The shell's uninstall waits until the test ends it.
+    struct Removal {
+        fs::path folder{};
+        bool ended{};
+    } removal{mod, false};
+
+    auto hooks = shelf.hooks();
+    hooks.context = &removal;
+    hooks.act_on_package =
+        [](void*, library::Action, const library::Library&, const library::EntryId&) {
+            game_switch::PackageActionResult result;
+            result.waiting = true;
+            return result;
+        };
+    hooks.end_package_action = [](void* context) {
+        const auto& self = *static_cast<Removal*>(context);
+        game_switch::PackageActionResult result;
+        result.waiting = !self.ended;
+        result.reload = self.ended;
+        if (self.ended)
+            fs::remove_all(self.folder);
+        return result;
+    };
+    game_switch::set_switch_hooks(hooks);
+    {
+        Run run;
+        run.runtime.folder = shelf.files;
+        const auto& probe = run.probe;
+        const auto goes_on = [&](std::string_view words) {
+            for (int frame = 0; frame < 5; ++frame) {
+                (void)run.screens.update();
+                OA_CHECK(run.shows("oa_library") && probe.shows(words));
+                const auto button = probe.control("library.action.uninstall");
+                OA_CHECK(button && !button->enabled);
+            }
+        };
+        const auto until_gone = [&](std::string_view words) {
+            oa::test::wait_for_end([&] {
+                (void)run.screens.update();
+                return !probe.shows(words);
+            });
+        };
+        probe.click(544, 36);
+        OA_CHECK(probe.press("library.tab.mods"));
+        OA_CHECK(probe.press("library.row.ridge"));
+
+        // A roll back.
+        oa::test::HeldFiles held(2000);
+        held.pause();
+        const auto timing = held.timing();
+        run.runtime.package_timing = &timing;
+        OA_CHECK(probe.press("library.action.roll-back"));
+        OA_CHECK(probe.press("prompt.roll-back"));
+        goes_on("Rolling back");
+        held.resume();
+        until_gone("Rolling back");
+        OA_CHECK(held.waited() >= 2000 && version() == "0.9");
+        const auto button = probe.control("library.action.uninstall");
+        OA_CHECK(button && button->enabled);
+
+        // A package that arrives as the Library is read.
+        oa::test::HeldFiles arriving(2000);
+        arriving.pause();
+        const auto later = arriving.timing();
+        run.runtime.package_timing = &later;
+        const std::string text = Shelf::manifest("tower", "1.0");
+        std::vector<uint8_t> archive;
+        oa::formats::zip::ZipError error{};
+        const std::vector<uint8_t> bytes(text.begin(), text.end());
+        const std::array entries{oa::formats::zip::NewEntry{"oamod.yaml", bytes}};
+        OA_CHECK(oa::formats::zip::write_archive(entries, archive, error));
+        const fs::path package = shelf.files / "tower.oamod";
+        std::ofstream(package, std::ios::binary)
+            .write(
+                reinterpret_cast<const char*>(archive.data()),
+                static_cast<std::streamsize>(archive.size())
+            );
+        install::Origin origin;
+        origin.kind = install::OriginKind::catalogue;
+        origin.registry = "ridge";
+        origin.catalogue_id = "tower";
+        origin.release = 1;
+        install::post_package_file(package, origin);
+        OA_CHECK(probe.key(keys::escape));
+        if (run.shows("oa_library"))
+            OA_CHECK(probe.key(keys::escape));
+        probe.click(544, 36);
+        OA_CHECK(probe.press("library.tab.mods"));
+        for (int frame = 0; frame < 5; ++frame)
+            (void)run.screens.update();
+        OA_CHECK(run.shows("oa_library") && !probe.control("library.row.tower"));
+        arriving.resume();
+        oa::test::wait_for_end([&] {
+            (void)run.screens.update();
+            return probe.control("library.row.tower").has_value();
+        });
+        OA_CHECK(arriving.waited() >= 2000);
+
+        // An uninstall.
+        OA_CHECK(probe.press("library.row.ridge"));
+        OA_CHECK(probe.press("library.action.uninstall"));
+        OA_CHECK(probe.press("prompt.uninstall"));
+        goes_on("Uninstalling");
+        removal.ended = true;
+        until_gone("Uninstalling");
+        OA_CHECK(run.shows("oa_library") && !probe.control("library.row.ridge"));
+    }
+    // The Library over a battle hears of it as well.
+    shelf.install("ridge");
+    removal.ended = false;
+    {
+        Run run;
+        run.preview("f2menusingleplayer");
+        OA_CHECK(run.screens.open_settings());
+        OA_CHECK(run.probe.press("settings.nav.games"));
+        OA_CHECK(run.probe.press("settings.games.library.open"));
+        OA_CHECK(run.probe.press("library.tab.mods"));
+        OA_CHECK(run.probe.press("library.row.ridge"));
+        OA_CHECK(run.probe.press("library.action.uninstall"));
+        OA_CHECK(run.probe.press("prompt.uninstall"));
+        (void)run.screens.update();
+        OA_CHECK(run.probe.shows("Uninstalling"));
+        removal.ended = true;
+        (void)run.screens.update();
+        OA_CHECK(run.shows("oa_library") && !run.probe.control("library.row.ridge"));
+    }
+    std::ignore = install::take_package_outcomes();
+    game_switch::set_switch_hooks({});
+}
+
 /// The language list offers a pack's language as it is installed, OK changes
 /// the words of the menu's buttons, and the Games page names the language of
 /// the voices.
@@ -2693,6 +2840,7 @@ int main() {
     a_change_of_mod_reloads_the_game();
     a_battles_library();
     uninstall_asks_first();
+    the_library_waits_for_held_files();
     a_language_changes_the_menus_words();
     a_language_shows_as_it_is_chosen();
     the_command_line_names_the_language_of_every_word();

@@ -6,9 +6,14 @@
 // Annihilation is the game, shown again when Kingdoms is, then removed.
 // The menu's Library lists the same sections. Nothing writes the Total
 // Annihilation mod folder. An installed mutator, brain and key layout carry
-// their facts for the base game in play and the mod being played.
+// their facts for the base game in play and the mod being played. An install,
+// an update, a roll back and an uninstall go on while another program holds
+// the files, and one held too long changes nothing and can be tried again.
+
+#include "held_files.hpp"
 
 #include "oa/app/content/library.hpp"
+#include "oa/app/content/package_changes.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/kingdoms_start.hpp"
 #include "oa/app/package_install.hpp"
@@ -29,9 +34,11 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -1470,6 +1477,293 @@ void test_unreadable_package_keeps_its_reason() {
     OA_CHECK(placed.detail == "the file cannot be opened");
 }
 
+/// A Library with one Kingdoms mod of the catalogue, whose files another
+/// program holds while the test says so.
+struct HeldLibrary {
+    Scratch scratch{};
+    fs::path user{scratch.path() / "player"};
+    fs::path mod{user / "Mods" / kModId};
+    fs::path played{};
+    install::Origin source{};
+    lib::Library library{};
+    content::PackageArrivals arrivals{};
+    content::PackageRemoval removal{};
+    lib::EntryId id{};
+
+    HeldLibrary() {
+        source.kind = install::OriginKind::catalogue;
+        source.registry = "ridge";
+        source.catalogue_id = std::string(kModId);
+        id = {source.registry, lib::Kind::mod, std::string(kModId)};
+        std::ignore = install::take_package_outcomes();
+        fs::create_directories(user);
+    }
+
+    /// Hands over the mod as the download queue does.
+    void post(std::string_view version) {
+        ++source.release;
+        const fs::path file = scratch.path() / "ridge.oamod";
+        write_zip(file, {{"oamod.yaml", bytes_of(mod_text_at(version))}});
+        install::post_package_file(file, source);
+    }
+
+    /// Reads the folder, as the Library does, and returns the problems.
+    std::string read() {
+        lib::Inputs inputs = library.inputs;
+        play(inputs, true);
+        std::string problems = content::fill_library_packages(
+            inputs,
+            user,
+            played,
+            scratch.path(),
+            game_facts(true),
+            nullptr,
+            true,
+            nullptr,
+            &arrivals
+        );
+        if (const auto arriving = arrivals.waiting())
+            content::keep_changing_row(inputs, library.inputs, arriving->kind, arriving->key);
+        lib::refresh(library, std::move(inputs));
+        return problems;
+    }
+
+    /// The version the Library lists; empty when it lists none.
+    [[nodiscard]] std::string listed() const {
+        const auto& rows = library.inputs.installed;
+        return rows.size() == 1 ? rows.front().version : std::string();
+    }
+
+    /// The version in a folder; empty when it holds none that is whole.
+    static std::string version_in(const fs::path& folder) {
+        const auto held = install::mod_kind().read_installed(folder);
+        return held.kind == install::FolderKind::package ? held.version : std::string();
+    }
+
+    /// Asks for the uninstall, which `removal` makes.
+    content::LibraryActionResult uninstall() {
+        for (const lib::Entry& entry : library.entries)
+            if (entry.id.key == kModId)
+                return content::act_on_library_package(
+                    user, played, lib::Action::uninstall, library, entry.id, nullptr, &removal
+                );
+        return {};
+    }
+
+    /// Checks that Mods holds the mod and nothing an install left.
+    void expect_settled() const {
+        for (const auto& entry : fs::directory_iterator(mod.parent_path())) {
+            const std::string name = entry.path().filename().string();
+            OA_CHECK(name == kModId || name == ".oamod-lock");
+        }
+    }
+};
+
+/// Each change ends well when the files are held for two seconds, and the
+/// caller goes on meanwhile, its row in the list.
+void test_files_held_for_a_while() {
+    HeldLibrary run;
+    std::string old;
+    // An install, then two updates, each keeping the version before it.
+    for (const std::string version : {"1.0", "2.0", "3.0"}) {
+        oa::test::HeldFiles held(2000);
+        held.pause();
+        run.arrivals.timing = held.timing();
+        run.post(version);
+        OA_CHECK(run.read().empty() && run.arrivals.busy() && !run.arrivals.ended());
+        OA_CHECK(run.arrivals.waiting() == run.id);
+        OA_CHECK(run.listed() == old);
+        // Reading again, as each frame may, leaves it be.
+        OA_CHECK(run.read().empty() && run.arrivals.busy() && run.listed() == old);
+        OA_CHECK(install::take_package_outcomes().empty());
+        held.resume();
+        oa::test::wait_for_end([&] { return run.arrivals.ended(); });
+        OA_CHECK(run.read().empty() && !run.arrivals.busy() && run.listed() == version);
+        OA_CHECK(held.waited() >= 2000);
+        const auto told = install::take_package_outcomes();
+        OA_CHECK(told.size() == 1 && told.front().result == install::OutcomeResult::installed);
+        OA_CHECK(HeldLibrary::version_in(run.mod / ".backup") == old);
+        run.expect_settled();
+        old = version;
+    }
+    // A roll back.
+    {
+        oa::test::HeldFiles held(2000);
+        held.pause();
+        install::ChangeWorker worker(held.timing());
+        bool told = false;
+        std::optional<kit::Question> failure;
+        content::roll_back_library_package(
+            worker,
+            run.user,
+            run.scratch.path(),
+            run.library.inputs,
+            run.library.inputs.installed.front(),
+            run.library.text,
+            [&](std::optional<kit::Question> notice) {
+                told = true;
+                failure = std::move(notice);
+            }
+        );
+        OA_CHECK(worker.busy() && !told);
+        held.resume();
+        oa::test::wait_for_end([&] { return worker.ended(); });
+        OA_CHECK(worker.pump() && told && !failure);
+        OA_CHECK(run.read().empty() && run.listed() == "2.0");
+        OA_CHECK(HeldLibrary::version_in(run.mod / ".backup") == "3.0");
+        run.expect_settled();
+    }
+    // An uninstall.
+    oa::test::HeldFiles held(2000);
+    held.pause();
+    run.removal.worker.timing = held.timing();
+    OA_CHECK(run.uninstall().waiting);
+    OA_CHECK(content::end_library_removal(run.removal, run.played, nullptr).waiting);
+    // A second press meanwhile is refused, and disturbs nothing.
+    const auto second = run.uninstall();
+    OA_CHECK(
+        !second.waiting && second.removal && second.removal->problem == lib::UninstallProblem::busy
+    );
+    held.resume();
+    oa::test::wait_for_end([&] { return run.removal.worker.ended(); });
+    const auto done = content::end_library_removal(run.removal, run.played, nullptr);
+    OA_CHECK(!done.waiting && done.reload && !fs::exists(run.mod));
+    OA_CHECK(run.read().empty() && run.library.inputs.installed.empty());
+    run.expect_settled();
+}
+
+/// Files held for longer than a change waits: the message tells of it, the
+/// version there stays whole, and the same press works once they are free.
+void test_files_held_too_long() {
+    HeldLibrary run;
+    run.post("1.0");
+    OA_CHECK(run.read().empty() && run.listed() == "1.0");
+    run.post("2.0");
+    OA_CHECK(run.read().empty() && run.listed() == "2.0");
+    std::ignore = install::take_package_outcomes();
+    const auto whole = [&] {
+        OA_CHECK(HeldLibrary::version_in(run.mod) == "2.0");
+        OA_CHECK(HeldLibrary::version_in(run.mod / ".backup") == "1.0");
+    };
+    oa::test::HeldFiles held(oa::test::HeldFiles::for_good);
+    // A roll back.
+    install::ChangeWorker worker(held.timing());
+    std::optional<kit::Question> failure;
+    const auto roll_back = [&] {
+        failure.reset();
+        content::roll_back_library_package(
+            worker,
+            run.user,
+            run.scratch.path(),
+            run.library.inputs,
+            run.library.inputs.installed.front(),
+            run.library.text,
+            [&](std::optional<kit::Question> notice) { failure = std::move(notice); }
+        );
+        oa::test::wait_for_end([&] { return !worker.busy() || worker.ended(); });
+        std::ignore = worker.pump();
+    };
+    roll_back();
+    OA_CHECK(failure.has_value());
+    whole();
+    // An uninstall.
+    run.removal.worker.timing = held.timing();
+    const auto uninstall = [&] {
+        auto done = run.uninstall();
+        if (!done.waiting)
+            return done;
+        oa::test::wait_for_end([&] { return run.removal.worker.ended(); });
+        return content::end_library_removal(run.removal, run.played, nullptr);
+    };
+    const auto refused = uninstall();
+    OA_CHECK(
+        !refused.reload && refused.removal &&
+        refused.removal->problem == lib::UninstallProblem::not_moved
+    );
+    whole();
+    // An update.
+    run.arrivals.timing = held.timing();
+    run.post("3.0");
+    std::string problems = run.read();
+    oa::test::wait_for_end([&] { return !run.arrivals.busy() || run.arrivals.ended(); });
+    problems += run.read();
+    OA_CHECK(!problems.empty() && held.waited() >= 10'000 && run.listed() == "2.0");
+    whole();
+    const auto told = install::take_package_outcomes();
+    OA_CHECK(
+        told.size() == 1 && told.front().result == install::OutcomeResult::refused &&
+        !told.front().reason.empty()
+    );
+    // Once the files are free, each press does its work.
+    held.let_go();
+    roll_back();
+    OA_CHECK(!failure && run.read().empty() && run.listed() == "1.0");
+    run.post("3.0");
+    OA_CHECK(run.read().empty() && run.listed() == "3.0");
+    OA_CHECK(uninstall().reload && !fs::exists(run.mod));
+}
+
+/// The game closes while an update waits, before or halfway through it. The
+/// package goes back to the inbox, the next start's recovery leaves a whole
+/// version in the folder, and the update is installed then.
+void test_closing_while_files_are_held() {
+    for (int renames = 0; renames < 2; ++renames) {
+        const Scratch kept;
+        const fs::path user = kept.path() / "player";
+        const fs::path mod = user / "Mods" / kModId;
+        const fs::path file = kept.path() / "ridge.oamod";
+        install::Origin source;
+        source.kind = install::OriginKind::catalogue;
+        source.registry = "ridge";
+        source.catalogue_id = std::string(kModId);
+        oa::test::HeldFiles held(oa::test::HeldFiles::for_good, renames);
+        const auto read = [&](std::string_view version, content::PackageArrivals& arrivals) {
+            if (!version.empty()) {
+                ++source.release;
+                write_zip(file, {{"oamod.yaml", bytes_of(mod_text_at(version))}});
+                install::post_package_file(file, source);
+            }
+            lib::Inputs inputs;
+            play(inputs, true);
+            OA_CHECK(
+                content::fill_library_packages(
+                    inputs,
+                    user,
+                    {},
+                    kept.path(),
+                    game_facts(true),
+                    nullptr,
+                    true,
+                    nullptr,
+                    &arrivals
+                )
+                    .empty()
+            );
+        };
+        {
+            content::PackageArrivals arrivals;
+            read("1.0", arrivals);
+            arrivals.timing = held.timing();
+            // The usual wait sleeps, and closing ends it.
+            arrivals.timing.hooks.wait = nullptr;
+            read("2.0", arrivals);
+            OA_CHECK(arrivals.busy() && !arrivals.ended());
+        }
+        OA_CHECK(install::package_files_waiting());
+        const auto recovery = install::recover_changes(install::mod_kind(), user / "Mods");
+        install::Discarder discarder;
+        discarder.add(recovery.discards);
+        while (discarder.step()) {
+        }
+        const std::string whole = HeldLibrary::version_in(mod);
+        OA_CHECK(whole == "1.0" || whole == "2.0");
+        content::PackageArrivals next;
+        read({}, next);
+        OA_CHECK(!install::package_files_waiting() && !next.busy());
+        OA_CHECK(HeldLibrary::version_in(mod) == "2.0");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -1491,6 +1785,9 @@ int main() {
         test_moved_commands_are_the_games();
         test_empty_played_is_not_playing();
         test_unreadable_package_keeps_its_reason();
+        test_files_held_for_a_while();
+        test_files_held_too_long();
+        test_closing_while_files_are_held();
     } catch (const std::exception& error) {
         std::fprintf(stderr, "exception: %s\n", error.what());
         ++oa::test::failed_checks();

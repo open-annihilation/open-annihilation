@@ -796,6 +796,9 @@ struct Runtime::LibraryHost {
     ///
     /// @param runtime the runtime
     void look_again(Runtime& runtime);
+    /// A look was asked for while a package was being changed, and waits for
+    /// the change to end.
+    bool look_due{};
 
     /// Builds the model from the feed's inputs, as they are now, and keeps
     /// the update count; the screen lays itself out again at its next tick.

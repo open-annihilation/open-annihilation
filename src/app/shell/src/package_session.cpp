@@ -9,7 +9,6 @@
 #include "oa/app/content/expansion.hpp"
 #include "oa/app/mod_profile.hpp"
 #include "oa/app/shell/platform_hooks.hpp"
-#include "oa/base/threads.hpp"
 #include "oa/platform/files.hpp"
 
 #include <SDL3/SDL.h>
@@ -31,8 +30,6 @@ namespace {
 
 /// How often the hand-off folder is looked in, in milliseconds.
 constexpr uint64_t handoff_poll_ms = 1000;
-/// The slices a wait between renames pumps events in, in milliseconds.
-constexpr uint32_t wait_slice_ms = 50;
 /// What the download queue is told of a file that is no package.
 constexpr std::string_view unknown_kind_text = "It is not a kind of package this game installs.";
 
@@ -52,15 +49,6 @@ std::string with_detail(std::string text, std::string_view detail) {
 
 void log_package_install(std::string_view line) {
     std::cerr << "open-annihilation: package install: " << line << '\n';
-}
-
-void wait_for_rename(void* /*context*/, uint32_t milliseconds) {
-    while (milliseconds > 0) {
-        const uint32_t slice = std::min(milliseconds, wait_slice_ms);
-        SDL_PumpEvents();
-        oa::base::threads::sleep_ms(slice);
-        milliseconds -= slice;
-    }
 }
 
 std::string PackageHost::install_date() const {
@@ -86,6 +74,18 @@ PackageSession::PackageSession(PackageHost& host) : host_(host) {
 }
 
 PackageSession::~PackageSession() {
+    if (changer.busy()) {
+        changer.stop();
+        if (result_->changed) {
+            unpacking.reset();
+            install::finish_package_file();
+            install::report_package_outcome(
+                {.file = source_.file, .result = install::OutcomeResult::installed, .reason = {}}
+            );
+        } else {
+            install::return_package_file(source_);
+        }
+    }
     if (unpacking && stage == Stage::unpacking)
         unpacking->cancel();
     release_copy();
@@ -327,8 +327,10 @@ bool PackageSession::advance(bool watched) {
     if (stage != Stage::unpacking || !unpacking || kind_ == nullptr)
         return false;
     if (placing_) {
-        placing_ = false;
-        put_in_place();
+        if (!changer.busy())
+            put_in_place();
+        else
+            std::ignore = changer.pump();
         return true;
     }
     install::Problem problem{};
@@ -437,11 +439,24 @@ void PackageSession::leave_for_restart() {
 }
 
 void PackageSession::put_in_place() {
-    install::ChangeOptions options{};
-    options.expected = change_.expected;
-    options.hooks.wait = wait_for_rename;
-    const install::ChangeResult result =
-        install::commit_change(*kind_, root_, change_.folder, change_.change, options);
+    result_ = std::make_shared<install::ChangeResult>();
+    std::ignore = changer.start(
+        [result = result_, kind = kind_, root = root_, change = change_](
+            const install::ChangeOptions& timing
+        ) {
+            install::ChangeOptions options = timing;
+            options.expected = change.expected;
+            *result = install::commit_change(*kind, root, change.folder, change.change, options);
+        },
+        [this] {
+            const auto result = std::exchange(result_, nullptr);
+            tell_placed(*result);
+        }
+    );
+}
+
+void PackageSession::tell_placed(const install::ChangeResult& result) {
+    placing_ = false;
     discarder.add(result.discards);
     discarder.add(unpacking->discards());
     unpacking.reset();

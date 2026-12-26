@@ -9,7 +9,8 @@
 // in place and leaves a visible folder after; every crash point of every
 // change settled by recovery to the state before or after it; the folders
 // recovery cannot settle made visible; renames tried again while another
-// program holds the files; a rename never replacing; links in a discard
+// program holds the files, and a change that waits off the thread that draws,
+// to its end or given up halfway; a rename never replacing; links in a discard
 // folder removed, never followed; a .backup that is a link to a folder
 // outside Mods, dropped by a replace and refused by a roll back, and a
 // discard folder that is itself such a link, each leaving that folder
@@ -20,7 +21,10 @@
 // folder of the root refused, while a mod in a folder the player renamed
 // still rolls back.
 
+#include "held_files.hpp"
+
 #include "oa/app/package_install.hpp"
+#include "oa/app/package_install/change_worker.hpp"
 #include "oa/app/package_install/oamod.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/test/check.hpp"
@@ -37,6 +41,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -646,6 +651,104 @@ void test_retries(const Scratch& scratch) {
     discard_all(result.discards);
 }
 
+/// A change on a worker returns to the caller while it waits, and is told
+/// once it has ended; one that nothing holds has ended at once.
+void test_worker(const Scratch& scratch) {
+    const fs::path mods = scratch.path() / "worker" / "Mods";
+    const fs::path staging = mods / (".oamod-staging-" + std::string(target));
+    install::ChangeResult result{};
+    int told = 0;
+    const auto commit = [&](Change change) {
+        return [&result, mods, change](const install::ChangeOptions& options) {
+            result = install::commit_change(install::mod_kind(), mods, target, change, options);
+        };
+    };
+    make_mod(staging, 1);
+    install::ChangeWorker worker;
+    OA_CHECK(!worker.busy() && !worker.ended() && !worker.pump());
+    OA_CHECK(worker.start(commit(Change::install), [&] { ++told; }));
+    OA_CHECK(!worker.busy() && told == 1 && result.changed);
+    OA_CHECK(revision_in(mods / std::string(target)) == 1);
+
+    make_mod(staging, 2);
+    result = {};
+    oa::test::HeldFiles held(2000);
+    held.pause();
+    worker.timing = held.timing();
+    OA_CHECK(worker.start(commit(Change::replace), [&] { ++told; }));
+    OA_CHECK(worker.busy() && !worker.ended() && !worker.pump() && told == 1);
+    // One change at a time.
+    OA_CHECK(!worker.start(commit(Change::roll_back), {}));
+    held.resume();
+    oa::test::wait_for_end([&] { return worker.ended(); });
+    OA_CHECK(worker.busy() && told == 1);
+    OA_CHECK(worker.pump() && !worker.busy() && told == 2);
+    OA_CHECK(result.changed && held.waited() >= 2000 && held.waited() < 10'000);
+    OA_CHECK(revision_in(mods / std::string(target)) == 2);
+    OA_CHECK(revision_in(mods / std::string(target) / ".backup") == 1);
+    discard_all(result.discards);
+    OA_CHECK(reserved_in(mods).empty());
+
+    // A reinstall and a roll back wait as well.
+    for (const Change change : {Change::reinstall, Change::roll_back}) {
+        if (change == Change::reinstall)
+            make_mod(staging, 3);
+        oa::test::HeldFiles again(2000);
+        again.pause();
+        worker.timing = again.timing();
+        result = {};
+        OA_CHECK(worker.start(commit(change), {}) && worker.busy());
+        again.resume();
+        oa::test::wait_for_end([&] { return worker.ended(); });
+        OA_CHECK(worker.pump() && result.changed && again.waited() >= 2000);
+        OA_CHECK(revision_in(mods / std::string(target)) == (change == Change::reinstall ? 3 : 1));
+        discard_all(result.discards);
+        OA_CHECK(reserved_in(mods).empty());
+    }
+}
+
+/// A change given up at each of its renames, as the game closes, ends soon
+/// and is not told; the next start's recovery leaves a whole version.
+void test_worker_given_up(const Scratch& scratch) {
+    for (const Change change : {Change::replace, Change::reinstall, Change::roll_back}) {
+        for (int renames = 0; renames < 3; ++renames) {
+            const fs::path mods = scratch.path() /
+                                  ("given-up-" + std::to_string(static_cast<int>(change)) + "-" +
+                                   std::to_string(renames)) /
+                                  "Mods";
+            const fs::path folder = mods / std::string(target);
+            make_mod(folder, 2);
+            make_mod(folder / ".backup", 1);
+            if (change != Change::roll_back)
+                make_mod(mods / (".oamod-staging-" + std::string(target)), 3);
+            oa::test::HeldFiles held(oa::test::HeldFiles::for_good, renames);
+            install::ChangeWorker worker(held.timing());
+            // The usual wait sleeps, and stop ends it.
+            worker.timing.hooks.wait = nullptr;
+            bool told = false;
+            const bool started = worker.start(
+                [mods, change](const install::ChangeOptions& options) {
+                    std::ignore =
+                        install::commit_change(install::mod_kind(), mods, target, change, options);
+                },
+                [&] { told = true; }
+            );
+            OA_CHECK(started);
+            // A change of fewer renames has ended.
+            const bool waiting = worker.busy();
+            OA_CHECK(waiting || renames == 2);
+            worker.stop();
+            OA_CHECK(!worker.busy() && told == !waiting);
+            const auto recovery = install::recover_changes(install::mod_kind(), mods);
+            discard_all(recovery.discards);
+            const int64_t now = revision_in(folder);
+            OA_CHECK(now == 2 || now == (change == Change::roll_back ? 1 : 3));
+            OA_CHECK(read(folder / "units" / "unit.fbi") == "revision " + std::to_string(now));
+            OA_CHECK(reserved_in(mods).empty());
+        }
+    }
+}
+
 void test_unpacking_checks(const Scratch& scratch) {
     const fs::path packages = scratch.path() / "checks";
     const fs::path mods = packages / "Mods";
@@ -859,6 +962,8 @@ int main() {
     test_linked_backup(scratch);
     test_reparse_tags();
     test_retries(scratch);
+    test_worker(scratch);
+    test_worker_given_up(scratch);
     test_unpacking_checks(scratch);
     test_step_budget(scratch);
     test_target_names(scratch);

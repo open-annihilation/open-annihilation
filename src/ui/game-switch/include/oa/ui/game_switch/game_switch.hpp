@@ -144,6 +144,9 @@ struct OpenRequest {
 struct PackageActionResult {
     /// True when the Library should be read again.
     bool reload{false};
+    /// Uninstall waits for files another program holds, and
+    /// SwitchHooks::end_package_action says later what it did.
+    bool waiting{false};
     /// Set when Uninstall removed nothing, and why. Empty when it was not an uninstall.
     std::optional<library::UninstallProblem> problem{};
     /// Set when Uninstall was refused because the package is in use.
@@ -353,6 +356,9 @@ struct SwitchHooks {
     PackageActionResult (*act_on_package)(
         void*, library::Action, const library::Library&, const library::EntryId&
     ){};
+    /// Returns what an action that waited did, still `waiting` until it has
+    /// ended. The menu asks once a frame. Null when no action ever waits.
+    PackageActionResult (*end_package_action)(void*){};
 };
 
 /// Binds the current menu to the shell. An empty table detaches it.

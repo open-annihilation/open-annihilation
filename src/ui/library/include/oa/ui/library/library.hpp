@@ -939,6 +939,15 @@ struct Games {
 /// that names none is made for, and the one Inputs::base_game starts as.
 inline constexpr std::string_view supported_base = "ta-3.1c";
 
+/// An installed package being removed or rolled back while another program
+/// holds its files, which the host tries again for a while.
+struct PackageChange {
+    std::string registry{}; ///< the entry's registry; empty for the player's own
+    Kind kind{Kind::mod};
+    std::string key{};
+    bool removes{}; ///< it is uninstalled; false rolls it back
+};
+
 /// Everything the Library is built from.
 struct Inputs {
     std::vector<Registry> registries{};
@@ -948,6 +957,9 @@ struct Inputs {
     std::vector<Installed> installed{};
     std::vector<UpdateNote> updates{};
     std::vector<QueueItem> queue{}; ///< in the order the items were queued
+    /// The change under way. Its entry says so and offers nothing, and no
+    /// entry is uninstalled or rolled back until it has ended.
+    std::optional<PackageChange> changing{};
     /// Moves on whenever the installed packages are read again. 0 means the
     /// inputs do not say which reading this is. A finished queue item then
     /// hides an update by its release alone. Once this names a reading, a
@@ -2617,7 +2629,8 @@ struct Fact {
 
 /// Describes an entry in one line under its name.
 ///
-/// Its queue item's phase while queued, else why it is blocked, else the
+/// What is being done to it (Inputs::changing), else its queue item's phase
+/// while queued, else why it is blocked, else the
 /// update offered, Installed, Playing, or Not installed with its size. An
 /// update is "Revision 4 available" only for a revision above 0 of the
 /// version installed, "Version 4.9 available" for another version, and

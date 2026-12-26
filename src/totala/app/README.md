@@ -1016,7 +1016,11 @@ runtime goes).
   (`library::roll_back_question`, with the reload line for the mod being
   played), pushed and marked the same way, and its Roll back rolls the
   folder back (`roll_back_mod_folder`), the feed looking again afterwards,
-  a refusal told in MOD NOT ROLLED BACK over the Library. Every refusal
+  a refusal told in MOD NOT ROLLED BACK over the Library. Roll back and
+  UNINSTALL are made by `ModInstallState::library_change`: while another
+  program holds the files the frames go on, the entry says so
+  (`Inputs::changing`), and `pump_library_change` tells of it once it has
+  ended. Every refusal
   shows in the status line too. Play now and Switch off do nothing during
   a game or while `--mod-dir` or `--base-game` chose the mod, where the
   Library greys them. Check now asks the registries again
@@ -5668,8 +5672,9 @@ in place, and how what a stop leaves is settled). The runtime's part:
   each folder or file made costing 16 KiB of it and each step ending after
   about 4 ms, for up to 15 ms a frame under the progress prompt; then the
   prompt says
-  the files are being put in place, and the next frame makes the change,
-  pumping events while it waits for files another program holds. What came
+  the files are being put in place, and the next frame makes the change
+  (`PackageSession::changer`), the frames going on while it waits for files
+  another program holds. What came
   of it is told: MOD INSTALLED, MOD UPDATED or MOD NOT INSTALLED, with OPEN
   FOLDER and, where the Mod setting is the player's to change, Play now
   (`Runtime::switch_to_mod_folder`, the Library's own switch). A run

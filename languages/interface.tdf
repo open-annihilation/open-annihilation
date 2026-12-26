@@ -15229,6 +15229,14 @@
 	it=Disinstallare {name}? La sua cartella, {folder}, viene rimossa.;
 	}
 
+[Uninstalling]
+	{
+	de=Wird deinstalliert;
+	fr=Désinstallation;
+	es=Desinstalando;
+	it=Disinstallazione;
+	}
+
 [Unit Slot Reuse Delay]
 	{
 	de=Wartezeit vor der Wiederverwendung eines Einheitenplatzes;
@@ -22714,6 +22722,14 @@
 	fr=Restaurer…;
 	es=Revertir…;
 	it=Ripristina…;
+	}
+
+[Rolling back]
+	{
+	de=Wird zurückgerollt;
+	fr=Restauration;
+	es=Revirtiendo;
+	it=Ripristino;
 	}
 
 [Saved games and replays]

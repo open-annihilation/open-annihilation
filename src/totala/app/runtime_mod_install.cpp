@@ -467,6 +467,26 @@ void Runtime::ModInstallState::tell_roll_back_refusal() {
     over_screen = false;
 }
 
+void Runtime::ModInstallState::wait_for_change(
+    const oa::ui::library::EntryId& entry, bool removes
+) {
+    change_shown = oa::ui::library::PackageChange{entry.registry, entry.kind, entry.key, removes};
+    if (run.library_)
+        run.library_->refreshed = false;
+}
+
+void Runtime::ModInstallState::pump_library_change() {
+    if (!library_change.ended())
+        return;
+    // The entry is as before when the change's own notice shows over it.
+    change_shown.reset();
+    std::ignore = library_change.pump();
+    if (run.library_) {
+        run.library_->look_again(run);
+        run.library_->refreshed = false;
+    }
+}
+
 void Runtime::take_handed_mod_files() {
     PackageSession::take_handed_files(sdl_.window);
 }
@@ -866,17 +886,49 @@ bool Runtime::roll_back_mod_folder(const fs::path& folder, std::string& refusal)
         request_soft_restart();
         return true;
     }
-    install::ChangeOptions options{};
-    options.expected = installed;
-    options.hooks.wait = wait_for_rename;
-    const install::ChangeResult result =
-        install::commit_change(kind, mods, target, install::Change::roll_back, options);
-    install_state.discarder.add(result.discards);
-    if (!result.changed)
-        return refuse(install::oamod::roll_back_failed_prompt(title), result.detail);
-    log_package_install(path_to_utf8(folder) + ": rolled back to " + backup->version);
-    package_changed(kind, folder);
-    return true;
+    const auto result = std::make_shared<install::ChangeResult>();
+    // Says what came of it, now or, when it had to wait, over the Library.
+    const auto finish =
+        [this, &kind, result, folder, title, version = backup->version](std::string* why) {
+            auto& state = mod_install_state();
+            state.discarder.add(result->discards);
+            if (result->changed) {
+                log_package_install(path_to_utf8(folder) + ": rolled back to " + version);
+                package_changed(kind, folder);
+                return;
+            }
+            log_package_install(path_to_utf8(folder) + ": not rolled back: " + result->detail);
+            state.roll_back_refusal = install::oamod::roll_back_failed_prompt(title);
+            std::string words = prompt_words(state.roll_back_refusal->prompt);
+            if (why != nullptr) {
+                *why = std::move(words);
+                return;
+            }
+            status_ = std::move(words);
+            state.tell_roll_back_refusal();
+        };
+    const auto waited = std::make_shared<bool>(false);
+    if (!install_state.library_change.start(
+            [&kind, result, mods, target, installed](const install::ChangeOptions& timing) {
+                install::ChangeOptions options = timing;
+                options.expected = installed;
+                *result =
+                    install::commit_change(kind, mods, target, install::Change::roll_back, options);
+            },
+            [waited, finish] {
+                if (*waited)
+                    finish(nullptr);
+            }
+        ))
+        return refuse(
+            install::oamod::roll_back_failed_prompt(title), "another package is being changed"
+        );
+    if (install_state.library_change.busy()) {
+        *waited = true;
+        return true;
+    }
+    finish(&refusal);
+    return result->changed;
 }
 
 } // namespace oa::app

@@ -2187,13 +2187,41 @@ bool can_switch(const Library& library) noexcept {
     return !library.inputs.in_match && !library.inputs.mod_from_command_line;
 }
 
-std::vector<ActionButton> entry_actions(const Library& library, const Entry& entry) {
+namespace {
+
+/// Tells whether an entry is the one being removed or rolled back.
+///
+/// @param library the Library
+/// @param entry the entry
+/// @return true while its package is changed
+bool changing(const Library& library, const Entry& entry) {
+    const std::optional<PackageChange>& change = library.inputs.changing;
+    return change && change->kind == entry.id.kind && change->key == entry.id.key &&
+           change->registry == entry.id.registry;
+}
+
+/// Makes the buttons an entry offers while its package is not being changed.
+///
+/// @param library the Library
+/// @param entry the entry
+/// @return the buttons, in the order they show
+std::vector<ActionButton> offered_actions(const Library& library, const Entry& entry) {
     const TextHooks& text = library.text;
     const bool in_match = library.inputs.in_match;
     const QueueItem* item = entry.queued;
     std::vector<ActionButton> buttons;
     const auto add = [&](Action action, bool enabled) {
         buttons.push_back({action, enabled, std::string(action_text(action, text))});
+    };
+    // The last buttons of every package: what an installed one offers, and
+    // the page of one a registry lists.
+    const auto add_common = [&] {
+        if (entry.installed != nullptr) {
+            add(Action::uninstall, uninstall_step(library, entry) != UninstallStep::off);
+            add(Action::open_folder, true);
+        }
+        if (entry.listing != nullptr && !entry.listing->homepage.empty())
+            add(Action::homepage, true);
     };
     // The base game is not a package. While it is played it offers nothing;
     // while a mod is, PLAY NOW follows SWITCH OFF's rule and does its work.
@@ -2238,12 +2266,7 @@ std::vector<ActionButton> entry_actions(const Library& library, const Entry& ent
             const bool checking = brain->verdict->state == Verdict::State::checking;
             add(Action::check_with_mod, !in_match && !checking);
         }
-        if (entry.installed != nullptr) {
-            add(Action::uninstall, uninstall_off_reason(library, entry).empty());
-            add(Action::open_folder, true);
-        }
-        if (entry.listing != nullptr && !entry.listing->homepage.empty())
-            add(Action::homepage, true);
+        add_common();
         return buttons;
     }
     // OA default is not a package. USE asks while another layout is in use.
@@ -2271,11 +2294,8 @@ std::vector<ActionButton> entry_actions(const Library& library, const Entry& ent
                 add(Action::edit_keys, true);
             else
                 add(Action::use_layout, true);
-            add(Action::uninstall, uninstall_off_reason(library, entry).empty());
-            add(Action::open_folder, true);
         }
-        if (entry.listing != nullptr && !entry.listing->homepage.empty())
-            add(Action::homepage, true);
+        add_common();
         return buttons;
     }
     // A mutator is got, checked, uninstalled and opened. Nothing switches it on.
@@ -2325,12 +2345,7 @@ std::vector<ActionButton> entry_actions(const Library& library, const Entry& ent
             const bool checking = mutator->verdict->state == Verdict::State::checking;
             add(Action::check_with_mod, !in_match && !checking);
         }
-        if (entry.installed != nullptr) {
-            add(Action::uninstall, uninstall_off_reason(library, entry).empty());
-            add(Action::open_folder, true);
-        }
-        if (entry.listing != nullptr && !entry.listing->homepage.empty())
-            add(Action::homepage, true);
+        add_common();
         return buttons;
     }
     const ContentLines lines = content_lines(library, entry);
@@ -2361,13 +2376,20 @@ std::vector<ActionButton> entry_actions(const Library& library, const Entry& ent
     if (installed != nullptr && entry.id.kind == Kind::language && !installed->in_use)
         add(Action::use_now, !lines.blocks_play);
     if (installed != nullptr && installed->kept)
-        add(Action::roll_back, !in_match);
-    if (installed != nullptr) {
-        add(Action::uninstall, uninstall_off_reason(library, entry).empty());
-        add(Action::open_folder, true);
-    }
-    if (entry.listing != nullptr && !entry.listing->homepage.empty())
-        add(Action::homepage, true);
+        add(Action::roll_back,
+            !in_match && !library.inputs.changing &&
+                (item == nullptr || item->phase != Phase::installing));
+    add_common();
+    return buttons;
+}
+
+} // namespace
+
+std::vector<ActionButton> entry_actions(const Library& library, const Entry& entry) {
+    std::vector<ActionButton> buttons = offered_actions(library, entry);
+    if (changing(library, entry))
+        for (ActionButton& button : buttons)
+            button.enabled = false;
     return buttons;
 }
 
@@ -2690,6 +2712,12 @@ std::string status_line(const Library& library, const Entry& entry) {
     }
     if (is_built_in_layout(entry.id))
         return std::string(shown(text, words::registry_built_in));
+    if (changing(library, entry))
+        return std::string(shown(
+            text,
+            library.inputs.changing->removes ? words::status_uninstalling
+                                             : words::status_rolling_back
+        ));
     if (entry.queued != nullptr && entry.queued->phase != Phase::installed)
         return queue_status(*entry.queued, text);
     if (!entry.can_act)

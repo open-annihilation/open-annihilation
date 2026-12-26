@@ -21,6 +21,7 @@
 
 #include "oa/app/content/downloads.hpp"
 #include "oa/app/content/library.hpp"
+#include "oa/app/content/package_changes.hpp"
 #include "oa/app/content/service.hpp"
 #include "oa/app/package_install.hpp"
 #include "oa/app/runtime.hpp"
@@ -55,10 +56,6 @@ namespace library = oa::ui::library;
 namespace install = oa::app::package_install;
 
 namespace {
-
-/// The longest a wait between an uninstall's tries sleeps before the
-/// window's events are pumped again, in milliseconds.
-constexpr uint32_t kUninstallWaitSliceMs = 50;
 
 /// Writes a line of the Library's to standard error, which the log keeps.
 ///
@@ -103,19 +100,6 @@ int32_t button_named(const oa::ui::kit::Question& question, std::string_view id)
 /// @return the kind; null when the installer has none of that name
 const install::PackageKind* package_kind_of(library::Kind kind) {
     return install::find_kind(content::package_kind_name(kind));
-}
-
-/// Waits between an uninstall's tries while another program holds the
-/// folder's files, pumping the window's events so that it stays responsive.
-///
-/// @param milliseconds how long
-void wait_pumping_events(void*, uint32_t milliseconds) {
-    while (milliseconds > 0) {
-        const uint32_t slice = std::min(milliseconds, kUninstallWaitSliceMs);
-        SDL_PumpEvents();
-        oa::base::threads::sleep_ms(slice);
-        milliseconds -= slice;
-    }
 }
 
 } // namespace
@@ -226,32 +210,43 @@ void Runtime::library_entry_action(library::Action action, const library::EntryI
         return;
     }
     if (action != library::Action::roll_back || base_game || host.model.inputs.in_match ||
-        !found->installed->kept ||
+        !found->installed->kept || host.model.inputs.changing ||
         (entry.kind != library::Kind::mod && entry.kind != library::Kind::graphics_pack))
         return;
     auto asked = content::library_roll_back_question(*found->installed, host.model.text);
-    const auto roll_back = [this, row = *found->installed] {
+    const auto roll_back = [this, entry, row = *found->installed] {
+        ModInstallState& state = mod_install_state();
         if (row.kind == library::Kind::graphics_pack) {
             const auto& model = library_host().model;
-            if (auto failure = content::roll_back_library_package(
-                    user_folder_, options_.game_dir, model.inputs, row, model.text
-                )) {
-                OaLayer& overlay = oa_layer();
-                overlay.push(
-                    std::make_unique<QuestionScreen>(
-                        overlay, Screen::main_menu, std::move(*failure), QuestionScreen::Host{}
-                    )
-                );
-            }
+            content::roll_back_library_package(
+                state.library_change,
+                user_folder_,
+                options_.game_dir,
+                model.inputs,
+                row,
+                model.text,
+                [this](std::optional<oa::ui::kit::Question> failure) {
+                    if (!failure)
+                        return;
+                    OaLayer& overlay = oa_layer();
+                    overlay.push(
+                        std::make_unique<QuestionScreen>(
+                            overlay, Screen::main_menu, std::move(*failure), QuestionScreen::Host{}
+                        )
+                    );
+                }
+            );
         } else {
             // A mod in use reloads the game when its folder changes.
             std::string refusal;
             if (!roll_back_mod_folder(row.folder, refusal)) {
                 status_ = refusal;
                 library_log("ROLL BACK: " + refusal);
-                mod_install_state().tell_roll_back_refusal();
+                state.tell_roll_back_refusal();
             }
         }
+        if (state.library_change.busy())
+            state.wait_for_change(entry, false);
         if (library_) {
             library_->look_again(*this);
             library_->refreshed = false;
@@ -343,53 +338,65 @@ void Runtime::library_uninstall(const library::EntryId& entry) {
                                 (still->installed->playing || package_target_in_use(*kind, at));
         const bool language_in_use = still->id.kind == library::Kind::language &&
                                      (still->installed->in_use || language_pack_in_use(at));
-        install::ChangeOptions options{};
-        options.expected = expected;
-        options.hooks.wait = wait_pumping_events;
-        const content::LibraryRemoval removal = content::remove_library_package(
-            user_folder_, *kind, at, expected, mod_in_use, language_in_use, options
-        );
-        mod_install_state().discarder.add(removal.discards);
-        if (removal.blocked) {
-            show_notice(library::uninstall_notice(*still, *removal.blocked, model.text));
-            return;
-        }
-        if (!removal.removed) {
-            library_log("UNINSTALL: " + title + " not removed: " + removal.detail);
-            show_notice(
-                library::uninstall_failed_notice(
-                    title,
-                    removal.problem.value_or(library::UninstallProblem::not_moved),
-                    model.text
-                )
-            );
-            return;
-        }
-        library_log("UNINSTALL: removed " + title + " from " + path_to_utf8(at));
-        // Uninstalling the default computer player clears the preference, so
-        // it does not keep naming a brain that is gone. The built-in player
-        // is the default again.
-        if (entry.kind == library::Kind::brain &&
-            content::preferred_brain(preference_values_) == entry.key)
-            set_default_brain({});
-        // Uninstalling the layout in use forgets every preference that names
-        // it, so the next load plays OA default. Own-change folders stay.
-        if (entry.kind == library::Kind::key_layout) {
-            if (content::forget_key_layout(preference_values_, entry.key)) {
-                preferences_dirty_ = true;
-                save_preferences();
-                load_key_bindings();
-                if (oa::ui::engine_settings::Dialog* open = engine_settings_dialog())
-                    refresh_settings_key_layout_summary(*open);
+        ModInstallState& state = mod_install_state();
+        const auto done = std::make_shared<content::LibraryRemoval>();
+        // Takes in what the change did, at once or once its files are free.
+        auto finish = [this, kind, entry, at, title, done, show_notice] {
+            const content::LibraryRemoval& removal = *done;
+            const library::TextHooks& text = library_host().model.text;
+            mod_install_state().discarder.add(removal.discards);
+            if (removal.blocked) {
+                if (const auto* shown = library::find_entry(library_host().model, entry))
+                    show_notice(library::uninstall_notice(*shown, *removal.blocked, text));
+                return;
             }
-        }
-        // What reads the kind's folder reads it again, and the Library's
-        // feed lists what is installed again.
-        package_changed(*kind, at);
-        if (library_) {
-            library_->look_again(*this);
-            library_->refreshed = false;
-        }
+            if (!removal.removed) {
+                library_log("UNINSTALL: " + title + " not removed: " + removal.detail);
+                show_notice(
+                    library::uninstall_failed_notice(
+                        title, removal.problem.value_or(library::UninstallProblem::not_moved), text
+                    )
+                );
+                return;
+            }
+            library_log("UNINSTALL: removed " + title + " from " + path_to_utf8(at));
+            // Uninstalling the default computer player clears the preference, so
+            // it does not keep naming a brain that is gone. The built-in player
+            // is the default again.
+            if (entry.kind == library::Kind::brain &&
+                content::preferred_brain(preference_values_) == entry.key)
+                set_default_brain({});
+            // Uninstalling the layout in use forgets every preference that names
+            // it, so the next load plays OA default. Own-change folders stay.
+            if (entry.kind == library::Kind::key_layout) {
+                if (content::forget_key_layout(preference_values_, entry.key)) {
+                    preferences_dirty_ = true;
+                    save_preferences();
+                    load_key_bindings();
+                    if (oa::ui::engine_settings::Dialog* open = engine_settings_dialog())
+                        refresh_settings_key_layout_summary(*open);
+                }
+            }
+            // What reads the kind's folder reads it again, and the Library's
+            // feed lists what is installed again.
+            package_changed(*kind, at);
+            if (library_) {
+                library_->look_again(*this);
+                library_->refreshed = false;
+            }
+        };
+        std::ignore = state.library_change.start(
+            [done, user_folder = user_folder_, kind, at, expected, mod_in_use, language_in_use](
+                const install::ChangeOptions& timing
+            ) {
+                *done = content::remove_library_package(
+                    user_folder, *kind, at, expected, mod_in_use, language_in_use, timing
+                );
+            },
+            std::move(finish)
+        );
+        if (state.library_change.busy())
+            state.wait_for_change(entry, true);
     };
     QuestionScreen::Host answers;
     answers.answer = [uninstall_now, uninstall_button](int32_t button) {

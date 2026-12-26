@@ -293,6 +293,10 @@ end }
         if not kingdoms:
             profile = MOD.replace("kingdoms", "totala").replace("tak-30bb", "ta-3.1c")
             (mod / "oamod.yaml").write_text(profile, encoding="utf-8")
+        # A game that closed halfway through an update left the mod under the
+        # installer's own name. The start settles it before it looks for the mod.
+        halfway = mod.with_name(f".oamod-old-{mod.name}")
+        mod.rename(halfway)
         game = automation.Game(
             native, os.environ["OA_KINGDOMS_GAME_DIR" if kingdoms else "OA_GAME_DIR"], home,
             ["--game", name, "--user-folder", str(user), "--resolution", size],
@@ -301,6 +305,7 @@ end }
             with closing(connect(game)) as client:
                 player = Player(client, game)
                 player.reach("mainmenu1" if kingdoms else "main_menu", [])
+                expect("a mod left halfway put back", (mod.is_dir(), halfway.exists()), (True, False))
                 open_library(player, device)
                 if checks:
                     check_mod(player)

@@ -17,7 +17,8 @@ add_library(oa-app-package-install src/package.cpp src/names.cpp src/plan_oamod.
   src/plan_oagfx.cpp src/prompts_oagfx.cpp src/plan_oashader.cpp src/prompts_oashader.cpp
   src/origin.cpp src/replay_release.cpp)
 add_library(oa::app::package_install ALIAS oa-app-package-install)
-target_sources(oa-app-package-install PRIVATE src/install_file.cpp src/named_layout.cpp)
+target_sources(oa-app-package-install PRIVATE src/install_file.cpp src/named_layout.cpp
+  src/change_worker.cpp)
 target_include_directories(oa-app-package-install PUBLIC include)
 target_compile_features(oa-app-package-install PUBLIC cxx_std_20)
 target_link_libraries(oa-app-package-install PUBLIC oa-formats-zip oa-formats-hpi oa-data-mod-profile
@@ -44,6 +45,13 @@ set_property(SOURCE src/plan_oagfx.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
 
 if(BUILD_TESTING)
+  # Files another program holds for a while, for every test of a change.
+  add_library(oa-app-package-install-held-files INTERFACE)
+  add_library(oa::app::package_install_held_files ALIAS oa-app-package-install-held-files)
+  target_include_directories(oa-app-package-install-held-files INTERFACE tests)
+  target_link_libraries(oa-app-package-install-held-files INTERFACE oa-app-package-install
+    oa-test-support)
+
   # Packages read and checked: a Finder-made package with its top folder
   # stripped, a package with its profile at its top, its own .backup left
   # out, and each refusal; the portable name rule and the folder-safe
@@ -60,10 +68,11 @@ if(BUILD_TESTING)
   add_test(NAME app-mod-install-plan COMMAND oa-app-package-install-plan-test)
   # The renames in a scratch Mods folder: an install, three replaces that
   # keep one .backup, a reinstall, two roll backs, a rename refused at
-  # each step, every crash point settled, the lock, the retries, the
-  # unpacking and the deletion of discard folders.
+  # each step, every crash point settled, the lock, the retries, a change
+  # that waits on a thread of its own, the unpacking and the deletion of discard folders.
   add_executable(oa-app-package-install-change-test tests/change_test.cpp)
-  target_link_libraries(oa-app-package-install-change-test PRIVATE oa-app-package-install oa-formats-zip
+  target_link_libraries(oa-app-package-install-change-test PRIVATE oa-app-package-install
+    oa-app-package-install-held-files oa-formats-zip
     oa-platform-shims ZLIB::ZLIB oa-test-support oa-options)
   add_test(NAME app-mod-install-change COMMAND oa-app-package-install-change-test)
   # Uninstalls in a scratch Mods folder: a mod and its .backup moved aside

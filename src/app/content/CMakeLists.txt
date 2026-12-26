@@ -19,7 +19,7 @@ target_link_libraries(oa-app-content-maps PUBLIC oa-data-map-pack oa-data-map-fi
 # The game does not read a registry's download counts.
 add_library(oa-app-content src/service.cpp src/worker.cpp src/refresh.cpp src/cache.cpp
   src/updates.cpp src/registries_edit.cpp src/settings.cpp src/download_api.cpp
-  src/download.cpp src/demo_download.cpp src/library.cpp src/library_packages.cpp src/mod_checks.cpp src/pictures.cpp
+  src/download.cpp src/demo_download.cpp src/library.cpp src/library_packages.cpp src/package_changes.cpp src/mod_checks.cpp src/pictures.cpp
   src/session.cpp src/room_packages.cpp src/save_notes.cpp src/expansion.cpp src/offers.cpp src/language_cards.cpp)
 add_library(oa::app::content ALIAS oa-app-content)
 target_include_directories(oa-app-content PUBLIC include)
@@ -118,7 +118,8 @@ if(BUILD_TESTING)
   # the menu's Library once that menu is showing Kingdoms.
   add_executable(oa-app-content-library-packages-test tests/library_packages_test.cpp)
   target_link_libraries(oa-app-content-library-packages-test
-    PRIVATE oa-app-content oa-app-package-install oa-formats-zip oa-data-map-pack
+    PRIVATE oa-app-content oa-app-package-install oa-app-package-install-held-files
+      oa-formats-zip oa-data-map-pack
       oa-ui-settings oa-ui-kit oa-platform-preferences oa-test-support ZLIB::ZLIB)
   target_link_libraries(oa-app-content-library-packages-test
     PRIVATE oa-app-kingdoms-files oa-app-netgame-options oa-app-game-options)

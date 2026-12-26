@@ -660,6 +660,10 @@ struct ChangeHooks {
     /// Waits a while before a rename is tried again, as another program,
     /// such as a file sync or a virus scanner, may hold its files; null sleeps.
     void (*wait)(void* context, uint32_t milliseconds){};
+    /// Tells whether the change is given up, as the game closes: no rename
+    /// waits any longer, and what is half done stays for recover_changes to
+    /// settle; null never gives up. Asked on the thread that makes the change.
+    bool (*stopped)(void* context){};
 };
 
 /// How a change runs.

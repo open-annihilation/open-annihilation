@@ -11,7 +11,8 @@
 // registry asks REPLACE MOD over the Library, CANCEL changing nothing and
 // REPLACE replacing; the built-in registry's replaces it with no question
 // and no prompt, and ROLL BACK's question over the Library brings the added
-// registry's copy back; the built-in registry's replaces a file's other
+// registry's copy back, each once more with frames going on while the files
+// are held, and a refusal for files held too long; the built-in registry's replaces a file's other
 // version with no question; a folder of the player's own is refused in the
 // Library's queue, with MOD NOT INSTALLED once the Library is closed, and
 // asks FOLDER IN USE from an added registry; a file still asks UPDATE MOD;
@@ -186,6 +187,34 @@ void require(bool ok, std::string_view what) {
     if (!ok)
         throw std::runtime_error("library install check: " + std::string(what));
 }
+
+/// Holds the packages' files, as a virus scanner does, until the check lets go.
+struct FilesHeld {
+    std::atomic<bool> holding{true};
+
+    /// The hooks of a change to them.
+    ///
+    /// @param most_ms the most a rename waits, in milliseconds
+    /// @return the options
+    install::ChangeOptions timing(uint32_t most_ms) {
+        install::ChangeOptions options{};
+        options.first_retry_ms = 10;
+        options.most_wait_ms = most_ms;
+        options.hooks.context = this;
+        options.hooks.rename =
+            [](void* context, const fs::path& from, const fs::path& to, std::error_code& error) {
+                if (!static_cast<FilesHeld*>(context)->holding.load())
+                    install::rename_exclusively(from, to, error);
+                else
+#ifdef _WIN32
+                    error = std::error_code(32, std::system_category());
+#else
+                    error = std::make_error_code(std::errc::device_or_resource_busy);
+#endif
+            };
+        return options;
+    }
+};
 
 /// One package the fixture feed was asked to queue.
 struct FeedQueued {
@@ -1081,6 +1110,33 @@ void Runtime::check_library_install() {
              ++count)
             frame();
     };
+    // The Library while another program holds a package's files: frames go
+    // on, and its entry says what is done to it and offers no button.
+    const auto waits_with_frames = [&](std::string_view key, std::string_view words) {
+        for (int count = 0; count < 5; ++count)
+            frame();
+        const library::Entry* entry = nullptr;
+        for (const library::Entry& one : host.model.entries)
+            if (one.id.kind == library::Kind::mod && one.id.key == key && one.installed != nullptr)
+                entry = &one;
+        require(
+            state.library_change.busy() && entry != nullptr &&
+                library::status_line(host.model, *entry) == words,
+            std::string(key) + " does not say " + std::string(words) + " while its files are held"
+        );
+        for (const library::ActionButton& button : library::entry_actions(host.model, *entry))
+            require(!button.enabled, std::string(key) + " offers a button while it is changed");
+    };
+    // Frames until the Library's change has ended and been told.
+    const auto until_changed = [&] {
+        const auto last = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (state.library_change.busy() && std::chrono::steady_clock::now() < last)
+            frame();
+        require(!state.library_change.busy(), "a change did not end once its files were free");
+        state.library_change.timing = {};
+        list_installed();
+        frames();
+    };
     // The queue item the Library shows for a package of a registry.
     const auto queued = [&](std::string_view registry,
                             std::string_view key) -> std::optional<library::QueueItem> {
@@ -1408,8 +1464,27 @@ void Runtime::check_library_install() {
         // 4. The built-in registry's replaces it with no question and no
         // prompt, keeping the added registry's copy with its record, which
         // ROLL BACK's question over the Library brings back.
-        post_ridge(kBuiltIn, "1.0", 4, 1);
-        installs_quietly("check-builtin's release", kBuiltIn, kRidge);
+        // Another program holds the files for a while, and frames go on.
+        {
+            FilesHeld held;
+            state.changer.timing = held.timing(5000);
+            post_ridge(kBuiltIn, "1.0", 4, 1);
+            for (int count = 0; count < kMostFrames && !state.changing(); ++count)
+                tell_mod_installs();
+            for (int count = 0; count < 5; ++count)
+                frame();
+            require(
+                state.changing() && revision_in(ridge) == 3 &&
+                    install::take_package_outcomes().empty(),
+                "check-builtin's release did not wait for the files"
+            );
+            held.holding.store(false);
+            const auto last = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+            while (!state.changer.ended() && std::chrono::steady_clock::now() < last)
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            installs_quietly("check-builtin's release", kBuiltIn, kRidge);
+            state.changer.timing = {};
+        }
         require(
             revision_in(ridge) == 4 && recorded_from(ridge, kBuiltIn, 1) &&
                 revision_in(kept) == 3 && recorded_from(kept, kAddedOther, 1),
@@ -1450,6 +1525,43 @@ void Runtime::check_library_install() {
         );
         list_installed();
         frames();
+        // The same with the files held: for longer than a rename waits,
+        // which changes nothing and says so, then for a while.
+        {
+            FilesHeld held;
+            state.library_change.timing = held.timing(50);
+            show_entry("oa.library.row.check-added-2.ridge");
+            press_action("roll-back");
+            answer_question_by_key(*this, oa_layer(), "prompt.roll-back");
+            until_changed();
+            const auto* told = dynamic_cast<const QuestionScreen*>(oa_layer().top());
+            require(
+                told != nullptr && told->question().title == "MOD NOT ROLLED BACK" &&
+                    revision_in(ridge) == 3 && revision_in(kept) == 4,
+                "a roll back of files held too long did not say so and leave them whole"
+            );
+            answer_question_by_key(*this, oa_layer(), "prompt.ok");
+            state.library_change.timing = held.timing(5000);
+            for (const int revision : {4, 3}) {
+                held.holding.store(true);
+                show_entry(
+                    revision == 4 ? "oa.library.row.check-added-2.ridge"
+                                  : "oa.library.row.check-builtin.ridge"
+                );
+                press_action("roll-back");
+                answer_question_by_key(*this, oa_layer(), "prompt.roll-back");
+                waits_with_frames(kRidge, "Rolling back");
+                held.holding.store(false);
+                until_changed();
+                state.library_change.timing = held.timing(5000);
+                require(
+                    top_is(library_screen_name) && revision_in(ridge) == revision &&
+                        revision_in(kept) == 7 - revision,
+                    "a roll back did not end once the files were free"
+                );
+            }
+            state.library_change.timing = {};
+        }
         std::cout << "library install check: built-in package installed with no question\n";
 
         // 5. The built-in registry's replaces another version a file
@@ -2267,7 +2379,14 @@ void Runtime::check_library_install() {
             "Uninstall Scree? Its folder, Mods/scree, is removed.",
             "No registry lists it, so the Library cannot get it again."
         );
-        answer_question_by_key(*this, oa_layer(), "prompt.uninstall", SDLK_SPACE);
+        {
+            FilesHeld held;
+            state.library_change.timing = held.timing(5000);
+            answer_question_by_key(*this, oa_layer(), "prompt.uninstall", SDLK_SPACE);
+            waits_with_frames(kScree, "Uninstalling");
+            held.holding.store(false);
+            until_changed();
+        }
         require(
             top_is(library_screen_name) && !fs::exists(fs::symlink_status(scree)),
             "UNINSTALL did not remove the player's own mod"

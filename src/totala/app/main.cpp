@@ -46,6 +46,7 @@
 #include "oa/app/shell/game_picker.hpp"
 #include "oa/app/shell/tone_for_game.hpp"
 #include "oa/app/content/library.hpp"
+#include "oa/app/content/package_changes.hpp"
 #include "oa/app/content_copy.hpp"
 #include "oa/app/long_work.hpp"
 #include "oa/data/languages/interface_text.hpp"
@@ -2349,36 +2350,86 @@ struct GameLibrary {
         const library::EntryId& entry
     ) {
         auto& self = *static_cast<GameLibrary*>(context);
-        oa::ui::game_switch::PackageActionResult result;
         if (self.active_options == nullptr)
-            return result;
+            return {};
         const bool remembers = action == library::Action::play_now ||
                                action == library::Action::switch_off ||
                                action == library::Action::uninstall;
         content::LibraryActionResult done;
         if (!remembers || self.settings_file.empty()) {
             done = content::act_on_library_package(
-                resolved_user_folder(*self.active_options), self.played_mod, action, model, entry
+                resolved_user_folder(*self.active_options),
+                self.played_mod,
+                action,
+                model,
+                entry,
+                nullptr,
+                &self.removal
             );
         } else {
             namespace prefs = oa::platform::preferences;
             auto values = prefs::load(self.settings_file);
             auto chosen = self.played_mod;
             done = content::act_on_library_package(
-                resolved_user_folder(*self.active_options), chosen, action, model, entry, &values
+                resolved_user_folder(*self.active_options),
+                chosen,
+                action,
+                model,
+                entry,
+                &values,
+                &self.removal
             );
             if (done.reload) {
                 prefs::save(self.settings_file, values);
                 self.played_mod = std::move(chosen);
             }
         }
+        return told(done);
+    }
+
+    /// Says what an Uninstall that waited for its files did.
+    static oa::ui::game_switch::PackageActionResult end_package_action(void* context) {
+        return told(static_cast<GameLibrary*>(context)->end_removal());
+    }
+
+    /// Takes in an Uninstall that has ended, and stores that the package's choice is gone.
+    content::LibraryActionResult end_removal() {
+        if (removal.worker.busy() && !removal.worker.ended())
+            return {.waiting = true};
+        if (settings_file.empty())
+            return content::end_library_removal(removal, played_mod, nullptr);
+        namespace prefs = oa::platform::preferences;
+        auto values = prefs::load(settings_file);
+        auto done = content::end_library_removal(removal, played_mod, &values);
+        if (done.reload)
+            prefs::save(settings_file, values);
+        return done;
+    }
+
+    /// Gives up an Uninstall that still waits, as the game closes, so that
+    /// nothing changes the folders the next start settles.
+    void leave_removal() {
+        removal.worker.stop();
+        try {
+            std::ignore = end_removal();
+        } catch (const std::exception& failure) {
+            std::cerr << "open-annihilation: library: " << failure.what() << '\n';
+        }
+    }
+
+    /// Puts what an action did in the menu's words.
+    static oa::ui::game_switch::PackageActionResult told(const content::LibraryActionResult& done) {
+        oa::ui::game_switch::PackageActionResult result;
         result.reload = done.reload;
+        result.waiting = done.waiting;
         if (done.removal) {
             result.problem = done.removal->problem;
             result.blocked = done.removal->blocked;
         }
         return result;
     }
+
+    content::PackageRemoval removal{}; ///< the Uninstall under way
 };
 
 /// Runs the game once: finds the game folders and their profile, with the
@@ -3977,6 +4028,7 @@ void bind_kingdoms_menu(GameTurn& turn) {
     turn.hooks.library_return = &loop.games.library_return;
     turn.hooks.pending_load = &loop.games.pending_load;
     turn.hooks.act_on_package = GameLibrary::act_on_package;
+    turn.hooks.end_package_action = GameLibrary::end_package_action;
 }
 
 /// Kingdoms plays the Library's folder unless the command line named the
@@ -4191,6 +4243,10 @@ TurnEnd start_kingdoms(GameTurn& turn) {
     if (options.window_resolution)
         std::erase(options.command_words, "--resolution");
     apply_stored_interface_language(options);
+    // What a stop left half done in the player's folder, before the mod is
+    // looked for. A run nobody watches does so only in a folder it was given.
+    if (loop.attended || options.user_folder || options.preferences_file)
+        recover_package_installs(options);
     games.place_waiting_files();
     bool cancelled = false;
     StartedBattle battle(options);
@@ -4233,6 +4289,7 @@ TurnEnd start_kingdoms(GameTurn& turn) {
     if (saved_hooks)
         set_game_files_hooks(*saved_hooks);
     games.battle_renderer = nullptr;
+    games.leave_removal();
     // The outgoing game has now closed the archives of the mod being replaced.
     package_install::ChangeOptions change{};
     change.hooks.wait = wait_pumping;
@@ -4680,6 +4737,7 @@ int main(int argc, char** argv) {
                 turn.hooks.updates = {};
                 turn.hooks.restart = nullptr;
                 turn.hooks.act_on_package = nullptr;
+                turn.hooks.end_package_action = nullptr;
                 game_switch::set_switch_hooks(turn.hooks);
                 end = run_row(game).start(turn);
             }

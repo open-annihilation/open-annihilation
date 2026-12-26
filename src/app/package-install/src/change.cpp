@@ -51,6 +51,14 @@ bool present(const fs::path& path) {
     return fs::exists(fs::symlink_status(path, error));
 }
 
+/// Tells whether the change is given up, so that nothing waits any longer.
+///
+/// @param options the hooks
+/// @return true once it is
+bool given_up(const ChangeOptions& options) {
+    return options.hooks.stopped != nullptr && options.hooks.stopped(options.hooks.context);
+}
+
 /// Renames a file or folder, never over another, trying again for a while
 /// when another program holds its files.
 ///
@@ -77,7 +85,7 @@ std::error_code move(const ChangeOptions& options, const fs::path& from, const f
                 return error;
             continue;
         }
-        if (waited >= options.most_wait_ms)
+        if (waited >= options.most_wait_ms || given_up(options))
             return error;
         const uint32_t wait = std::min(delay, options.most_wait_ms - waited);
         if (hooks.wait != nullptr)
@@ -297,8 +305,11 @@ ChangeResult commit_change(
                 );
         // What the version leaving the target becomes when a step after the
         // new files are in place fails: a visible folder the player is told of.
+        // A change given up leaves it under the installer's own name instead,
+        // for the next start's recover_changes to finish what was begun.
         const auto left_over = [&](const fs::path& leaving) {
-            result.left_over = keep_visible(options, root, target, leaving, lines);
+            result.left_over =
+                given_up(options) ? leaving : keep_visible(options, root, target, leaving, lines);
         };
         std::error_code error;
         switch (change) {

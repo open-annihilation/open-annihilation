@@ -49,6 +49,11 @@ install, from the file the player opened to what came of it, is `PackageSession`
   player may have renamed it.
 - `uninstall_package` removes a package: its folder, and the `.backup`
   inside it, moved aside whole in one rename for the `Discarder`.
+- `ChangeWorker` (`oa/app/package_install/change_worker.hpp`) makes one of
+  these changes on a thread of its own. One that nothing holds has ended
+  when `start` returns. One that must wait goes on while the game draws, and
+  `pump`, asked once a frame, tells of it. `stop` gives it up as the game
+  closes.
 - `recover_changes` settles what a stop left, and `Discarder` deletes the
   folders a change drops a little at a time.
 - `read_installed_mod` and `read_backup`, the oamod kind's, read what a
@@ -644,7 +649,9 @@ a replace that fails leaves the previous record as it was.
 - `app-mod-install-change`: an install, three replaces, a reinstall, two roll
   backs and an install alongside in a scratch Mods folder; a rename refused
   at each step of each change; every crash point settled; the folders
-  recovery cannot settle; the retries and waits; a rename never replacing;
+  recovery cannot settle; the retries and waits; a change that waits on a
+  `ChangeWorker`, to its end or given up at each rename and then settled by
+  recovery; a rename never replacing;
   links in a discard folder; a `.backup` linked to a folder outside Mods,
   dropped by a replace and refused by a roll back, and a discard folder
   that is such a link, each leaving that folder whole; the Windows reparse

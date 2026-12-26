@@ -13,13 +13,15 @@
 // its own mod.
 #include "oa/app/content/library.hpp"
 
-#include "oa/app/content/expansion.hpp"
+#include "package_folders.hpp"
+
+#include "oa/app/content/package_changes.hpp"
 #include "oa/app/game_directory.hpp"
-#include "oa/app/package_install/oaexp.hpp"
-#include "oa/app/package_install/oamod.hpp"
 #include "oa/app/shell/user_folder.hpp"
 
 #include "oa/app/package_install/inbox.hpp"
+#include "oa/app/package_install/oamod.hpp"
+#include "oa/base/threads.hpp"
 #include "oa/data/input_actions/actions.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/data/map_pack/manifest.hpp"
@@ -56,6 +58,10 @@ namespace library = oa::ui::library;
 namespace settings = oa::ui::engine_settings;
 
 namespace {
+
+/// How often a caller that cannot be told later looks whether a change has
+/// ended, in milliseconds.
+constexpr uint32_t poll_ms = 5;
 
 /// Appends one helper token a USE switch can turn on.
 ///
@@ -218,138 +224,6 @@ std::vector<library::KeyMove> own_changes_of(const oa::formats::oakeys::Manifest
         listed.push_back(std::move(one));
     }
     return first_key_moves(std::move(listed));
-}
-
-/// Returns a path's UTF-8 spelling, or empty when it cannot be converted.
-///
-/// @param path the path
-/// @return its spelling
-std::string utf8_of(const fs::path& path) {
-    try {
-        const auto text = path.u8string();
-        return {text.begin(), text.end()};
-    } catch (const std::exception&) {
-        return {};
-    }
-}
-
-/// The profile game a mod is resolved for. Empty keeps the installer's default.
-///
-/// @param inputs the Library's inputs
-/// @return tak-30bb while Kingdoms is showing, otherwise empty
-std::string_view profile_game(const ui::library::Inputs& inputs) {
-    const oa::platform::GameIdentity* game =
-        oa::platform::find_game(ui::library::library_game_id(inputs));
-    if (game == &oa::platform::kingdoms())
-        return game->profile_id;
-    return {};
-}
-
-/// Joins a problem's detail and its lines.
-///
-/// @param file the package
-/// @param detail the log line; empty when there is none
-/// @param lines the manifest's lines
-/// @return the text
-std::string
-problem_text(const fs::path& file, std::string_view detail, const std::vector<std::string>& lines) {
-    std::string text = utf8_of(file.filename());
-    if (!detail.empty())
-        text += ": " + std::string(detail);
-    for (const std::string& line : lines) {
-        text.push_back('\n');
-        text += line;
-    }
-    if (detail.empty() && lines.empty())
-        text += ": the package was not installed";
-    return text;
-}
-
-/// Deletes the folders a change left to be removed.
-///
-/// @param folders those folders
-void discard(const std::vector<fs::path>& folders) {
-    if (folders.empty())
-        return;
-    install::Discarder discarder;
-    discarder.add(folders);
-    while (discarder.step()) {
-    }
-}
-
-/// Installs one package file into the player's folder. A download that would
-/// replace a copy from somewhere else, or one no older, is refused:
-/// nothing here can ask.
-///
-/// @param file the package
-/// @param origin where it came from
-/// @param user_folder the player's folder
-/// @param game the profile game, empty for the installer's default
-/// @param game_folder where to look for the game's expansions
-/// @return empty when it was installed, otherwise why not
-std::string install_one_package(
-    const fs::path& file,
-    install::Origin origin,
-    const fs::path& user_folder,
-    std::string_view game,
-    const fs::path& game_folder
-) {
-    if (const auto* kind = install::kind_for_file(file);
-        kind && kind->name == "expansion" && origin.kind == install::OriginKind::catalogue) {
-        install::Problem problem;
-        const auto* identity =
-            game.empty() ? &oa::platform::total_annihilation() : oa::platform::find_game(game);
-        const auto base = identity ? identity->id : std::string_view{};
-        if (install_game_expansion(file, user_folder, base, origin, {}, nullptr, problem))
-            return {};
-        return problem_text(file, install::oaexp::refusal_text(problem), problem.lines);
-    }
-    install::PackageOptions options{};
-    options.game = game;
-    options.refuse_to_ask = origin.kind == install::OriginKind::catalogue;
-    if (const auto* kind = install::kind_for_file(file); kind && kind->name == "oashader")
-        options.game_folder = game_folder;
-    install::ChangeOptions timing{};
-    timing.first_retry_ms = 0;
-    timing.most_wait_ms = 0;
-    const install::PlacedPackage placed =
-        install::install_package_file(file, std::move(origin), user_folder, options, timing);
-    if (placed.placed)
-        return {};
-    if (placed.would_ask)
-        return std::string(
-            oa::data::languages::interface_text(
-                placed.same_source ? held_release_words : held_copy_words
-            )
-        );
-    return problem_text(file, placed.detail, placed.lines);
-}
-
-/// Tells whether two folders are the same place. An empty path is never a folder.
-///
-/// @param left one folder
-/// @param right the other
-/// @return true when both name one folder
-bool one_folder(const fs::path& left, const fs::path& right) {
-    if (left.empty() || right.empty())
-        return false;
-    return same_folder(kept_path(left), kept_path(right));
-}
-
-/// Checks the kept mod against the game that would load it.
-///
-/// @param folder the installed mod
-/// @param game_folder where the game's files are
-/// @param game the game's profile id
-/// @return true if the kept copy has a profile the game can play
-bool playable_backup(const fs::path& folder, const fs::path& game_folder, std::string_view game) {
-    const auto kept = entry_without_case(folder, install::backup_folder_name);
-    if (!kept)
-        return false;
-    ModChoice choice;
-    choice.game = game;
-    const auto check = check_picked_mod_folder(*kept, game_folder, choice);
-    return check.refusal.empty() && !check.without_profile;
 }
 
 /// Copies one installed map pack's maps onto the Library's inputs.
@@ -965,52 +839,37 @@ library_roll_back_question(const library::Installed& row, const library::TextHoo
     return asked;
 }
 
-std::optional<ui::kit::Question> roll_back_library_package(
-    const fs::path& user_folder,
-    const fs::path& game_folder,
-    const library::Inputs& inputs,
-    const library::Installed& row,
-    const library::TextHooks& text
-) {
-    const auto failure = [&] {
-        auto note = install::oamod::roll_back_failed_prompt(row.name).prompt;
-        if (row.kind == library::Kind::graphics_pack)
-            note.title = library::shown(text, library::words::action_roll_back);
-        return note;
-    };
-    const bool mod = row.kind == library::Kind::mod;
-    if ((!mod && row.kind != library::Kind::graphics_pack) || row.playing || inputs.in_match ||
-        !row.kept || user_folder.empty())
-        return failure();
-    const auto* kind = install::find_kind(package_kind_name(row.kind));
-    if (!kind ||
-        !one_folder(row.folder.parent_path(), user_folder / std::string(kind->root_folder)))
-        return failure();
-    const auto current = kind->read_installed(row.folder);
-    const auto kept = kind->read_backup(row.folder);
-    if (current.kind != install::FolderKind::package || current.version != row.version ||
-        current.revision != row.revision || !kept || kept->kind != install::FolderKind::package ||
-        kept->version != row.kept->version || kept->revision != row.kept->revision ||
-        !formats::content_needs::package_game_refusal(
-             kept->supported_games, library::library_game_id(inputs)
-        )
-             .empty() ||
-        (mod && !playable_backup(row.folder, game_folder, profile_game(inputs))))
-        return failure();
-    install::ChangeOptions options{};
-    options.expected = current;
-    options.first_retry_ms = 0;
-    options.most_wait_ms = 0;
-    const auto result = install::commit_change(
-        *kind,
-        row.folder.parent_path(),
-        path_to_utf8(row.folder.filename()),
-        install::Change::roll_back,
-        options
-    );
-    if (!result.changed)
-        return failure();
-    return std::nullopt;
+std::string_view profile_game(const ui::library::Inputs& inputs) {
+    const oa::platform::GameIdentity* game =
+        oa::platform::find_game(ui::library::library_game_id(inputs));
+    if (game == &oa::platform::kingdoms())
+        return game->profile_id;
+    return {};
+}
+
+bool one_folder(const fs::path& left, const fs::path& right) {
+    if (left.empty() || right.empty())
+        return false;
+    return same_folder(kept_path(left), kept_path(right));
+}
+
+bool playable_backup(const fs::path& folder, const fs::path& game_folder, std::string_view game) {
+    const auto kept = entry_without_case(folder, install::backup_folder_name);
+    if (!kept)
+        return false;
+    ModChoice choice;
+    choice.game = game;
+    const auto check = check_picked_mod_folder(*kept, game_folder, choice);
+    return check.refusal.empty() && !check.without_profile;
+}
+
+void discard_folders(const std::vector<fs::path>& folders) {
+    if (folders.empty())
+        return;
+    install::Discarder discarder;
+    discarder.add(folders);
+    while (discarder.step()) {
+    }
 }
 
 LibraryRemoval remove_library_package(
@@ -1060,42 +919,30 @@ std::string fill_library_packages(
     const oa::app::LibraryFacts& facts,
     CheckPackages* checks,
     bool catalogue_only,
-    std::vector<const install::PackageKind*>* arrived
+    std::vector<const install::PackageKind*>* arrived,
+    PackageArrivals* arrivals
 ) {
     if (!facts.base_game.empty())
         inputs.base_game = std::string(facts.base_game);
     inputs.played = facts.played;
     const std::string_view game = profile_game(inputs);
-    std::string problems;
     const auto origin =
         catalogue_only ? std::optional{install::OriginKind::catalogue} : std::nullopt;
-    while (auto opened = install::take_package_file(origin)) {
-        std::string problem;
-        // An empty date is written as a fixed one, and a file says its own.
-        if (opened->origin.kind == install::OriginKind::catalogue)
-            opened->origin.installed = install::utc_date_text(std::chrono::system_clock::now());
-        try {
-            problem =
-                install_one_package(opened->file, opened->origin, user_folder, game, game_folder);
-        } catch (const std::exception& error) {
-            problem = utf8_of(opened->file.filename()) + ": " + error.what();
+    std::string problems;
+    if (arrivals != nullptr) {
+        problems = arrivals->install(user_folder, game, game_folder, origin, arrived);
+    } else {
+        PackageArrivals here;
+        problems = here.install(user_folder, game, game_folder, origin, arrived);
+        while (here.busy()) {
+            base::threads::sleep_ms(poll_ms);
+            if (!here.ended())
+                continue;
+            const std::string later = here.install(user_folder, game, game_folder, origin, arrived);
+            if (!problems.empty() && !later.empty())
+                problems.push_back('\n');
+            problems += later;
         }
-        install::finish_package_file();
-        // The download queue learns what became of a file it handed over, and
-        // the inbox forgets where this file came from.
-        install::report_package_outcome(
-            {opened->file,
-             problem.empty() ? install::OutcomeResult::installed : install::OutcomeResult::refused,
-             problem}
-        );
-        if (problem.empty()) {
-            if (const auto* kind = install::kind_for_file(opened->file); arrived && kind)
-                arrived->push_back(kind);
-            continue;
-        }
-        if (!problems.empty())
-            problems.push_back('\n');
-        problems += problem;
     }
     inputs.installed.clear();
     inputs.map_packs.clear();
@@ -1171,7 +1018,8 @@ LibraryActionResult act_on_library_package(
     ui::library::Action action,
     const ui::library::Library& library,
     const ui::library::EntryId& entry_id,
-    oa::platform::preferences::Values* remembered
+    oa::platform::preferences::Values* remembered,
+    PackageRemoval* waits
 ) {
     LibraryActionResult outcome;
     const ui::library::Entry* entry = ui::library::find_entry(library, entry_id);
@@ -1213,26 +1061,59 @@ LibraryActionResult act_on_library_package(
                             (entry->installed->playing || one_folder(played_mod, folder));
     const bool language_in_use =
         entry->id.kind == ui::library::Kind::language && entry->installed->in_use;
-    install::ChangeOptions timing{};
-    timing.first_retry_ms = 0;
-    timing.most_wait_ms = 0;
-    removal = remove_library_package(
-        user_folder,
-        *kind,
-        folder,
-        kind->read_installed(folder),
-        mod_in_use,
-        language_in_use,
-        timing
+    PackageRemoval here;
+    PackageRemoval& change = waits != nullptr ? *waits : here;
+    // Another Uninstall is still being made.
+    if (change.worker.busy()) {
+        removal.problem = ui::library::UninstallProblem::busy;
+        outcome.removal = std::move(removal);
+        return outcome;
+    }
+    change.entry = entry->id;
+    change.folder = folder;
+    change.done = std::make_shared<LibraryRemoval>();
+    std::ignore = change.worker.start(
+        [done = change.done,
+         user_folder,
+         kind,
+         folder,
+         expected = kind->read_installed(folder),
+         mod_in_use,
+         language_in_use](const install::ChangeOptions& timing) {
+            *done = remove_library_package(
+                user_folder, *kind, folder, expected, mod_in_use, language_in_use, timing
+            );
+            discard_folders(done->discards);
+        },
+        {}
     );
-    discard(removal.discards);
-    if (removal.removed && one_folder(played_mod, folder)) {
+    while (waits == nullptr && change.worker.busy()) {
+        base::threads::sleep_ms(poll_ms);
+        std::ignore = change.worker.pump();
+    }
+    return end_library_removal(change, played_mod, remembered);
+}
+
+LibraryActionResult end_library_removal(
+    PackageRemoval& change, fs::path& played_mod, oa::platform::preferences::Values* remembered
+) {
+    LibraryActionResult outcome;
+    std::ignore = change.worker.pump();
+    if (change.worker.busy()) {
+        outcome.waiting = true;
+        return outcome;
+    }
+    if (change.done == nullptr)
+        return outcome;
+    LibraryRemoval removal = std::move(*std::exchange(change.done, nullptr));
+    if (removal.removed && one_folder(played_mod, change.folder)) {
         played_mod.clear();
         if (remembered != nullptr)
             remember_mod_directory(*remembered, {}, kingdoms_mod_directory_preference);
     }
-    if (removal.removed && remembered != nullptr && entry->id.kind == ui::library::Kind::key_layout)
-        std::ignore = forget_key_layout(*remembered, entry->id.key);
+    if (removal.removed && remembered != nullptr &&
+        change.entry.kind == ui::library::Kind::key_layout)
+        std::ignore = forget_key_layout(*remembered, change.entry.key);
     outcome.reload = removal.removed;
     outcome.removal = std::move(removal);
     return outcome;

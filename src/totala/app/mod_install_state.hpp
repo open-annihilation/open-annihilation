@@ -123,6 +123,21 @@ struct Runtime::ModInstallState final : PackageHost, PackageSession {
     /// it. Nothing when it was not refused.
     void tell_roll_back_refusal();
 
+    /// The entry the Library removes or rolls back while the change waits for
+    /// files another program holds; nothing otherwise.
+    std::optional<oa::ui::library::PackageChange> change_shown{};
+    /// Makes the Library's Uninstall and Roll back.
+    package_install::ChangeWorker library_change{};
+
+    /// Notes that the Library's change waits, for its entry to say so.
+    ///
+    /// @param entry the entry
+    /// @param removes it is uninstalled; false rolls it back
+    void wait_for_change(const oa::ui::library::EntryId& entry, bool removes);
+
+    /// Tells of the Library's change once it has ended.
+    void pump_library_change();
+
     /// A screen asked for the prompt that comes next: it shows over that
     /// screen at once (OaLayer::push).
     bool over_screen{};

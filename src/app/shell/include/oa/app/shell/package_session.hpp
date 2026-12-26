@@ -10,6 +10,7 @@
 #pragma once
 
 #include "oa/app/package_install.hpp"
+#include "oa/app/package_install/change_worker.hpp"
 #include "oa/app/package_install/inbox.hpp"
 #include "oa/app/package_install/prompts.hpp"
 #include "oa/app/shell/user_folder.hpp"
@@ -176,13 +177,6 @@ class PackageHost {
 /// @param line the line
 void log_package_install(std::string_view line);
 
-/// Waits between tries of a rename with the window answering
-/// (package_install::ChangeHooks::wait).
-///
-/// @param context not used
-/// @param milliseconds how long
-void wait_for_rename(void* context, uint32_t milliseconds);
-
 /// The install of the package taken from the inbox.
 class PackageSession {
   public:
@@ -202,13 +196,16 @@ class PackageSession {
     std::unique_ptr<package_install::Unpacking> unpacking{};
     /// The folders to delete, a step whenever the game has the time.
     package_install::Discarder discarder{};
+    /// Puts the unpacked files in place.
+    package_install::ChangeWorker changer{};
 
     /// Starts with the folders an earlier run left to delete.
     ///
     /// @param host the game, which outlives the session
     explicit PackageSession(PackageHost& host);
 
-    /// Stops an unpacking under way and gives back the platform's copy.
+    /// Stops an unpacking or a change under way and gives back the platform's
+    /// copy. A package whose change is given up waits in the inbox again.
     ~PackageSession();
 
     PackageSession(const PackageSession&) = delete;
@@ -221,6 +218,11 @@ class PackageSession {
     /// @param quietly nothing shows; a package that must ask goes back to the inbox
     /// @return false when it went back
     bool begin(const package_install::OpenedPackage& opened, bool quietly = false);
+
+    /// Tells whether the change waits for files another program holds.
+    ///
+    /// @return true until the change has ended and been told
+    [[nodiscard]] bool changing() const noexcept { return changer.busy(); }
 
     /// Goes on with an unpacking: a frame's worth of it, or the change.
     ///
@@ -328,8 +330,14 @@ class PackageSession {
     /// are closed. The root folder stays locked until then.
     void leave_for_restart();
 
-    /// Makes the change now and tells what came of it.
+    /// Makes the change now. It goes on behind the prompt while another
+    /// program holds the files.
     void put_in_place();
+
+    /// Tells what came of the change.
+    ///
+    /// @param result what it did
+    void tell_placed(const package_install::ChangeResult& result);
 
     /// Drops the staged files; nothing was changed.
     void drop_unpacking();
@@ -368,6 +376,7 @@ class PackageSession {
     bool played_{};  ///< the change acts on what the game plays
     bool placing_{}; ///< unpacked and checked: the next frame makes the change
     bool quiet_{};   ///< nothing shows
+    std::shared_ptr<package_install::ChangeResult> result_{}; ///< what the change under way did
 };
 
 } // namespace oa::app

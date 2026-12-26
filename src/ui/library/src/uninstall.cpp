@@ -75,7 +75,8 @@ std::string uninstall_off_reason(const Library& library, const Entry& entry) {
 }
 
 UninstallStep uninstall_step(const Library& library, const Entry& entry) {
-    if (entry.installed == nullptr || !uninstall_off_reason(library, entry).empty())
+    if (entry.installed == nullptr || library.inputs.changing ||
+        !uninstall_off_reason(library, entry).empty())
         return UninstallStep::off;
     if (entry.id.kind == Kind::mod && entry.installed->playing)
         return UninstallStep::switch_off_first;
