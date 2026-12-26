@@ -859,6 +859,22 @@ inline constexpr std::string_view interface_words[] = {
     "Installed · not checked",
     "Not added",
     "OA has no copy of its own to check. The game plays from its own folder.",
+    "Answer Later",
+    "Creating a house of your own ends the invitation.",
+    "Decline",
+    "Its champion becomes its leader.",
+    "Join the House",
+    "Leave the house {house}?",
+    "Make {player} the leader of your house? You stay in it as a member.",
+    "Reject everyone who waits for your house?",
+    "The member who joined first becomes its leader.",
+    "Unable to decline this invitation at this time. It may have ended.",
+    "Unable to join this house at this time. The invitation may have ended.",
+    "Unable to leave the house at this time. Please try again later.",
+    "Unable to set house leader at this time. Please try again later.",
+    "You are its only member, so the house is disbanded.",
+    "You have been invited to join the house {house}.",
+    "Your answer:",
 };
 
 } // namespace oa::app

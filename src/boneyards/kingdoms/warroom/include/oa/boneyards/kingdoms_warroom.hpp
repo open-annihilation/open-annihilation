@@ -416,6 +416,8 @@ class WarRoomSession {
     uint32_t clock_ms_{};       ///< the clock the last pump was given
 
     std::size_t house_members_{};   ///< members of the house last printed
+    std::string house_leader_{};    ///< its leader
+    bool at_console_{};             ///< a War Room console was in front at the last pump
     std::size_t replay_requests_{}; ///< requests of the replay already looked at
     bool logged_in_reported_{false};
     bool dossier_reported_{false};

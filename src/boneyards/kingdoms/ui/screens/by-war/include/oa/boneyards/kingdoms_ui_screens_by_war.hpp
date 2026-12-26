@@ -164,6 +164,13 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     [[nodiscard]] std::vector<oa::kingdoms::ui::screens_multiplayer::DialogueRow>
     take_gathering_chat() override;
 
+    /// Takes the player's place in the Crusades after it was read again, as
+    /// when they have joined a house or left one. Only the Crusades' console
+    /// keeps it.
+    ///
+    /// @param standing the place
+    void set_standing(const kingdoms_ui_screens_by_profile::Standing& standing);
+
     /// Takes a message for a box of its own, or a page from another player.
     void alert(const AlertReport& alert);
 

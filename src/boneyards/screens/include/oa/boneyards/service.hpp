@@ -136,6 +136,19 @@ enum class AlertKind : int32_t {
 // The notification_type of a promotion.
 inline constexpr const char* kPromotionNotification = "PROMOTION";
 
+// The notification_type of an invitation into a house of Kingdoms' Crusades.
+inline constexpr const char* kHouseInvitationNotification = "HOUSE_INVITATION";
+
+/// Bytes, terminator included, of a house's name: 25 characters, and room to spare.
+inline constexpr std::size_t kHouseNameCapacity = 64;
+
+/// The house that has invited the player.
+struct HouseInvitation {
+    uint32_t house_id{};             ///< 0 for no invitation
+    uint32_t crest{};                ///< the house's crest, as create_house sends one
+    char name[kHouseNameCapacity]{}; ///< the house's name
+};
+
 // A system alert with the field of its property bag that its kind reads;
 // the texts live for the call.
 struct AlertReport {
@@ -143,6 +156,8 @@ struct AlertReport {
     const char* text;
     uint32_t sender_id;            // a page's user_id (bit 31 set for a guest), 0 without one
     const char* notification_type; // a notification's notification_type, "" without one
+    // The house of a kHouseInvitationNotification; null for every other alert.
+    const HouseInvitation* invitation = nullptr;
 };
 
 // The session fields of the Boneyards system object that the screens read.
@@ -155,6 +170,7 @@ struct SessionRecord {
     char user_name[kSessionNameCapacity]; // truncated to 15 characters
     uint32_t area_id;                     // from login_confirmed
     uint8_t matchmaking_enabled;          // set for a dossier USER_STATUS of 4 or 5
+    HouseInvitation invitation{};         // the house the dossier names, in Kingdoms only
 };
 
 inline constexpr std::size_t kSectorNameCapacity = 0x33;

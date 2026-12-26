@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // What each house screen shows and what its controls do. A console keeps its
-// house while a menu, the dialogue for everyone who waits or one for the
-// house's texts lies over it.
+// house while a menu or one of the dialogues for the house's texts lies over
+// it.
 
 #include "oa/boneyards/kingdoms_ui_screens_by_houses.hpp"
 
@@ -13,6 +13,7 @@
 #include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_profile/profile_page.hpp"
 #include "oa/boneyards/screens/profile.hpp"
+#include "oa/boneyards/shown_text.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 
 #include <algorithm>
@@ -34,22 +35,14 @@ namespace shown = oa::kingdoms::ui::screens_multiplayer;
 constexpr std::string_view kHonourConsole = "byhouseconsole_honor";
 constexpr std::string_view kTerrorConsole = "byhouseconsole_terror";
 constexpr std::string_view kNonMember = "byhousenonmember";
-constexpr std::string_view kEveryone = "byacceptorrejectalldialogue";
 constexpr std::string_view kCrest = "byhcrestdialogue";
 constexpr std::string_view kCreate1 = "byhcreate1dialogue";
 constexpr std::string_view kCreate2 = "byhcreate2dialogue";
 constexpr std::string_view kMenu2 = "rc2line";
 constexpr std::string_view kMenu3 = "rc3line";
+constexpr std::string_view kMenu4 = "rc4line";
 constexpr std::string_view kScreens[] = {
-    kHonourConsole,
-    kTerrorConsole,
-    kNonMember,
-    kEveryone,
-    kCrest,
-    kCreate1,
-    kCreate2,
-    kMenu2,
-    kMenu3
+    kHonourConsole, kTerrorConsole, kNonMember, kCrest, kCreate1, kCreate2, kMenu2, kMenu3, kMenu4
 };
 
 constexpr int32_t kHonour = 1;
@@ -136,6 +129,11 @@ constexpr HouseEntry kHouseEntries[] = {
 /// A caption that breaks its words over as many lines as they need.
 constexpr int32_t kWrapped = 0x10;
 
+/// The columns the crest of the house that invites takes from the sentence
+/// beside it, and where it stands in them.
+constexpr int32_t kInvitationColumns = 44;
+constexpr int32_t kInvitationRow = 4;
+
 /// The console's pages.
 enum class Page : uint8_t { overview, members, online, pending };
 
@@ -147,9 +145,10 @@ struct Row {
     uint32_t user_id{}; ///< 0 for a row that is no member
     int32_t rank_icon{};
     uint32_t office{}; ///< the member_status bit of the office the row shows
+    bool pending{};    ///< an invited player who has yet to answer
 };
 
-enum class MenuChoice : uint8_t { view, page, fealty, boot, champion, accept, reject };
+enum class MenuChoice : uint8_t { view, page, fealty, boot, champion, leader, reject, leave };
 
 struct MenuLine {
     const char* text{};
@@ -172,13 +171,26 @@ struct House {
     profiles::PageFields fields{}; ///< what the house's pages name
     std::vector<HouseMember> members{}, arriving{};
     bool loading{}; ///< the members have been asked for and are not all here
+    bool changed{}; ///< they may have changed since they were asked for
+    bool joined{};  ///< the player is one of the members and stands first
     int32_t achievements{};
 
-    /// Tells whether the player, whose row is first, leads the house.
+    /// Tells whether the player leads the house.
     [[nodiscard]] bool led() const {
-        return !members.empty() && (members.front().status & member_status::leader) != 0;
+        return joined && (members.front().status & member_status::leader) != 0;
+    }
+
+    /// Returns who holds an office; null for nobody.
+    [[nodiscard]] const HouseMember* officer(uint32_t office) const {
+        const auto found = std::ranges::find_if(members, [&](const HouseMember& member) {
+            return (member.status & office) != 0;
+        });
+        return found != members.end() ? &*found : nullptr;
     }
 };
+
+/// The `user_id` of a question about everyone who waits.
+constexpr uint32_t kEveryone = 0;
 
 /// A question or a sentence, and the action Ok sends.
 struct Notice {
@@ -186,6 +198,26 @@ struct Notice {
     std::optional<MemberAction> action{};
     uint32_t user_id{};
 };
+
+/// What follows when the player's own profile has come.
+enum class Reading : uint8_t {
+    none,
+    open,  ///< the screen that fits it opens
+    check, ///< it does if the player is no longer in the console's house
+    quiet  ///< only what is known of the player changes
+};
+
+/// A house the player has yet to answer.
+struct Invitation {
+    HouseInvitation house{};
+    std::string told{}; ///< the server's sentence; empty when the profile named the house
+    bool shown{};       ///< its dialogue has been open
+};
+
+/// Tells whether a screen is a member's menu.
+bool is_menu(std::string_view screen) {
+    return screen == kMenu2 || screen == kMenu3 || screen == kMenu4;
+}
 
 /// Tells whether a radio button is the one chosen.
 bool is_chosen(Widget& panel, std::string_view name) {
@@ -207,10 +239,20 @@ struct HouseDialogues::State {
     std::optional<kingdoms_ui_screens_by_nni::ContentsKind> contents_wanted{};
 
     /// The player, as their own profile says.
-    bool entering{};
-    bool waits{}; ///< a house has yet to take the player in
+    Reading reading{};
+    bool waits{}; ///< the player has yet to answer a house
     bool may_create{};
     int32_t side{};
+    std::optional<profiles::Standing> standing{};
+    bool standing_changed{};
+
+    std::optional<Invitation> invitation{};
+    bool answering{}; ///< the dialogue for players in no house asks for the answer
+    bool invitation_changed{};
+    std::vector<uint16_t> invitation_samples{};
+    std::array<shown::DialoguePicture, 1> invitation_crest{};
+    /// What the player has asked the server to do about themselves.
+    std::optional<MemberAction> own{};
 
     House house{};
     Page page{};
@@ -257,6 +299,101 @@ struct HouseDialogues::State {
 
     void not_here(const char* what) { tell(std::string(what) + " not in this build."); }
 
+    // ---- The player's own profile ----
+
+    /// Asks for the player's own profile.
+    /// @return false when no service is bound or nobody is logged in
+    bool read_profile(Reading purpose) {
+        if (!service || !player)
+            return false;
+        // One answer serves both, and the screen the player asked for still opens.
+        if (reading != Reading::open)
+            reading = purpose;
+        service->request_profile(
+            service->user,
+            *player,
+            [](void* context, bool, const screens::ProfileFields* reply) {
+                State& owner = *static_cast<State*>(context);
+                const Reading wanted = std::exchange(owner.reading, Reading::none);
+                if (wanted != Reading::none)
+                    owner.take_profile(*reply, wanted);
+            },
+            nullptr,
+            this
+        );
+        return true;
+    }
+
+    /// Takes what the profile says of houses. One that says nothing changes nothing.
+    void take_profile(const screens::ProfileFields& reply, Reading purpose) {
+        const profiles::Standing read = profiles::read_standing(reply);
+        if (!read.house)
+            return;
+        standing = read;
+        standing_changed = true;
+        may_create = read.rank > kCreatorRank;
+        waits = *read.house == kPendingTeam;
+        side = read.side == kHonour ? kHonour : kTerror;
+        if (!waits)
+            invitation.reset();
+        else if (const HouseInvitation named = profile_invitation(reply); named.house_id != 0)
+            hold(named, {});
+        const bool member = *read.house != 0 && !waits;
+        if (purpose == Reading::quiet ||
+            (purpose == Reading::check && (!console_open() || (member && *read.house == house.id))))
+            return;
+        if (member)
+            open_console(*read.house, side);
+        else
+            open = {kNonMember};
+    }
+
+    // ---- An invitation ----
+
+    /// Keeps the house the player is to answer. One they have seen already is not shown again.
+    void hold(const HouseInvitation& named, std::string told) {
+        if (!invitation || invitation->house.house_id != named.house_id || !told.empty())
+            invitation = Invitation{.house = named, .told = std::move(told)};
+        else
+            invitation->house = named;
+        invitation_changed = true;
+    }
+
+    void take_invitation(const HouseInvitation& named, const char* text) {
+        const std::string told = text != nullptr ? text : "";
+        // The server names the one that came first until the player answers it.
+        if (invitation && invitation->house.house_id != named.house_id)
+            tell(invitation_message(named.name, told, false));
+        else
+            hold(named, told);
+    }
+
+    /// Sends the player's answer to the house that invited them.
+    void answer(MemberAction action) {
+        if (invitation)
+            send(action, *player, invitation->house.house_id);
+    }
+
+    /// Goes on after the server's answer to what the player did about themselves.
+    void take_own(MemberAction action, bool done) {
+        if (!done) {
+            tell(
+                action == MemberAction::decline ? decline_failure()
+                                                : member_failure(member_action_type(action))
+            );
+            if (action == MemberAction::leave && console_open())
+                ask_members();
+            else
+                read_profile(Reading::quiet);
+            return;
+        }
+        if (action != MemberAction::leave)
+            invitation.reset();
+        const bool shows =
+            action == MemberAction::accept || (action == MemberAction::leave && console_open());
+        read_profile(shows ? Reading::open : Reading::quiet);
+    }
+
     // ---- The console ----
 
     /// Opens a house's console and asks for everything on it.
@@ -278,6 +415,7 @@ struct HouseDialogues::State {
     void ask_members() {
         house.arriving.clear();
         house.loading = true;
+        house.changed = false;
         service->house_info_req(service->user, "members", house.id);
     }
 
@@ -289,7 +427,13 @@ struct HouseDialogues::State {
                 const bool belongs =
                     office != 0 ? (member.status & office) != 0 : (member.status & officers) == 0;
                 if (belongs && (member.status & needed) == needed)
-                    rows.push_back({member.name, member.user_id, member.rank_icon, office});
+                    rows.push_back(
+                        {member.name,
+                         member.user_id,
+                         member.rank_icon,
+                         office,
+                         (member.status & member_status::pending) != 0}
+                    );
             }
     }
 
@@ -313,9 +457,7 @@ struct HouseDialogues::State {
             add_members(member_status::online);
             break;
         case Page::pending:
-            for (const HouseMember& member : house.members)
-                if ((member.status & member_status::pending) != 0)
-                    rows.push_back({member.name, member.user_id, member.rank_icon});
+            add_members(member_status::pending);
             break;
         }
     }
@@ -377,7 +519,26 @@ struct HouseDialogues::State {
         drop_choice();
     }
 
+    /// Asks the player before they leave their house, and says who leads it then.
+    void ask_leave() {
+        const auto members = std::ranges::count_if(house.members, [](const HouseMember& member) {
+            return (member.status & member_status::pending) == 0;
+        });
+        auto successor = Successor::unchanged;
+        if (members == 1)
+            successor = Successor::nobody;
+        else if (house.led())
+            successor = house.officer(member_status::champion) != nullptr ? Successor::champion
+                                                                          : Successor::first_joined;
+        notices.push_back(
+            {{leave_question(house.name, successor), true}, MemberAction::leave, *player}
+        );
+        drop_choice();
+    }
+
     void send(MemberAction action, uint32_t user_id, uint32_t house_id) {
+        if (user_id == player)
+            own = action;
         service->set_house_member_info(
             service->user, member_action_type(action), user_id, house_id
         );
@@ -391,31 +552,37 @@ struct HouseDialogues::State {
         case Page::overview:
             if (house.led())
                 open_texts(kCreate1, house.id, false);
+            else if (house.joined)
+                ask_leave();
             break;
         case Page::members:
             if (chosen < 0)
                 break;
-            if (const Row& row = rows[static_cast<std::size_t>(chosen)]; house.led())
-                ask(MemberAction::boot, row.user_id, row.text);
-            else
+            if (const Row& row = rows[static_cast<std::size_t>(chosen)]; !house.led())
                 drop_choice();
+            else if (row.user_id == player)
+                ask_leave();
+            else
+                ask(row.pending ? MemberAction::reject : MemberAction::boot, row.user_id, row.text);
             break;
         case Page::online:
             // It pages the whole house, whoever is chosen.
             not_here("Paging a house is");
             break;
         case Page::pending:
-            open.push_back(kEveryone);
+            if (!rows.empty()) {
+                notices.push_back({{reject_all_question(), true}, MemberAction::reject, kEveryone});
+                drop_choice();
+            }
             break;
         }
     }
 
-    /// Accepts or rejects everyone who waits, each with a request of their own.
-    void settle_pending(MemberAction action) {
+    /// Rejects everyone who waits, each with a request of their own.
+    void reject_everyone() {
         for (const HouseMember& member : house.members)
             if ((member.status & member_status::pending) != 0)
-                send(action, member.user_id, house.id);
-        drop_choice();
+                send(MemberAction::reject, member.user_id, house.id);
     }
 
     /// Opens the menu of the member under the pointer.
@@ -425,33 +592,38 @@ struct HouseDialogues::State {
         constexpr MenuLine champion{"Set Champion", MenuChoice::champion};
         constexpr MenuLine boot{"Boot Member", MenuChoice::boot};
         constexpr MenuLine fealty{"Pledge Fealty", MenuChoice::fealty};
-        constexpr MenuLine accept{"Accept User", MenuChoice::accept};
+        constexpr MenuLine leader{"Set Leader", MenuChoice::leader};
         constexpr MenuLine reject{"Reject User", MenuChoice::reject};
+        constexpr MenuLine leave{"Leave House", MenuChoice::leave};
         if (house.loading || page == Page::overview ||
             static_cast<std::size_t>(pressed.row) >= rows.size())
             return;
         const Row& member = rows[static_cast<std::size_t>(pressed.row)];
         const bool led = house.led();
         std::vector<MenuLine> lines;
-        if (page == Page::pending) {
-            if (!led)
-                return;
-            lines = {accept, reject};
-        } else if (page == Page::online)
+        if (page == Page::pending && !led)
+            return;
+        if (led && member.pending)
+            lines = {view, reject};
+        else if (led && member.user_id == player)
+            lines = {view, page_member, leave};
+        else if (page == Page::online)
             lines = {view, page_member, led ? boot : fealty};
         else if (led)
-            lines = {view, member.office == 0 ? champion : page_member, boot};
+            lines = {view, member.office == 0 ? champion : page_member, leader, boot};
         else
             lines = {view, fealty};
         chosen = pressed.row;
         console_changed = true;
-        open.push_back(lines.size() == 2 ? kMenu2 : kMenu3);
+        constexpr std::string_view menus[] = {kMenu2, kMenu3, kMenu4};
+        open.push_back(menus[lines.size() - 2]);
         menu = {std::move(lines), member.user_id, member.text, pressed.x, pressed.y};
     }
 
     void close_menu() {
         close(kMenu2);
         close(kMenu3);
+        close(kMenu4);
     }
 
     void fill_menu(Widget& panel) const {
@@ -487,11 +659,14 @@ struct HouseDialogues::State {
         case MenuChoice::champion:
             ask(MemberAction::champion, menu.user_id, menu.name);
             break;
-        case MenuChoice::accept:
-            ask(MemberAction::accept, menu.user_id, menu.name);
+        case MenuChoice::leader:
+            ask(MemberAction::leader, menu.user_id, menu.name);
             break;
         case MenuChoice::reject:
             ask(MemberAction::reject, menu.user_id, menu.name);
+            break;
+        case MenuChoice::leave:
+            ask_leave();
             break;
         }
     }
@@ -529,7 +704,7 @@ struct HouseDialogues::State {
             {"ActionEditHouseButton", "Change Orders", "Leave House"},
             {"ActionBootButton", "Boot House Member", "Pledge Fealty"},
             {"ActionPageButton", "Page House Members", "Page House Members"},
-            {"ActionPendingButton", "Accept/Reject All", "Accept/Reject Person"},
+            {"ActionPendingButton", "Reject All", "Accept/Reject Person"},
         };
 
         Widget* button = panels::find(panel, "ActionButton");
@@ -585,7 +760,50 @@ struct HouseDialogues::State {
 
     // ---- The dialogues of one choice ----
 
-    void open_non_member(Widget& panel) const {
+    /// Makes the dialogue for a player in no house ask for the answer to an
+    /// invitation. The choice is the later answer, so a key meant for the chat
+    /// answers nothing.
+    void fill_invitation(Widget& panel) {
+        const HouseInvitation& named = invitation->house;
+        invitation->shown = true;
+        invitation_changed = false;
+        Widget* message = panels::find(panel, "Message");
+        if (message == nullptr)
+            return;
+        if (!std::exchange(answering, true)) {
+            message->x += kInvitationColumns;
+            message->width -= kInvitationColumns;
+            constexpr std::pair<std::string_view, const char*> captions[] = {
+                {"Question", "Your answer:"},
+                {"SChatRoom", "Join the House"},
+                {"SNewsNInfo", "Decline"},
+                {"SHelp", "Answer Later"},
+            };
+            for (const auto& [name, caption] : captions)
+                panels::recaption(panel, name, shown_text(caption));
+            panels::choose_radio(panel, "Help");
+        }
+        const bool creates = panels::find(panel, "CreateH") != nullptr && may_create;
+        panels::caption(
+            *message, invitation_message(named.name, invitation->told, creates), kWrapped
+        );
+        if (crests == nullptr)
+            return;
+        auto painted = kingdoms_crusades::paint_crest(
+            *crests, kingdoms_crusades::crest_from_number(named.crest)
+        );
+        invitation_samples = std::move(painted.pixels);
+        invitation_crest.front() = {
+            "Message",
+            painted.width,
+            painted.height,
+            invitation_samples,
+            -kInvitationColumns,
+            kInvitationRow
+        };
+    }
+
+    void open_non_member(Widget& panel) {
         if (Widget* message = panels::find(panel, "Message"))
             panels::caption(*message, membership_message(waits, may_create), kWrapped);
         if (!may_create) {
@@ -596,6 +814,17 @@ struct HouseDialogues::State {
         if (waits)
             first = may_create ? "ChatRoom" : "NewsNInfo";
         panels::choose_radio(panel, first);
+        answering = false;
+        if (invitation)
+            fill_invitation(panel);
+    }
+
+    /// Shows an invitation that came while the dialogue was open.
+    bool refresh_non_member(Widget& panel) {
+        if (!invitation || !invitation_changed)
+            return false;
+        fill_invitation(panel);
+        return true;
     }
 
     void press_non_member(Widget& panel, std::string_view name) {
@@ -607,7 +836,12 @@ struct HouseDialogues::State {
         // The chat rooms are the War Room this dialogue lies over.
         if (is_chosen(panel, "CreateH"))
             open_crest();
-        else if (is_chosen(panel, "NewsNInfo"))
+        else if (answering) {
+            if (is_chosen(panel, "ChatRoom"))
+                answer(MemberAction::accept);
+            else if (is_chosen(panel, "NewsNInfo"))
+                answer(MemberAction::decline);
+        } else if (is_chosen(panel, "NewsNInfo"))
             contents_wanted = kingdoms_ui_screens_by_nni::ContentsKind::news;
         else if (is_chosen(panel, "Help"))
             contents_wanted = kingdoms_ui_screens_by_nni::ContentsKind::help;
@@ -857,16 +1091,6 @@ struct HouseDialogues::State {
         service->house_info_req(service->user, "overview", house.id);
     }
 
-    // ---- Everyone who waits ----
-
-    void press_everyone(Widget& panel, std::string_view name) {
-        if (name != "Ok" && name != "Cancel")
-            return;
-        close(kEveryone);
-        if (name == "Ok")
-            settle_pending(is_chosen(panel, "Honor") ? MemberAction::accept : MemberAction::reject);
-    }
-
     // ---- What the server answers ----
 
     void take(const HouseReply& reply) {
@@ -877,6 +1101,8 @@ struct HouseDialogues::State {
             take_found(reply);
         else if (command == "house_info_set_conf")
             take_texts_set(reply);
+        else if (command == "house_member_info_set_conf")
+            take_member_set(reply);
         else if (console_open())
             take_house(command, reply);
     }
@@ -889,6 +1115,12 @@ struct HouseDialogues::State {
         if (const uint32_t house_id = reply_id(reply, "house_id"); house_id != 0) {
             open.clear();
             open_texts(kCreate1, house_id, true);
+            // The invitations the player had have ended.
+            invitation.reset();
+            if (standing) {
+                standing->house = house_id;
+                standing_changed = true;
+            }
         } else
             tell(creation_failure(reply_number(reply, "result")));
     }
@@ -915,14 +1147,25 @@ struct HouseDialogues::State {
             );
     }
 
+    /// Takes the answer to a change of who is in a house. One about the
+    /// player is told apart from a leader's by the word it was asked with; a
+    /// refusal without a word answers what the player did last.
+    void take_member_set(const HouseReply& reply) {
+        const bool done = reply_number(reply, "result") != 0;
+        const char* type = reply_text(reply, "type");
+        if (own && (type == nullptr || std::string_view(type) == answered_type(*own))) {
+            take_own(*std::exchange(own, std::nullopt), done);
+            return;
+        }
+        if (!done)
+            tell(member_failure(type));
+        else if (console_open())
+            ask_members();
+    }
+
     /// Takes an answer about the console's house.
     void take_house(std::string_view command, const HouseReply& reply) {
-        if (command == "house_member_info_set_conf") {
-            if (reply_number(reply, "result") == 0)
-                tell(member_failure(reply_text(reply, "type")));
-            else
-                ask_members();
-        } else if (command == "house_core") {
+        if (command == "house_core") {
             if (const char* name = reply_text(reply, "name"))
                 house.name = name;
             house.fealty = reply_id(reply, "fealty_uid");
@@ -959,22 +1202,34 @@ struct HouseDialogues::State {
     void show_house_again() { page_changed = page_changed || !shows_member; }
 
     void take_members() {
+        const HouseMember* leader = house.officer(member_status::leader);
+        const uint32_t led_before = leader != nullptr ? leader->user_id : 0;
         house.members = std::exchange(house.arriving, {});
         house.loading = false;
         // The player's own row stands first.
-        const auto own = std::ranges::find(house.members, *player, &HouseMember::user_id);
-        if (own != house.members.end())
-            std::rotate(house.members.begin(), own, own + 1);
-        for (const HouseMember& member : house.members) {
-            if ((member.status & member_status::leader) != 0)
-                house.fields["house_leader"] = member.name;
-            if ((member.status & member_status::champion) != 0)
-                house.fields["house_champion_s"] =
-                    member.name + " has been awarded the honor of House Champion.";
-        }
+        const auto own_row = std::ranges::find(house.members, *player, &HouseMember::user_id);
+        house.joined =
+            own_row != house.members.end() && (own_row->status & member_status::pending) == 0;
+        if (own_row != house.members.end())
+            std::rotate(house.members.begin(), own_row, own_row + 1);
+        house.fields.erase("house_leader");
+        house.fields.erase("house_champion_s");
+        leader = house.officer(member_status::leader);
+        if (leader != nullptr)
+            house.fields["house_leader"] = leader->name;
+        if (const HouseMember* champion = house.officer(member_status::champion))
+            house.fields["house_champion_s"] =
+                champion->name + " has been awarded the honor of House Champion.";
         // The menu named a member of the list before.
         close_menu();
         show_page(page);
+        // The members follow whoever leads them.
+        if (led_before != 0 && leader != nullptr && leader->user_id != led_before)
+            service->house_info_req(service->user, "core_info", house.id);
+        if (house.changed)
+            ask_members();
+        else if (!house.joined)
+            read_profile(Reading::check);
     }
 };
 
@@ -997,7 +1252,11 @@ void HouseDialogues::bind(const BoneyardsService* service) {
     s.notices.clear();
     s.answered = {};
     s.house = {};
-    s.entering = s.leaving = s.map_wanted = false;
+    s.leaving = s.map_wanted = s.standing_changed = false;
+    s.reading = Reading::none;
+    s.standing.reset();
+    s.invitation.reset();
+    s.own.reset();
     s.contents_wanted.reset();
     s.viewing = 0;
     s.player.reset();
@@ -1011,32 +1270,31 @@ void HouseDialogues::set_player(uint32_t user_id) {
 }
 
 bool HouseDialogues::enter() {
+    return state_->read_profile(Reading::open);
+}
+
+void HouseDialogues::invited(const HouseInvitation& invitation, const char* text) {
+    state_->take_invitation(invitation, text);
+}
+
+void HouseDialogues::show_invitation() {
     State& s = *state_;
-    if (!s.service || !s.player)
-        return false;
-    s.entering = true;
-    s.service->request_profile(
-        s.service->user,
-        *s.player,
-        [](void* context, bool, const screens::ProfileFields* reply) {
-            State& owner = *static_cast<State*>(context);
-            if (!std::exchange(owner.entering, false))
-                return;
-            const profiles::Standing standing = profiles::read_standing(*reply);
-            if (!standing.house)
-                return;
-            owner.may_create = standing.rank > kCreatorRank;
-            owner.waits = *standing.house == kPendingTeam;
-            owner.side = standing.side == kHonour ? kHonour : kTerror;
-            if (*standing.house != 0 && !owner.waits)
-                owner.open_console(*standing.house, owner.side);
-            else
-                owner.open = {kNonMember};
-        },
-        nullptr,
-        &s
-    );
-    return true;
+    if (s.invitation && !s.invitation->shown && s.open.empty())
+        s.open = {kNonMember};
+}
+
+void HouseDialogues::members_may_differ() {
+    State& s = *state_;
+    if (!s.console_open())
+        return;
+    if (s.house.loading)
+        s.house.changed = true;
+    else
+        s.ask_members();
+}
+
+std::optional<profiles::Standing> HouseDialogues::takes_standing() {
+    return std::exchange(state_->standing_changed, false) ? state_->standing : std::nullopt;
 }
 
 void HouseDialogues::take(const HouseReply& reply) {
@@ -1088,13 +1346,11 @@ void HouseDialogues::opened(Widget& panel, const oa::AssetStore& files) {
         s.refresh_page(files);
     } else if (screen == kNonMember)
         s.open_non_member(panel);
-    else if (screen == kEveryone)
-        panels::choose_radio(panel, "Honor");
     else if (screen == kCrest)
         s.fill_new_crest(panel);
     else if (screen == kCreate1 || screen == kCreate2)
         s.fill_texts(panel);
-    else if (screen == kMenu2 || screen == kMenu3)
+    else if (is_menu(screen))
         s.fill_menu(panel);
 }
 
@@ -1102,6 +1358,8 @@ bool HouseDialogues::refresh(Widget& panel, const oa::AssetStore& files) {
     State& s = *state_;
     if (screen() == kCrest)
         return s.refresh_crest(panel);
+    if (screen() == kNonMember)
+        return s.refresh_non_member(panel);
     if (!s.console_in_front())
         return false;
     const bool console = s.refresh_console(panel);
@@ -1119,13 +1377,11 @@ void HouseDialogues::press(Widget& panel, std::string_view control) {
         s.press_console(control);
     else if (screen == kNonMember)
         s.press_non_member(panel, control);
-    else if (screen == kEveryone)
-        s.press_everyone(panel, control);
     else if (screen == kCrest)
         s.press_crest(panel, control);
     else if (screen == kCreate1 || screen == kCreate2)
         s.press_texts(panel, screen, control);
-    else if (screen == kMenu2 || screen == kMenu3)
+    else if (is_menu(screen))
         s.press_menu(control);
 }
 
@@ -1146,7 +1402,11 @@ shown::DialogueNotice HouseDialogues::take_notice() {
 void HouseDialogues::agree() {
     State& s = *state_;
     const Notice answered = std::exchange(s.answered, {});
-    if (s.service && answered.action)
+    if (!s.service || !answered.action)
+        return;
+    if (answered.user_id == kEveryone)
+        s.reject_everyone();
+    else
         s.send(*answered.action, answered.user_id, s.house.id);
 }
 
@@ -1162,6 +1422,8 @@ bool HouseDialogues::masked(std::string_view) const {
 std::span<const shown::DialoguePicture> HouseDialogues::pictures() const {
     if (state_->is_open(kCrest))
         return state_->shields;
+    if (state_->is_open(kNonMember) && state_->answering && state_->crests != nullptr)
+        return state_->invitation_crest;
     if (!state_->console_open())
         return {};
     return state_->html.pictures();
@@ -1211,7 +1473,7 @@ void HouseDialogues::pressed_away(Widget& panel, int32_t x, int32_t y, bool seco
 
 void HouseDialogues::pointed(Widget& panel, std::string_view control) {
     const std::string_view screen = this->screen();
-    if (screen == kMenu2 || screen == kMenu3)
+    if (is_menu(screen))
         panels::point_at_line(panel, control);
 }
 

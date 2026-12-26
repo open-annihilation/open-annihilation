@@ -3,6 +3,8 @@
 
 #include "houses.hpp"
 
+#include "oa/boneyards/shown_text.hpp"
+
 #include <cstdlib>
 #include <cstring>
 #include <sstream>
@@ -13,19 +15,31 @@ namespace {
 /// The rank pictures of a reply's sixteen rows.
 constexpr const char* kRankIcons = "1 3 5 3 5 2 6 3 2 5 3 2 5 3 3 4";
 
+/// Returns a sentence with a name in its place.
+std::string with_name(std::string text, std::string_view place, std::string_view name) {
+    if (const auto at = text.find(place); at != std::string::npos)
+        text.replace(at, place.size(), name);
+    return text;
+}
+
 } // namespace
 
 const char* member_action_type(MemberAction action) noexcept {
     switch (action) {
     case MemberAction::boot:
     case MemberAction::reject:
+    case MemberAction::decline:
         return "Boot";
     case MemberAction::champion:
         return "SetChampion";
+    case MemberAction::leader:
+        return "SetLeader";
     case MemberAction::accept:
         return "Accept";
     case MemberAction::invite:
         return "Nominate";
+    case MemberAction::leave:
+        return "Leave";
     }
     return "";
 }
@@ -36,24 +50,86 @@ std::string member_question(MemberAction action, const std::string& name) {
         return "Boot User: " + name + "?";
     case MemberAction::champion:
         return "Make " + name + " the house champion?";
-    case MemberAction::accept:
-        return "Accept " + name + " into your house?";
+    case MemberAction::leader:
+        return with_name(
+            shown_text("Make {player} the leader of your house? You stay in it as a member."),
+            "{player}",
+            name
+        );
     case MemberAction::reject:
         return "Reject " + name + " from your house?";
     case MemberAction::invite:
         return "Invite " + name + " into your House?\n\nYou will be notified when " + name +
                " accepts/rejects your invitation.";
+    case MemberAction::accept:
+    case MemberAction::decline:
+    case MemberAction::leave:
+        break;
     }
     return {};
 }
 
-const char* member_failure(const char* type) noexcept {
+std::string_view answered_type(MemberAction action) noexcept {
+    const bool rejects = action == MemberAction::reject || action == MemberAction::decline;
+    return rejects ? "Reject" : member_action_type(action);
+}
+
+std::string reject_all_question() {
+    return shown_text("Reject everyone who waits for your house?");
+}
+
+HouseInvitation profile_invitation(const screens::ProfileFields& profile) {
+    HouseInvitation invitation;
+    if (!profile.get_uint(profile.user, "HOUSE_INVITE_ID", &invitation.house_id))
+        return {};
+    profile.get_uint(profile.user, "HOUSE_INVITE_CREST", &invitation.crest);
+    profile.get_string(profile.user, "HOUSE_INVITE_NAME", invitation.name, sizeof invitation.name);
+    return invitation;
+}
+
+std::string leave_question(std::string_view house, Successor successor) {
+    std::string question = with_name(shown_text("Leave the house {house}?"), "{house}", house);
+    const auto add = [&](const char* sentence) {
+        question += "\n\n";
+        question += sentence;
+    };
+    switch (successor) {
+    case Successor::unchanged:
+        break;
+    case Successor::champion:
+        add(shown_text("Its champion becomes its leader."));
+        break;
+    case Successor::first_joined:
+        add(shown_text("The member who joined first becomes its leader."));
+        break;
+    case Successor::nobody:
+        add(shown_text("You are its only member, so the house is disbanded."));
+        break;
+    }
+    return question;
+}
+
+std::string invitation_message(std::string_view house, const std::string& told, bool may_create) {
+    std::string message = told;
+    if (message.empty())
+        message = with_name(
+            shown_text("You have been invited to join the house {house}."), "{house}", house
+        );
+    if (may_create) {
+        message += ' ';
+        message += shown_text("Creating a house of your own ends the invitation.");
+    }
+    return message;
+}
+
+const char* member_failure(const char* type) {
     constexpr struct {
         const char* type;
         const char* text;
     } failures[] = {
-        {"Accept",
-         "Unable to accept this user into your house at this time. Please try again later."},
+        {"Accept", "Unable to join this house at this time. The invitation may have ended."},
+        {"Leave", "Unable to leave the house at this time. Please try again later."},
+        {"SetLeader", "Unable to set house leader at this time. Please try again later."},
         {"Reject",
          "Unable to reject this user from your house at this time. Please try again later."},
         {"SetFealty", "Unable to pledge fealty at this time. Please try again later."},
@@ -65,8 +141,12 @@ const char* member_failure(const char* type) noexcept {
 
     for (const auto& failure : failures)
         if (type != nullptr && std::strcmp(type, failure.type) == 0)
-            return failure.text;
+            return shown_text(failure.text);
     return "Unable to set House Member data. Please try again later.";
+}
+
+const char* decline_failure() {
+    return shown_text("Unable to decline this invitation at this time. It may have ended.");
 }
 
 const char* creation_failure(int32_t result) noexcept {

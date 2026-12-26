@@ -217,6 +217,8 @@ bool WarRoomSession::open(std::string* error) {
     disconnect_pending_ = false;
     battle_lines_ = 0;
     house_members_ = 0;
+    house_leader_.clear();
+    at_console_ = false;
     replay_requests_ = 0;
 
     rover_session_configure(
@@ -751,12 +753,21 @@ void WarRoomSession::pump_houses() {
         profiles_.take(reply);
         houses_.take(reply);
     }
+    if (const auto standing = houses_.takes_standing())
+        console_.set_standing(*standing);
+    // An invitation waits until the player is at a console, and the console has
+    // been shown: what was open before it would stay on the screen else.
+    const std::string_view front = dialogue().screen();
+    const bool at_console = !in_battle_ && (front == "bywarconsole" || front == "bymetawarconsole");
+    if (std::exchange(at_console_, at_console) && at_console)
+        houses_.show_invitation();
     const std::size_t members = houses_.member_count();
-    if (members != 0 && members != house_members_)
-        std::cout << "War Room: house members " << members << " (leader " << houses_.leader_name()
-                  << ").\n"
+    const std::string leader = houses_.leader_name();
+    if (members != 0 && (members != house_members_ || leader != house_leader_))
+        std::cout << "War Room: house members " << members << " (leader " << leader << ").\n"
                   << std::flush;
     house_members_ = members;
+    house_leader_ = leader;
     for (ReplaySent sent{}; rover_replay_sent(replay_requests_, &sent); ++replay_requests_)
         if (std::ranges::any_of(kPrintedRequests, [&](std::string_view command) {
                 return std::string_view(sent.text).find(command) != std::string_view::npos;
@@ -905,6 +916,12 @@ bool WarRoomSession::pump_contents() {
 }
 
 void WarRoomSession::on_alert(const AlertReport& alert) {
+    if (alert.invitation != nullptr) {
+        houses_.invited(*alert.invitation, alert.text);
+        return;
+    }
+    if (alert.kind == static_cast<int32_t>(AlertKind::message_box))
+        houses_.members_may_differ();
     if (!contents_.is_open())
         console_.alert(alert);
     else if (alert.kind == static_cast<int32_t>(AlertKind::message_box) && alert.text != nullptr)
@@ -1153,6 +1170,8 @@ void WarRoomSession::on_session_changed(const SessionRecord* record) {
                   << record->user_id << ").\n"
                   << std::flush;
         console_.open(service_, *record, profiles_, battles_, gatherings_, houses_);
+        if (record->invitation.house_id != 0)
+            houses_.invited(record->invitation, nullptr);
         tell_of_crusades();
     } else if (record->level == SessionLevel::disconnected && !disconnected_reported_) {
         disconnected_reported_ = true;

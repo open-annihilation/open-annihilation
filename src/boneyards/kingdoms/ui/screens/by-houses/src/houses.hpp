@@ -4,27 +4,76 @@
 // What the house screens say and how they read the server's answers.
 #pragma once
 
+#include "oa/boneyards/screens/profile.hpp"
 #include "oa/boneyards/service.hpp"
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace oa::boneyards::kingdoms_ui_screens_by_houses {
 
-/// What a house's leader can do with one member, and the invitation any member
-/// can send a player in no house.
-enum class MemberAction : uint8_t { boot, champion, accept, reject, invite };
+/// What a house's leader can do with one member, the invitation any member can
+/// send a player in no house, and what players do about themselves: accept or
+/// decline an invitation, or leave their house.
+enum class MemberAction : uint8_t {
+    boot,
+    champion,
+    leader,
+    reject,
+    invite,
+    accept,
+    decline,
+    leave
+};
 
-/// Returns the request's word for an action. Rejecting a player boots them.
+/// Returns the request's word for an action. Rejecting a player boots them, and
+/// so does a player who declines.
 [[nodiscard]] const char* member_action_type(MemberAction action) noexcept;
 
-/// Returns the question asked before an action is sent.
+/// Returns the word the server answers an action with: a boot of someone who is
+/// not a member yet is a rejection.
+[[nodiscard]] std::string_view answered_type(MemberAction action) noexcept;
+
+/// Returns the question asked before a leader's action or an invitation is sent.
+/// @param name the member or the player it is about
+/// @return the question; empty for an action players take about themselves
 [[nodiscard]] std::string member_question(MemberAction action, const std::string& name);
+
+/// Who leads a house once the player has left it.
+enum class Successor : uint8_t {
+    unchanged, ///< the player does not lead it
+    champion,
+    first_joined,
+    nobody ///< the player is its only member
+};
+
+/// Returns the question asked before a player leaves their house.
+[[nodiscard]] std::string leave_question(std::string_view house, Successor successor);
+
+/// Returns the question asked before a leader rejects everyone who waits.
+[[nodiscard]] std::string reject_all_question();
+
+/// Reads the house that invites the player from their own profile.
+/// @param profile the answer's fields
+/// @return the house; its id is 0 when the profile names none
+[[nodiscard]] HouseInvitation profile_invitation(const screens::ProfileFields& profile);
+
+/// Returns what a player whom a house has invited reads.
+/// @param house the house's name
+/// @param told the server's own sentence about it; empty for the game's
+/// @param may_create the player's rank is high enough to create a house
+[[nodiscard]] std::string
+invitation_message(std::string_view house, const std::string& told, bool may_create);
 
 /// Returns what the player reads when the server did not carry out a request.
 /// @param type the request's word, as the answer names it; may be null
-[[nodiscard]] const char* member_failure(const char* type) noexcept;
+[[nodiscard]] const char* member_failure(const char* type);
+
+/// Returns what the player reads when the server did not take a refusal of an
+/// invitation, whose answer names it as a leader's.
+[[nodiscard]] const char* decline_failure();
 
 /// Returns what the player reads when the server did not create their house.
 /// @param result the answer's reason: -1 for the crest, -2 for the name, -3 for both

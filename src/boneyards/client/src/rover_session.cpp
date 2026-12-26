@@ -174,6 +174,18 @@ constexpr int kBattleDisconnectRepeats = 3;
 constexpr const char* kAlertUserIdKey = "user_id";
 constexpr const char* kNotificationTypeKey = "notification_type";
 
+/// The fields that name an invitation's house.
+struct InvitationKeys {
+    const char* house_id{};
+    const char* name{};
+    const char* crest{};
+};
+
+constexpr InvitationKeys kDossierInvitationKeys{
+    "HOUSE_INVITE_ID", "HOUSE_INVITE_NAME", "HOUSE_INVITE_CREST"
+};
+constexpr InvitationKeys kAlertInvitationKeys{"house_id", "house_name", "crest"};
+
 // A guest (no password) is known locally by the name with this prefix.
 constexpr const char* kGuestNamePrefix = "?_";
 
@@ -254,6 +266,24 @@ void read_side_field(RoverPropertyBag* properties, const char* key, char* slot, 
     *slot = letter != '\0' ? letter : when_absent;
 }
 
+/// Reads the house that invites the player.
+///
+/// @param properties bag of the dossier or the alert
+/// @param keys the bag's names for the house's fields
+/// @return the house; its id is 0 when the bag names none
+HouseInvitation read_invitation(RoverPropertyBag* properties, const InvitationKeys& keys) {
+    HouseInvitation invitation;
+    if (!rover_call_get_field_uint(properties, keys.house_id, &invitation.house_id) ||
+        invitation.house_id == 0)
+        return {};
+    (void)rover_call_get_field_uint(properties, keys.crest, &invitation.crest);
+    RoverString name{};
+    if (rover_call_get_field_string(properties, keys.name, &name))
+        copy_bounded(invitation.name, sizeof invitation.name, rover_string_text(&name));
+    rover_string_release(&name, true);
+    return invitation;
+}
+
 /// Takes the dossier fields the game keeps.
 ///
 /// Records whether USER_STATUS is Admin or Beta Tester, the login name
@@ -281,6 +311,7 @@ void read_dossier(RoverSession* s, RoverPropertyBag* properties) {
     if (!rover_call_get_field_int(properties, kAllegianceLockedKey, &locked))
         locked = 0;
     s->record.allegiance_locked = locked != 0 ? 1 : 0;
+    s->record.invitation = read_invitation(properties, kDossierInvitationKeys);
     rover_string_release(&login_name, true);
 }
 
@@ -399,7 +430,7 @@ void ROVER_CALL on_dossier(bool ok, RoverPropertyBag* properties) {
 /// kind reads.
 ///
 /// A page reads its user_id (0 when the bag has none), a notification its
-/// notification_type.
+/// notification_type, and an invitation into a house that house too.
 ///
 /// @param kind AlertKind value
 /// @param text alert text
@@ -409,6 +440,7 @@ void ROVER_CALL on_system_alert(int32_t kind, const char* text, void* fields) {
     auto* bag = static_cast<RoverPropertyBag*>(fields);
     AlertReport alert{kind, text, 0, ""};
     RoverString notification_type{};
+    HouseInvitation invitation;
     if (kind == static_cast<int32_t>(AlertKind::page)) {
         (void)rover_call_get_field_uint(bag, kAlertUserIdKey, &alert.sender_id);
     } else if (
@@ -416,6 +448,10 @@ void ROVER_CALL on_system_alert(int32_t kind, const char* text, void* fields) {
         rover_call_get_field_string(bag, kNotificationTypeKey, &notification_type)
     ) {
         alert.notification_type = rover_string_text(&notification_type);
+        if (std::strcmp(alert.notification_type, kHouseInvitationNotification) == 0) {
+            invitation = read_invitation(bag, kAlertInvitationKeys);
+            alert.invitation = invitation.house_id != 0 ? &invitation : nullptr;
+        }
     }
     if (s->events.system_alert != nullptr)
         s->events.system_alert(s->events.user, &alert);

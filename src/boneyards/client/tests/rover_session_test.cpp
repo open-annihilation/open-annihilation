@@ -35,6 +35,7 @@
 #include <iterator>
 #include <map>
 #include <sstream>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -414,6 +415,7 @@ struct Reports {
     std::vector<std::string> room_events; // each chat room event, fields in order
     uint32_t alert_sender = 0;
     std::string alert_type;
+    std::optional<HouseInvitation> alert_invitation;
     bool in_battle = false;
 };
 
@@ -440,6 +442,9 @@ void record_alert(void*, const AlertReport* alert) {
     g_reports.alert_text = alert->text;
     g_reports.alert_sender = alert->sender_id;
     g_reports.alert_type = alert->notification_type;
+    g_reports.alert_invitation.reset();
+    if (alert->invitation != nullptr)
+        g_reports.alert_invitation = *alert->invitation;
 }
 
 bool report_battle(void*) {
@@ -1745,6 +1750,61 @@ void test_profile_requests() {
     rover_module_unload();
 }
 
+/// Raises a notification with the fields of an invitation into a house.
+void notify_of_house(const char* type, uint32_t house_id) {
+    RoverPropertyBag* bag = rover_call_create_property_bag();
+    put_text(bag, "notification_type", type);
+    if (house_id != 0)
+        put_uint(bag, "house_id", house_id);
+    put_text(bag, "house_name", "Order of Lions");
+    put_uint(bag, "crest", 0xd00d48);
+    g_fake.alert(3, "knight_ann has invited you.", bag);
+    rover_call_destroy_property_bag(bag);
+}
+
+// The house that invites the player: a notification hands it on, and the
+// player's own profile names it until a later one does not.
+void test_house_invitation() {
+    reset_all();
+    const RoverInterface* real = nullptr;
+    rover_get_interface(&real);
+    g_table.get_field_int = real->get_field_int;
+    g_table.get_field_string = real->get_field_string;
+    CHECK(g_service.activate(g_service.user) == ActivationResult::ok);
+    login("kestrel", "secret");
+    pump(confirm_contact);
+    const auto is_lions = [](const HouseInvitation& house) {
+        return house.house_id == 7 && house.crest == 0xd00d48 &&
+               std::strcmp(house.name, "Order of Lions") == 0;
+    };
+    pump([] { notify_of_house("HOUSE_INVITATION", 7); });
+    CHECK(g_reports.alert_kind == 3 && g_reports.alert_text == "knight_ann has invited you.");
+    CHECK(g_reports.alert_type == "HOUSE_INVITATION");
+    CHECK(g_reports.alert_invitation && is_lions(*g_reports.alert_invitation));
+    // Without a house, or as another notification, it is no invitation.
+    pump([] { notify_of_house("HOUSE_INVITATION", 0); });
+    CHECK(g_reports.alert_type == "HOUSE_INVITATION" && !g_reports.alert_invitation);
+    pump([] { notify_of_house("PROMOTION", 7); });
+    CHECK(g_reports.alert_type == "PROMOTION" && !g_reports.alert_invitation);
+
+    const RoverProfileFn dossier = g_fake.profile;
+    RoverPropertyBag* invited = profile_bag(42, "Kestrel", 18);
+    put_uint(invited, "HOUSE_INVITE_ID", 7);
+    put_text(invited, "HOUSE_INVITE_NAME", "Order of Lions");
+    put_uint(invited, "HOUSE_INVITE_CREST", 0xd00d48);
+    dossier(true, invited);
+    rover_call_destroy_property_bag(invited);
+    CHECK(level() == SessionLevel::dossier_loaded);
+    CHECK(is_lions(rover_session()->record.invitation));
+    ProfileTaker pane;
+    g_service.request_profile(g_service.user, 42, take_profile, take_ladder, &pane);
+    RoverPropertyBag* plain = profile_bag(42, "Kestrel", 18);
+    g_fake.profile(true, plain);
+    rover_call_destroy_property_bag(plain);
+    CHECK(rover_session()->record.invitation.house_id == 0);
+    rover_module_unload();
+}
+
 // The chat room entries call slots 9 to 13, 41, 42, 68 and 69 with Rover's argument
 // order (room before area) and hand it the same four room callbacks for an
 // entry and a switch; the callbacks raise the room events with the fields
@@ -2562,6 +2622,7 @@ int main() {
     test_locate_user();
     test_locate_crusades();
     test_profile_requests();
+    test_house_invitation();
     test_chat_room_entries();
     test_content_fetches();
     test_house_replies();

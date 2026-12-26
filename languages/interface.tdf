@@ -189,6 +189,14 @@
 	it=Alt;
 	}
 
+[Answer Later]
+	{
+	de=Später;
+	fr=Plus tard;
+	es=Más tarde;
+	it=Più tardi;
+	}
+
 [Anti-aliasing]
 	{
 	de=Kantenglättung;
@@ -245,12 +253,60 @@
 	it=Chiuse;
 	}
 
+[Creating a house of your own ends the invitation.]
+	{
+	de=Wenn du ein eigenes Haus gründest, endet die Einladung.;
+	fr=Si tu crées ta propre maison, l'invitation prend fin.;
+	es=Si creas tu propia casa, la invitación termina.;
+	it=Se crei una casa tua, l'invito termina.;
+	}
+
+[Decline]
+	{
+	de=Ablehnen;
+	fr=Refuser;
+	es=Rechazar;
+	it=Rifiuta;
+	}
+
 [Delete {file}? This system has no trash.]
 	{
 	de={file} löschen? Dieses System hat keinen Papierkorb.;
 	fr=Supprimer {file} ? Ce système n'a pas de corbeille.;
 	es=¿Borrar {file}? Este sistema no tiene papelera.;
 	it=Eliminare {file}? Questo sistema non ha un cestino.;
+	}
+
+[Its champion becomes its leader.]
+	{
+	de=Sein Champion führt es dann an.;
+	fr=Son champion en devient le chef.;
+	es=Su campeón pasa a ser su líder.;
+	it=Il suo campione ne diventa il capo.;
+	}
+
+[Join the House]
+	{
+	de=Beitreten;
+	fr=Rejoindre;
+	es=Unirse;
+	it=Entra;
+	}
+
+[Leave the house {house}?]
+	{
+	de=Das Haus {house} verlassen?;
+	fr=Quitter la maison {house} ?;
+	es=¿Abandonar la casa {house}?;
+	it=Lasciare la casa {house}?;
+	}
+
+[Make {player} the leader of your house? You stay in it as a member.]
+	{
+	de={player} die Führung deines Hauses übergeben? Du bleibst Mitglied.;
+	fr=Faire de {player} le chef de ta maison ? Tu en restes membre.;
+	es=¿Hacer a {player} líder de tu casa? Seguirás siendo miembro.;
+	it=Fare di {player} il capo della tua casa? Ne resti membro.;
 	}
 
 [Move to Trash]
@@ -517,6 +573,14 @@
 	it=Rosso;
 	}
 
+[Reject everyone who waits for your house?]
+	{
+	de=Alle abweisen, die auf dein Haus warten?;
+	fr=Rejeter tous ceux qui attendent d'entrer dans ta maison ?;
+	es=¿Rechazar a todos los que esperan entrar en tu casa?;
+	it=Respingere tutti quelli che aspettano di entrare nella tua casa?;
+	}
+
 [Remove…]
 	{
 	de=Entfernen…;
@@ -653,12 +717,52 @@
 	it=Righe di testo;
 	}
 
+[The member who joined first becomes its leader.]
+	{
+	de=Das Mitglied, das zuerst beigetreten ist, führt es dann an.;
+	fr=Le membre le plus ancien en devient le chef.;
+	es=El miembro más antiguo pasa a ser su líder.;
+	it=Il membro entrato per primo ne diventa il capo.;
+	}
+
 [Track type]
 	{
 	de=Titelart;
 	fr=Type de piste;
 	es=Tipo de pista;
 	it=Tipo di brano;
+	}
+
+[Unable to decline this invitation at this time. It may have ended.]
+	{
+	de=Diese Einladung kann im Moment nicht abgelehnt werden. Vielleicht gilt sie nicht mehr.;
+	fr=Impossible de refuser cette invitation pour le moment. Elle a peut-être pris fin.;
+	es=No se puede rechazar esta invitación en este momento. Puede que haya terminado.;
+	it=Impossibile rifiutare questo invito al momento. Potrebbe essere terminato.;
+	}
+
+[Unable to join this house at this time. The invitation may have ended.]
+	{
+	de=Du kannst diesem Haus im Moment nicht beitreten. Vielleicht gilt die Einladung nicht mehr.;
+	fr=Impossible de rejoindre cette maison pour le moment. L'invitation a peut-être pris fin.;
+	es=No se puede entrar en esta casa en este momento. Puede que la invitación haya terminado.;
+	it=Impossibile entrare in questa casa al momento. L'invito potrebbe essere terminato.;
+	}
+
+[Unable to leave the house at this time. Please try again later.]
+	{
+	de=Du kannst das Haus im Moment nicht verlassen. Versuche es später noch einmal.;
+	fr=Impossible de quitter la maison pour le moment. Réessaie plus tard.;
+	es=No se puede abandonar la casa en este momento. Inténtalo más tarde.;
+	it=Impossibile lasciare la casa al momento. Riprova più tardi.;
+	}
+
+[Unable to set house leader at this time. Please try again later.]
+	{
+	de=Die Führung des Hauses kann im Moment nicht übergeben werden. Versuche es später noch einmal.;
+	fr=Impossible de changer le chef de la maison pour le moment. Réessaie plus tard.;
+	es=No se puede cambiar el líder de la casa en este momento. Inténtalo más tarde.;
+	it=Impossibile cambiare il capo della casa al momento. Riprova più tardi.;
 	}
 
 [Unit sounds]
@@ -2523,6 +2627,30 @@
 	fr=Des archives sont en vrac dans le dossier d'Open Annihilation. Les rassembler dans Total Annihilation ?;
 	es=Hay archivos sueltos en la carpeta de Open Annihilation. ¿Reunirlos en Total Annihilation?;
 	it=Gli archivi sono sparsi nella cartella di Open Annihilation. Riunirli in Total Annihilation?;
+	}
+
+[You are its only member, so the house is disbanded.]
+	{
+	de=Du bist sein einziges Mitglied, also wird das Haus aufgelöst.;
+	fr=Tu en es le seul membre : la maison sera dissoute.;
+	es=Eres su único miembro, así que la casa se disuelve.;
+	it=Sei il suo unico membro, quindi la casa viene sciolta.;
+	}
+
+[You have been invited to join the house {house}.]
+	{
+	de=Du wurdest in das Haus {house} eingeladen.;
+	fr=Tu as été invité à rejoindre la maison {house}.;
+	es=Te han invitado a unirte a la casa {house}.;
+	it=Sei stato invitato a entrare nella casa {house}.;
+	}
+
+[Your answer:]
+	{
+	de=Deine Antwort:;
+	fr=Ta réponse :;
+	es=Tu respuesta:;
+	it=La tua risposta:;
 	}
 
 [Zooms out to 1/6 of normal size with a 3D renderer, or to 1/2 without one.]

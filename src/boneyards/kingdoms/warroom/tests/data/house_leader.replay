@@ -44,8 +44,8 @@ answer set_house_member_info {[Rover<S:command=house_member_info_set_conf><U:res
 answer house_info_req {[Rover<S:command=house_members><I:last=1><S:status=B I H P P><S:user_ids=16 1 2c 37 42><S:user_names=Bob oa_check Dave Eve Finn>]}
 # Dave is not made the champion.
 answer set_house_member_info {[Rover<S:command=house_member_info_set_conf><U:result=0><S:type=SetChampion>]}
-# Eve is accepted.
-answer set_house_member_info {[Rover<S:command=house_member_info_set_conf><U:result=1>]}
-answer house_info_req {[Rover<S:command=house_members><I:last=1><S:status=B I H @ P><S:user_ids=16 1 2c 37 42><S:user_names=Bob oa_check Dave Eve Finn>]}
+# Eve's invitation is taken back.
+answer set_house_member_info {[Rover<S:command=house_member_info_set_conf><U:result=1><S:type=Reject>]}
+answer house_info_req {[Rover<S:command=house_members><I:last=1><S:status=B I H P><S:user_ids=16 1 2c 42><S:user_names=Bob oa_check Dave Finn>]}
 # Finn is not turned away.
 answer set_house_member_info {[Rover<S:command=house_member_info_set_conf><U:result=0><S:type=Reject>]}

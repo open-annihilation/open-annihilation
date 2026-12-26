@@ -137,10 +137,18 @@ void check_actions() {
          "SetChampion",
          "Make Carol the house champion?",
          "Unable to set house champion at this time. Please try again later."},
+        {MemberAction::leader,
+         "SetLeader",
+         "Make Carol the leader of your house? You stay in it as a member.",
+         "Unable to set house leader at this time. Please try again later."},
         {MemberAction::accept,
          "Accept",
-         "Accept Carol into your house?",
-         "Unable to accept this user into your house at this time. Please try again later."},
+         "",
+         "Unable to join this house at this time. The invitation may have ended."},
+        {MemberAction::leave,
+         "Leave",
+         "",
+         "Unable to leave the house at this time. Please try again later."},
         {MemberAction::reject,
          "Boot",
          "Reject Carol from your house?",
@@ -160,6 +168,15 @@ void check_actions() {
     constexpr std::string_view other = "Unable to set House Member data. Please try again later.";
     OA_CHECK(houses::member_failure(nullptr) == other);
     OA_CHECK(houses::member_failure("Page") == other);
+    // Someone who is not a member yet is booted, and the answer says rejected.
+    OA_CHECK(houses::member_action_type(MemberAction::decline) == std::string_view("Boot"));
+    OA_CHECK(houses::answered_type(MemberAction::decline) == "Reject");
+    OA_CHECK(houses::answered_type(MemberAction::reject) == "Reject");
+    OA_CHECK(houses::answered_type(MemberAction::leave) == "Leave");
+    OA_CHECK(
+        houses::decline_failure() ==
+        std::string_view("Unable to decline this invitation at this time. It may have ended.")
+    );
 }
 
 /// Each reason a house was not created has its own words.

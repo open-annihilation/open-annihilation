@@ -46,6 +46,7 @@ constexpr const char* kLeader = OA_KINGDOMS_WARROOM_TEST_DATA "/house_leader.rep
 constexpr const char* kMember = OA_KINGDOMS_WARROOM_TEST_DATA "/house_terror.replay";
 constexpr const char* kLed = OA_KINGDOMS_WARROOM_TEST_DATA "/kingdoms_houses.replay";
 constexpr const char* kTurncoat = OA_KINGDOMS_WARROOM_TEST_DATA "/house_affiliation.replay";
+constexpr std::string_view kRejectAll = "Reject everyone who waits for your house?";
 constexpr int32_t kDown = 0x40000051, kUp = 0x40000052;
 
 constexpr std::string_view kWarRoom = "bymetawarconsole";
@@ -55,7 +56,6 @@ constexpr std::string_view kOutside = "byhousenonmember";
 constexpr std::string_view kCrest = "byhcrestdialogue";
 constexpr std::string_view kTexts = "byhcreate1dialogue";
 constexpr std::string_view kMoreTexts = "byhcreate2dialogue";
-constexpr std::string_view kEveryone = "byacceptorrejectalldialogue";
 
 /// The cells of a person's row.
 enum PersonCell : std::size_t { chosen, followed, rank, name, after, cover, person_cells };
@@ -209,7 +209,7 @@ void check_pages(Yard& yard) {
     yard.check_told("Paging a house is not in this build.");
     yard.click("Pending");
     OA_CHECK(yard.rows("List") == (Rows{"Eve", "Finn"}));
-    OA_CHECK(yard.help() == "Accept/Reject All" && yard.at("ActionButton").state == 2);
+    OA_CHECK(yard.help() == "Reject All" && yard.at("ActionButton").state == 2);
     yard.click("Overview");
     OA_CHECK(yard.rows("List").size() == 2 && yard.shade(0, chosen) == 190);
     yard.click("ActionButton");
@@ -271,13 +271,13 @@ void check_actions(Yard& yard) {
     yard.check_told("Boot User: Carol?", "Cancel");
     yard.check_sent({});
     yard.click(yard.row("List", 2), true);
-    OA_CHECK(yard.on("rc3line"));
-    OA_CHECK(yard.menu() == (Rows{"View Profile", "Set Champion", "Boot Member"}));
+    OA_CHECK(yard.on("rc4line"));
+    OA_CHECK(yard.menu() == (Rows{"View Profile", "Set Champion", "Set Leader", "Boot Member"}));
     // The lines are words alone, and the one under the pointer is shaded.
-    OA_CHECK(yard.at("1").frames.empty() && yard.at("3").frames.empty());
-    yard.screens.hover(yard.centre("3").x, yard.centre("3").y);
-    OA_CHECK(yard.at("MenuShade").y == yard.at("3").y && yard.at("MenuShade").height > 0);
-    yard.click("3");
+    OA_CHECK(yard.at("1").frames.empty() && yard.at("4").frames.empty());
+    yard.screens.hover(yard.centre("4").x, yard.centre("4").y);
+    OA_CHECK(yard.at("MenuShade").y == yard.at("4").y && yard.at("MenuShade").height > 0);
+    yard.click("4");
     yard.check_told("Boot User: Carol?");
     yard.step(4);
     yard.check_sent({member_request("Boot", "21"), kAskMembers});
@@ -294,9 +294,8 @@ void check_actions(Yard& yard) {
 
     // The champion's menu offers to page them instead. A press elsewhere closes it.
     yard.click(yard.row("List", 1), true);
-    OA_CHECK(
-        yard.on("rc3line") && yard.menu() == (Rows{"View Profile", "Page Member", "Boot Member"})
-    );
+    OA_CHECK(yard.on("rc4line"));
+    OA_CHECK(yard.menu() == (Rows{"View Profile", "Page Member", "Set Leader", "Boot Member"}));
     yard.click(Point{620, 20});
     OA_CHECK(yard.on(kHonour));
     yard.click(yard.row("List", 1), true);
@@ -308,15 +307,16 @@ void check_actions(Yard& yard) {
     yard.step(3);
     OA_CHECK(yard.on(kHonour) && yard.shade(1, chosen) == 190 && yard.page() != before);
 
-    // Eve is taken in, and Finn cannot be turned away.
+    // Only Eve and Finn answer for themselves. Eve's invitation is taken
+    // back, and Finn cannot be turned away.
     yard.click("Pending");
     yard.click(yard.row("List", 0), true);
     OA_CHECK(yard.on("rc2line"));
-    OA_CHECK(yard.menu() == (Rows{"Accept User", "Reject User"}));
-    yard.click("1");
-    yard.check_told("Accept Eve into your house?");
+    OA_CHECK(yard.menu() == (Rows{"View Profile", "Reject User"}));
+    yard.click("2");
+    yard.check_told("Reject Eve from your house?");
     yard.step(4);
-    yard.check_sent({member_request("Accept", "37"), kAskMembers});
+    yard.check_sent({member_request("Boot", "37"), kAskMembers});
     OA_CHECK(yard.rows("List") == (Rows{"Finn"}));
     yard.click(yard.row("List", 0), true);
     yard.click("2");
@@ -329,14 +329,10 @@ void check_actions(Yard& yard) {
 
     // Everyone who waits: Cancel sends nothing, and rejecting them boots them.
     yard.click("ActionButton");
-    OA_CHECK(yard.on(kEveryone));
-    OA_CHECK(yard.at("Honor").state == 1 && yard.at("Terror").state == 2);
-    yard.click("Cancel");
+    yard.check_told(kRejectAll, "Cancel");
     OA_CHECK(yard.on(kHonour));
     yard.click("ActionButton");
-    yard.click("Terror");
-    OA_CHECK(yard.at("Honor").state == 2 && yard.at("Terror").state == 1);
-    yard.click("Ok");
+    yard.check_told(kRejectAll);
     yard.step(2);
     OA_CHECK(yard.on(kHonour));
     yard.check_sent({member_request("Boot", "42")});
@@ -384,7 +380,7 @@ void check_ways_out(Yard& yard) {
     OA_CHECK(yard.on("selectgame"));
 }
 
-/// A member who does not lead reads other buttons, and theirs send nothing.
+/// A member who does not lead reads other buttons, and nothing is sent without their Ok.
 void check_member(oa::AssetStore& files, const char* install) {
     Yard yard(files, kMember, install);
     yard.click("Quickplay");
@@ -393,6 +389,7 @@ void check_member(oa::AssetStore& files, const char* install) {
     (void)yard.sent();
     OA_CHECK(yard.help() == "Leave House");
     yard.click("ActionButton");
+    yard.check_told("Leave the house House of Tests?", "Cancel");
     OA_CHECK(yard.on(kTerror));
     yard.click("Members");
     OA_CHECK(yard.help() == "Pledge Fealty");
@@ -502,6 +499,10 @@ struct Lone {
         service.house_info_req = [](void* user, const char* type, uint32_t house_id) {
             return note(user, std::string("info ") + type + " " + hex(house_id));
         };
+        service.set_house_member_info =
+            [](void* user, const char* type, uint32_t user_id, uint32_t house_id) {
+                return note(user, std::string(type) + " " + hex(user_id) + " in " + hex(house_id));
+            };
         service.find_house_default_crest = [](void* user, uint32_t crest) {
             return note(user, "find " + hex(crest));
         };
@@ -581,6 +582,25 @@ struct Lone {
               "ShieldColor2Slider"})
             values.push_back(stage.at(slider).value);
         return values;
+    }
+
+    /// Answers the last of the profile requests, which must be the player's own.
+    void answer_own(const std::vector<std::pair<std::string, std::string>>& texts) {
+        OA_CHECK(!asked.empty() && asked.back().user_id == 1);
+        answer(asked.size() - 1, texts);
+    }
+
+    /// Delivers the answer to a change of who is in a house.
+    void settle(const char* type, bool done) {
+        reply("house_member_info_set_conf", {{"result", done ? "1" : "0"}, {"type", type}});
+    }
+
+    /// Delivers a list of members in one part.
+    void list(const char* ids, const char* names, const char* status) {
+        reply(
+            "house_members",
+            {{"user_ids", ids}, {"user_names", names}, {"status", status}, {"last", "1"}}
+        );
     }
 
     /// Answers one of the profile requests.
@@ -1029,6 +1049,297 @@ void check_outside(oa::AssetStore& files) {
     OA_CHECK(!lone.dialogues.enter());
 }
 
+// ---- Invitations, and leaving a house ----
+
+constexpr const char* kInvitedTeam = "50331648";
+constexpr const char* kLionsText = "knight_ann has invited you to join the house Order of Lions.";
+
+oa::boneyards::HouseInvitation invitation(uint32_t house_id, uint32_t crest, const char* name) {
+    oa::boneyards::HouseInvitation made{};
+    made.house_id = house_id;
+    made.crest = crest;
+    std::snprintf(made.name, sizeof made.name, "%s", name);
+    return made;
+}
+
+using Profile = std::vector<std::pair<std::string, std::string>>;
+
+/// The profile of a player a house has invited.
+Profile invited_profile(const char* house_id, const char* name) {
+    return {
+        {"TEAM_ID", kInvitedTeam},
+        {"CRUSADES_RANK", "2"},
+        {"HOUSE_INVITE_ID", house_id},
+        {"HOUSE_INVITE_NAME", name},
+        {"HOUSE_INVITE_CREST", "13634888"},
+    };
+}
+
+const Profile kNoHouse{{"TEAM_ID", "0"}, {"CRUSADES_RANK", "2"}};
+
+/// Presses an answer to an invitation and its Ok.
+void choose_answer(Stage& stage, const char* radio) {
+    OA_CHECK(stage.on(kOutside));
+    stage.click(radio);
+    stage.click("Ok");
+}
+
+/// An invitation that comes while the player is online, and its three answers.
+void check_invited_online(oa::AssetStore& files, const crusades::CrestPictures& crests) {
+    Lone lone(files, &crests);
+    auto& stage = lone.stage;
+    const auto lions = invitation(7, 0xd00d48, "Order of Lions");
+    lone.dialogues.invited(lions, kLionsText);
+    stage.step(1);
+    // It waits until the player is at a console.
+    OA_CHECK(stage.on("byupdateconsole"));
+    lone.dialogues.show_invitation();
+    stage.step(1);
+    OA_CHECK(stage.on(kOutside) && stage.text("Message") == kLionsText);
+    OA_CHECK(stage.text("SChatRoom") == "Join the House" && stage.text("SNewsNInfo") == "Decline");
+    OA_CHECK(stage.text("SHelp") == "Answer Later" && stage.text("Question") == "Your answer:");
+    // A key meant for the chat answers nothing.
+    OA_CHECK(stage.at("Help").state == 1 && stage.at("ChatRoom").state != 1);
+    OA_CHECK(stage.at("CreateH").width == 0);
+    const auto crest = crusades::paint_crest(crests, crusades::crest_from_number(0xd00d48));
+    OA_CHECK(crest.width == 32 && crest.height == 34);
+    OA_CHECK(page_of(lone.dialogues) == crest.pixels);
+    stage.click("Ok");
+    OA_CHECK(stage.on("byupdateconsole") && lone.dialogues.pictures().empty());
+    // It is not pressed on them again, and stands behind the Houses button.
+    lone.dialogues.show_invitation();
+    stage.step(1);
+    OA_CHECK(stage.on("byupdateconsole"));
+    lone.check_sent({});
+    OA_CHECK(!lone.dialogues.takes_contents());
+
+    // A second house is told of; the first is the one to answer.
+    lone.dialogues.invited(invitation(9, 0x10101, "Iron Oath"), "elsin has invited you, too.");
+    stage.step(1);
+    lone.check_told("elsin has invited you, too.");
+    lone.dialogues.show_invitation();
+    stage.step(1);
+    OA_CHECK(stage.on("byupdateconsole"));
+    OA_CHECK(lone.dialogues.enter());
+    lone.answer_own(invited_profile("7", "Order of Lions"));
+    OA_CHECK(stage.text("Message") == kLionsText);
+
+    // The server does not take the refusal, then does, and names the next house.
+    choose_answer(stage, "NewsNInfo");
+    lone.check_sent({"Boot 1 in 7"});
+    lone.settle("Reject", false);
+    lone.check_told("Unable to decline this invitation at this time. It may have ended.");
+    lone.answer_own(invited_profile("7", "Order of Lions"));
+    lone.dialogues.show_invitation();
+    stage.step(1);
+    OA_CHECK(stage.on("byupdateconsole"));
+    OA_CHECK(lone.dialogues.enter());
+    lone.answer_own(invited_profile("7", "Order of Lions"));
+    choose_answer(stage, "NewsNInfo");
+    lone.settle("Reject", true);
+    lone.answer_own(invited_profile("9", "Iron Oath"));
+    lone.dialogues.show_invitation();
+    stage.step(1);
+    OA_CHECK(stage.on(kOutside));
+    OA_CHECK(stage.text("Message") == "You have been invited to join the house Iron Oath.");
+    lone.check_sent({"Boot 1 in 7"});
+
+    // That one has been taken back by now.
+    choose_answer(stage, "ChatRoom");
+    lone.check_sent({"Accept 1 in 9"});
+    lone.settle("Accept", false);
+    lone.check_told("Unable to join this house at this time. The invitation may have ended.");
+    lone.answer_own(kNoHouse);
+    OA_CHECK(lone.dialogues.enter());
+    lone.answer_own(kNoHouse);
+    OA_CHECK(
+        stage.on(kOutside) && stage.text("SChatRoom") != "Join the House" &&
+        lone.dialogues.pictures().empty()
+    );
+    // An invitation that comes now takes the open dialogue's place.
+    lone.dialogues.invited(lions, kLionsText);
+    stage.step(1);
+    OA_CHECK(stage.text("Message") == kLionsText && stage.at("Help").state == 1);
+
+    // The player joins, and their house opens on its own side.
+    choose_answer(stage, "ChatRoom");
+    lone.check_sent({"Accept 1 in 7"});
+    (void)lone.dialogues.takes_standing();
+    lone.settle("Accept", true);
+    lone.answer_own({{"TEAM_ID", "7"}, {"CRUSADES_ALLEGIANCE", "2"}, {"CRUSADES_RANK", "2"}});
+    OA_CHECK(stage.on(kTerror));
+    const auto standing = lone.dialogues.takes_standing();
+    OA_CHECK(standing && standing->house == 7U && standing->side == 2);
+    OA_CHECK(!lone.dialogues.takes_standing());
+    lone.check_sent({"info core_info 7", "info overview 7", "info members 7", "info history 7"});
+}
+
+/// A player who founds a house has no invitation left.
+void check_founder(oa::AssetStore& files, const crusades::CrestPictures& crests) {
+    Lone lone(files, &crests);
+    auto& stage = lone.stage;
+    OA_CHECK(lone.dialogues.enter());
+    Profile profile = invited_profile("7", "Order of Lions");
+    profile[1].second = "4";
+    lone.answer_own(profile);
+    OA_CHECK(
+        stage.text("Message") == "You have been invited to join the house Order of Lions. Creating "
+                                 "a house of your own ends the invitation."
+    );
+    OA_CHECK(stage.at("Help").state == 1 && stage.at("CreateH").width != 0);
+    choose_answer(stage, "CreateH");
+    OA_CHECK(stage.on(kCrest));
+    stage.screens.type("Iron Oath");
+    stage.click("Next");
+    stage.click("OK");
+    lone.reply("house_created_conf", {{"house_id", "2b"}});
+    const auto standing = lone.dialogues.takes_standing();
+    OA_CHECK(standing && standing->house == 0x2bU);
+    lone.stage.click("Cancel");
+    lone.stage.click("Cancel");
+    lone.dialogues.show_invitation();
+    stage.step(1);
+    OA_CHECK(stage.on("byupdateconsole"));
+}
+
+/// Leaving a house: the question for each kind of member, and what follows.
+void check_leaving(oa::AssetStore& files) {
+    const struct {
+        const char* ids;
+        const char* names;
+        const char* status;
+        bool leads;
+        const char* question;
+    } houses[] = {
+        {"16 1", "Bob oa_check", "I H", false, "Leave the house House of Tests?"},
+        {"1 16 21",
+         "oa_check Bob Carol",
+         "I B @",
+         true,
+         "Leave the house House of Tests?\n\nIts champion becomes its leader."},
+        {"1 16 37",
+         "oa_check Bob Eve",
+         "I @ P",
+         true,
+         "Leave the house House of Tests?\n\nThe member who joined first becomes its leader."},
+        // Eve is invited and no member.
+        {"1 37",
+         "oa_check Eve",
+         "I P",
+         true,
+         "Leave the house House of Tests?\n\nYou are its only member, so the house is disbanded."},
+    };
+
+    for (const auto& house : houses) {
+        Lone lone(files);
+        auto& stage = lone.stage;
+        lone.open_house();
+        stage.click("Overview");
+        lone.dialogues.members_may_differ();
+        lone.list(house.ids, house.names, house.status);
+        (void)std::exchange(lone.sent, {});
+        const auto ask = [&] {
+            if (!house.leads) {
+                stage.click("Overview");
+                OA_CHECK(stage.at("ActionButton").help.text.text == "Leave House");
+            } else {
+                stage.click("Members");
+                stage.click(stage.row("List", 0));
+            }
+            stage.click("ActionButton");
+        };
+        ask();
+        lone.check_told(house.question);
+        lone.check_sent({"Leave 1 in 2a"});
+        // Refused: the house stays, and its list is asked for again.
+        lone.settle("Leave", false);
+        lone.check_told("Unable to leave the house at this time. Please try again later.");
+        OA_CHECK(stage.on(kHonour));
+        lone.check_sent({"info members 2a"});
+        lone.list(house.ids, house.names, house.status);
+        ask();
+        lone.check_told(house.question);
+        (void)std::exchange(lone.sent, {});
+        lone.settle("Leave", true);
+        lone.answer_own(kNoHouse);
+        OA_CHECK(stage.on(kOutside));
+        const auto standing = lone.dialogues.takes_standing();
+        OA_CHECK(standing && standing->house == 0U);
+        lone.check_sent({});
+    }
+
+    // A leader's own row says so in its menu too. A server without the word
+    // refuses it and names nothing.
+    Lone lone(files);
+    lone.open_house();
+    auto& stage = lone.stage;
+    (void)std::exchange(lone.sent, {});
+    stage.click(stage.row("List", 0), true);
+    OA_CHECK(stage.menu() == (Rows{"View Profile", "Page Member", "Leave House"}));
+    stage.click("3");
+    lone.check_told(houses[1].question);
+    lone.check_sent({"Leave 1 in 2a"});
+    lone.reply("house_member_info_set_conf", {{"result", "0"}});
+    lone.check_told("Unable to leave the house at this time. Please try again later.");
+}
+
+/// A leader hands the house over, and hears of what others have done.
+void check_new_leader(oa::AssetStore& files) {
+    Lone lone(files);
+    lone.open_house();
+    auto& stage = lone.stage;
+    (void)std::exchange(lone.sent, {});
+    const auto hand_over = [&] {
+        stage.click(stage.row("List", 2), true);
+        OA_CHECK(stage.on("rc4line"));
+        stage.click("3");
+        lone.check_told("Make Carol the leader of your house? You stay in it as a member.");
+        lone.check_sent({"SetLeader 21 in 2a"});
+    };
+    hand_over();
+    lone.settle("SetLeader", false);
+    lone.check_told("Unable to set house leader at this time. Please try again later.");
+    lone.check_sent({});
+    hand_over();
+    lone.settle("SetLeader", true);
+    lone.check_sent({"info members 2a"});
+    lone.list("16 1 21", "Bob oa_check Carol", "B H A");
+    // Those who follow the leader follow the new one.
+    lone.check_sent({"info core_info 2a"});
+    OA_CHECK(lone.dialogues.leader_name() == "Carol");
+    OA_CHECK(stage.rows("List") == (Rows{"Carol", "Bob", "oa_check"}));
+    OA_CHECK(stage.at("ActionButton").help.text.text == "Pledge Fealty");
+
+    // A message that comes while the list is on its way asks once more after it.
+    lone.dialogues.members_may_differ();
+    lone.check_sent({"info members 2a"});
+    lone.dialogues.members_may_differ();
+    lone.check_sent({});
+    lone.list("16 1 21", "Bob oa_check Carol", "B H A");
+    lone.check_sent({"info members 2a"});
+    lone.list("16 1", "Bob oa_check", "A I");
+    lone.check_sent({"info core_info 2a"});
+    OA_CHECK(stage.at("ActionButton").help.text.text == "Boot House Member");
+    OA_CHECK(lone.dialogues.member_count() == 2);
+
+    // Bob, who leads now, has booted the player.
+    lone.dialogues.members_may_differ();
+    const std::size_t asked = lone.asked.size();
+    lone.list("16", "Bob", "A");
+    OA_CHECK(lone.asked.size() == asked + 1);
+    lone.answer_own(kNoHouse);
+    OA_CHECK(stage.on(kOutside));
+
+    // With no house open a refusal is told, and nothing is asked again.
+    stage.click("Cancel");
+    (void)std::exchange(lone.sent, {});
+    lone.dialogues.invite(5, 0x2a);
+    lone.settle("Nominate", false);
+    lone.check_told("Unable to nominate this user at this time. Please try again later.");
+    lone.dialogues.members_may_differ();
+    lone.check_sent({"Nominate 5 in 2a"});
+}
+
 } // namespace
 
 int main() {
@@ -1059,5 +1370,9 @@ int main() {
     check_creation(store, war.crests);
     check_new_texts(store, war.crests);
     check_orders(store);
+    check_invited_online(store, war.crests);
+    check_founder(store, war.crests);
+    check_leaving(store);
+    check_new_leader(store);
     return oa::test::check_exit_status();
 }

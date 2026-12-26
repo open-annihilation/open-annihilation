@@ -51,8 +51,8 @@ answer house_info_req {[Rover<S:command=house_history><S:description=Won the win
 # Carol is booted, and is gone from the next list.
 answer set_house_member_info {[Rover<S:command=house_member_info_set_conf><U:result=1>]}
 answer house_info_req {[Rover<S:command=house_members><I:last=1><S:status=B I H P P><S:user_ids=16 1 2c 37 42><S:user_names=Bob oa_check Dave Eve Finn>]}
-# Eve and Finn wait and are accepted, each with an answer and a list of their own.
-answer set_house_member_info {[Rover<S:command=house_member_info_set_conf><U:result=1>]}
-answer set_house_member_info {[Rover<S:command=house_member_info_set_conf><U:result=1>]}
-answer house_info_req {[Rover<S:command=house_members><I:last=1><S:status=B I H @ P><S:user_ids=16 1 2c 37 42><S:user_names=Bob oa_check Dave Eve Finn>]}
-answer house_info_req {[Rover<S:command=house_members><I:last=1><S:status=B I H @ @><S:user_ids=16 1 2c 37 42><S:user_names=Bob oa_check Dave Eve Finn>]}
+# Eve and Finn wait and are rejected, each with an answer and a list of their own.
+answer set_house_member_info {[Rover<S:command=house_member_info_set_conf><U:result=1><S:type=Reject>]}
+answer set_house_member_info {[Rover<S:command=house_member_info_set_conf><U:result=1><S:type=Reject>]}
+answer house_info_req {[Rover<S:command=house_members><I:last=1><S:status=B I H P><S:user_ids=16 1 2c 42><S:user_names=Bob oa_check Dave Finn>]}
+answer house_info_req {[Rover<S:command=house_members><I:last=1><S:status=B I H><S:user_ids=16 1 2c><S:user_names=Bob oa_check Dave>]}

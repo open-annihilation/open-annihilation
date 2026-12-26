@@ -7,7 +7,7 @@
 A Rover replay logs in a Beta Tester who leads a house and answers each
 request. The check enters the Crusades, goes to their war room and opens the
 house from there. It turns the four pages, chooses a member with the pointer
-and another with a key, boots one from the menu, and accepts everyone who
+and another with a key, boots one from the menu, and rejects everyone who
 waits. The page beside the list must change with the member chosen. From the
 war room the same player invites a person in no house, and one in a house has no
 line for it. Another replay logs in a player who has chosen no side: hosting a
@@ -235,15 +235,15 @@ def main():
                "--headless-check", "--skip-intro", "--mute"]
     extra = ["--boneyards-replay", args.replay]
 
-    # The menu opens at the pointer, and its third line boots the member.
+    # The menu opens at the pointer, and its fourth line boots the member.
     x, y = row(2)
-    boot = [secondary(x, y), None, click(x + 40, y + 52), None, ENTER, *WAIT]
-    accept_all = [PENDING, None, ACTION, None, click(358, 216), click(381, 266), *WAIT]
+    boot = [secondary(x, y), None, click(x + 40, y + 72), None, ENTER, *WAIT]
+    reject_all = [PENDING, None, ACTION, None, ENTER, *WAIT]
     console = "Multiplayer screen byhouseconsole_honor"
     check(
         command, NAME,
         [*ENTER_HOUSE, ONLINE, None, OVERVIEW, None, MEMBERS, None, click(*row(1)), *WAIT, DOWN,
-         *WAIT, *boot, *accept_all, WAR_ROOM, *WAIT, BACK, *WAIT],
+         *WAIT, *boot, *reject_all, WAR_ROOM, *WAIT, BACK, *WAIT],
         None,
         extra=extra,
         ordered=[
@@ -254,16 +254,18 @@ def main():
             "Multiplayer screen bymetawarconsole",
             console,
             "War Room: house members 6 (leader oa_check).",
-            "Multiplayer screen rc3line",
+            "Multiplayer screen rc4line",
             "Multiplayer screen okcancel",
             "Boot User: Carol?",
             console,
             request("Boot", "21"),
             "War Room: house members 5 (leader oa_check).",
-            "Multiplayer screen byacceptorrejectalldialogue",
+            "Multiplayer screen okcancel",
+            "Reject everyone who waits for your house?",
             console,
-            request("Accept", "37"),
-            request("Accept", "42"),
+            request("Boot", "37"),
+            request("Boot", "42"),
+            "War Room: house members 3 (leader oa_check).",
             "Multiplayer screen bymetawarconsole",
             "Multiplayer screen selectgame",
             "War Room: session closed (logout received for user 1).",

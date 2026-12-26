@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The War Room's house screens: the console of the player's house, what its
-// leader does with the members and the house's texts, what a player in no
-// house reads, and how they create one. They ask the shared Boneyards service,
+// leader does with the members and the house's texts, how a member leaves,
+// what a player in no house reads, how they answer an invitation, and how
+// they create a house. They ask the shared Boneyards service,
 // and the multiplayer screens show them.
 #pragma once
 
 #include "oa/boneyards/kingdoms_ui_screens_by_nni.hpp"
+#include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
 #include "oa/boneyards/service.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer/war_room_dialogue.hpp"
 
@@ -72,18 +74,41 @@ class HouseDialogues final : public oa::kingdoms::ui::screens_multiplayer::WarRo
 
     /// Takes one of the replies the service's house_take gives. One for a
     /// screen that is not open changes nothing. That a house's texts could not
-    /// be set is told whichever screen is open.
+    /// be set, or a change of its members was refused, is told whichever
+    /// screen is open.
     ///
     /// @param reply the reply
     void take(const HouseReply& reply);
+
+    /// Takes a house's invitation, at login or while the player is online.
+    ///
+    /// The dialogue that answers it opens with show_invitation(). While the
+    /// player has yet to answer another house, this one is only told: the
+    /// server names the houses that invited one after the other.
+    ///
+    /// @param invitation the house
+    /// @param text the server's sentence about it; may be null
+    void invited(const HouseInvitation& invitation, const char* text);
+
+    /// Opens the dialogue that answers an invitation, once for each, unless
+    /// another screen of these is open. Call while the player is at a console.
+    void show_invitation();
+
+    /// Asks for the members of the console's house again, after the server has
+    /// told the player something that may have changed them.
+    void members_may_differ();
+
+    /// Returns, once, the player's place in the Crusades after it was read
+    /// again or changed here.
+    [[nodiscard]] std::optional<kingdoms_ui_screens_by_profile::Standing> takes_standing();
 
     /// Returns what a player is asked before they invite another into their house.
     ///
     /// @param name the player to invite
     [[nodiscard]] static std::string invite_question(const std::string& name);
 
-    /// Asks the server to invite a player into a house. The answer goes to the
-    /// player invited; nothing here follows it.
+    /// Asks the server to invite a player into a house. A refusal is told, and
+    /// the server tells of the player's answer in a message of its own.
     ///
     /// @param user_id the player to invite
     /// @param house_id the house of the player who invites
@@ -153,7 +178,8 @@ class HouseDialogues final : public oa::kingdoms::ui::screens_multiplayer::WarRo
     [[nodiscard]] bool masked(std::string_view control) const override;
 
     /// Returns the two halves of the page beside the list, also under a menu,
-    /// or the five shields of a new house's crest.
+    /// the five shields of a new house's crest, or the crest of the house that
+    /// invited the player.
     [[nodiscard]] std::span<const oa::kingdoms::ui::screens_multiplayer::DialoguePicture>
     pictures() const override;
 

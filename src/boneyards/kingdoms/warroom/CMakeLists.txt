@@ -202,6 +202,14 @@ if(BUILD_TESTING)
       if(TEST native-kingdoms-houses)
         set_tests_properties(native-kingdoms-houses PROPERTIES TIMEOUT 300)
       endif()
+      # Two pairs of two copies, each pair at two window sizes.
+      oa_add_kingdoms_native_check(native-kingdoms-house-members
+        ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_house_members.py"
+        --game $<TARGET_FILE:oa-game>)
+      if(TEST native-kingdoms-house-members)
+        set_tests_properties(native-kingdoms-house-members PROPERTIES TIMEOUT 300 PROCESSORS 4)
+      endif()
       add_test(NAME kingdoms-warroom-live-battle
         COMMAND ${Python3_EXECUTABLE}
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/live/live_battle.py"

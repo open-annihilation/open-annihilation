@@ -495,11 +495,8 @@ struct WarConsole::State {
                 State& s = *static_cast<WarConsole*>(context)->state_;
                 if (!s.open || !s.crusades)
                     return;
-                const bool waited = !s.standing;
                 if (ok && reply != nullptr)
-                    s.standing = kingdoms_ui_screens_by_profile::read_standing(*reply);
-                if (s.standing && waited)
-                    s.run_errand();
+                    s.take_standing(kingdoms_ui_screens_by_profile::read_standing(*reply));
                 else if (!s.standing)
                     s.errand.reset();
             },
@@ -508,6 +505,14 @@ struct WarConsole::State {
         );
         if (sent != ServiceResult::pending && sent != ServiceResult::ok)
             errand.reset();
+    }
+
+    /// Keeps the player's place in the Crusades, and goes on with what waited for it.
+    void take_standing(const kingdoms_ui_screens_by_profile::Standing& now) {
+        const bool waited = !standing;
+        standing = now;
+        if (waited)
+            run_errand();
     }
 
     /// Tells whether the player may do something the Crusades want a side for.
@@ -1335,6 +1340,11 @@ void WarConsole::say_in_gathering(std::string_view text) {
 
 std::vector<shown::DialogueRow> WarConsole::take_gathering_chat() {
     return std::exchange(state_->heard, {});
+}
+
+void WarConsole::set_standing(const kingdoms_ui_screens_by_profile::Standing& standing) {
+    if (state_->open && state_->crusades)
+        state_->take_standing(standing);
 }
 
 void WarConsole::alert(const AlertReport& alert) {
