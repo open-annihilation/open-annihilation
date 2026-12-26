@@ -90,6 +90,7 @@ void bind_services(Setup& setup) {
     };
     services.load_textures = [](void* owner) {
         auto& active = match(owner);
+        poll_network_loading(active);
         present::model::render_load_logo_textures(
             active.game, active.textures, *active.catalogue.files
         );
@@ -97,11 +98,13 @@ void bind_services(Setup& setup) {
     };
     services.open_features = [](void* owner) {
         auto& active = match(owner);
+        poll_network_loading(active);
         features::net_list_feature_files(*active.catalogue.files, active.feature_files);
         active.feature_file_count = active.feature_files.documents.size();
     };
     services.load_movement = [](void* owner) {
         auto& active = match(owner);
+        poll_network_loading(active);
         auto& catalogue = active.catalogue;
         auto& resources = active.active_types;
         report_mended(active);
@@ -131,6 +134,7 @@ void bind_services(Setup& setup) {
             return;
         }
         publish_types(active);
+        poll_network_loading(active);
         const auto category = [&](const std::string& name) {
             int32_t index{};
             audio::sound::audio_store_sound_category(active.sounds, name.c_str(), index);
@@ -213,6 +217,7 @@ void bind_services(Setup& setup) {
     };
     services.close_features = [](void* owner) {
         auto& active = match(owner);
+        poll_network_loading(active);
         // Loading either replacement can grow the definition table.
         active.env.map.features = active.shot_env.features = active.features.definitions.data();
         active.wreck_section = nullptr;
@@ -220,10 +225,12 @@ void bind_services(Setup& setup) {
     };
     services.latch_samples = [](void* owner) {
         auto& active = match(owner);
+        poll_network_loading(active);
         sim::movement::sim_latch_sample_heads(active.starts, active.sites);
     };
     services.create_emitters = [](void* owner) {
         auto& active = match(owner);
+        poll_network_loading(active);
         auto& pictures = active.animations;
         const auto& files = *active.catalogue.files;
         active.software->load_effect_textures(active.game);
@@ -270,6 +277,7 @@ void bind_services(Setup& setup) {
     };
     services.load_explosions = [](void* owner) {
         auto& active = match(owner);
+        poll_network_loading(active);
         static_cast<void>(data::defs_effects::tdf_load_explosions(
             *active.catalogue.files, active.explosions, active.animations
         ));
@@ -294,6 +302,7 @@ void bind_services(Setup& setup) {
     };
     services.load_sounds = [](void* owner) {
         auto& active = match(owner);
+        poll_network_loading(active);
         data::defs_sounds::load_sound_classes(
             *active.catalogue.files, active.sounds, match_sounds(active)
         );

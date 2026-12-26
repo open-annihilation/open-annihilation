@@ -374,6 +374,7 @@ struct LanRoom::Room : MatchState {
     std::string problem{};
     uint32_t began{};
     uint32_t load_stamp{};
+    std::chrono::steady_clock::time_point next_load_pass{};
     std::optional<uint32_t> room_pinged{}; ///< when the open room last measured the way
     const media::video::DisplayTables* load_display{};
     media::video::ClockHooks load_clock{};
@@ -2623,7 +2624,9 @@ struct LanRoom::Room : MatchState {
         if (inbox.empty() && !any_due())
             return !failed;
         records::net_dispatch_records(match);
-        return !failed && !match.malformed && inbox.empty();
+        if (match.malformed || !inbox.empty())
+            failed = true;
+        return !failed;
     }
 
     /// A defeated player can leave the last silhouette fading on this machine.
@@ -4076,6 +4079,10 @@ bool LanRoom::poll_load(void* owner, uint32_t (*send)(void*)) {
         r.stage = LanStage::loading;
         r.began = sock::host_now_ms(&r.socket);
     }
+    // The loader does mission work between passes. Count that work towards
+    // the pause, and keep servicing a map transfer without a pause.
+    if (!first && !records::net_any_file_slot_pending(r.files.slots))
+        std::this_thread::sleep_until(r.next_load_pass);
     if (stage() != LanStage::loading || r.expired() || !r.take_frame()) {
         r.failed = true;
         return false;
@@ -4132,8 +4139,8 @@ bool LanRoom::poll_load(void* owner, uint32_t (*send)(void*)) {
             r.out << ' ' << +g.players[order[at]].roster_flag;
         r.out << '\n';
     }
-    if (!records::net_any_file_slot_pending(r.files.slots))
-        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    constexpr auto load_pause = std::chrono::milliseconds(200);
+    r.next_load_pass = std::chrono::steady_clock::now() + load_pause;
     return true;
 }
 

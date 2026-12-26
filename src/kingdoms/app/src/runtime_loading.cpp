@@ -26,6 +26,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <ostream>
 #include <span>
 #include <string>
@@ -108,6 +109,25 @@ std::string pending_tick(const Setup& state, tick::ReplayOutput output) {
     return result;
 }
 
+void poll_network_loading(Setup& setup) {
+    if (!setup.room)
+        return;
+    if (!setup.room->poll_load(&setup, send_roster)) {
+        setup.load_failure = "network load acknowledgement";
+        return;
+    }
+    // The simulation cannot unwind through a loading service. Keep servicing
+    // acknowledgements if the screen fails while waiting for the other players.
+    if (setup.load_failure.empty()) {
+        try {
+            setup.show_loading();
+        } catch (const std::exception& error) {
+            *setup.report << "Loading screen: " << error.what() << '\n';
+            setup.load_failure = "network loading screen";
+        }
+    }
+}
+
 std::string ui_start_match_loading(Setup& setup, std::ostream& out) {
     auto& game = setup.game;
     video::CampaignMovieHooks movies{};
@@ -140,8 +160,7 @@ std::string ui_start_match_loading(Setup& setup, std::ostream& out) {
     }
     // The stamp is still clear. A display that has already run sends 0% on
     // this pass, before the load writes a percentage.
-    if (setup.room)
-        setup.hooks.sleep(setup.hooks.context, 0);
+    poll_network_loading(setup);
     if (!setup.load_failure.empty())
         return std::string(setup.load_failure);
     tick::sim_time_match_load(game, setup.clock, 0, setup.start, setup.hooks);

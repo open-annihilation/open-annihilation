@@ -1236,8 +1236,8 @@ void bind_session(Setup& setup) {
             std::ranges::fill(state.game.loaded_ack, uint8_t{1});
         if (!state.room)
             poll_load(state.game, owner, send_roster);
-        else if (!state.room->poll_load(owner, send_roster))
-            state.load_failure = "network load acknowledgement";
+        else
+            poll_network_loading(state);
     };
 }
 

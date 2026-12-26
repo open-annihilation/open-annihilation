@@ -664,11 +664,24 @@ std::string check_match(
         setup->selected.header.kind,
         setup->info
     );
-    // The map description, ground and map data have already been read.
+    // Local setup has already read the map description, ground and map data.
     constexpr uint8_t complete = 100;
     ui::frontend::LoadStageMarks stages{.map = complete, .terrain = complete, .map_data = complete};
     const auto update_loading = [&] {
+        // A network match reports the same live mission stages to the screen and its peers.
+        if (lan)
+            stages = {
+                game.texture_percent,
+                game.map_load_percent,
+                game.terrain_load_percent,
+                game.plot_load_percent,
+                game.unit_load_percent,
+                game.wreck_load_percent,
+                game.path_setup_percent
+            };
         loading.update(game, stages);
+        if (lan)
+            report_loading_players(loading.panel(), out);
         if (story)
             story->journal.root = loading.panel();
         if (picture && picture->present_loading)
@@ -755,13 +768,17 @@ std::string check_match(
             live->mod_gaps.no_units = true;
         return "Could not load the skirmish units.";
     }
-    stages.units = complete;
-    update_loading();
+    if (!lan) {
+        stages.units = complete;
+        update_loading();
+    }
     if (!read_features(store, terrain, *setup))
         return "Could not load the map's feature definitions.";
 
-    stages.features = complete;
-    update_loading();
+    if (!lan) {
+        stages.features = complete;
+        update_loading();
+    }
 
     setup->definitions.reserve(types.units.size());
     for (const auto& type : types.units)
@@ -823,13 +840,19 @@ std::string check_match(
         const auto [x, y] = *story->book_pointer;
         sample_battle_pointer(*setup, x, y, false);
     }
-    stages.move_info = complete;
-    update_loading();
-    out << "Loading screen: " << initial_percent << "% to " << loading.percent << "%";
-    if (!loading.picture.pixels.empty())
-        out << ", movie picture " << loading.picture.index + 1 << " of "
-            << loading.screen.movie_frames;
-    out << '\n';
+    if (!lan) {
+        stages.move_info = complete;
+        update_loading();
+    }
+    const auto report_loading = [&] {
+        out << "Loading screen: " << initial_percent << "% to " << loading.percent << "%";
+        if (!loading.picture.pixels.empty())
+            out << ", movie picture " << loading.picture.index + 1 << " of "
+                << loading.screen.movie_frames;
+        out << '\n';
+    };
+    if (!lan)
+        report_loading();
     std::vector<NetworkSeat> lan_seats;
     if (!story) {
         sha::Hasher hash;
@@ -996,9 +1019,14 @@ std::string check_match(
     uint32_t local_slot = 0;
     if (live && live->record_skirmish)
         record_skirmish(*setup);
+    if (lan)
+        setup->show_loading = update_loading;
     const auto pending = ui_start_match_loading(*setup, out);
+    setup->show_loading = {};
     // The match loader has now finished the textures, mission tables and starts.
-    if (pending.empty() && picture && picture->present_loading) {
+    if (lan)
+        report_loading();
+    else if (pending.empty() && picture && picture->present_loading) {
         stages.textures = game.texture_percent;
         update_loading();
     }

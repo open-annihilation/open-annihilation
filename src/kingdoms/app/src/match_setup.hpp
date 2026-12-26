@@ -1042,6 +1042,8 @@ struct Setup {
     video::Countdowns timers{};
     music::MusicPlayer player{};
     std::string_view load_failure{};
+    /// Redraws the network loading dialog while the mission services run.
+    std::function<void()> show_loading{};
     uint32_t runtime_seed{1};
     /// Stream of the rolls made while a match loads: water waves, feature
     /// facing and the slots of a mission's own units. It starts at the match
@@ -2596,6 +2598,10 @@ int32_t saved_seat_side(const KingdomsGame& game, oa::data::save_bank::Bank& ban
 bool write_battle_save(Setup& state, const char* path);
 
 // Defined in runtime_loading.cpp.
+
+/// Services the room and refreshes the player rows between mission loading steps.
+/// @param[in,out] setup match being loaded, left alone for a local battle
+void poll_network_loading(Setup& setup);
 
 /// Offline frames still run the unit walk, effects and the visible-list pass.
 std::string pending_tick(const Setup& state, tick::ReplayOutput output);

@@ -13,6 +13,8 @@ so the check runs beside anything else on the machine; elsewhere both use
 
 The check requires:
 
+- both loading screens show the other player's name and a percentage between
+  zero and completion, matching a progress record that player sent;
 - both games load the mission and print the same start assignment, the line
   "Kingdoms loaded A B starts H G", which gives the host's start and the
   guest's start;
@@ -59,6 +61,8 @@ ENDED = re.compile(r"^Recording ended at tick (\d+), (\d+) records played\.$", r
 SENT = re.compile(r"^Kingdoms sent frame ([0-9a-f]+) sealed ", re.M)
 RECEIVED = re.compile(r"^Kingdoms received frame ([0-9a-f]+)$", re.M)
 FRAME_HEADER = 8  # hex digits of the frame number before the records
+PLAYER = re.compile(r"^Kingdoms seat 1 (.+) id \d+ host ", re.M)
+LOADING = re.compile(r"^Loading screen players: (.+) (\d+)%$", re.M)
 PROGRESS = 3  # bytes of a loading progress record
 CLOCK = 9  # bytes of a clock record
 
@@ -153,6 +157,23 @@ def main():
     for text, name in zip(texts, ("host", "guest")):
         if not updates_at(RECEIVED.findall(text), args.ticks):
             fail(f"the {name} closed without the other game's update of tick {args.ticks}", logs)
+
+    for text, peer, name in zip(texts, reversed(texts), ("host", "guest")):
+        other = PLAYER.search(text)
+        rows = LOADING.findall(text)
+        sent = {
+            int(frame[FRAME_HEADER + 2 : FRAME_HEADER + 4], 16)
+            for frame in SENT.findall(peer)
+            if frame.startswith("26", FRAME_HEADER)
+        }
+        if not other or not rows or any(player != other[1] for player, _ in rows):
+            fail(f"the {name} did not show the other player while loading: {rows}", logs)
+        shown = [int(percent) for _, percent in rows]
+        if shown[0] != 0 or not any(0 < value < 100 and value in sent for value in shown):
+            fail(f"the {name} showed {shown} while the other player sent {sent}", logs)
+        if "Loading screen: 0% to 100%," not in text:
+            fail(f"the {name}'s own loading bar did not run from zero to completion", logs)
+        print(f"Loading on the {name}: 0% to 100%, {other[1]} {shown}, sent {sorted(sent)}")
 
     for text in texts:
         for frame in SENT.findall(text):

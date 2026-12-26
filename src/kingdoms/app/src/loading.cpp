@@ -108,6 +108,8 @@ LoadDialog::LoadDialog(
             throw std::runtime_error("Missing player settings for the loading screen.");
         return seats[ref - 1].lobby_role;
     };
+    // The opening frame precedes the unit list exchange. No list is overdue yet.
+    h.waiting_name = [](void*) -> const char* { return nullptr; };
     h.load_percent = [](void* p) { return dialog(p).percent; };
     h.step_screen = [](void* p, front::LoadScreen*) { dialog(p).draw(); };
     // Map setup owns the text and has no window cursor or button handlers.

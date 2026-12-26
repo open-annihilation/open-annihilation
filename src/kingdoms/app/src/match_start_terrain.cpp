@@ -66,9 +66,11 @@ void bind_terrain(Setup& setup) {
     };
     terrain.release = [](void* owner, std::span<const uint8_t>) {
         match(owner).terrain_file.reset();
+        poll_network_loading(match(owner));
     };
     terrain.palette = [](void* owner, const char* kingdom) {
         auto& active = match(owner);
+        poll_network_loading(active);
         return active.ground.open(*active.catalogue.files, kingdom, 1);
     };
     terrain.grey = [](void* owner, const char* kingdom) {
@@ -145,6 +147,7 @@ void bind_terrain(Setup& setup) {
     };
     services.load_terrain = [](void* owner) {
         auto& active = match(owner);
+        poll_network_loading(active);
         active.sound_names.clear();
         for (int32_t i = 0; i < active.sounds.count; ++i)
             active.sound_names.push_back(active.sounds.classes[i].name);
