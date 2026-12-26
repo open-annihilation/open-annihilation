@@ -977,6 +977,12 @@ void check_requests(const std::filesystem::path& folder) {
            "answer host_game {[Rover<S:command=launch_game><U:area_id=7><S:game_id=B-9>"
            "<S:address=127.0.0.1><S:password=s3same><S:session=B-9><I:creator=1><I:result=0>"
            "<S:mission=Dawn><I:5th_race=1>]}\n"
+           "answer host_game {[Rover<S:command=launch_game><U:area_id=8><S:game_id=>"
+           "<S:address=><S:password=><I:result=6>]}\n"
+           "then {[Rover<S:command=launch_game><U:area_id=7><S:game_id=B-8>"
+           "<S:address=><S:password=><I:result=0>]}\n"
+           "then {[Rover<S:command=launch_game><U:area_id=7><S:game_id=>"
+           "<S:address=><S:password=><I:result=1>]}\n"
            "answer host_game {[Rover<S:command=launch_game><U:area_id=7><S:game_id=B-10>"
            "<S:address=127.0.0.1><S:session=B-10><I:creator=1><I:result=0>]}\n";
     char error[0x200] = {};
@@ -1075,6 +1081,9 @@ void check_requests(const std::filesystem::path& folder) {
     );
     for (int frame = 0; frame < 8; ++frame)
         service.pump(service.user);
+
+    // Neither another area's refusal nor an incomplete success answers this host.
+    OA_CHECK(launch_result == 1);
 
     // Without the fifth race the field is not sent.
     host.fifth_race = false;

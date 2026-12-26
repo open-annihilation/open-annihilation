@@ -41,7 +41,7 @@ answer get_battle {[Rover<S:command=battle_intel><U:area_id=2c><S:game_id=0c0ffe
 then {[Rover<S:command=battle_report><U:area_id=2c><S:game_id=0c0ffee0d15ea504><U:user_id=47><S:username=Vex><S:message=>]}
 then {[Rover<S:command=battle_report><U:area_id=2c><S:game_id=0c0ffee0d15ea504><U:user_id=48><S:username=Mor><S:message=>]}
 
-answer join_game {[Rover<S:command=launch_game><U:area_id=2c><S:game_id=0c0ffee0d15ea504><S:address=127.0.0.1><S:password=joinpass><S:session=0c0ffee0d15ea504><I:result=5>]}
+answer join_game {[Rover<S:command=launch_game><U:area_id=2c><S:game_id=0c0ffee0d15ea504><S:address=><S:password=><I:result=5>]}
 
 # The battle in progress: its intel, then two players.
 answer get_battle {[Rover<S:command=battle_intel><U:area_id=2c><S:game_id=0c0ffee0d15ea500><U:user_id=47><S:username=Vex><I:password=0><S:mission=Night><I:skill=1><I:players=2><I:on_death=1><I:game_time=45><I:result=0>]}

@@ -20,7 +20,7 @@ status list and a second Okay logs in, and two passwords of one length look
 the same. A second start with the same home finds the name and BetaLoginUX
 kept and fills the name in. Another run opens the console's battles over a
 recorded list, tries the wrong password of a locked battle, looks at one in
-progress and hosts one. Register on the login console shows the registration
+progress and retries after a refusal to host. Register on the login console shows the registration
 page's address as a code, which is read from the frame, and Okay there asks for
 the page; with BetaLoginUX kept as 1 the form behind it is filled in by key and
 answered. This machine needs a network interface that is up:
@@ -308,18 +308,42 @@ def check_battles(command, replay):
         return click(460, 149 + index * 17) * 2
 
     battles = click(530, 110)
-    steps = [
+    opening = [
         *ENTER, *PASS, *login("oa_check", "secret"), *[None] * 10, ESCAPE, None,
         battles, *[None] * 36,
+    ]
+    host = [click(510, 368), None, typed("dawn"), None, OKAY, *[None] * 6]
+    steps = [
+        *opening,
         # The locked battle, its password and the service's answer.
         row(2), *[None] * 4, OKAY, None, typed("oak"), click(400, 291), *[None] * 6,
         key(13, 40), None,
         # The one in progress.
         row(5), *[None] * 8, OKAY, None,
         # A battle of the player's own.
-        click(510, 368), None, typed("dawn"), None, OKAY, *[None] * 6,
+        *host,
     ]
     hosted = "Kingdoms war room launch: host session 0c0ffee0d15ea510"
+    # No game has been created. Acknowledge the refusal and host again in the same room.
+    with tempfile.TemporaryDirectory() as folder:
+        retry = Path(folder) / "retry.replay"
+        retry.write_text(
+            "answer host_game {[Rover<S:command=launch_game><U:area_id=2c><S:game_id=>"
+            "<S:address=><S:password=><I:result=1>]}\n" + Path(replay).read_text()
+        )
+        check(
+            command, NAME, [*opening, *host, key(13, 40), None, *host], None,
+            extra=["--boneyards-replay", retry],
+            ordered=[
+                "Multiplayer screen bybattlehostdialogue",
+                "Multiplayer screen ok",
+                "User already in game",
+                "Multiplayer screen bywarconsole",
+                "Multiplayer screen bybattlehostdialogue",
+                hosted,
+            ],
+            timeout=90,
+        )
     check(
         command, NAME, steps, None, hosted,
         extra=["--boneyards-replay", replay],
@@ -329,6 +353,7 @@ def check_battles(command, replay):
             "Multiplayer screen bybattleformingdialogue",
             "Multiplayer screen oa_by_battle_password",
             "Multiplayer screen bywarconsole",
+            "Multiplayer screen ok",
             "Wrong password for game",
             "Multiplayer screen bywarconsole",
             "Multiplayer screen bybattleinprogressdialogue",
