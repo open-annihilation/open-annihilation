@@ -30,6 +30,7 @@ inline constexpr std::string_view interface_words[] = {
     words::game_missing,
     words::game_uninstalled,
     words::game_play,
+    words::game_start_demo,
     words::game_locate,
     words::game_install,
     words::game_in_match,

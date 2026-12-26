@@ -1902,6 +1902,16 @@ void games_are_the_first_section() {
         OA_CHECK(lead(lib::GameSlot::totala, false) == "Total Annihilation");
         OA_CHECK(lead(lib::GameSlot::kingdoms, false).starts_with("Total Annihilation closes."));
         OA_CHECK(lead(lib::GameSlot::kingdoms, true) == "Total Annihilation: Kingdoms");
+        for (bool from_kingdoms : {false, true}) {
+            OA_CHECK(
+                lead(lib::GameSlot::totala_demo, from_kingdoms) ==
+                "The current game will close and Total Annihilation Demo will start."
+            );
+            OA_CHECK(
+                lead(lib::GameSlot::kingdoms_demo, from_kingdoms) ==
+                "The current game will close and Total Annihilation: Kingdoms Demo will start."
+            );
+        }
         library.inputs.games.only_section = true;
         library.inputs.games.command_line_chose = true;
         list = lay_out();

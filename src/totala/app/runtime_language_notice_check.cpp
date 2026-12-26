@@ -120,10 +120,12 @@ void Runtime::check_language_notice() {
     require(engine_settings_fonts() != nullptr, "the dialog's fonts did not load");
     require(modern_fonts_open(), "the modern fonts did not open");
 
+    const auto sounds = oa_layer().sounds_played();
     user_folder_state().check_shows_notice = true;
     for (int pass = 0; pass < 6; ++pass)
         tell_missing_language();
 
+    require(oa_layer().sounds_played() == sounds + 1, "the notice did not sound once on open");
     LayerScreen* screen = oa_layer().find(kScreenName);
     require(screen != nullptr, "the notice did not show over the main menu");
     require(oa_layer().waiting(kScreenName) == nullptr, "the notice is still waiting");
@@ -208,6 +210,7 @@ void Runtime::check_language_notice() {
     }
 
     answer_question_by_key(*this, oa_layer(), kUseEnglish, system ? SDLK_SPACE : SDLK_RETURN);
+    require(oa_layer().sounds_played() == sounds + 2, "Use English did not sound once");
     require(oa_layer().find(kScreenName) == nullptr, "Use English did not close the notice");
     require(oa_layer().waiting(kScreenName) == nullptr, "Use English left the notice waiting");
 

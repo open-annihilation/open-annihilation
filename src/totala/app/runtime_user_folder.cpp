@@ -40,8 +40,6 @@ namespace {
 /// Frames in a row the main menu shows before the notice: a start that
 /// passes the main menu at its first update shows none.
 constexpr uint32_t kNoticeMenuFrames = 2;
-/// The sound OK plays as it closes the notice.
-constexpr std::string_view kCloseSound = "Options";
 
 /// Says on standard error, which the log keeps, what a move of saved games
 /// did.
@@ -260,7 +258,6 @@ void Runtime::UserFolderState::show_notice(
         const FolderOpening opening = runtime.open_player_folder(folder_shown);
         return opening.opened ? std::string() : opening.reason;
     };
-    host.ok = [&runtime] { runtime.play_ui_sound(kCloseSound, 0); };
     // It closes once a screen other than its own shows.
     host.tick = [&runtime, over] { return runtime.screen_ != over; };
     auto& layer = runtime.oa_layer();

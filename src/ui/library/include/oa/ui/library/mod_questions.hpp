@@ -28,9 +28,8 @@ inline constexpr std::string_view ok_button_id = "ok";
 
 /// Asks before Play leaves the current game. Cancel starts marked.
 ///
-/// Only a full game reached from the other game is asked about with the
-/// sentence on what closes. A demo, or the full game of the demo played, is
-/// asked about by its name alone.
+/// A demo names what starts and says the current game closes. A full game
+/// names the other game that closes unless reached from its own demo.
 ///
 /// @param target the installed game the player chose
 /// @param from_kingdoms the game being left is Kingdoms or its demo

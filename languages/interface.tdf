@@ -33962,6 +33962,14 @@
 	it=Passare a Total Annihilation: Kingdoms?;
 	}
 
+[The current game will close and {demo} will start.]
+	{
+	de=Das aktuelle Spiel wird geschlossen und {demo} wird gestartet.;
+	fr=Le jeu en cours se fermera et {demo} démarrera.;
+	es=Se cerrará el juego actual y se iniciará {demo}.;
+	it=Il gioco in corso si chiuderà e si avvierà {demo}.;
+	}
+
 [Kingdoms closes. Total Annihilation starts at its main menu. Each game keeps its own settings, saved games and recordings.]
 	{
 	de=Kingdoms wird geschlossen. Total Annihilation startet in seinem Hauptmenü. Jedes Spiel behält seine eigenen Einstellungen, Speicherstände und Aufnahmen.;

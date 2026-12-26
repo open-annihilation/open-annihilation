@@ -449,6 +449,7 @@ void Runtime::check_registered_kit() {
     for (const WindowCase& window : windows) {
         const std::string on = std::to_string(window.width) + 'x' + std::to_string(window.height);
         window_of(window.width, window.height);
+        const auto sounds = oa_layer().sounds_played();
         const int32_t closed_before = model.closed;
         require(oa_layer().open_registered_screen("check.screen"), "the screen did not open");
         const LayerScreen* top = oa_layer().top();
@@ -541,7 +542,9 @@ void Runtime::check_registered_kit() {
                 std::cout << "registered kit check: Tab draws the focus ring\n";
             }
         }
+        require(oa_layer().sounds_played() == sounds + 1, "only opening should sound before CLOSE");
         tap(SDLK_RETURN);
+        require(oa_layer().sounds_played() == sounds + 2, "CLOSE did not sound once");
         require(oa_layer().find("check.screen") == nullptr, "CLOSE did not pop the screen");
         require(model.closed == closed_before + 1, "closed was not called when the screen closed");
         std::cout << "registered kit check: the screen at " << size_class_name(window.size_class)
@@ -555,6 +558,7 @@ void Runtime::check_registered_kit() {
     notice.title = "Registered";
     notice.paragraphs = notice_lines;
     notice.paragraph_count = 1;
+    const auto sounds = oa_layer().sounds_played();
     const uint32_t notice_id = oa_layer().queue_notice(notice);
     require(notice_id != 0, "the notice was refused");
     const LayerScreen* registered_notice = oa_layer().find("registered");
@@ -601,7 +605,9 @@ void Runtime::check_registered_kit() {
     std::cout
         << "registered kit check: the notice shows, and the prompt and the saves notice wait\n";
 
+    require(oa_layer().sounds_played() == sounds + 1, "only the visible notice should sound");
     click_named("oa.registered.ok");
+    require(oa_layer().sounds_played() == sounds + 3, "OK and the next prompt should both sound");
     require(
         oa_layer().find("registered") == nullptr && oa_layer().find("prompt") != nullptr &&
             oa_layer().find("notice") == nullptr && oa_layer().waiting("notice") != nullptr,

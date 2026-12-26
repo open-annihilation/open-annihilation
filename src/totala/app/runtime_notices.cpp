@@ -347,10 +347,7 @@ void Runtime::tell_content_difference() {
         content_check_,
         // OK and Escape close it for this start only. The next start shows it
         // again while the files differ. Nothing is written to skip it.
-        [this] {
-            content_notice_closed_ = true;
-            play_ui_sound("Options", 0);
-        },
+        [this] { content_notice_closed_ = true; },
         // Leaving the main menu closes it without counting as OK, so it returns
         // with the menu.
         [this] { return screen_ != Screen::main_menu; }

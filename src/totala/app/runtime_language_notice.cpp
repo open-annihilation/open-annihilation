@@ -198,6 +198,11 @@ class LanguageNoticeScreen final : public LayerScreen {
     /// @return language-notice
     [[nodiscard]] std::string_view name() const override { return kScreenName; }
 
+    /// Uses the layer's button sounds.
+    ///
+    /// @return true
+    [[nodiscard]] bool button_sounds() const override { return true; }
+
     /// Returns the notice centred on the main menu. Empty in a match, over
     /// any other screen, or before it has been laid out.
     ///

@@ -37,6 +37,8 @@ inline constexpr std::string_view game_kingdoms_demo = "Total Annihilation: King
 inline constexpr std::string_view game_missing = "Files not found";
 inline constexpr std::string_view game_uninstalled = "Not installed";
 inline constexpr std::string_view game_play = "Play";
+inline constexpr std::string_view game_start_demo =
+    "The current game will close and {demo} will start.";
 inline constexpr std::string_view game_locate = "Locate…";
 inline constexpr std::string_view game_install = "Install";
 inline constexpr std::string_view game_in_match = "Switch games from the main menu.";

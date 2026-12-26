@@ -3556,9 +3556,12 @@ OaLayer::hand_input(LayerScreen& screen, const LayerView& seen, const ScreenInpu
         const auto answer = screen.pointer_with_clicks(
             input.kind, input.button, point, reach, input.clicks, input.modifiers
         );
-        if (answer == LayerAnswer::redraw && held != kit::no_control && played == sounds_played() &&
-            screen.interaction().hovered == held)
-            play_sound(LayerSound::press);
+        if (held != kit::no_control && played == sounds_played()) {
+            if (answer == LayerAnswer::close)
+                play_sound(LayerSound::accept);
+            else if (answer == LayerAnswer::redraw && screen.interaction().hovered == held)
+                play_sound(LayerSound::press);
+        }
         return answer;
     }
     case ScreenInputKind::wheel:
@@ -3580,10 +3583,15 @@ OaLayer::hand_input(LayerScreen& screen, const LayerView& seen, const ScreenInpu
         const auto send_key = [&](kit::Key key) {
             const auto played = sounds_played();
             const auto answer = screen.key(key, input.key);
-            if (answer == LayerAnswer::redraw &&
-                (key == kit::Key::enter || key == kit::Key::space) && played == sounds_played() &&
-                screen.button_sounds())
-                play_sound(LayerSound::press);
+            if (played == sounds_played() && screen.button_sounds()) {
+                if (answer == LayerAnswer::close)
+                    play_sound(key == kit::Key::escape ? LayerSound::cancel : LayerSound::accept);
+                else if (
+                    answer == LayerAnswer::redraw &&
+                    (key == kit::Key::enter || key == kit::Key::space)
+                )
+                    play_sound(LayerSound::press);
+            }
             return answer;
         };
         // Without the player's layout the kit's own keys reach the screen.
@@ -3596,7 +3604,7 @@ OaLayer::hand_input(LayerScreen& screen, const LayerView& seen, const ScreenInpu
         // Escape always cancels the screen on top, whichever action a layout
         // gives the key in another context.
         if (action == "ui.screen-cancel" || input.key == SDLK_ESCAPE)
-            return screen.key(kit::Key::escape, input.key);
+            return send_key(kit::Key::escape);
         if (const std::optional<kit::Key> pressed = screen_kit_key(action)) {
             // In a match the information key is the game's unit information.
             if (*pressed == kit::Key::info && seen.match)
@@ -3830,6 +3838,11 @@ class RegisteredKitScreen final : public LayerScreen {
     ///
     /// @return true
     [[nodiscard]] bool backdrop() const override { return true; }
+
+    /// Uses the layer's button sounds.
+    ///
+    /// @return true
+    [[nodiscard]] bool button_sounds() const override { return true; }
 
     /// Lays the screen out from its descriptor when the frame changes.
     ///

@@ -53,7 +53,11 @@ switch_game_question(GameSlot target, bool from_kingdoms, const TextHooks& text)
     } else {
         // A small window cuts a long title, so the name stands under a short one.
         asked.title = shown(text, words::game_play);
-        asked.lead = shown(text, game_name_of(target));
+        const auto name = shown(text, game_name_of(target));
+        if (target == GameSlot::totala_demo || target == GameSlot::kingdoms_demo)
+            asked.lead = filled(text, words::game_start_demo, {{"demo", name}});
+        else
+            asked.lead = name;
     }
     asked.buttons = {
         {std::string(shown(text, words::action_cancel)), false, "cancel"},

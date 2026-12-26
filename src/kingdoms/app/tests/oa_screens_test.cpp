@@ -1893,11 +1893,14 @@ void a_battles_library() {
     OA_CHECK(run.probe.press("library.tab.replays"));
     OA_CHECK(run.checked("library.tab.replays"));
     auto& layer = run.probe.layer();
+    const auto sounds = layer.sounds_played();
     layer.show_replay_notice("Added abnar's terrace to Replays");
+    OA_CHECK(layer.sounds_played() == sounds + 1);
     const auto notice = run.probe.place().shown;
     OA_CHECK(notice.width > 0 && notice.height > 0);
     OA_CHECK(run.probe.shows("Added abnar's terrace to Replays"));
     OA_CHECK(run.probe.key(keys::escape));
+    OA_CHECK(layer.sounds_played() == sounds + 2);
     OA_CHECK(layer.find("replay-import") == nullptr);
     OA_CHECK(run.shows("oa_library") && run.checked("library.tab.replays"));
 }

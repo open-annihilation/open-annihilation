@@ -411,8 +411,9 @@ have the kit's default word (`oa.prompt.<id>` to automation):
 - `switch_game_question(target, from_kingdoms)`: what Play on Games and in
   Kingdoms' Settings asks before it leaves the game (`oa.game-switch.<id>`),
   with Cancel (`cancel`), marked at first, and Play (`play`), primary. A full
-  game reached from the other game is told which game closes; a demo, and the
-  full game of the demo played, is asked about by its name alone;
+  game reached from the other game names the game that closes. A demo says
+  the current game will close and names the demo that will start. Play on
+  the full game from its own demo shows the full game's name alone.
 - `switch_off_question()`: Switch off's **SWITCH MOD**, "Switch to No Mod
   now? The game reloads its data for the new mod and returns to the main
   menu. Your other settings are kept.", with Cancel (`cancel`), marked

@@ -283,7 +283,7 @@ class LayerScreen {
     [[nodiscard]] virtual std::string_view name() const = 0;
 
     /// Tells whether the layer plays the opening and ordinary button sounds.
-    /// The screen itself knows which actions accept and cancel.
+    /// A screen may play its own sound before the layer handles a close.
     ///
     /// @return true for dialogs using the standard sounds
     [[nodiscard]] virtual bool button_sounds() const { return false; }
@@ -2530,8 +2530,8 @@ class NoticeScreen final : public LayerScreen {
         /// returns why it could not, which the notice shows in amber under
         /// its text; empty when it opened. Unset, the button opens nothing.
         std::function<std::string()> open{};
-        /// What OK, Enter or Escape closing the notice does besides, such as
-        /// its sound; may be unset.
+        /// What OK, Enter or Escape closing the notice does besides the
+        /// layer's sound. May be unset.
         std::function<void()> ok{};
         /// Tells, once a frame, whether the notice must close, as when the
         /// screen it shows over goes; unset, it never must.
@@ -2569,6 +2569,11 @@ class NoticeScreen final : public LayerScreen {
     [[nodiscard]] std::string_view name() const override {
         return oa::ui::kit::notice_word_of(notice_);
     }
+
+    /// Uses the layer's button sounds.
+    ///
+    /// @return true
+    [[nodiscard]] bool button_sounds() const override { return true; }
 
     /// Returns where the notice shows: centred in the view's room at its
     /// scale, its size class's notice width wide and as tall as its text
