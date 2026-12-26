@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -139,12 +140,21 @@ bool Window::pump(uint32_t wait_ms, std::vector<MenuEvent>& events, bool* close)
     while (waiting) {
         if (oa::app::take_full_screen_event(parts_->window, parts_->full_screen, event)) {
             // Alt+Enter goes no further: neither a menu nor a battle sees it.
-        } else if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
+        } else if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED || event.type == SDL_EVENT_QUIT) {
+            // A system quit also ends unattended runs, where nobody can answer.
+            if (event.type == SDL_EVENT_QUIT) {
+                const auto* driver = SDL_GetCurrentVideoDriver();
+                if (!parts_->window || (SDL_GetWindowFlags(parts_->window) & SDL_WINDOW_HIDDEN) ||
+                    (driver && std::string_view(driver) == "dummy")) {
+                    open = false;
+                    break;
+                }
+            }
             if (close)
                 *close = true;
             else
                 open = false;
-        } else if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_TERMINATING) {
+        } else if (event.type == SDL_EVENT_TERMINATING) {
             open = false;
         } else if (
             event.type == SDL_EVENT_FINGER_CANCELED || event.type == SDL_EVENT_WINDOW_FOCUS_LOST

@@ -73,6 +73,9 @@ inline constexpr std::string_view load_built_in_title = "Load with the built-in 
 /// One missing brain. `{n}` is the seat, counted from 1.
 inline constexpr std::string_view saved_with_missing =
     "This game was saved with {name} {version} playing seat {n}, which is not installed here.";
+/// An installed brain that could not start in the saved seat.
+inline constexpr std::string_view saved_with_failed =
+    "Could not start {name} {version} for seat {n}.";
 /// What the built-in player does on the seats a missing brain left.
 inline constexpr std::string_view built_in_takes_seats =
     "The built-in player takes those seats from the units as they stand. Get the brain in the "

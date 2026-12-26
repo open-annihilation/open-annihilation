@@ -312,8 +312,8 @@ class Window {
     ///
     /// @param wait_ms the longest wait for the first event, in milliseconds
     /// @param[out] events the menu's events, appended in order
-    /// @param[out] close when supplied, a window close sets this flag for the battle to answer
-    /// @return false on system quit, or a window close with no one to answer it
+    /// @param[out] close when supplied, a close or visible window's quit asks the battle
+    /// @return false on termination or a request with no one to answer it
     [[nodiscard]] bool
     pump(uint32_t wait_ms, std::vector<MenuEvent>& events, bool* close = nullptr);
 

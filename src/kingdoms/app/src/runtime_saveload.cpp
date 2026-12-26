@@ -232,6 +232,13 @@ void bind_resume(Setup& state) {
     state.load.script_hooks.saved_bank = chapter_bank;
 }
 
+std::string saved_map_name(oa::data::save_bank::Bank& bank) {
+    if (!bank_open_account(&bank, "Summary"))
+        return {};
+    const char* ground = bank_get_text(&bank, "Map", "");
+    return ground[0] ? ground : bank_get_text(&bank, "Mission", "");
+}
+
 SeatModes saved_seat_modes(oa::data::save_bank::Bank& bank) {
     SeatModes modes{};
     for (std::size_t seat = 0; seat < modes.size(); ++seat) {
@@ -399,14 +406,9 @@ std::optional<std::string> prepare_skirmish_resume(LiveBattle& battle, const cha
     if (!bank_open_account(bank.get(), "Players") || !bank_open_account(bank.get(), "Units") ||
         bank_get_int(bank.get(), "Number of Units", 0) <= 0)
         return std::nullopt;
-    if (!bank_open_account(bank.get(), "Summary"))
+    auto map = saved_map_name(*bank);
+    if (map.empty())
         return std::nullopt;
-    const char* ground = bank_get_text(bank.get(), "Map", nullptr);
-    if (!ground || !ground[0])
-        ground = bank_get_text(bank.get(), "Mission", nullptr);
-    if (!ground || !ground[0])
-        return std::nullopt;
-    std::string map(ground);
     battle.resume.emplace(std::move(bank));
     return map;
 }

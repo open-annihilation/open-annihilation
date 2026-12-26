@@ -7,6 +7,7 @@
 #include "oa/ui/brain_picker/prompts.hpp"
 #include "oa/ui/library/content_question.hpp"
 
+#include <algorithm>
 #include <fstream>
 #include <vector>
 
@@ -56,13 +57,16 @@ void write_note(const fs::path& path, const std::string& text) {
 }
 
 std::optional<ui::kit::Question> missing_brain_question(
-    std::span<const data::brain_library::Seat> seats, const data::brain_library::Listing& listing
+    std::span<const data::brain_library::Seat> seats,
+    const data::brain_library::Listing& listing,
+    std::span<const int32_t> failed
 ) {
     std::vector<ui::brain_picker::MissingBrain> missing;
     for (const auto& seat : seats) {
-        if (!seat.brain.empty() && !data::brain_library::find(listing, seat.brain))
+        const bool stopped = std::ranges::find(failed, seat.place) != failed.end();
+        if (!seat.brain.empty() && (stopped || !data::brain_library::find(listing, seat.brain)))
             missing.push_back(
-                {seat.name.empty() ? seat.brain : seat.name, seat.version, seat.place}
+                {seat.name.empty() ? seat.brain : seat.name, seat.version, seat.place, stopped}
             );
     }
     if (missing.empty())

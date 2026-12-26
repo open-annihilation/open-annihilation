@@ -174,18 +174,6 @@ void finish_start(
     battle->record_skirmish = !resume && records_games(runtime);
     const auto* setup = battle->loaded ? battle->loaded.get() : runtime.setup_battle.get();
     const auto& map = resume ? saved_map : setup->map;
-    // A setup's selection is remembered before any script runs. Load and
-    // Restart use their own sets and leave the setup's choice alone.
-    if (!resume && !battle->loaded && runtime.launch_mutators && !runtime.no_mutators &&
-        runtime.preferences_file) {
-        const auto loadout = oa::data::mutators::loadout_of(mutators);
-        store_mutators(runtime, loadout);
-        if (!mutators.empty()) {
-            battle->sentinel =
-                memory::Sentinel::open_folder(runtime.preferences_file->parent_path() / "Kingdoms");
-            battle->sentinel.write({memory::Setup::skirmish, loadout});
-        }
-    }
     std::string report;
     const auto problem = check_terrain(
         runtime.keyboard,
@@ -268,19 +256,32 @@ void finish_start(
 }
 
 /// Starts a fresh skirmish from the room or a loaded battle's starting roster.
+/// Restart brings the previous battle's mutators even when it used the room's roster.
 void begin_skirmish(
     Runtime& runtime,
-    std::shared_ptr<const ui::screens_skirmish::Battle> loaded,
-    const std::vector<oa::data::mutators::ResolvedMutator>& mutators
+    std::shared_ptr<const ui::screens_skirmish::Battle> loaded = {},
+    const std::vector<oa::data::mutators::ResolvedMutator>* restarted = nullptr
 ) {
     auto battle = begin_battle(runtime.options, runtime.saves != nullptr, live_pace(runtime));
     battle->loaded = std::move(loaded);
+    const auto& mutators = restarted ? *restarted : runtime.mutators;
+    // Record the set before any script runs. Only Play with a non-empty
+    // selection changes what the room offers next time.
+    if ((restarted || runtime.launch_mutators) && !mutators.empty() && !runtime.no_mutators &&
+        runtime.preferences_file) {
+        const auto loadout = oa::data::mutators::loadout_of(mutators);
+        if (!restarted)
+            store_mutators(runtime, loadout);
+        battle->sentinel =
+            memory::Sentinel::open_folder(runtime.preferences_file->parent_path() / "Kingdoms");
+        battle->sentinel.write({memory::Setup::skirmish, loadout});
+    }
     finish_start(runtime, std::move(battle), mutators);
 }
 
 } // namespace
 
-void resume_skirmish(Runtime& runtime, const char* path) {
+void resume_skirmish(Runtime& runtime, const char* path, std::span<const int32_t> failed) {
     auto battle = begin_battle(runtime.options, runtime.saves != nullptr, live_pace(runtime));
     const auto ground = prepare_skirmish_resume(*battle, path);
     if (!ground) {
@@ -304,6 +305,9 @@ void resume_skirmish(Runtime& runtime, const char* path) {
     const auto note = oa::app::content::beside(oa::platform::path_from_utf8(path));
     battle->saved_brains =
         oa::data::saves::content_record_from_text(oa::app::content::read_note(note)).brains;
+    std::erase_if(battle->saved_brains, [&](const auto& seat) {
+        return std::ranges::find(failed, seat.player) != failed.end();
+    });
     // Two battles do not fit the smallest machines, so the running one goes first.
     if (runtime.showing_battle && !return_from_battle(runtime))
         return;
@@ -328,7 +332,7 @@ void offer_mutator_crash(Runtime& runtime) {
 }
 
 bool start_skirmish(Runtime& runtime) {
-    begin_skirmish(runtime, nullptr, runtime.mutators);
+    begin_skirmish(runtime);
     return true;
 }
 
@@ -343,7 +347,7 @@ bool restart_battle(Runtime& runtime) {
     }
     if (!return_from_battle(runtime))
         return false;
-    begin_skirmish(runtime, loaded, mutators);
+    begin_skirmish(runtime, loaded, &mutators);
     return true;
 }
 

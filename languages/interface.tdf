@@ -14525,6 +14525,14 @@
 	it=Questa partita richiede una versione successiva di Open Annihilation.;
 	}
 
+[Could not start {name} {version} for seat {n}.]
+	{
+	de={name} {version} konnte für Platz {n} nicht gestartet werden.;
+	fr=Impossible de démarrer {name} {version} au siège {n}.;
+	es=No se pudo iniciar {name} {version} en el asiento {n}.;
+	it=Impossibile avviare {name} {version} al posto {n}.;
+	}
+
 [This game was saved with {name} {version} playing seat {n}, which is not installed here.]
 	{
 	de=Dieses Spiel wurde mit {name} {version} auf Platz {n} gespeichert, und der ist hier nicht installiert.;
@@ -29296,6 +29304,14 @@
 	fr=Enregistré : {name};
 	es=Guardada: {name};
 	it=Salvata: {name};
+	}
+
+[Could not save {name}]
+	{
+	de=Speichern fehlgeschlagen: {name};
+	fr=Impossible d’enregistrer {name};
+	es=No se pudo guardar {name};
+	it=Impossibile salvare {name};
 	}
 
 [Photo not saved: {reason}]

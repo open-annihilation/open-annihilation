@@ -32,13 +32,16 @@ namespace oa::app::content {
 /// @param text its contents
 void write_note(const std::filesystem::path& path, const std::string& text);
 
-/// Offers the built-in computer player for seats whose packages are gone.
+/// Offers the built-in computer player for seats whose packages are gone or failed to open.
 ///
 /// @param seats the computer seats from the save
 /// @param listing the installed brains
-/// @return the question, or none if every brain is installed
+/// @param failed places where an installed brain failed to open
+/// @return the question, or none if every brain is available
 [[nodiscard]] std::optional<ui::kit::Question> missing_brain_question(
-    std::span<const data::brain_library::Seat> seats, const data::brain_library::Listing& listing
+    std::span<const data::brain_library::Seat> seats,
+    const data::brain_library::Listing& listing,
+    std::span<const int32_t> failed = {}
 );
 
 } // namespace oa::app::content

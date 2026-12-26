@@ -519,6 +519,23 @@ bool menu_save_and_load(SavedLeaf& leaf, const std::filesystem::path& resumed) {
         return false;
     const auto [dx, dy] = battle_menu_shift(*play.run.battle);
     play.click(442 + dx, 139 + dy);
+    // A mod without an id or name cannot be written. Dismissing the
+    // warning must return to this same battle, ready for another save.
+    const auto* battle = play.run.battle.get();
+    auto& mod = play.run.battle->state->saved_mod;
+    mod.emplace();
+    play.key('x');
+    play.key(menu_keys::enter);
+    OA_CHECK(reported(play.run, "Could not save x.tak"));
+    OA_CHECK(reported(play.run, "Message box ok"));
+    OA_CHECK(saved_battle_path(play.run).empty());
+    play.key(menu_keys::enter);
+    OA_CHECK(play.run.showing_battle && play.run.battle.get() == battle);
+    if (!play.run.showing_battle || play.run.battle.get() != battle)
+        return false;
+    mod.reset();
+    play.key(menu_keys::f1);
+    play.click(442 + dx, 139 + dy);
     play.key('r');
     play.key(menu_keys::enter);
     leaf.path = saved_battle_path(play.run);

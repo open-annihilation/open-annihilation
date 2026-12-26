@@ -11,6 +11,23 @@ namespace oa::kingdoms::app {
 
 struct BrainMatch;
 
+/// Tries a saved seat with the active rules before replacing a battle.
+/// @param seat the recorded player, brain and level
+/// @param folder the installed package
+/// @param sides the mounted sides
+/// @param profile the active mod, null for the base game
+/// @param expansions the active expansions
+/// @param map the saved map
+/// @return whether the package opens and starts for this seat
+[[nodiscard]] bool saved_brain_opens(
+    const oa::data::saves::ContentBrain& seat,
+    const std::filesystem::path& folder,
+    std::span<const KingdomsSide> sides,
+    const oa::data::mod_profile::ModProfile* profile,
+    const std::vector<std::string>& expansions,
+    std::string_view map
+);
+
 /// Lists the packages actually playing the computer seats.
 ///
 /// @param match the brains in the battle, null when all are built in

@@ -8,7 +8,7 @@ from contextlib import closing, contextmanager
 import os
 from pathlib import Path
 import re
-import shutil
+import signal
 import sys
 import tempfile
 import time
@@ -34,14 +34,14 @@ class Session:
         self.profile.write_text(automation.PREFERENCES, encoding="utf-8")
 
     @contextmanager
-    def run(self, *args):
+    def run(self, *args, video="dummy"):
         """The temporary work folder keeps a new endpoint apart from an interrupted one's."""
         with tempfile.TemporaryDirectory(dir=self.home) as work:
             game = automation.Game(
                 self.native, os.environ["OA_KINGDOMS_GAME_DIR"], Path(work),
                 ["--game", "kingdoms", "--resolution", self.size, "--user-folder", str(self.user),
                  "--preferences-file", str(self.profile), *args], profile=False,
-                variables={"HOME": str(self.home), "XDG_DATA_HOME": str(self.home / "data"),
+                variables={"SDL_VIDEO_DRIVER": video, "HOME": str(self.home), "XDG_DATA_HOME": str(self.home / "data"),
                            "XDG_CONFIG_HOME": str(self.home / "config")})
             try:
                 with closing(connect(game)) as client:
@@ -82,6 +82,15 @@ def load(player):
     hits.click_named(player.client, "LoadGame")
 
 
+def save(player, session):
+    player.key(CTRL, 22)  # Ctrl+S
+    player.reach("battle", ["savegame"])
+    player.key(9)  # F, the saved game's name
+    player.key(ENTER)
+    player.reach("battle", [])
+    expect("saved skirmish", (session.user / "Saves" / "f.tak").is_file(), True)
+
+
 def saved_game(session, brain):
     """Save a live battle, then take its brain away or switch its mod off."""
     if brain:
@@ -93,14 +102,10 @@ def saved_game(session, brain):
         player.reach("battlemenusingle")
         player.press("Play")
         battle(player)
-        player.key(CTRL, 22)  # Ctrl+S
-        player.reach("battle", ["savegame"])
-        player.key(9)  # F, the saved game's name
-        player.key(ENTER)
-        player.reach("battle", [])
-        expect("saved skirmish", (session.user / "Saves" / "f.tak").is_file(), True)
+        save(player, session)
     if brain:
-        shutil.rmtree(session.user / "Brains" / "ridge-walker")
+        package = session.user / "Brains" / "ridge-walker"
+        package.rename(session.home / "away")
     with session.run() as player:
         load(player)
         answer(player, "prompt.back" if brain else "load-save.cancel",
@@ -115,9 +120,14 @@ def saved_game(session, brain):
         battle(player)
         if brain:
             load_in_battle(player)
+            # The manifest is readable, but opening the seat runs a faulty script.
+            (session.home / "away").rename(package)
+            script = package / "brain.lua"
+            script.write_text('return {start = function() error("Cannot start") end}\n', encoding="utf-8")
+            load_in_battle(player, "Could not start Ridge Walker")
 
 
-def load_in_battle(player):
+def load_in_battle(player, reason="not installed here"):
     """The battle's menu holds the battle still until the question is answered."""
     player.key(58)  # F1, the battle's menu
     held = player.reach("battle", ["f2menu"])["tick"]
@@ -125,11 +135,24 @@ def load_in_battle(player):
     player.reach("battle", ["loadgame"])
     hits.click_named(player.client, "LoadGame")
     time.sleep(0.5)
-    answer(player, "prompt.back", "Ridge Walker")
+    answer(player, "prompt.back", "Ridge Walker", reason)
     expect("tick behind the question", player.reach("battle", ["loadgame"])["tick"], held)
     hits.click_named(player.client, "LoadGame")
     answer(player, "prompt.load-built-in", "Ridge Walker")
     battle(player)
+
+
+def system_quit(session):
+    """SDL delivers SIGTERM as Quit. A shown window asks, unlike the dummy driver."""
+    with session.run(video="offscreen") as player:
+        player.press("PlayComputer")
+        player.reach("battlemenusingle")
+        player.press("Play")
+        battle(player)
+        player.game.process.send_signal(signal.SIGTERM)
+        player.until("quit question", lambda _: "oa.close-battle.cancel" in listed(player.client))
+        answer(player, "close-battle.cancel", "skirmish", "unsaved")
+        battle(player)
 
 
 def choose_mutator(player, remembered=False):
@@ -155,20 +178,38 @@ def stopped(session):
         player.press("Play")
         answer(player, "prompt.start-without", "Keep Range")
         battle(player)
+    with session.run() as player:
+        choose_mutator(player, remembered=True)
+        answer(player, "prompt.back", "Keep Range", "Broken range")
 
 
 def interrupted(session):
-    """End the game abruptly twice and check both decisions about the remembered set."""
+    """Check both decisions about the remembered set and interrupt a restarted save."""
     install(session.user, brain=False)
     for keep in (True, False):
         with session.run() as player:
             choose_mutator(player, remembered=not keep)
             battle(player)
+            if keep:
+                save(player, session)
             # Session.run stops the process without sending Quit.
         with session.run() as player:
             answer(player, "prompt.keep-it" if keep else "prompt.forget-it", "Keep Range")
             stored = session.profile.read_text(encoding="utf-8")
             expect("remembered mutators", "open-annihilation.kingdoms.mutators.skirmish" in stored, keep)
+    with session.run() as player:
+        load(player)
+        battle(player)
+        player.key(58)  # F1
+        player.reach("battle", ["f2menu"])
+        player.press("Exit")
+        player.press("Restart")
+        player.reach("battle", [])
+        battle(player)
+    with session.run() as player:
+        answer(player, "prompt.keep-it", "Keep Range")
+        stored = session.profile.read_text(encoding="utf-8")
+        expect("Restart left the set forgotten", "open-annihilation.kingdoms.mutators.skirmish" in stored, False)
 
 
 def switch(session):
@@ -219,6 +260,8 @@ def main(native, tool, size):
     checks = {"brain": lambda s: saved_game(s, True), "mod": lambda s: saved_game(s, False),
               "stopped": stopped, "interrupted": interrupted, "switch": switch,
               "missing units": missing_units, "language": language}
+    if sys.platform.startswith("linux"):
+        checks["system quit"] = system_quit
     failures = []
     for name, check in checks.items():
         with tempfile.TemporaryDirectory() as folder:

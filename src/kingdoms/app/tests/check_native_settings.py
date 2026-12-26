@@ -572,12 +572,30 @@ def check_phone(game, keep):
         print(f"{shown.name}: Settings fills the window")
 
 
+def check_focus(game, keep):
+    """Always show focus lets Escape leave the marks and keeps the battle menu's keys."""
+    right, up, down, tab = key(1073741903, 79), key(1073741906, 82), key(1073741905, 81), key(9, 43)
+    with tempfile.TemporaryDirectory() as folder:
+        player = Player(game, folder, keep, "Always show focus", '"open-annihilation.access.always-show-focus" "1"')
+        size = ("--resolution", "640x480")
+        main = player.play("main menu", [right, ESCAPE, ESCAPE, ENTER, tab, tab, ENTER], *size)
+        if main.size != PLAIN or main.screens != ["oa_settings"]:
+            main.fail(f"Escape then two Tabs did not reach Settings: {main.screens}")
+        menu = [*SKIRMISH, None, F1]
+        battle = player.play("battle menu", [*menu, up, down, tab, ENTER], *size)
+        if battle.size != PLAIN or "f2menuskirmish" not in battle.screens or "oa_settings" in battle.screens:
+            battle.fail(f"the battle menu lost its keys: {battle.screens}")
+        settings = player.play("Settings from battle", [*menu, right, ENTER], *size)
+        if settings.screens[-2:] != ["f2menuskirmish", "oa_settings"]:
+            settings.fail(f"Right and Enter did not open Settings: {settings.screens}")
+
+
 def row_parts(options):
     """What the rows say and do, three at a time."""
     with ThreadPoolExecutor(max_workers=3) as pool:
         parts = [pool.submit(part, options.game, options.keep)
                  for part in (check_renderer_line, check_content, check_look, check_language, check_sections,
-                              check_phone)]
+                              check_phone, check_focus)]
     return [part.exception() for part in parts if part.exception()]
 
 

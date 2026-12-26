@@ -1050,6 +1050,7 @@ def key_families(command):
 
     check(command, "pause", start + [key(1073741896, 72)], None, "Paused at tick")
     # Ctrl+S opens the file list. Name the save, then Ctrl+L loads it back.
+    from check_native_start import region_digest
     save = [ctrl[0]] + key(115, 22) + [ctrl[1]]
     load = [ctrl[0]] + key(108, 15) + [ctrl[1]]
     with tempfile.TemporaryDirectory() as home:
@@ -1057,6 +1058,14 @@ def key_families(command):
                                                  key(13, 40)] + [None] * 4, None,
               "OA screen savegame", "Saved battle to ", "OA screen loadgame",
               "Restored chapter at tick ", profile_home=home)
+        # Only the filename or the language changes in the battle's save announcement.
+        pictures = []
+        for language, letter in (("english", "f"), ("english", "w"), ("german", "f")):
+            check(command, "saved skirmish announcement", start + [
+                save, key(ord(letter), 9 if letter == "f" else 26), key(13, 40), None], None,
+                  "Saved battle to ", extra=["--language", language], snapshot=True, pictures=pictures)
+        if len({region_digest(picture, 640, 0, 20, 220, 54) for picture in pictures}) != 3:
+            sys.exit("The battle's save announcement did not show the filename in the chosen language")
         # A directory in place of the file rejects the write, and a box says so.
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / "Saves" / "f.tak").mkdir(parents=True)
@@ -1064,6 +1073,11 @@ def key_families(command):
                 save, key(102, 9), key(13, 40), None, key(13, 40), None, key(1073741882, 58)], None,
                   extra=["--user-folder", folder],
                   ordered=("OA screen savegame", "Could not save battle to ", "Message box ok",
+                           "Message answer 1", "F2Menu at "))
+            check(command, "failed save in German", start + [
+                save, key(102, 9), key(13, 40), None, key(13, 40), None, key(1073741882, 58)], None,
+                  extra=["--user-folder", folder, "--language", "german"],
+                  ordered=("OA screen savegame", "Speichern fehlgeschlagen: f.tak", "Message box ok",
                            "Message answer 1", "F2Menu at "))
         # A new room has never started this battle. Load from it, then press
         # Exit and Restart. The monarch takes orders again at the fixed start.

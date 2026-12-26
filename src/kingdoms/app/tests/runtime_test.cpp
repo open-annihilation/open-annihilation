@@ -2732,6 +2732,8 @@ void close_in_battle(int width, int height, bool shutdown) {
         return;
     }
     ring();
+    OA_CHECK(!probe.key(app::menu_keys::escape));
+    OA_CHECK(!probe.key(app::menu_keys::escape));
     for (const auto at : {oa::ui::kit::Point{121, 298}, oa::ui::kit::Point{563, 432}}) {
         for (const auto kind : {Kind::move, Kind::press, Kind::release})
             run.cinema.input.push_back({kind, at.x, at.y});
@@ -2768,6 +2770,13 @@ void close_in_battle(int width, int height, bool shutdown) {
     run.cinema.input.push_back({Kind::key, 0, 0, app::menu_keys::f1});
     frame();
     OA_CHECK(battle && app::battle_menu_open(*battle));
+    OA_CHECK(run.oa_screens->marks.menu().focus == -1);
+    for (const auto key : {app::menu_keys::up, app::menu_keys::down, app::menu_keys::tab}) {
+        OA_CHECK(probe.key(app::menu_keys::right));
+        OA_CHECK(!probe.key(key));
+    }
+    run.cinema.input.push_back({Kind::key, 0, 0, app::menu_keys::right});
+    frame();
     ring();
     run.window->stop_copying(&presented);
     push(SDL_EVENT_WINDOW_CLOSE_REQUESTED);

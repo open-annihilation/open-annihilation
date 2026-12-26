@@ -2575,6 +2575,11 @@ void bind_resume(Setup& state);
 /// Who plays each of the ten seats, zero for a seat with no player.
 using SeatModes = std::array<int32_t, OA_KINGDOMS_PLAYER_COUNT>;
 
+/// Reads the map or, for a save with no map name, the mission.
+/// @param[in,out] bank the saved game, left on its summary
+/// @return the map name or an empty string if neither name is present
+std::string saved_map_name(oa::data::save_bank::Bank& bank);
+
 /// The players of a saved match, by seat. A seat the save has no account for has none.
 SeatModes saved_seat_modes(oa::data::save_bank::Bank& bank);
 

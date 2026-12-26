@@ -832,7 +832,8 @@ struct OaScreens::Parts {
     oa::app::FolderOpening open_folder(const std::filesystem::path& folder) const;
     void show_player_folder(const char* name) const;
     void choose_folder(game_switch::GameShown game);
-    void mark_focus();
+    /// Shows the focused mark. A menu key can leave the marks altogether.
+    void mark_focus(bool choose_first = true);
 
     [[nodiscard]] oa::app::GameSurface game_surface();
     [[nodiscard]] oa::app::EngineServices engine_services();
@@ -3888,9 +3889,10 @@ void OaScreens::Parts::follow_requests() {
         over_panel = false;
 }
 
-void OaScreens::Parts::mark_focus() {
-    // Use the menu's first keyboard stop until the player chooses another.
-    if (!pill_focused && marks.menu().focus < 0 && layer->always_show_focus())
+void OaScreens::Parts::mark_focus(bool choose_first) {
+    // A battle starts on its own menu. Only the main menu starts on Library.
+    if (choose_first && marks.menu().kingdoms_main_menu && !pill_focused &&
+        marks.menu().focus < 0 && layer->always_show_focus())
         (void)marks.key(kit::Key::right);
     auto& buttons = layer->front_buttons();
     buttons.button_hovered = marks.focused(Action::open_library);
@@ -4227,12 +4229,15 @@ bool OaScreens::take(const MenuEvent& event) {
     const auto key = kit_key_of(event, event.shift);
     if (!key)
         return false;
-    if (*key == kit::Key::escape && parts.in_match() && layer_->always_show_focus())
-        return false;
     if (parts.take_pill_key(*key))
         return true;
+    // Escape belongs to the menu. The battle's vertical walk leaves Settings.
+    if ((*key == kit::Key::escape && layer_->always_show_focus()) ||
+        (marks.in_battle() && (*key == kit::Key::up || *key == kit::Key::down ||
+                               *key == kit::Key::tab || *key == kit::Key::back_tab)))
+        marks.leave();
     const auto answer = marks.key(*key);
-    parts.mark_focus();
+    parts.mark_focus(false);
     parts.act(answer.action);
     return answer.taken;
 }

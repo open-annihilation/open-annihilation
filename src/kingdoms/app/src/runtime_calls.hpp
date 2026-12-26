@@ -668,7 +668,10 @@ bool open_story(Runtime& runtime, const menu::Selection& selection);
 /// Load a skirmish bank and leave the match ready at its saved tick.
 ///
 /// A save that cannot be loaded is refused with refuse_save.
-void resume_skirmish(Runtime& runtime, const char* path);
+/// @param[in,out] runtime the running session
+/// @param path the saved skirmish
+/// @param failed seats whose installed brains the player agreed to replace
+void resume_skirmish(Runtime& runtime, const char* path, std::span<const int32_t> failed = {});
 
 /// Loads the map and seats chosen in the room for Play.
 /// @param[in,out] runtime the run with the edited room

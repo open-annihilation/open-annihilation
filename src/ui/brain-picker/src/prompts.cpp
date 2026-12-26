@@ -43,7 +43,7 @@ load_built_in_question(std::span<const MissingBrain> missing, const library::Tex
         question.paragraphs.push_back(
             {library::filled(
                  hooks,
-                 words::saved_with_missing,
+                 brain.failed_to_open ? words::saved_with_failed : words::saved_with_missing,
                  {{"name", brain.name}, {"version", brain.version}, {"n", seat_number}}
              ),
              false}

@@ -30,6 +30,7 @@
 #include <optional>
 #include <ostream>
 #include <span>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -651,6 +652,25 @@ std::function<std::optional<oa::ui::library::Verdict>(const std::atomic<bool>&)>
             return true;
         }
     );
+}
+
+bool saved_brain_opens(
+    const oa::data::saves::ContentBrain& seat,
+    const std::filesystem::path& folder,
+    std::span<const KingdomsSide> sides,
+    const oa::data::mod_profile::ModProfile* profile,
+    const std::vector<std::string>& expansions,
+    std::string_view map
+) {
+    if (seat.player < 0 || seat.player >= OA_KINGDOMS_PLAYER_COUNT)
+        return false;
+    auto facts = facts_of(sides, profile, expansions);
+    facts.map_name = map;
+    // Opening runs the script's fit and start hooks. Give those hooks no
+    // access to the battle the player can still return to.
+    auto trial = std::make_unique<BrainMatch>();
+    std::ostringstream report;
+    return seat_package(*trial, seat.player, folder, seat.level, {}, facts, report).empty();
 }
 
 std::vector<oa::data::saves::ContentBrain> played_brains(const BrainMatch* match) {

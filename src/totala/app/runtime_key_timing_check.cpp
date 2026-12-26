@@ -10,6 +10,7 @@
 #include "touch_state.hpp"
 
 #include "oa/ui/engine_settings/dialog.hpp"
+#include "oa/ui/frontend_dialogs.hpp"
 #include "oa/ui/key_bindings/dispatcher.hpp"
 
 #include <SDL3/SDL.h>
@@ -117,6 +118,43 @@ void Runtime::check_key_timing() {
         advance_input_actions(running);
         key_event(SDL_SCANCODE_DOWN, SDLK_DOWN, false);
         const bool stepped = selected_mission_index_ == first + 3;
+
+        report_step("held arrows over a campaign message");
+        namespace dialogs = oa::ui::frontend_dialogs;
+        for (const bool missions : {true, false}) {
+            if (!missions) {
+                load(Screen::new_campaign);
+                campaign_setup_focus_ = "Campaign";
+            }
+            const auto scan = missions ? SDL_SCANCODE_UP : SDL_SCANCODE_DOWN;
+            const auto key = missions ? SDLK_UP : SDLK_DOWN;
+            const auto action = missions ? "ui.menu-list-up" : "ui.menu-list-down";
+            const auto& row = missions ? selected_mission_index_ : selected_campaign_index_;
+            const auto before = row;
+            show_frontend_message(
+                entry::message_text(entry::Message::campaign_disc),
+                entry::disc_message_width,
+                entry::message_show_ok,
+                entry::message_fit_width
+            );
+            require(dialogs::dialog_count() == 1, "no campaign message opened");
+            key_event(scan, key, true);
+            const auto began = SDL_GetTicks();
+            while (recent_action_phase_count(action, keys::Phase::repeated) == 0) {
+                require(SDL_GetTicks() - began < 2000, "the held arrow did not repeat");
+                SDL_Delay(1);
+                advance_input_actions(running);
+            }
+            key_event(scan, key, false);
+            require(dialogs::dialog_count() == 1, "a held arrow closed the message");
+            require(row == before, "a held arrow moved the list beneath the message");
+            key_event(SDL_SCANCODE_RETURN, SDLK_RETURN, true);
+            key_event(SDL_SCANCODE_RETURN, SDLK_RETURN, false);
+            require(dialogs::dialog_count() == 0, "Enter did not close the message");
+            key_event(scan, key, true);
+            key_event(scan, key, false);
+            require(row != before, "the arrow did not move the uncovered list");
+        }
 
         load(Screen::main_menu);
         open_engine_settings_from_menu();

@@ -9,11 +9,15 @@
 #include "package_checks.hpp"
 
 #include "oa/app/content/save_notes.hpp"
+#include "oa/app/shell/expansion_entry.hpp"
+#include "oa/base/text/encoding.hpp"
+#include "oa/base/text/line_break.hpp"
+#include "oa/data/languages/interface_text.hpp"
 #include "oa/ui/library/content_question.hpp"
 
 #include "oa/kingdoms/ui/frontend/player_folders.hpp"
 
-#include <stdexcept>
+#include <exception>
 
 namespace oa::kingdoms::app {
 
@@ -96,12 +100,14 @@ void back_to_saves(Runtime& runtime) {
 }
 
 /// Resumes the battle or reports a problem found after the chooser closed.
-void load_after_answer(Runtime& runtime, const std::filesystem::path& path) {
+void load_after_answer(
+    Runtime& runtime, const std::filesystem::path& path, std::span<const int32_t> failed = {}
+) {
     const auto file = oa::platform::path_to_utf8(path);
     if (runtime.story)
         (void)start_chapter(runtime, file.c_str());
     else
-        resume_skirmish(runtime, file.c_str());
+        resume_skirmish(runtime, file.c_str(), failed);
     if (!runtime.refused_save.empty())
         tell_in_box(runtime, std::exchange(runtime.refused_save, {}), false);
 }
@@ -167,21 +173,39 @@ bool ask_about_save(Runtime& runtime, const std::filesystem::path& path) {
     namespace brain = oa::data::brain_library;
     const auto installed =
         brain::list_installed(packages_folder(runtime) / std::string(brain::brains_folder_name));
+    auto sides = std::make_unique<data::defs_sides::SideTable>();
+    if (!read_table(*runtime.store, "gamedata/sidedata.tdf", *sides, data::defs_sides::load_text))
+        return false;
+    const auto map = map_stem(saved_map_name(*bank));
     std::vector<brain::Seat> seats;
-    for (const auto& item : saved.brains)
+    std::vector<int32_t> failed;
+    for (const auto& item : saved.brains) {
         seats.push_back(
             {.place = item.player, .brain = item.id, .version = item.version, .name = item.name}
         );
-    auto question = content::missing_brain_question(seats, installed);
+        const auto* found = brain::find(installed, item.id);
+        if (found && !saved_brain_opens(
+                         item,
+                         found->folder,
+                         {sides->sides, static_cast<std::size_t>(sides->count)},
+                         runtime.profile.get(),
+                         now.expansions,
+                         map
+                     ))
+            failed.push_back(item.player);
+    }
+    auto question = content::missing_brain_question(seats, installed, failed);
     if (!question)
         return false;
     const auto load = question->primary_button;
-    runtime.oa_screens->prompt(std::move(*question), [&runtime, path, load](int32_t button) {
-        if (button == load)
-            load_after_answer(runtime, path);
-        else
-            back_to_saves(runtime);
-    });
+    runtime.oa_screens->prompt(
+        std::move(*question), [&runtime, path, load, failed](int32_t button) {
+            if (button == load)
+                load_after_answer(runtime, path, failed);
+            else
+                back_to_saves(runtime);
+        }
+    );
     return true;
 }
 
@@ -365,39 +389,55 @@ void open_chooser(Runtime& runtime, std::string_view button) {
             }
             if (request.loading && ask_about_save(runtime, request.path))
                 return;
-            if (runtime.story) {
-                if (request.loading) {
+            if (request.loading) {
+                if (runtime.story)
                     (void)start_chapter(runtime, path.c_str());
-                    return;
-                }
-                // Ctrl+S opens the chooser without first opening the pause menu.
+                else
+                    resume_skirmish(runtime, path.c_str());
+                return;
+            }
+            if (runtime.story || runtime.battle) {
                 bool written = false;
                 try {
                     written = runtime.battle && save_match(*runtime.battle, path.c_str());
-                } catch (const std::runtime_error& error) {
+                } catch (const std::exception& error) {
                     runtime.pending.emplace_back(error.what());
                 }
+                const auto name = oa::platform::path_to_utf8(request.path.filename());
+                using oa::data::languages::interface_text;
                 if (!written) {
-                    refuse_save(runtime, "Could not save chapter to " + path);
+                    runtime.pending.emplace_back(
+                        (runtime.story ? "Could not save chapter to "
+                                       : "Could not save battle to ") +
+                        path
+                    );
+                    refuse_save(
+                        runtime,
+                        oa::app::fill_entry_token(
+                            interface_text("Could not save {name}"), "{name}", name
+                        )
+                    );
                     return;
                 }
                 note_battle(runtime, request.path);
-                runtime.pending.emplace_back("Saved chapter to " + path);
-                const auto saved = "Saved " + oa::platform::path_to_utf8(request.path.filename());
+                runtime.pending.emplace_back(
+                    (runtime.story ? "Saved chapter to " : "Saved battle to ") + path
+                );
+                const auto saved =
+                    oa::app::fill_entry_token(interface_text("Saved {name}"), "{name}", name);
+                // The message list takes the bytes of the game's fonts.
+                std::string line;
+                for (std::string_view rest(saved); !rest.empty();) {
+                    const auto next = oa::base::text::break_character(rest);
+                    line.push_back(
+                        static_cast<char>(
+                            oa::base::text::code_page_byte(next.character).value_or('?')
+                        )
+                    );
+                    rest.remove_prefix(next.bytes);
+                }
                 auto& state = *runtime.battle->state;
-                leader_board_hooks(state).announce(&state, saved.c_str());
-                return;
-            }
-            if (!request.loading && runtime.battle) {
-                if (save_match(*runtime.battle, path.c_str())) {
-                    note_battle(runtime, request.path);
-                    runtime.pending.emplace_back("Saved battle to " + path);
-                } else
-                    refuse_save(runtime, "Could not save battle to " + path);
-                return;
-            }
-            if (request.loading) {
-                resume_skirmish(runtime, path.c_str());
+                leader_board_hooks(state).announce(&state, line.c_str());
                 return;
             }
             const char* mode = request.mode == SaveMode::campaign      ? "campaign"

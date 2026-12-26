@@ -1312,6 +1312,7 @@ bool Runtime::answer_menu_keys(const SDL_KeyboardEvent& key) {
     }
     // Up and Down move the selection of a new campaign's focused list.
     if ((screen_ == Screen::new_campaign || screen_ == Screen::any_mission) &&
+        frontend_has_keyboard() &&
         (fired_action("ui.menu-list-up") != nullptr ||
          fired_action("ui.menu-list-down") != nullptr)) {
         step_campaign_list(fired_action("ui.menu-list-down") != nullptr);

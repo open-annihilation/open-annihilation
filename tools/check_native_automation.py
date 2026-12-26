@@ -225,7 +225,8 @@ class Game:
         data_dir.mkdir(parents=True, exist_ok=True)
         self.file = workdir / "endpoint" / "automation.json"
         environment = dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy",
-                           SDL_RENDER_DRIVER="software", **(variables or {}))
+                           SDL_RENDER_DRIVER="software")
+        environment.update(variables or {})
         command = [*RUNNER, str(native), "--game-dir", str(game_dir), "--skip-intro", "--mute",
                    *(["--preferences-file", str(self.preferences)] if profile else []),
                    "--fark", "--fark-file", str(self.file), *arguments]
