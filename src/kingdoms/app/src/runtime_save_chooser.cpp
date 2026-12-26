@@ -13,6 +13,8 @@
 
 #include "oa/kingdoms/ui/frontend/player_folders.hpp"
 
+#include <stdexcept>
+
 namespace oa::kingdoms::app {
 
 namespace {
@@ -367,11 +369,22 @@ void open_chooser(Runtime& runtime, std::string_view button) {
                     (void)start_chapter(runtime, path.c_str());
                     return;
                 }
-                if (runtime.battle && save_chapter(*runtime.battle, path.c_str())) {
-                    note_battle(runtime, request.path);
-                    runtime.pending.emplace_back("Saved chapter to " + path);
-                } else
-                    runtime.pending.emplace_back("Could not save chapter to " + path);
+                // Ctrl+S opens the chooser without first opening the pause menu.
+                bool written = false;
+                try {
+                    written = runtime.battle && save_match(*runtime.battle, path.c_str());
+                } catch (const std::runtime_error& error) {
+                    runtime.pending.emplace_back(error.what());
+                }
+                if (!written) {
+                    refuse_save(runtime, "Could not save chapter to " + path);
+                    return;
+                }
+                note_battle(runtime, request.path);
+                runtime.pending.emplace_back("Saved chapter to " + path);
+                const auto saved = "Saved " + oa::platform::path_to_utf8(request.path.filename());
+                auto& state = *runtime.battle->state;
+                leader_board_hooks(state).announce(&state, saved.c_str());
                 return;
             }
             if (!request.loading && runtime.battle) {
