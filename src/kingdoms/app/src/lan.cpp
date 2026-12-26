@@ -302,7 +302,7 @@ struct LanRoom::Room : MatchState {
 
     /// Accepts only installed maps when the host changes the room selection.
     bool installed(std::string_view name) const {
-        return same_name(name, map) ||
+        return (maps.empty() && same_name(name, map)) ||
                std::ranges::any_of(maps, [&](const auto& item) { return same_name(name, item); });
     }
 
@@ -1861,8 +1861,9 @@ struct LanRoom::Room : MatchState {
                 (peer.colour != unset_colour && peer.colour >= owners.size()) ||
                 !std::memchr(peer.map_name, 0, sizeof peer.map_name) ||
                 (from_host && !peer.map_name[0]) || !plain_map_name(peer.map_name) ||
-                // A guest without the host's map asks for it once the match starts.
-                (hosting && peer.map_name[0] && !installed(peer.map_name)) ||
+                // A guest can echo a launch's map even when the host lacks it.
+                (hosting && peer.map_name[0] && !same_name(peer.map_name, info[local].map_name) &&
+                 !installed(peer.map_name)) ||
                 (stage >= LanStage::starting && from_host &&
                  std::strcmp(peer.map_name, info[local].map_name)))
                 return false;
@@ -3341,7 +3342,7 @@ bool LanRoom::closed(uint8_t seat) const {
 }
 
 bool LanRoom::may_start() const {
-    if (!room->hosting || stage() != LanStage::ready)
+    if (!room->hosting || stage() != LanStage::ready || !room->installed(host_info().map_name))
         return false;
     if (room->launched)
         for (uint8_t slot = Room::remote; slot < seat_limit; ++slot)

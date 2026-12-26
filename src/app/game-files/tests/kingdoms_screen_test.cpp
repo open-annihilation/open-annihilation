@@ -253,6 +253,27 @@ int main() {
     OA_CHECK(blocked.picked(FolderPick::chosen, source, {}).command == Command::none);
     complete(blocked, model, 32);
     OA_CHECK(model.problem == Problem::staging_unwritable && !model.detail.empty());
+    archive(source / "boneyards.hpi");
+    archive(source / "Maps" / " Adamantine Gate.kmp");
+    KingdomsScreen online(model, &selection, root / "online" / "Kingdoms", device.hooks());
+    OA_CHECK(online.open(search));
+    OA_CHECK(online.picked(FolderPick::chosen, source, {}).command == Command::none);
+    if (model.parts.size() == 7) {
+        model.parts[2].on = false;
+        OA_CHECK(online.handle({Command::redraw}).command == Command::redraw);
+        OA_CHECK(model.parts[5].has_switch);
+        model.parts[5].on = false;
+        OA_CHECK(online.handle({Command::redraw}).command == Command::redraw);
+        OA_CHECK(model.copy_bytes == 32);
+        model.parts[2].on = true;
+        OA_CHECK(online.handle({Command::redraw}).command == Command::redraw);
+        OA_CHECK(model.parts[5].on && !model.parts[5].has_switch);
+        OA_CHECK(model.copy_bytes == 48 && model.need_bytes == 48);
+        complete(online, model, 48);
+        OA_CHECK(fs::exists(selection.folder / "Maps" / " Adamantine Gate.kmp"));
+    } else {
+        OA_CHECK(false);
+    }
     fs::remove_all(root);
     return oa::test::check_exit_status();
 }

@@ -770,7 +770,7 @@ bool drive_war_room_launch(Runtime& runtime) {
 bool report_missing_map(Runtime& runtime) {
     auto& lan = *runtime.lan;
     const std::string map = lan.host_info().map_name;
-    if (lan.info(lan.game().local_seat).host || map.empty() || map == runtime.room_map)
+    if (map.empty() || map == runtime.room_map)
         return true;
     runtime.room_map = map;
     // Nobody answers a message in a scripted match.
@@ -788,6 +788,8 @@ bool report_missing_map(Runtime& runtime) {
         text.replace(at, 2, map);
     if (const auto packed = oa::data::map_pack::split_pack_map_name(map))
         text = missing_pack_message(packed->id, packed->stem);
+    else if (lan.info(lan.game().local_seat).host)
+        text += " Use Settings > Game Content > Copy again from... to copy the extra maps.";
     runtime.pending.push_back("Kingdoms room message: " + text);
     return compose_menu(runtime) &&
            show_message(runtime, {"ok", std::move(text), runtime.options.language()});
@@ -1203,7 +1205,7 @@ bool poll_room(Runtime& runtime) {
     runtime.room_stale = false;
     runtime.room_rows = room_rows(lan);
     runtime.opponents.reset();
-    if (!open_room(runtime) || (settled && !report_missing_map(runtime)))
+    if (!open_room(runtime) || ((host || settled) && !report_missing_map(runtime)))
         return false;
     if ((opening || (settled && before < LanStage::seated)) && runtime.in_room)
         runtime.pending.emplace_back("OA screen " + runtime.oa_screens->screen_id());

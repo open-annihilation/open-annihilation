@@ -20,6 +20,12 @@ If the source has no films or music, a damaged one is still listed; copy
 again from a source that has it. For an extra archive listed in Game Content, use **Remove…** beside
 its name.
 
+Choosing **The Boneyards and the Darien Crusades** also selects **Extra maps**.
+If you copied Kingdoms without them, the battle room names the missing map
+and Play waits. Leave the room and use **Settings › Game Content › Copy
+again from…** with a source that includes the map, then host the battle
+again. A guest without the map can still receive it from the host.
+
 ## What you can play
 
 The main menu opens the installed screens.

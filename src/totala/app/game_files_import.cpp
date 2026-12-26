@@ -1396,7 +1396,10 @@ bool copy_kingdoms_files(
             if (!taken)
                 return true;
             const auto part = *taken;
-            if (kingdoms_part_optional(part) && !switches.copy[static_cast<std::size_t>(part)])
+            const bool crusades_map = part == KingdomsPart::maps &&
+                                      switches.copy[static_cast<std::size_t>(KingdomsPart::online)];
+            if (kingdoms_part_optional(part) && !crusades_map &&
+                !switches.copy[static_cast<std::size_t>(part)])
                 return true;
             if (!kingdoms_copy_fits(copied, bytes)) {
                 detail = "the folder is far larger than an installation";

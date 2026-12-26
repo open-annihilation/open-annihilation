@@ -94,6 +94,7 @@ import native_offline  # noqa: E402
 import overlay_launch_check as overlay_check  # noqa: E402
 from battle_steps import click, leave_battle  # noqa: E402
 from check_native_fark import Failure, Player, connect  # noqa: E402
+from check_native_lan_captures import ANSWER_MESSAGE, linked_game  # noqa: E402
 from check_native_pad_menus import pad  # noqa: E402
 from kingdoms_lan import addresses, type_keys, type_line  # noqa: E402
 
@@ -380,7 +381,8 @@ def side_command(
     elif replay is not None:
         online = ["--boneyards-replay", str(replay)]
     command = [
-        args.game, "--game", "kingdoms", "--game-dir", os.environ["OA_KINGDOMS_GAME_DIR"],
+        args.game, "--game", "kingdoms",
+        "--game-dir", getattr(args, "game_dir", os.environ["OA_KINGDOMS_GAME_DIR"]),
         *(["--headless-check"] if headless else []), "--skip-intro", "--mute",
         *online,
         "--input-events", str(folder / "events.json"),
@@ -1284,7 +1286,46 @@ def play_locked(args):
     return ok
 
 
+def play_without_map(args, crusades):
+    """The host lacks the launch's package. Even after Ready, Play must wait."""
+    pair = "land-map" if crusades else "room-map"
+    host = argparse.Namespace(**vars(args))
+    host.game_dir = str(linked_game(Path(args.work) / pair / "game"))
+    presses = ANSWER_MESSAGE | {frame: click(*PLAY) for frame in range(1200, 1650, 60)}
+    sides = []
+    try:
+        for config, role, steps in ((host, "host", presses), (args, "join", {1050: click(*READY)})):
+            sides.append(start_side(
+                config, pair, role, frames=1800, steps=steps, headless=False,
+                crusades=crusades, changes=(("adamantine gate", MAP),),
+            ))
+        deadline = time.monotonic() + args.timeout
+        results = [(side, *side.wait(deadline)) for side in sides]
+    finally:
+        for side in sides:
+            side.stop()
+    ok = True
+    for side, code, text in results:
+        checks = {
+            "exit 0": code == 0,
+            "both seated": BATTLE_ROOM in text and ROOM_MAP in text,
+            "no start": HOST_PLAYED not in text and not START.search(text),
+        }
+        if side.role == "host":
+            notices = re.findall(r"^Kingdoms room message: (.*)$", text, re.M)
+            checks["map and remedy once"] = (
+                len(notices) == 1 and "adamantine gate" in notices[0].lower()
+                and "Copy again from" in notices[0]
+            )
+        else:
+            checks["ready"] = GUEST_READY in text
+        ok = judge(pair, side.role, code, text, checks) and ok
+    return ok
+
+
 PLAYS = {
+    "land-map": lambda args: play_without_map(args, True),
+    "room-map": lambda args: play_without_map(args, False),
     "overlay": play_overlay, "plain": play_plain, "live": play_live,
     "idle": play_idle, "leave": play_leave, "wrong": play_wrong, "result": play_result,
     "gone": play_gone, "emptied": play_emptied, "rehost": play_rehost,

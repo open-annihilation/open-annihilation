@@ -197,6 +197,16 @@ bool KingdomsScreen::poll() {
 }
 
 void KingdomsScreen::update_space() {
+    // The Crusades need the extra maps. Leave them a separate choice for offline play.
+    if (model.parts.size() == kingdoms_part_count) {
+        const auto& online = model.parts.at(static_cast<std::size_t>(KingdomsPart::online));
+        auto& maps = model.parts.at(static_cast<std::size_t>(KingdomsPart::maps));
+        if (maps.mark == view::Mark::found) {
+            maps.has_switch = !online.on;
+            if (online.on)
+                maps.on = true;
+        }
+    }
     model.copy_bytes = 0;
     for (std::size_t index = 0; index < model.parts.size(); ++index) {
         const auto& row = model.parts.at(index);

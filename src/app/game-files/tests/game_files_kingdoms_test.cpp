@@ -219,11 +219,13 @@ void each_part(const fs::path& root) {
     OA_CHECK(!dest.gog);
 
     KingdomsSwitches quiet;
+    quiet.copy[static_cast<std::size_t>(KingdomsPart::maps)] = false;
     quiet.copy[static_cast<std::size_t>(KingdomsPart::movies)] = false;
     const fs::path no_movies = root / "no-movies";
     error.clear();
     OA_CHECK(copy_kingdoms_folder(game, no_movies, quiet, &error));
     OA_CHECK(kingdoms_presence(no_movies).runtime_accepts);
+    OA_CHECK(fs::exists(no_movies / "Maps" / "one.kmp"));
     OA_CHECK(!part_of(kingdoms_presence(no_movies), KingdomsPart::movies).present);
     OA_CHECK(part_of(kingdoms_presence(no_movies), KingdomsPart::music).present);
 
