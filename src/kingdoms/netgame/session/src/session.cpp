@@ -17,6 +17,7 @@ namespace {
 
 static_assert(OA_KINGDOMS_NET_SESSION_NAME_BYTES == oa::netgame::dplay::max_session_chars + 1);
 static_assert(session_name_limit == oa::netgame::dplay::max_session_chars);
+static_assert(engine_name_mark.size() + player_name_limit <= oa::netgame::dplay::max_name_chars);
 static_assert(
     sizeof(uint32_t) * 4 == sizeof(KingdomsPlayerInfo) - offsetof(KingdomsPlayerInfo, version)
 );
@@ -79,7 +80,8 @@ bool write_session_name(
         return false;
     std::size_t used = 0;
     const std::size_t room = capacity - 1;
-    if (!append_field(out, room, used, game) || !append_field(out, room, used, host) ||
+    if (!append_field(out, room, used, game) ||
+        !append_field(out, room, used, host.substr(0, listed_host_limit)) ||
         !append_field(out, room, used, map)) {
         out[0] = '\0';
         return false;

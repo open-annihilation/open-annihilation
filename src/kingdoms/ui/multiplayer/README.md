@@ -1,6 +1,6 @@
 # Kingdoms multiplayer screens
 
-The host form takes a player name, a battle name and a password from the command line when they were given. A name that was not given keeps the saved text. A name longer than 15 characters is refused, and the refusal does not repeat a password. Fifteen characters are kept, including a saved name of that length. A saved name of 16 characters keeps the first 15.
+The host form takes a player name, a battle name and a password from the command line when they were given. A name that was not given keeps the saved text. A player's name longer than 16 characters is refused, and so is a battle name or a password longer than 15; the refusal does not repeat a password. The form's own fields and the names it saves keep 15. A saved name of 16 characters keeps the first 15.
 
 The Join screen accepts a host name. A name typed there, or `OA_KINGDOMS_JOIN_ADDRESS`, is printed and passed to `resolve()`. The saved `GameOptions/IPAddress` in the preferences file is left as it was.
 

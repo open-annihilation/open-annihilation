@@ -45,14 +45,13 @@ using oa::kingdoms::app::LanRoom;
 using oa::kingdoms::app::LanStage;
 using oa::kingdoms::app::LoadProbe;
 
-/// A player's name leaves room for the mark that tells another Open
-/// Annihilation machine in the session's 16-byte short name: twelve
-/// characters are taken and thirteen refused.
-void names_fit_the_short_name() {
+/// A room takes every name a Boneyards account can have: sixteen characters,
+/// and seventeen are refused.
+void names_are_as_long_as_an_accounts() {
     std::ostringstream log;
     LanRoom room(true, log);
-    OA_CHECK(!room.name("Thirteen-char", ""));
-    OA_CHECK(room.name("Twelve-chars", "Quartet"));
+    OA_CHECK(!room.name("Seventeen-letters", ""));
+    OA_CHECK(room.name("Sixteen--letters", "Quartet"));
 }
 
 /// The host can begin loading before a guest has the other guests' settings.
@@ -1043,6 +1042,46 @@ void a_listed_game_shows_its_new_map() {
     OA_CHECK(std::string(guest.host_info().map_name) == "two castles");
 }
 
+/// Two players whose names are alike in their first twelve letters share a room:
+/// each reads both names whole and knows the other for an Open Annihilation
+/// machine, and the list shows as much of the host's as the original game's has
+/// a field for.
+void long_names_are_read_whole(std::string_view host_name, std::string_view guest_name) {
+    const auto address = oa::kingdoms::app::tests::loopback_address;
+    std::ostringstream log;
+    std::ostringstream guest_log;
+    LanRoom host(true, log);
+    LanRoom guest(false, guest_log);
+    OA_CHECK(host.name(host_name, "Quartet") && host.addresses(address(122), ""));
+    OA_CHECK(guest.name(guest_name, "Quartet") && guest.addresses(address(123), address(122)));
+    OA_CHECK(host.connect().empty());
+    std::atomic<bool> stop{};
+    std::thread pump([&] {
+        while (!stop && host.poll(true).empty())
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    });
+    for (int attempt = 0; attempt < 20 && !guest.selection(); ++attempt)
+        if (!guest.search().empty())
+            break;
+    OA_CHECK(guest.selection() != nullptr);
+    if (guest.selection())
+        OA_CHECK(std::string(guest.selection()->host) == host_name.substr(0, 15));
+    OA_CHECK(guest.connect().empty());
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (std::chrono::steady_clock::now() < deadline && guest.stage() < LanStage::seated &&
+           guest.poll(true).empty())
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    // The host may be a message behind the guest.
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    stop = true;
+    pump.join();
+    OA_CHECK(guest.stage() == LanStage::seated);
+    OA_CHECK(guest.player_name(0) == guest_name && guest.player_name(1) == host_name);
+    OA_CHECK(host.player_name(0) == host_name && host.player_name(1) == guest_name);
+    for (const auto* told : {&log, &guest_log})
+        OA_CHECK(told->str().find("Kingdoms peer runs Open Annihilation") != std::string::npos);
+}
+
 /// One room of a scripted launch, driven on a thread of its own.
 struct LaunchedMachine {
     std::ostringstream log;
@@ -1605,7 +1644,7 @@ void two_players_seat_computers() {
             if (!guest.search().empty())
                 return false;
         // The player's name is asked for once the games are listed.
-        OA_CHECK(!guest.name_player("Thirteen-char"));
+        OA_CHECK(!guest.name_player("Seventeen-letters"));
         OA_CHECK(guest.name_player("Bea"));
         if (!guest.selection() || !guest.connect().empty())
             return false;
@@ -2140,7 +2179,7 @@ void guest_announces_the_advertised_address() {
 } // namespace
 
 int main() {
-    names_fit_the_short_name();
+    names_are_as_long_as_an_accounts();
     guest_keeps_early_load_state();
     the_recording_line_is_told_once();
 #if defined(__linux__)
@@ -2149,6 +2188,8 @@ int main() {
     launched_room_waits_for_its_players();
     a_full_launched_room_closes_its_empty_rows();
     a_listed_game_shows_its_new_map();
+    long_names_are_read_whole("Longnamed_abcdef", "Longnamed_abc");
+    long_names_are_read_whole("Longnamed_abc", "Longnamed_abcdef");
     four_players_settle_the_room();
     the_scores_of_an_online_battle_fall_due();
     a_lone_host_sets_up_its_room();

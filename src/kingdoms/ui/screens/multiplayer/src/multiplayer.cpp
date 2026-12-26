@@ -2121,6 +2121,9 @@ bool Screens::open(std::string_view id) {
         messages::ui_read_player_options(
             s.options, s.names, s.session.launch.player ? s.session.launch.player : "", 1
         );
+        // The box keeps fifteen letters of any name. One given at launch stays whole.
+        if (s.session.command.player_set)
+            s.names.set_text(s.names.context, s.session.command.player);
         s.focus_on("Name");
         if (auto* join = find(s.active(), "Join"))
             join->state = 0;

@@ -312,6 +312,19 @@ void test_intel_and_report() {
     battle_list_on_battle_intel(list, &failed);
     CHECK_STR(b->host_name, "kestrel");
 
+    // A game whose players' names are a letter longer keeps them whole.
+    static BattleEntry entry;
+    BattleListRules longer = list->rules;
+    longer.player_name_characters = 16;
+    const BattleIntel sixteen{kGame, 1, "Seventeen-letters", 0, "Acid Pools", 0, 0, 2, false};
+    const BattleReport row{kGame, 1, 0, "Seventeen-letters", 0, 0, 0, 0, 0, ""};
+    battle_entry_set_intel(&entry, &sixteen, longer);
+    battle_entry_add_report(&entry, &row, longer);
+    CHECK_STR(entry.host_name, "Seventeen-letter");
+    CHECK_STR(entry.scores[0].name, "Seventeen-letter");
+    battle_entry_set_intel(&entry, &sixteen, list->rules);
+    CHECK_STR(entry.host_name, "Seventeen-lette");
+
     BattleReport first{kGame, 1, 0, "kestrel", 0, 0, 0, 0, 0, ""};
     BattleReport second{kGame, 2, 3, "second", 9, 2, 1500, 800, 40, ""};
     battle_list_on_battle_report(list, &first);

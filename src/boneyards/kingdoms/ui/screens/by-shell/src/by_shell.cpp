@@ -428,6 +428,7 @@ void ShellDialogue::open(
 ) {
     State& s = *state_;
     screens::login_init(&s.login, service, nullptr, nullptr);
+    s.login.name_max = kMostPlayerNameCharacters;
     screens::login_set_registration_access(&s.login, beta_login_ux);
     s.login.registration_user = &s;
     s.login.open_registration = [](void* user) { static_cast<State*>(user)->show_registration(); };
@@ -635,9 +636,9 @@ std::size_t ShellDialogue::text_limit(std::string_view control) const {
         return control == kPasswordEntry ? static_cast<std::size_t>(kRegisterPasswordCharacters)
                                          : 0;
     }
-    return control == kNameEntry || control == kPasswordEntry
-               ? static_cast<std::size_t>(kPlayerNameCharacters)
-               : 0;
+    if (control == kNameEntry)
+        return static_cast<std::size_t>(kMostPlayerNameCharacters);
+    return control == kPasswordEntry ? static_cast<std::size_t>(kPlayerNameCharacters) : 0;
 }
 
 bool ShellDialogue::masked(std::string_view control) const {

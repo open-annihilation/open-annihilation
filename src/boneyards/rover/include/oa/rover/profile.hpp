@@ -34,6 +34,7 @@ struct GameProfile {
     int32_t default_cluster_limit{};       ///< max baked clusters copied into slot 1's settings bag
     const uint8_t* baked_master_servers{}; ///< fallback server.byd bytes baked into the build
     int32_t baked_master_servers_size{};
+    int32_t user_name_characters{};  ///< most characters of the name a login keeps
     bool has_attach_with_settings{}; ///< true when the profile exposes the 83-slot table
     bool has_sectors{};              ///< true when a login asks for its area's sector map
     SettingsKeys settings_keys{};

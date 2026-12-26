@@ -32,11 +32,11 @@ void keep_one(bool& set, char* dest, std::string_view saved) {
     set = true;
 }
 
-std::string too_long(std::string_view text, std::string_view option) {
-    if (text.size() < host_text_capacity)
+std::string too_long(std::string_view text, std::size_t limit, std::string_view option) {
+    if (text.size() <= limit)
         return {};
     std::string message(option);
-    message.append(": is longer than 15 characters");
+    message.append(": is longer than ").append(std::to_string(limit)).append(" characters");
     return message;
 }
 
@@ -45,11 +45,11 @@ std::string too_long(std::string_view text, std::string_view option) {
 std::string accept_host_texts(
     std::string_view player, std::string_view game, std::string_view password, HostCommand& command
 ) {
-    if (auto message = too_long(player, "--player-name"); !message.empty())
+    if (auto message = too_long(player, host_player_limit, "--player-name"); !message.empty())
         return message;
-    if (auto message = too_long(game, "--game-name"); !message.empty())
+    if (auto message = too_long(game, host_text_limit, "--game-name"); !message.empty())
         return message;
-    if (auto message = too_long(password, "--game-password"); !message.empty())
+    if (auto message = too_long(password, host_text_limit, "--game-password"); !message.empty())
         return message;
     store_field(command.player_set, command.player, player);
     store_field(command.game_set, command.game, game);

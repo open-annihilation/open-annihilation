@@ -833,6 +833,20 @@ void check_login(const oa::AssetStore& files) {
     OA_CHECK(asked.logins == 1);
     OA_CHECK(asked.name == "oa_check" && asked.password == "secret");
     OA_CHECK(asked.server == "CorePrime (Alpha)");
+    // The longest name an account has fits its entry and is sent whole.
+    OA_CHECK(dialogue.text_limit("Username") == 16 && dialogue.text_limit("Password") == 15);
+    {
+        ShellDialogue longest;
+        reach_login(longest, "");
+        Widget console = login_panel();
+        longest.opened(console, files);
+        type_in(console, "Username", "Sixteen--letters");
+        type_in(console, "Password", "secret");
+        OA_CHECK(longest.refresh(console, files));
+        longest.press(console, "Okay");
+        OA_CHECK(asked.logins == 2 && asked.name == "Sixteen--letters");
+    }
+    asked.logins = 1;
     OA_CHECK(logging_in(dialogue, files));
     // While the login is on its way Okay is greyed, and a press waits.
     OA_CHECK(dialogue.refresh(root, files) && panel::find(root, "Okay")->state == 0);
@@ -1683,7 +1697,7 @@ void check_registration_panels(const oa::AssetStore* installed) {
 void check_edges(const oa::AssetStore& files) {
     ShellDialogue dialogue;
     OA_CHECK(dialogue.masked("Password") && !dialogue.masked("Username"));
-    OA_CHECK(dialogue.text_limit("Username") == 15 && dialogue.text_limit("Password") == 15);
+    OA_CHECK(dialogue.text_limit("Username") == 16 && dialogue.text_limit("Password") == 15);
     OA_CHECK(dialogue.text_limit("Okay") == 0);
     OA_CHECK(dialogue.take_notice().text.empty());
     OA_CHECK(dialogue.scroll().slider.empty() && dialogue.scroll().last == 0);
@@ -1876,14 +1890,14 @@ void check_login_console(oa::AssetStore& files) {
     done.step(screens::kUpdatePassFrames);
     // An entry takes no more than a name's characters.
     done.click("Username");
-    done.screens.type("abcdefghijklmnop");
+    done.screens.type("abcdefghijklmnopq");
     (void)done.screens.update();
-    OA_CHECK(done.typed("Username").size() == 15);
+    OA_CHECK(done.typed("Username").size() == 16);
     done.click("Password");
     done.screens.type("secret");
     (void)done.screens.update();
     done.click("Okay");
-    OA_CHECK(asked.logins == 3 && asked.name.size() == 15);
+    OA_CHECK(asked.logins == 3 && asked.name.size() == 16);
     last.login_granted();
     last.close();
     done.step(1);

@@ -24,6 +24,7 @@ GameProfile make_totala_profile() {
     profile.default_yard_port = kRoverYardMasterPort;
     profile.houses_service_name = "HouseManager";
     profile.default_cluster_limit = 0;
+    profile.user_name_characters = 15;
     profile.baked_master_servers = kRoverBakedMasterServers;
     profile.baked_master_servers_size = kRoverBakedMasterServersSize;
     profile.has_attach_with_settings = false;
@@ -39,6 +40,7 @@ GameProfile make_kingdoms_profile() {
     profile.default_yard_port = OA_ROVER_KINGDOMS_YARD_MASTER_PORT;
     profile.houses_service_name = "HousesManager";
     profile.default_cluster_limit = kKingdomsDefaultClusterLimit;
+    profile.user_name_characters = 16;
     profile.baked_master_servers = kRoverBakedMasterServers;
     profile.baked_master_servers_size = kRoverBakedMasterServersSize;
     profile.has_attach_with_settings = true;

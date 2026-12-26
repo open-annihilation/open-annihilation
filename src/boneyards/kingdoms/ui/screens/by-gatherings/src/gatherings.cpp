@@ -252,6 +252,7 @@ void set_gathering_rules(screens::ChatRules& rules) {
     rules.name_max = kNameCharacters;
     rules.password_max = kNameCharacters;
     rules.description_max = kDescriptionCharacters;
+    rules.user_name_max = kMostPlayerNameCharacters;
     rules.create_failed = "The gathering could not be created.";
 }
 

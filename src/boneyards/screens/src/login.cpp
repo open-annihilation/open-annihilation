@@ -95,7 +95,12 @@ void login_on_control(LoginDialog* d, LoginControl control) {
     case LoginControl::login_button: {
         login_set_status(d, "Contacting Central Command");
         d->login_value = 0;
-        copy_chars(d->session_name, sizeof d->session_name, d->name, kPlayerNameCharacters);
+        copy_chars(
+            d->session_name,
+            sizeof d->session_name,
+            d->name,
+            d->name_max > 0 ? d->name_max : kPlayerNameCharacters
+        );
         const char* password = d->member_value == 1 ? d->password : "";
         copy_chars(
             d->session_password, sizeof d->session_password, password, kPlayerNameCharacters

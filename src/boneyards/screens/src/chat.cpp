@@ -70,6 +70,11 @@ bool over_limit(const char* text, int32_t limit) {
     return utf8::characters(text) > limit;
 }
 
+bool user_name_too_long(const ChatConsole* c, const char* name) {
+    const int32_t limit = rules_of(c).user_name_max;
+    return over_limit(name, limit > 0 ? limit : kUserNameCharacters);
+}
+
 // strtok-style scanner over the working line buffer.
 struct Scanner {
     char* next;
@@ -151,7 +156,7 @@ std::uint32_t resolve_user_argument(ChatConsole* c, const char* name, const char
         show_message(c, usage);
         return 0;
     }
-    if (over_limit(name, kUserNameCharacters)) {
+    if (user_name_too_long(c, name)) {
         show_message(c, "Usage:\n\nUser name too long");
         return 0;
     }
@@ -179,7 +184,7 @@ void command_whisper(ChatConsole* c, Scanner* scan, const char* line_end) {
         return;
     }
     rejoin_rest(message, line_end);
-    if (over_limit(name, kUserNameCharacters)) {
+    if (user_name_too_long(c, name)) {
         show_message(c, "Usage:\n\nUser name too long");
         return;
     }
@@ -198,7 +203,7 @@ void command_page(ChatConsole* c, const char* name, const char* body) {
         show_message(c, "Usage:\n\n+page username msg ...");
         return;
     }
-    if (over_limit(name, kUserNameCharacters)) {
+    if (user_name_too_long(c, name)) {
         show_message(c, "Usage:\n\nUser name too long");
         return;
     }
@@ -324,7 +329,7 @@ void command_locate(ChatConsole* c, Scanner* scan) {
         show_message(c, "Usage:\n\n+locate username");
         return;
     }
-    if (over_limit(name, kUserNameCharacters)) {
+    if (user_name_too_long(c, name)) {
         show_message(c, "Usage:\n\nUser name too long");
         return;
     }

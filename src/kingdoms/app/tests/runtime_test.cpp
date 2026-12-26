@@ -3299,7 +3299,7 @@ void preferences_reach_the_profile() {
     OA_CHECK(plain_hash != bound_hash);
 }
 
-/// One host-form name is enough to copy it, and 16 characters are still refused.
+/// One host-form name is enough to copy it, and 17 characters are refused.
 void one_host_name_is_copied() {
     oa::kingdoms::app::Launch launch;
     launch.folder = "/no/such/kingdoms";
@@ -3317,15 +3317,15 @@ void one_host_name_is_copied() {
     OA_CHECK(out.find("Host form Ada") != std::string::npos);
     OA_CHECK(err.find("does not exist") != std::string::npos);
 
-    launch.player_name = std::string(16, 'B');
+    launch.player_name = std::string(17, 'B');
     const int refused = run_launch(launch, out, err);
-    if (refused != 2 || err != "--player-name: is longer than 15 characters\n" ||
+    if (refused != 2 || err != "--player-name: is longer than 16 characters\n" ||
         out.find("Host form") != std::string::npos)
         std::fprintf(
             stderr, "long name %d\nstdout:\n%sstderr:\n%s", refused, out.c_str(), err.c_str()
         );
     OA_CHECK(refused == 2);
-    OA_CHECK(err == "--player-name: is longer than 15 characters\n");
+    OA_CHECK(err == "--player-name: is longer than 16 characters\n");
     OA_CHECK(out.find("Host form") == std::string::npos);
 }
 
@@ -4130,7 +4130,7 @@ int main(int argc, char** argv) {
             "--game", "--player-name", "--game-name", "--game-password"
         };
         facts.command_words = words;
-        facts.player_name = std::string(16, 'B');
+        facts.player_name = std::string(17, 'B');
         facts.game_name = "Isle";
         facts.game_password = "pw";
         std::ostringstream errors;
@@ -4138,9 +4138,9 @@ int main(int argc, char** argv) {
         const int longer = oa::kingdoms::app::start_from_command_line(facts);
         std::cerr.rdbuf(previous_err);
         OA_CHECK(longer == 2);
-        OA_CHECK(errors.str() == "--player-name: is longer than 15 characters\n");
+        OA_CHECK(errors.str() == "--player-name: is longer than 16 characters\n");
 
-        facts.player_name = std::string(15, 'A');
+        facts.player_name = std::string(16, 'A');
         std::ostringstream accepted;
         std::ostringstream host_form;
         std::streambuf* const previous_again = std::cerr.rdbuf(accepted.rdbuf());
@@ -4149,10 +4149,10 @@ int main(int argc, char** argv) {
         std::cout.rdbuf(previous_out);
         std::cerr.rdbuf(previous_again);
         OA_CHECK(named == 1);
-        OA_CHECK(accepted.str().find("longer than 15") == std::string::npos);
+        OA_CHECK(accepted.str().find("longer than") == std::string::npos);
         OA_CHECK(accepted.str().find("does not exist") != std::string::npos);
         OA_CHECK(
-            host_form.str().find("Host form " + std::string(15, 'A') + " Isle pw") !=
+            host_form.str().find("Host form " + std::string(16, 'A') + " Isle pw") !=
             std::string::npos
         );
 

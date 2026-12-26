@@ -110,39 +110,48 @@ def kingdoms(native, work, names, online):
 
     command = [*room.RUNNER, str(native), "--game", "kingdoms", "--skip-intro", "--mute",
                "--headless-check"]
-    # The host form refuses a sixteenth letter before either machine connects.
+    # A seventeenth letter is refused before either machine connects.
     for role in (["--host"], ["--join", room.ADDRESS]):
         result = subprocess.run(
-            [*command, *role, "--player-name", names[1],
+            [*command, *role, "--player-name", names[1] + "G",
              *native_offline.flags(work / "preferences.conf", work / "data")],
             cwd=work, capture_output=True, text=True, timeout=room.LINE_TIMEOUT)
-        if result.returncode != 2 or "--player-name: is longer than 15 characters" not in result.stderr:
+        if result.returncode != 2 or "--player-name: is longer than 16 characters" not in result.stderr:
             raise RuntimeError(f"Kingdoms {role} did not refuse the long name: {result}")
-        print(f"Kingdoms {role[0]} refused {names[1]}", flush=True)
+        print(f"Kingdoms {role[0]} refused {names[1]}G", flush=True)
 
-    # --host and --join stop after the room exchange in Kingdoms.
+    # --host and --join stop after the room exchange in Kingdoms. The two names are alike in
+    # their first twelve letters.
+    longest, alike = names[1], names[1][:13]
     players = {"host": names[0], "join": "EngineJoinA"}
     host, guest = lan.addresses()
-    with ExitStack() as exits:
-        games, logs = [], []
-        for role, address in (("host", host), ("join", guest)):
-            log = work / f"{role}.log"
-            start = ["--host"] if role == "host" else ["--join", host]
-            args = [*command, *start, "--player-name", players[role],
-                    *native_offline.flags(work / f"{role}.conf", work / role)]
-            with log.open("w") as output:
-                game = exits.enter_context(subprocess.Popen(
-                    args, cwd=work, stdout=output, stderr=subprocess.STDOUT,
-                    env=dict(os.environ, **lan.DRIVERS, OA_KINGDOMS_BIND_ADDRESS=address)))
-            exits.callback(game.kill)
-            games.append(game)
-            logs.append(log)
-            if role == "host":
-                lan.wait_for_host(game, log)
-        for game, log, peer in zip(games, logs, reversed(players.values())):
-            if game.wait(timeout=room.LINE_TIMEOUT) or f"Kingdoms seat 1 {peer} id " not in lan.text_of(log):
-                lan.fail(f"missing {peer} in the room", logs)
-            print(f"Kingdoms room shows {peer}", flush=True)
+    for own, other in ((longest, alike), (alike, longest), tuple(players.values())):
+        with ExitStack() as exits:
+            games, logs = [], []
+            for role, address, name in (("host", host, own), ("join", guest, other)):
+                log = work / f"{role}.log"
+                start = ["--host"] if role == "host" else ["--join", host]
+                args = [*command, *start, "--player-name", name,
+                        *native_offline.flags(work / f"{role}.conf", work / role)]
+                with log.open("w") as output:
+                    game = exits.enter_context(subprocess.Popen(
+                        args, cwd=work, stdout=output, stderr=subprocess.STDOUT,
+                        env=dict(os.environ, **lan.DRIVERS, OA_KINGDOMS_BIND_ADDRESS=address)))
+                exits.callback(game.kill)
+                games.append(game)
+                logs.append(log)
+                if role == "host":
+                    lan.wait_for_host(game, log)
+            for game, log, peer in zip(games, logs, (other, own)):
+                if game.wait(timeout=room.LINE_TIMEOUT) or f"Kingdoms seat 1 {peer} id " not in lan.text_of(log):
+                    lan.fail(f"missing {peer} in the room", logs)
+                if "Kingdoms peer runs Open Annihilation" not in lan.text_of(log):
+                    lan.fail(f"{peer} was taken for the original game", logs)
+                print(f"Kingdoms room shows {peer}", flush=True)
+            # The list the original game reads too has a field of fifteen letters for the host.
+            shown = own[:15]
+            if f" {len(shown)} {shown} 15 abnar's terrace" not in lan.text_of(logs[1]):
+                lan.fail(f"{own}'s game is not listed under {shown}", logs)
 
     if not online:
         return

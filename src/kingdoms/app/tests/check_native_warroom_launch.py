@@ -40,6 +40,10 @@ winner's last click once the scores are on screen.
 - wrong: a joiner with the wrong password is refused.
 - result: a launched battle played until one side wins. The winner's replay
   holds one score request per listed seat, and the loser's holds none.
+- names and names-turned: the same over the relay, for players whose names of
+  thirteen and sixteen letters are alike in the first twelve, each hosting
+  once. Both programs show both names whole, the host tells the service both,
+  and the winner's report gives each player the right end of the battle.
 - gone: the joiner leaves a live battle by the battle menu and the host plays
   on until it wins. The host's replay holds a request for each seat, the
   joiner's under the id it played with. The joiner's replay holds none. The
@@ -108,6 +112,12 @@ PLAYERS = {
     "third": ("oa_third", 13), "fourth": ("oa_fourth", 14),
 }  # fmt: skip
 ROLES = list(PLAYERS)
+# The pairs that play under names of their own: the longest the service takes,
+# and one of thirteen letters that is the same in the first twelve.
+NAMES = {
+    "names": {"host": "oa_longnamed_abc", "join": "oa_longnamed_"},
+    "names-turned": {"host": "oa_longnamed_", "join": "oa_longnamed_abc"},
+}
 SHARED_DATA = (
     Path(__file__).resolve().parents[4]
     / "src" / "boneyards" / "extension" / "tests" / "data"
@@ -333,12 +343,19 @@ def hall(crusades):
     return TERRITORY_HALL if crusades else HALL
 
 
-def replay_text(role, address, fields=None, password=None, launches=1, changes=(), crusades=False):
+def name_of(pair, role):
+    """The name a side of a pair plays under."""
+    return NAMES.get(pair, {}).get(role, PLAYERS[role][0])
+
+
+def replay_text(
+    role, address, fields=None, password=None, launches=1, changes=(), crusades=False, name=None,
+):
     """One side's online replies, naming this pair's address in the launches.
 
     changes are pairs of a field of the launch and what stands in its place.
     """
-    user, user_id = PLAYERS[role]
+    user, user_id = name or PLAYERS[role][0], PLAYERS[role][1]
     launch = launch_line(role)
     for old, new in changes:
         if launch.count(old) != 1:
@@ -483,14 +500,15 @@ def start_side(
         fields = overlay_check.overlay_fields(relay.port, *overlay_check.SIDES[number])
     address = overlay_check.HOST_OVERLAY if relay is not None else binds[0]
     replay = folder / f"{role}.replay"
-    text = replay_text(role, address, fields, password, launches, changes, crusades)
+    name = name_of(pair, role)
+    text = replay_text(role, address, fields, password, launches, changes, crusades, name)
     if pair == "live":
         text += f"member 1 {HALL} 13 3 9 4 A Kirenna\n"
         if role == "join":
             text += f"said 1 {HALL} 11 <Eg91>hello\n"
     replay.write_text(text, encoding="utf-8")
     choices = [FOUR_PLAYERS] if pair == "four" else []
-    steps = entry_steps(role, PLAYERS[role][0], PASSWORD, crusades, choices) | (steps or {})
+    steps = entry_steps(role, name, PASSWORD, crusades, choices) | (steps or {})
     return Side(
         args, role, folder, replay, binds[number], ticks, frames, steps, headless, give_orders, seed
     )
@@ -510,18 +528,18 @@ def score_lines(text):
     return [line for line in text.splitlines() if line.startswith(SCORE_PREFIX)]
 
 
-def told_of_start(role, text, settings, launches=1):
+def told_of_start(role, text, settings, launches=1, players=PLAYERS_TOLD):
     """Whether the host told the service of the battle, itself first, and a guest did not."""
     told = START.findall(text)
     if role != "host":
         return not told
-    each = len(PLAYERS_TOLD) + 1
+    each = len(players) + 1
     ids = set()
     for at in range(0, len(told), each):
         if told[at] != settings:
             print(f"settings {told[at]}", flush=True)
             return False
-        for player, line in zip(PLAYERS_TOLD, told[at + 1:at + each]):
+        for player, line in zip(players, told[at + 1:at + each]):
             match = PLAYER_INFO.fullmatch(line)
             if match is None or match[1] != settings_gathering(settings) or match[3] != player:
                 print(f"player {line}", flush=True)
@@ -606,12 +624,12 @@ def dialogues(role, crusades=False):
     return ["Multiplayer screen bybattleformingdialogue", "Multiplayer screen oa_by_battle_password"]
 
 
-def asked_for(role, text, crusades=False, launches=1, players=2):
+def asked_for(role, text, crusades=False, launches=1, players=2, name=None):
     """Checks that the War Room's dialogues logged the player in and asked for the battle."""
     asked = BATTLE_REQUESTED.findall(text)
     request = (f"{hall(crusades):x}", BATTLE_NAME, PASSWORD, str(players))
     return {
-        "logged in on the console": f"War Room: login received for {PLAYERS[role][0]}.\n" in text,
+        "logged in on the console": f"War Room: login received for {name or PLAYERS[role][0]}.\n" in text,
         "asked in the dialogues": in_order(text, *dialogues(role, crusades) * launches),
         "the dialogue's request": asked == ([request] * launches if role == "host" else []),
     }
@@ -1060,10 +1078,13 @@ def result_score(text, gathering):
 def play_result(args, pair="result", crusades=False):
     """Plays a launched battle until one monarch falls. Only the winner reports.
 
-    In the Crusades the battle is a territory's, played over the relay.
+    In the Crusades the battle is a territory's, played over the relay, as is
+    one of players with names of their own.
     """
+    names = {role: name_of(pair, role) for role in ("host", "join")}
+    relayed = crusades or pair in NAMES
     winner_fields = CRUSADES_WINNER_FIELDS if crusades else WINNER_FIELDS
-    relay = overlay_check.Relay(args.relay) if crusades else None
+    relay = overlay_check.Relay(args.relay) if relayed else None
     sides = []
     try:
         for role in ("host", "join"):
@@ -1079,7 +1100,7 @@ def play_result(args, pair="result", crusades=False):
         if relay is not None:
             relay.stop()
     parsed = []
-    ok = relay_forwards_ok(relay) if crusades else True
+    ok = relay_forwards_ok(relay) if relayed else True
     for side, code, text in results:
         victory = result_score(text, hall(crusades))
         parsed.append((side, code, text, victory))
@@ -1092,12 +1113,17 @@ def play_result(args, pair="result", crusades=False):
         }
         if crusades:
             checks["the launch's rules"] = text.count(CRUSADES_ROOM_RULES) == 1
-            checks["no direct packets"] = no_direct_packets(text)
             checks |= entered_in_order(side.role, text)
+        if relayed:
+            checks["no direct packets"] = no_direct_packets(text)
+        other = names["join" if side.role == "host" else "host"]
+        seated = {seat: name for seat, name, _id in SEATED.findall(text)}
+        checks["both names whole"] = seated == {"0": names[side.role], "1": other}
         checks["the battle's start"] = told_of_start(
-            side.role, text, CRUSADES_SETTINGS if crusades else PLAIN_SETTINGS
+            side.role, text, CRUSADES_SETTINGS if crusades else PLAIN_SETTINGS,
+            players=list(names.values()),
         )
-        checks |= asked_for(side.role, text, crusades)
+        checks |= asked_for(side.role, text, crusades, name=names[side.role])
         ok = judge(pair, side.role, code, text, checks) and ok
     winners = [item for item in parsed if item[3] is not None and item[3][1] is not None]
     losers = [item for item in parsed if VICTORY.search(item[2]) is None]
@@ -1120,7 +1146,11 @@ def play_result(args, pair="result", crusades=False):
         print("[%s] played tick %s figures %s" % (pair, tick, rows), flush=True)
         print("[%s] winner literals %s" % (pair, winner_fields), flush=True)
         print("[%s] other literals %s" % (pair, OTHER_FIELDS), flush=True)
+    ids = {int(number): name for _seat, name, number in SEATED.findall(winner_text)}
+    ends = [SCORE_SEAT.search(line) for line in score_lines(winner_text)]
     winner_ok = judge(pair, winners[0][0].role, winners[0][1], winner_text, {
+        "each player's own end": {ids.get(int(end[1], 16)): end[2] for end in ends if end}
+        == {names[winners[0][0].role]: "1", names[loser[0].role]: "0"},
         "listed seats": len(rows) == 2,
         "one local winner": len(winner_rows) == 1 and len(other_rows) == 1,
         "winner score is the last tick": any(
@@ -1142,6 +1172,9 @@ def play_crusades(args):
 PEER = re.compile(r"^Kingdoms local (\d+) remote (\d+)$", re.M)
 SCORE_SEAT = re.compile(r"<U:dpid=([0-9a-f]+)>.*<I:last=1>.*<I:winner=([01])>")
 
+
+# A player's row in the room: this side's own player has seat 0.
+SEATED = re.compile(r"^Kingdoms seat (\d+) (.+) id (\d+)\b", re.M)
 
 # The page of scores of a battle won, and its Ok.
 SCORES = re.compile(r"^Opened guis/Victory[A-Z]*\.gui$", re.M)
@@ -1366,6 +1399,8 @@ PLAYS = {
     "room-map": lambda args: play_without_map(args, False),
     "overlay": play_overlay, "plain": play_plain, "live": play_live,
     "idle": play_idle, "leave": play_leave, "wrong": play_wrong, "result": play_result,
+    "names": lambda args: play_result(args, "names"),
+    "names-turned": lambda args: play_result(args, "names-turned"),
     "gone": play_gone, "emptied": play_emptied, "rehost": play_rehost,
     "crusades": play_crusades, "locked": play_locked, "hostgone": play_hostgone,
     "closed": play_closed,

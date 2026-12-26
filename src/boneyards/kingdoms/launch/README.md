@@ -68,7 +68,9 @@ Target `oa-boneyards-kingdoms-launch`, header
   while looking for a host that opens its room later; leave the open battle
   room, in which the host stays and waits; and give the wrong password. One
   launched battle is played until a side wins: that side's replay holds one
-  score request per listed seat, and the other side's holds none. In two more
+  score request per listed seat, and the other side's holds none. Two more are
+  played so over the relay by players named with thirteen and sixteen letters,
+  alike in the first twelve: both programs show both names whole. In two more
   one player leaves by the battle menu, stands in the War Room still signed
   in, and the other wins: the winner reports both seats, the leaver's under
   the id it played with, then reads the page of scores, whose Ok leads to the

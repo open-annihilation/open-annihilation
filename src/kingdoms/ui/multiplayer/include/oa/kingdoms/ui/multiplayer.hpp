@@ -18,6 +18,9 @@ namespace oa::kingdoms::ui::multiplayer {
 inline constexpr std::size_t host_text_capacity = 16;
 /// Characters kept in a host-form field. One longer is refused.
 inline constexpr std::size_t host_text_limit = 15;
+/// Characters of a player's name the command line gives, as many as a room takes. The
+/// form's own field, and the name it saves, keep host_text_limit.
+inline constexpr std::size_t host_player_limit = 16;
 /// Team mark representing no alliance in the battle room.
 inline constexpr uint8_t no_team = 4;
 /// First stage-button state index of `PlayerTeam`; state equals this plus team mark.
@@ -28,14 +31,15 @@ struct HostCommand {
     bool player_set{};
     bool game_set{};
     bool password_set{};
-    char player[host_text_capacity]{};
+    char player[host_player_limit + 1]{};
     char game[host_text_capacity]{};
     char password[host_text_capacity]{};
 };
 
-/// Stores each non-empty name. A name of 16 characters or more is refused
-/// and leaves `command` unchanged. The refusal names the option and does
-/// not repeat the password.
+/// Stores each non-empty name. A player's name longer than host_player_limit,
+/// or another text longer than host_text_limit, is refused and leaves
+/// `command` unchanged. The refusal names the option and does not repeat the
+/// password.
 ///
 /// @param player `--player-name`, empty when it was not given
 /// @param game `--game-name`, empty when it was not given

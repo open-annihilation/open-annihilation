@@ -163,12 +163,11 @@ class LanRoom {
     /// A joiner given a game name joins only that game.
     /// @param player the player's name, empty for the default
     /// @param game the game's name, empty for the default
-    /// @return false once the room is open, or for a name too long to carry
-    ///         the mark that tells another Open Annihilation machine (12 characters at most)
+    /// @return false once the room is open, or for a player's name longer than 16 characters
     [[nodiscard]] bool name(std::string_view player, std::string_view game);
     /// Names this machine's player, who can still type a name while the games are listed.
     /// @param player the player's name, empty to keep the one the room has
-    /// @return false once the player is in a game, or for a name longer than 12 characters
+    /// @return false once the player is in a game, or for a name longer than 16 characters
     [[nodiscard]] bool name_player(std::string_view player);
     /// Reads this player's own rule for other players who go silent in the match.
     /// @param options `MultiTimeOutSecs`, the seconds of silence before the countdown

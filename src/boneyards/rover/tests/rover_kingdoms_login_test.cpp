@@ -24,6 +24,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <string>
 
 #if defined(_WIN32)
 #include <direct.h>
@@ -332,6 +333,18 @@ void check_default_server_host_fallback() {
     check_port(0u, kKingdomsYardPort);
     check_port(0x10000u, kKingdomsYardPort);
     rover_string_release(&k_port);
+
+    // A login keeps a name of sixteen characters, and Total Annihilation's one of fifteen.
+    const auto kept_name = [&](const oa::rover::GameProfile& profile) {
+        oa::rover::set_active_profile(&profile);
+        g_rover_state->login_started = false;
+        OA_CHECK(table->start_login(
+            "NoSuchServer", "Seventeen-letters", nullptr, on_progress, on_alert, on_disconnect
+        ));
+        return std::string(g_rover_state->username);
+    };
+    OA_CHECK(kept_name(oa::rover::totala_profile()) == "Seventeen-lette");
+    OA_CHECK(kept_name(oa::rover::kingdoms_profile()) == "Seventeen-letter");
     table->detach();
 }
 

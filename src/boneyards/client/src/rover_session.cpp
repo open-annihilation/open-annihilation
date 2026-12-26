@@ -207,7 +207,7 @@ void copy_bounded(char* out, std::size_t capacity, const char* text) {
 }
 
 void copy_name(char* out, std::size_t capacity, const char* text) {
-    utf8::copy(out, capacity, text, kPlayerNameCharacters);
+    utf8::copy(out, capacity, text, oa::rover::active_profile().user_name_characters);
 }
 
 void publish(const RoverSession* s) {
@@ -587,7 +587,7 @@ ServiceResult service_login(void* user, const LoginRequest* request) {
     auto* s = static_cast<RoverSession*>(user);
     s->yard_host[0] = '\0';
     copy_name(s->record.user_name, sizeof s->record.user_name, request->user_name);
-    copy_name(s->password, sizeof s->password, request->password);
+    utf8::copy(s->password, sizeof s->password, request->password, kPlayerNameCharacters);
     const char* server = request->server_name != nullptr ? request->server_name : "";
     (void)rover_call_start_login(
         server, s->record.user_name, s->password, on_login_progress, on_system_alert, on_disconnect

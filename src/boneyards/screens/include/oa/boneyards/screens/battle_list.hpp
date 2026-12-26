@@ -26,13 +26,13 @@ inline constexpr int32_t kNoBattleCategory = -1;
 
 inline constexpr std::size_t kBattleGameIdCapacity = 0x25;
 // A battle name is at most 31 characters, 32 in Kingdoms. A host or player
-// name is 15.
+// name is 15, 16 in Kingdoms.
 inline constexpr int32_t kBattleNameCharacters = 0x1f;
 inline constexpr int32_t kMostBattleNameCharacters = 0x20;
 inline constexpr std::size_t kBattleNameCapacity =
     oa::boneyards::utf8::bytes_for(static_cast<std::size_t>(kMostBattleNameCharacters));
 inline constexpr std::size_t kBattleUserNameCapacity =
-    oa::boneyards::utf8::bytes_for(static_cast<std::size_t>(kPlayerNameCharacters));
+    oa::boneyards::utf8::bytes_for(static_cast<std::size_t>(kMostPlayerNameCharacters));
 inline constexpr std::size_t kBattleMissionCapacity = 0x40;
 inline constexpr std::size_t kBattleReportNamesCapacity = 0xbd;
 inline constexpr std::size_t kBattleNumberCapacity = 0x10;
@@ -149,8 +149,9 @@ struct BattleListRules {
     // that starts or forms again moves to the other panel without its intel
     // being asked for again.
     bool single_list{};
-    std::size_t player_rows{kBattlePlayerRows};     // at most kMostBattlePlayerRows
-    int32_t name_characters{kBattleNameCharacters}; // at most kMostBattleNameCharacters
+    std::size_t player_rows{kBattlePlayerRows};            // at most kMostBattlePlayerRows
+    int32_t name_characters{kBattleNameCharacters};        // at most kMostBattleNameCharacters
+    int32_t player_name_characters{kPlayerNameCharacters}; // at most kMostPlayerNameCharacters
 };
 
 struct BattleList {
@@ -391,7 +392,10 @@ void battle_list_on_battle_report(BattleList* list, const BattleReport* report);
 ///
 /// @param[in,out] battle battle record
 /// @param intel the battle's intel
-void battle_entry_set_intel(BattleEntry* battle, const BattleIntel* intel);
+/// @param rules the game's list, which says how long a player's name is
+void battle_entry_set_intel(
+    BattleEntry* battle, const BattleIntel* intel, const BattleListRules& rules
+);
 
 /// Fills the player's report row, or the first free one, from a report line.
 ///
@@ -400,10 +404,11 @@ void battle_entry_set_intel(BattleEntry* battle, const BattleIntel* intel);
 ///
 /// @param[in,out] battle battle record
 /// @param report the report line
-/// @param player_rows rows the battle fills, at most kMostBattlePlayerRows
+/// @param rules the game's list, which says how many rows the battle fills and how long a
+///        player's name is
 /// @quirk A player past the last row is dropped, and one reported again counts again.
 void battle_entry_add_report(
-    BattleEntry* battle, const BattleReport* report, std::size_t player_rows = kBattlePlayerRows
+    BattleEntry* battle, const BattleReport* report, const BattleListRules& rules
 );
 
 } // namespace oa::boneyards::screens

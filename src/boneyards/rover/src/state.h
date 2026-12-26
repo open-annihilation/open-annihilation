@@ -127,7 +127,7 @@ struct RoverState {
     RoverHandlerSet handlers{};
     char server_name[0x18]{};              // a server entry's location
     uint16_t reserved_after_server_name{}; // slot 7 stores 1; nothing reads it
-    char username[0x10]{};
+    char username[0x11]{};                 // the active profile says how much of it a name takes
     char password[0x10]{};
     RoverLoginProgressFn progress{};
     RoverSystemAlertFn system_alert{};

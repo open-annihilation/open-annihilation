@@ -202,8 +202,8 @@ struct Launch : oa::app::GameStartFacts {
 /// start: standard error names it, nothing is read and the status is 2. So
 /// does `--frames 0`, and `--snapshot` with a window but without `--frames`.
 /// A headless host or join exchanges player setup over loopback and exits.
-/// `--player-name`, `--game-name` and `--game-password` longer than 15
-/// characters are refused. Otherwise run() receives the shared start facts.
+/// A `--player-name` longer than 16 characters is refused, and so is a
+/// `--game-name` or `--game-password` longer than 15. Otherwise run() receives the shared start facts.
 /// `--check-map-side` goes there with `--headless-check`. `--brain-match`
 /// names one library spec for each of two seats: an installed id, a folder,
 /// or `builtin`. `--brain-levels` names one level for each of those seats.

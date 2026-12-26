@@ -73,7 +73,8 @@ const screens::BattleListRules& battle_list_rules() {
         std::size(kBattleTypes),
         true,
         kProgressRows,
-        screens::kMostBattleNameCharacters
+        screens::kMostBattleNameCharacters,
+        kMostPlayerNameCharacters
     };
     return rules;
 }

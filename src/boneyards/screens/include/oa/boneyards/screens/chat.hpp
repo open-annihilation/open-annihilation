@@ -19,7 +19,7 @@ namespace oa::boneyards::screens {
 // A typed user name is rejected past this many characters. The field holds them.
 inline constexpr int32_t kUserNameCharacters = kPlayerNameCharacters;
 inline constexpr std::size_t kUserNameCapacity =
-    oa::boneyards::utf8::bytes_for(static_cast<std::size_t>(kUserNameCharacters));
+    oa::boneyards::utf8::bytes_for(static_cast<std::size_t>(kMostPlayerNameCharacters));
 inline constexpr std::size_t kRoomNameMax = static_cast<std::size_t>(kRoomNameCharacters);
 inline constexpr std::size_t kRoomPasswordMax = 0x0f;
 inline constexpr std::size_t kRoomDescriptionMax =
@@ -230,6 +230,8 @@ struct ChatRules {
     int32_t name_max{};
     int32_t password_max{};
     int32_t description_max{};
+    // Most characters of a player's name a command takes. 0 takes kUserNameCharacters.
+    int32_t user_name_max{};
     // What a refused creation says. Null says the Chat Frequencies console's.
     const char* create_failed{};
 };

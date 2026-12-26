@@ -120,10 +120,12 @@ enum class SessionLevel : int32_t {
     dossier_loaded = 4, // the planetary functions may load
 };
 
-// A player name is at most this many characters. The session stores that many.
+// A player name is at most this many characters in Total Annihilation, and at
+// most kMostPlayerNameCharacters in Kingdoms. The session stores that many.
 inline constexpr int32_t kPlayerNameCharacters = 15;
+inline constexpr int32_t kMostPlayerNameCharacters = 16;
 inline constexpr std::size_t kSessionNameCapacity =
-    utf8::bytes_for(static_cast<std::size_t>(kPlayerNameCharacters));
+    utf8::bytes_for(static_cast<std::size_t>(kMostPlayerNameCharacters));
 
 // Kinds of system alert, as the Main Frame's alert handler tells them apart.
 enum class AlertKind : int32_t {
@@ -167,7 +169,7 @@ struct SessionRecord {
     char allegiance;               // 'A', 'C' or 'U'; 'U' when the dossier omits ALLEGIANCE
     char allegiance_previous = 0;  // 'A' or 'C' from ALLEGIANCE_PREVIOUS, 0 when it names none
     int32_t allegiance_locked = 0; // ALLEGIANCE_LOCKED, 0 or 1
-    char user_name[kSessionNameCapacity]; // truncated to 15 characters
+    char user_name[kSessionNameCapacity]; // cut to the game's length
     uint32_t area_id;                     // from login_confirmed
     uint8_t matchmaking_enabled;          // set for a dossier USER_STATUS of 4 or 5
     HouseInvitation invitation{};         // the house the dossier names, in Kingdoms only

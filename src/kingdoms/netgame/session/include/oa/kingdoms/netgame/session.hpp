@@ -32,6 +32,13 @@ inline constexpr uint32_t published_player_limit = 8;
 /// Characters a session name may hold, not counting the terminating NUL.
 inline constexpr std::size_t session_name_limit = OA_KINGDOMS_NET_SESSION_NAME_BYTES - 1;
 
+/// Characters a player's name may have, as many as a Boneyards account's.
+inline constexpr std::size_t player_name_limit = 16;
+
+/// Characters of the host's name a session name carries. The original game's list keeps a
+/// terminator behind them; a longer name would run on into the map's.
+inline constexpr std::size_t listed_host_limit = 15;
+
 /// Application identity a Kingdoms session publishes, in the text form a player can read.
 inline constexpr std::string_view application_guid_text = "{B2820763-1BF1-11D2-949A-00104B1FAC10}";
 
@@ -49,8 +56,10 @@ inline constexpr std::string_view application_guid_text = "{B2820763-1BF1-11D2-9
 /// Writes a session name of three length-prefixed fields joined by one space.
 ///
 /// Each field is a decimal length, a space and the text, with no leading zeros
-/// on the length. The result has no trailing space. A name that does not fit,
-/// including the terminating NUL, writes nothing useful and returns false.
+/// on the length. The result has no trailing space. A host's name longer than
+/// listed_host_limit is cut to it; the room shows it whole. A session name that
+/// does not fit, including the terminating NUL, writes nothing useful and
+/// returns false.
 ///
 /// @param[out] out Destination, terminated when the name fits.
 /// @param capacity Bytes available at out, including the NUL.
@@ -120,6 +129,9 @@ void user_words(const KingdomsPlayerInfo& info, uint32_t out[4]) noexcept;
 inline constexpr std::string_view engine_name_mark = "OA:";
 
 /// The short name an Open Annihilation machine registers for a player.
+///
+/// It holds the whole name, so it differs wherever the names do. The session
+/// messages carry it uncut.
 ///
 /// @param long_name the player's name, as the game shows it
 /// @return the mark followed by that name

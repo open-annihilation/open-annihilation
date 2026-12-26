@@ -281,6 +281,21 @@ void check_publish() {
     OA_CHECK(std::ranges::equal(engine->desc.instance_guid, instance.instance_guid));
     OA_CHECK(engine->desc.max_players == instance.max_players);
 
+    // A name of twelve letters is listed whole, and one of sixteen in the fifteen the
+    // original game's list has a field for.
+    OA_CHECK(
+        identity::update_advertisement(session, "Capture", "Twelve-chars", "two castles", info)
+    );
+    OA_CHECK(std::strcmp(engine->session_name, "7 Capture 12 Twelve-chars 11 two castles") == 0);
+    OA_CHECK(
+        identity::update_advertisement(session, "Capture", "Sixteen--letters", "two castles", info)
+    );
+    OA_CHECK(std::strcmp(engine->session_name, "7 Capture 15 Sixteen--letter 11 two castles") == 0);
+
+    // The short name holds the whole of either name after its mark.
+    OA_CHECK(identity::engine_short_name("Twelve-chars") == "OA:Twelve-chars");
+    OA_CHECK(identity::engine_short_name("Sixteen--letters") == "OA:Sixteen--letters");
+
     // A session that hosts nothing has no listing to change.
     auto idle = std::make_unique<play::Engine>();
     play::engine_init(idle.get(), config, io);

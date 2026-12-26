@@ -50,16 +50,16 @@ inline constexpr PasswordCodeCase password_code_cases[] = {
 
 void host_names() {
     HostCommand command;
-    const auto accepted = accept_host_texts(std::string(15, 'A'), "Isle", "pw", command);
+    const auto accepted = accept_host_texts(std::string(16, 'A'), "Isle", "pw", command);
     OA_CHECK(accepted.empty());
     OA_CHECK(command.player_set && command.game_set && command.password_set);
-    OA_CHECK(std::string(command.player) == std::string(15, 'A'));
+    OA_CHECK(std::string(command.player) == std::string(16, 'A'));
     OA_CHECK(std::string(command.game) == "Isle");
     OA_CHECK(std::string(command.password) == "pw");
 
     HostCommand refused;
-    const auto message = accept_host_texts(std::string(16, 'B'), "Isle", "pw", refused);
-    OA_CHECK(message == "--player-name: is longer than 15 characters");
+    const auto message = accept_host_texts(std::string(17, 'B'), "Isle", "pw", refused);
+    OA_CHECK(message == "--player-name: is longer than 16 characters");
     OA_CHECK(!refused.player_set && !refused.game_set && !refused.password_set);
 
     HostCommand password;

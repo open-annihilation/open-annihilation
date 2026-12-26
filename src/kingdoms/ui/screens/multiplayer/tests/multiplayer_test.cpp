@@ -3629,6 +3629,15 @@ void hosting(oa::AssetStore& store) {
     Screens bound(store, named);
     OA_CHECK(bound.controls()[index_of(bound, "Name")].edit_text.text == "Ada");
 
+    // The longest name a launch gives stands whole in the boxes of both forms.
+    auto longest = settings();
+    longest.command.player_set = true;
+    std::memcpy(longest.command.player, "Sixteen--letters", 17);
+    Screens whole(store, longest);
+    OA_CHECK(whole.controls()[index_of(whole, "Name")].edit_text.text == "Sixteen--letters");
+    OA_CHECK(click(whole, "HostGame") == Action::none);
+    OA_CHECK(whole.controls()[index_of(whole, "PlayerName")].edit_text.text == "Sixteen--letters");
+
     auto mixed = settings();
     mixed.command.game_set = true;
     std::memcpy(mixed.command.game, "Isle", 5);

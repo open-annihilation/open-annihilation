@@ -382,7 +382,8 @@ bool ROVER_CALL rover_start_login(
     state.login_started = true;
     rover_copy_bounded(state.server_name, server_name, sizeof state.server_name);
     state.reserved_after_server_name = 1;
-    rover_copy_bounded(state.username, username, sizeof state.username);
+    const auto kept = static_cast<size_t>(oa::rover::active_profile().user_name_characters);
+    rover_copy_bounded(state.username, username, std::min(kept + 1, sizeof state.username));
     if (password)
         rover_copy_bounded(state.password, password, sizeof state.password);
     else

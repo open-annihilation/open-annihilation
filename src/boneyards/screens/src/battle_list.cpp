@@ -660,7 +660,7 @@ void battle_list_on_battle_intel(BattleList* list, const BattleIntel* intel) {
     if (intel->failed)
         return;
     if (BattleEntry* b = entry_at(list, battle_list_find(list, intel->game_id)))
-        battle_entry_set_intel(b, intel);
+        battle_entry_set_intel(b, intel, list->rules);
 }
 
 void battle_list_on_battle_report(BattleList* list, const BattleReport* report) {
@@ -674,12 +674,14 @@ void battle_list_on_battle_report(BattleList* list, const BattleReport* report) 
             list->ui.report_message(list->ui.user, report->message);
         return;
     }
-    battle_entry_add_report(b, report, list->rules.player_rows);
+    battle_entry_add_report(b, report, list->rules);
 }
 
-void battle_entry_set_intel(BattleEntry* b, const BattleIntel* intel) {
+void battle_entry_set_intel(
+    BattleEntry* b, const BattleIntel* intel, const BattleListRules& rules
+) {
     b->host_user_id = intel->user_id;
-    copy_chars(b->host_name, sizeof b->host_name, intel->user_name, kPlayerNameCharacters);
+    copy_chars(b->host_name, sizeof b->host_name, intel->user_name, rules.player_name_characters);
     b->has_password = intel->has_password;
     copy_bounded(b->mission, sizeof b->mission, intel->mission);
     b->report_count = 0;
@@ -693,9 +695,11 @@ void battle_entry_set_intel(BattleEntry* b, const BattleIntel* intel) {
     b->player_count = intel->player_count;
 }
 
-void battle_entry_add_report(BattleEntry* b, const BattleReport* report, std::size_t player_rows) {
+void battle_entry_add_report(
+    BattleEntry* b, const BattleReport* report, const BattleListRules& rules
+) {
     const std::span<BattlePlayer> scores =
-        std::span(b->scores).first(std::min(player_rows, kMostBattlePlayerRows));
+        std::span(b->scores).first(std::min(rules.player_rows, kMostBattlePlayerRows));
     BattlePlayer* row = nullptr;
     for (BattlePlayer& p : scores)
         if (row == nullptr && p.user_id == report->user_id)
@@ -717,7 +721,7 @@ void battle_entry_add_report(BattleEntry* b, const BattleReport* report, std::si
         append_bounded(names, sizeof b->report_names, kTitleSeparator);
     }
     append_bounded(names, sizeof b->report_names, report->user_name);
-    copy_chars(row->name, sizeof row->name, report->user_name, kPlayerNameCharacters);
+    copy_chars(row->name, sizeof row->name, report->user_name, rules.player_name_characters);
     row->icon = report->icon;
     std::snprintf(row->kills, sizeof row->kills, "%d", report->kills);
     std::snprintf(row->losses, sizeof row->losses, "%d", report->losses);

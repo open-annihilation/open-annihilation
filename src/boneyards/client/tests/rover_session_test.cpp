@@ -2572,6 +2572,15 @@ void test_utf8_session_text() {
     );
     CHECK(utf8::characters(rover_session()->record.user_name) == 15);
 
+    // A Kingdoms account's name has one character more. The password has not.
+    reset_all();
+    g_service = rover_session_service(oa::rover::kingdoms_profile());
+    CHECK(g_service.activate(g_service.user) == ActivationResult::ok);
+    login("Seventeen-letters", typed.c_str());
+    CHECK(g_fake.login_user == "Seventeen-letter");
+    CHECK(g_fake.login_password == typed.substr(0, 15));
+    CHECK(std::strcmp(rover_session()->record.user_name, "Seventeen-letter") == 0);
+
     reset_all();
     const RoverInterface* real = nullptr;
     rover_get_interface(&real);

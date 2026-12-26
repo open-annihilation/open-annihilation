@@ -344,6 +344,15 @@ void test_another_games_rules() {
     f.submit("+p Elsin come here");
     CHECK_STR(f.r.pages.back().c_str(), "Elsin:come here");
     CHECK(f.r.lines.size() == lines + 2);
+    // Its players' names can be a letter longer.
+    ChatRules longer = kRules;
+    longer.user_name_max = 16;
+    f.console.rules = &longer;
+    f.submit("+w abcdefghijklmnop hi");
+    CHECK_STR(f.r.boxes.back().c_str(), "User 'abcdefghijklmnop' not found in this chat room.");
+    f.submit("+w abcdefghijklmnopq hi");
+    CHECK_STR(f.r.boxes.back().c_str(), "Usage:\n\nUser name too long");
+    f.console.rules = &kRules;
     f.submit("+sort");
     CHECK_STR(f.r.lines.back().text.c_str(), "sorted");
     f.submit("+goto Main");

@@ -131,15 +131,8 @@ constexpr char map[] = "abnar's terrace";
 // The names a room uses when the player gives none.
 constexpr char host_name[] = "Host";
 constexpr char guest_name[] = "Join";
-// The session keeps a short name of player_name_bytes characters. A longer
-// marked name would be cut, and the peer would take this machine for the
-// original game.
-static_assert(
-    identity::engine_name_mark.size() + sizeof host_name - 1 <= session::player_name_bytes
-);
-static_assert(
-    identity::engine_name_mark.size() + sizeof guest_name - 1 <= session::player_name_bytes
-);
+static_assert(identity::player_name_limit < sizeof KingdomsPlayer::name);
+static_assert(identity::player_name_limit == ui::multiplayer::host_player_limit);
 constexpr char game_name[] = "Capture";
 // A battle room over a local network seats at most eight players.
 constexpr uint8_t seat_limit = 8;
@@ -3196,9 +3189,7 @@ bool LanRoom::name(std::string_view player, std::string_view game) {
 
 bool LanRoom::name_player(std::string_view player) {
     auto& r = *room;
-    // The session's short name carries the engine mark before the name.
-    if (stage() > LanStage::listed ||
-        identity::engine_name_mark.size() + player.size() >= session::player_name_bytes) {
+    if (stage() > LanStage::listed || player.size() > identity::player_name_limit) {
         if (stage() == LanStage::listed &&
             r.socket.engine.state == wire::dplay::EngineState::open_client)
             session::session_quit_game(&r.connection);
@@ -4577,7 +4568,7 @@ std::string exchange_lan_setup(
 ) {
     LanRoom peer(hosting, output);
     if (!peer.name(player, game))
-        return "The player's name is longer than 12 characters.";
+        return "The player's name is longer than 16 characters.";
     if (!peer.addresses(local, target) || !peer.advertise(advertised))
         return "Could not resolve the local or host address.";
     if (!hosting) {

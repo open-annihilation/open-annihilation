@@ -29,9 +29,9 @@ int32_t dossier_beta_login_ux(const SessionRecord& record);
 /// @param record session with the completed dossier
 bool remember_login(const SettingsStore& settings, const SessionRecord& record);
 
-// The session keeps 15 characters of the name and of the password.
+// The session keeps 15 characters of the password, and of the name as many as the game takes.
 inline constexpr std::size_t kLoginFieldCapacity =
-    oa::boneyards::utf8::bytes_for(static_cast<std::size_t>(kPlayerNameCharacters));
+    oa::boneyards::utf8::bytes_for(static_cast<std::size_t>(kMostPlayerNameCharacters));
 // Server list text Rover takes from a login (it copies at most 23 characters).
 inline constexpr std::size_t kLoginServerCapacity = 0x18;
 inline constexpr int32_t kLoginLogoFrames = 3;
@@ -97,6 +97,8 @@ struct LoginDialog {
     // Selected server list entry, empty when there are no rows.
     char server[kLoginServerCapacity];
     bool closed;
+    // Most characters kept of the name. 0 keeps kPlayerNameCharacters.
+    int32_t name_max{};
     void* status_user{};
     void (*append_status)(void* user, const char* text){};
     /// Replaces the view's rows and selects one by index (-1 for none).

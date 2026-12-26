@@ -31,7 +31,7 @@ namespace {
 bool launch_failed(Runtime& runtime, std::string problem);
 
 /// Says why a player's name is refused.
-constexpr const char* long_name = "The player's name is longer than 12 characters.";
+constexpr const char* long_name = "The player's name is longer than 16 characters.";
 
 /// The chat list of the battle rooms.
 constexpr std::string_view room_list = "UserChat";
