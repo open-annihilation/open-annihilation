@@ -2153,9 +2153,10 @@ LayerAnswer OaScreens::Parts::perform(const library::ScreenResult& result) {
                 apply_language(runtime, tag);
                 read_library();
             } else {
-                show_failure(
-                    notice_of(tag, std::string(interface_text("This language is not available.")))
-                );
+                show_failure(notice_of(
+                    std::string(library::entry_name(*entry)),
+                    std::string(interface_text("Not available here"))
+                ));
             }
         }
         return LayerAnswer::redraw;

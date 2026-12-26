@@ -248,6 +248,8 @@ def check_line(command):
     chat = seen + say("hello")
     rate = seen + say("+showframerate")
     shown = windowed(command)
+    # Leave the first message row free for chat. The meter shares its idle picture.
+    no_recording = {"open-annihilation.replays.record": "off"}
     (
         (opened_report, open_line), (_, idle_line), (closed_report, closed_line), (_, sent),
         (_, idle_sent), (rate_report, rated), _, _, _, _, _, (plain_rate, _), (refused, _),
@@ -258,9 +260,10 @@ def check_line(command):
         lambda: run(shown, "console idle", seen + [None] * 3),
         lambda: run(shown, "console escape", closed, "Console line closed at tick ",
                     without=("F2Menu",)),
-        lambda: run(shown, "console chat", chat, "Chat Player: hello"),
-        lambda: run(shown, "console chat idle", seen + [None] * 4),
-        lambda: run(shown, "console frame rate", rate, "Frame rate meter on"),
+        lambda: run(shown, "console chat", chat, "Chat Player: hello", preferences=no_recording),
+        lambda: run(shown, "console chat idle", seen + [None] * 4, preferences=no_recording),
+        lambda: run(shown, "console frame rate", rate, "Frame rate meter on",
+                    preferences=no_recording),
         # The same lines without a window: text is delivered directly. The desktop is 480 rows.
         lambda: run(command, "console line without a window", opened,
                     "Console line at 0,440 size 512x32",
