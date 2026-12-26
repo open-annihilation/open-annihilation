@@ -2935,6 +2935,10 @@ void settings_reach_the_running_game() {
     // The king stands where the battle starts.
     click(256, 170);
     show();
+    // The king's action can change on the first tick. Keep the battle
+    // paused when the menu closes so only the language changes between pictures.
+    if (run.battle)
+        key(app::installed_key_for_command(*run.battle, "TogglePause"));
     key(app::menu_keys::f1);
     OA_CHECK(run.battle && app::battle_menu_open(*run.battle));
     OA_CHECK(app::window_display(run).framed);
@@ -2957,6 +2961,8 @@ void settings_reach_the_running_game() {
         key(app::menu_keys::escape);
         send({{Kind::move, 256, 170}});
         show();
+        const auto* match = run.battle ? app::battle_game(*run.battle) : nullptr;
+        OA_CHECK(match && (match->pause_bit & OA_KINGDOMS_PAUSE_BIT) != 0);
         std::vector<uint16_t> line;
         for (int32_t y = 440; y < 455; ++y) {
             const auto* row = run.frame->pixels() + y * run.screen.width + 240;
