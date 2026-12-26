@@ -3199,7 +3199,8 @@ bool LanRoom::own_seat(uint8_t seat) const {
 }
 
 bool LanRoom::computer(uint8_t seat) const {
-    return room->remote_computer[seat] || (seat != room->local && room->own_seat(seat));
+    return seat < seat_limit &&
+           (room->remote_computer[seat] || (seat != room->local && room->own_seat(seat)));
 }
 
 bool LanRoom::watching(uint8_t seat) const {

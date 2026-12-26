@@ -381,10 +381,25 @@ bool connection_error(Runtime& runtime, std::string problem) {
 
 namespace {
 
+/// Fills in the host fields the command left to the game's preferences.
+void keep_host_preferences(Runtime& runtime) {
+    const auto saved = [&](std::string_view key) {
+        for (const auto& spec : platform::text_rules)
+            if (spec.name == key)
+                return platform::text_value(runtime.options, spec, "");
+        return std::string{};
+    };
+    ui::multiplayer::keep_saved_host_texts(
+        runtime.session.command, saved("PlayerName"), saved("GameName"), saved("GamePassword")
+    );
+}
+
 /// Opens the password prompt for a locked game chosen on the plain game list,
 /// which a scripted match shows in place of the connection screens.
 bool ask_password(Runtime& runtime, const ui::frontend::messages::ListedGame& game) {
-    runtime.opponents = std::make_unique<multiplayer::Screens>(*runtime.store, runtime.session);
+    open_connection_screens(runtime);
+    if (!runtime.opponents)
+        return false;
     auto& screens = *runtime.opponents;
     screens.discovered({&game, 1});
     const auto controls = screens.controls();
@@ -471,6 +486,9 @@ bool connect_room(
         (runtime.opponents && action == MenuAction::refresh)) {
         runtime.lan.reset();
         runtime.lan = std::make_unique<LanRoom>(hosting, std::cout);
+        // A scripted host skips the form but still hosts the game it names.
+        if (hosting && !hosted)
+            keep_host_preferences(runtime);
         const auto& command = runtime.session.command;
         const std::string_view player = hosted && !hosted->player.empty()
                                             ? std::string_view(hosted->player)
@@ -1225,15 +1243,7 @@ void open_connection_screens(Runtime& runtime) {
         );
     if (runtime.session.command.player_set || runtime.session.command.game_set ||
         runtime.session.command.password_set) {
-        const auto saved = [&](std::string_view key) {
-            for (const auto& spec : platform::text_rules)
-                if (spec.name == key)
-                    return platform::text_value(runtime.options, spec, "");
-            return std::string{};
-        };
-        ui::multiplayer::keep_saved_host_texts(
-            runtime.session.command, saved("PlayerName"), saved("GameName"), saved("GamePassword")
-        );
+        keep_host_preferences(runtime);
     }
     runtime.session.unit_ceiling = settings_unit_ceiling();
     runtime.opponents = std::make_unique<multiplayer::Screens>(*runtime.store, runtime.session);

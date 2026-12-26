@@ -55,6 +55,19 @@ void names_fit_the_short_name() {
     OA_CHECK(room.name("Twelve-chars", "Quartet"));
 }
 
+/// The host can begin loading before a guest has the other guests' settings.
+void guest_keeps_early_load_state() {
+    std::ostringstream log;
+    LanRoom guest(false, log);
+    LoadProbe::arm(guest, 2, 1);
+    LoadProbe::reach(guest, LanStage::seated);
+    LoadProbe::feed(guest, std::array<uint8_t, 3>{0x26, 0x00, 0x01});
+    OA_CHECK(LoadProbe::dispatch(guest));
+    const auto& host = guest.game().players[guest.host_seat()];
+    OA_CHECK(host.load_state == 0 && host.load_flag == 1);
+    OA_CHECK(guest.stage() == LanStage::seated);
+}
+
 /// The line about the recording is shown once, and a room records only when asked.
 void the_recording_line_is_told_once() {
     std::ostringstream log;
@@ -2128,6 +2141,7 @@ void guest_announces_the_advertised_address() {
 
 int main() {
     names_fit_the_short_name();
+    guest_keeps_early_load_state();
     the_recording_line_is_told_once();
 #if defined(__linux__)
     launched_room_reaches_the_start();
