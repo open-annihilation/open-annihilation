@@ -227,7 +227,13 @@ def check_forms(player, device, base, registries):
         # The platform delivers text separately from button and key presses.
         client.ask("input", events=[{"kind": "text", "text": address}])
         activate(player, "oa.add-registry.check", device, ("down", "down", "down", "right"))
-        activate(player, "oa.add-registry.add", device, ("right", "right"))
+        # While the address is being checked, only Cancel can take focus.
+        # Mouse clicks already wait for the button before aiming at it.
+        add = "oa.add-registry.add"
+        if device != "mouse":
+            hits.wait_for(client, f"{add} never became available",
+                          lambda rows: (hits.named(rows, add) or {}).get("enabled"))
+        activate(player, add, device, ("right", "right"))
         expect("saved address", address in registries.read_text(encoding="utf-8"), True)
 
 
