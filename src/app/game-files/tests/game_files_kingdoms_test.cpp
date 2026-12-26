@@ -923,7 +923,15 @@ void setup_copy(const fs::path& root) {
     Reports stopped;
     stopped.stop_at = "Movies/own.bik";
     std::vector<KingdomsCopiedFile> copied;
-    OA_CHECK(copy_place(source, player, stopped, copied).status == oa::app::CopyStatus::stopped);
+    const auto interrupted = copy_place(source, player, stopped, copied);
+    if (interrupted.status != oa::app::CopyStatus::stopped)
+        std::fprintf(
+            stderr,
+            "Stopping the copy returned status %d: %s\n",
+            static_cast<int>(interrupted.status),
+            interrupted.error.c_str()
+        );
+    OA_CHECK(interrupted.status == oa::app::CopyStatus::stopped);
     OA_CHECK(copied.empty() && !fs::exists(game / "data.hpi"));
     OA_CHECK(!fs::exists(game / "SavedGames" / "anna"));
     OA_CHECK(!fs::exists(player / "Kingdoms.incoming"));
@@ -935,6 +943,13 @@ void setup_copy(const fs::path& root) {
 
     Reports reports;
     const auto done = copy_place(source, player, reports, copied);
+    if (done.status != oa::app::CopyStatus::finished || !done.error.empty())
+        std::fprintf(
+            stderr,
+            "Resuming the copy returned status %d: %s\n",
+            static_cast<int>(done.status),
+            done.error.c_str()
+        );
     OA_CHECK(done.status == oa::app::CopyStatus::finished && done.error.empty());
     OA_CHECK(
         reports.parts ==
@@ -1014,7 +1029,9 @@ void setup_copy(const fs::path& root) {
     namespace players = oa::kingdoms::ui::frontend::players;
     const auto incoming = root / "incoming";
     write_bytes(incoming / "data.hpi", version_two);
+    // Both spellings hold a different file, so neither can stand in for the other.
     write_text(incoming / "SavedGames" / "rex" / "highwater.tak", "installed");
+    write_text(incoming / "SavedGames" / "Rex" / "campaign.sav", "saved");
     write_text(incoming / "Saves" / "sam" / "highwater.tak", "local");
     write_text(incoming / "Saves" / "sam" / "mission.sav", "another");
     const auto user = root / "overlay";
@@ -1030,6 +1047,7 @@ void setup_copy(const fs::path& root) {
     for (const auto& target : {added, staged}) {
         const players::Folders roots{target / "Saves", target / "SavedGames"};
         OA_CHECK(players::names(roots) == std::vector<std::string>({"Rex", "Sam"}));
+        OA_CHECK(text_of(roots.installed / "Rex" / "campaign.sav") == "saved");
         for (const std::string name : {"Rex", "Sam"}) {
             const auto& saves = name == "Rex" ? roots.installed : roots.own;
             OA_CHECK(std::distance(fs::directory_iterator(saves), fs::directory_iterator{}) == 1);
@@ -1049,7 +1067,7 @@ void setup_copy(const fs::path& root) {
         OA_CHECK(kept.size() == 1 && text_of(kept.front()) == "my own");
     }
     // The result names the files in place. Where a disk ignores case, either spelling does.
-    OA_CHECK(copied.size() == 3);
+    OA_CHECK(copied.size() == 4);
     std::error_code missing;
     for (const auto* path : {"SavedGames/Rex/highwater.tak", "Saves/Sam/highwater.tak"})
         OA_CHECK(std::count_if(copied.begin(), copied.end(), [&](const auto& file) {

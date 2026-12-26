@@ -514,12 +514,15 @@ find_game_root(const fs::path& folder, std::span<const bundles::Bundle> table) {
     return true;
 }
 
+/// Prefers the spelling in the listing. Two player folders differing only in case may
+/// hold different saves, so the first match without regard to case is only a fallback.
 [[nodiscard]] bool
 resolve_child(const fs::path& directory, std::string_view part, bool as_file, fs::path& resolved) {
     std::error_code failure;
     fs::directory_iterator it(directory, fs::directory_options::skip_permission_denied, failure);
     if (failure)
         return false;
+    fs::path fallback;
     const fs::directory_iterator end;
     while (it != end) {
         const fs::path child = it->path();
@@ -532,14 +535,22 @@ resolve_child(const fs::path& directory, std::string_view part, bool as_file, fs
             continue;
         }
         const bool kind_ok = as_file ? fs::is_regular_file(status) : fs::is_directory(status);
-        if (kind_ok && folded_equal(path_to_utf8(child.filename()), part)) {
-            resolved = child;
-            return true;
+        if (kind_ok) {
+            const auto name = path_to_utf8(child.filename());
+            if (name == part) {
+                resolved = child;
+                return true;
+            }
+            if (fallback.empty() && folded_equal(name, part))
+                fallback = child;
         }
         if (failure)
             break;
     }
-    return false;
+    if (fallback.empty())
+        return false;
+    resolved = std::move(fallback);
+    return true;
 }
 
 enum class PrefixCheck { matched, different, failed };
