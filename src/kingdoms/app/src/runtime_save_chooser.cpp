@@ -218,7 +218,8 @@ void finish_chooser(Runtime& runtime) {
         if (runtime.showing_battle)
             release_battle(runtime);
         leave_to_main_menu(runtime);
-    } else if (!no_saves)
+    } else if (!no_saves && !runtime.oa_screens->modal())
+        // A question about the save keeps the menu, which holds the battle still.
         leave_battle_menu(runtime);
     if (no_saves)
         tell_in_box(runtime, message, false);

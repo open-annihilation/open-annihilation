@@ -11,6 +11,7 @@ import re
 import shutil
 import sys
 import tempfile
+import time
 
 from check_native_fark import CTRL, ENTER, Failure, Player, automation, connect, expect, hits, listed
 from check_native_library import MOD
@@ -112,6 +113,23 @@ def saved_game(session, brain):
             answer(player, "load-save.turn-on", "Tak Ridge")
             expect("mod enabled", "tak-ridge" in session.profile.read_text(encoding="utf-8"), True)
         battle(player)
+        if brain:
+            load_in_battle(player)
+
+
+def load_in_battle(player):
+    """The battle's menu holds the battle still until the question is answered."""
+    player.key(58)  # F1, the battle's menu
+    held = player.reach("battle", ["f2menu"])["tick"]
+    player.press("LoadGame")
+    player.reach("battle", ["loadgame"])
+    hits.click_named(player.client, "LoadGame")
+    time.sleep(0.5)
+    answer(player, "prompt.back", "Ridge Walker")
+    expect("tick behind the question", player.reach("battle", ["loadgame"])["tick"], held)
+    hits.click_named(player.client, "LoadGame")
+    answer(player, "prompt.load-built-in", "Ridge Walker")
+    battle(player)
 
 
 def choose_mutator(player, remembered=False):
