@@ -960,8 +960,8 @@ Listed list_bound(
             own != nullptr && !own->description.empty() ? own->description
                                                         : bound.entry->words.description
         );
-        listed.latchable = bound.entry->latchable;
-        listed.confirmable = bound.entry->confirmable;
+        listed.latchable = !bound.fixed && bound.entry->latchable;
+        listed.confirmable = !bound.fixed && bound.entry->confirmable;
         // An order the game names itself is not on Total Annihilation's button.
         if (own == nullptr)
             listed.gadget = std::string(bound.entry->gadget);
@@ -1192,6 +1192,60 @@ std::vector<Listed> list_resolved(
     return rows;
 }
 
+/// Identifies commands neither game takes by key. The screens ignore Yes,
+/// No and Information. The two map gestures need a place on the map.
+///
+/// @param id the action id
+/// @return true when the command takes no key
+bool takes_no_key(std::string_view id) {
+    return id == "ui.screen-yes" || id == "ui.screen-no" || id == "ui.screen-info" ||
+           id == "megamap.jump" || id == "pointer.select-type-on-screen";
+}
+
+/// Reports which commands the editor can show.
+///
+/// @param inputs the editor inputs
+/// @param id the action id
+/// @return how the game reads this command
+keys::ActionUse editor_use(const EditorInputs& inputs, std::string_view id) {
+    if (takes_no_key(id))
+        return keys::ActionUse::none;
+    return inputs.action_use ? inputs.action_use(inputs.action_context, id)
+                             : keys::ActionUse::bound;
+}
+
+/// Uses the same commands for the draft, its previews and both key pictures.
+///
+/// @param inputs the editor inputs
+/// @param own the draft
+/// @param chosen the selected layout, or null for the default
+/// @param number_keys whether numbers select groups
+/// @return the bindings to resolve
+keys::ResolveInput editor_bindings(
+    const EditorInputs& inputs,
+    const keys::Layout& own,
+    const LayoutSummary* chosen,
+    bool number_keys
+) {
+    keys::ResolveInput input;
+    input.base = inputs.base;
+    input.game = &inputs.game;
+    input.chosen = chosen ? &chosen->layout : nullptr;
+    input.mod = &inputs.mod;
+    input.action_use = [](void* context, std::string_view id) {
+        return editor_use(*static_cast<const EditorInputs*>(context), id);
+    };
+    // The hook takes a mutable context but only reads the editor inputs.
+    input.action_context = const_cast<EditorInputs*>(&inputs);
+    input.own = &own;
+    input.hacks_on = inputs.hacks_on;
+    input.scheme = inputs.scheme;
+    input.number_keys_select_groups = number_keys;
+    input.platform = inputs.platform;
+    input.keyboard = &inputs.keyboard;
+    return input;
+}
+
 /// Every row the editor lists, in category order.
 ///
 /// @param inputs the inputs
@@ -1209,19 +1263,7 @@ std::vector<Listed> build_list(
     const oa::formats::oakeys::Helpers& helpers,
     bool number_keys
 ) {
-    keys::ResolveInput input;
-    input.base = inputs.base;
-    input.game = &inputs.game;
-    input.chosen = has_chosen ? &chosen.layout : nullptr;
-    input.mod = &inputs.mod;
-    input.action_use = inputs.action_use;
-    input.action_context = inputs.action_context;
-    input.own = &own;
-    input.hacks_on = inputs.hacks_on;
-    input.scheme = inputs.scheme;
-    input.number_keys_select_groups = number_keys;
-    input.platform = inputs.platform;
-    input.keyboard = &inputs.keyboard;
+    const auto input = editor_bindings(inputs, own, has_chosen ? &chosen : nullptr, number_keys);
     resolutions.fetch_add(1, std::memory_order_relaxed);
     const keys::Resolved resolved = keys::resolve(input);
     const std::vector<keys::Clash> clashes = keys::find_clashes(resolved, input);
@@ -1484,20 +1526,7 @@ Editor::Editor(EditorInputs inputs) : inputs_(std::move(inputs)) {
 }
 
 keys::ResolveInput Editor::resolve_input() const {
-    keys::ResolveInput input;
-    input.base = inputs_.base;
-    input.game = &inputs_.game;
-    input.chosen = has_chosen_ ? &chosen_.layout : nullptr;
-    input.mod = &inputs_.mod;
-    input.action_use = inputs_.action_use;
-    input.action_context = inputs_.action_context;
-    input.own = &own_;
-    input.hacks_on = inputs_.hacks_on;
-    input.scheme = inputs_.scheme;
-    input.number_keys_select_groups = number_keys_;
-    input.platform = inputs_.platform;
-    input.keyboard = &inputs_.keyboard;
-    return input;
+    return editor_bindings(inputs_, own_, has_chosen_ ? &chosen_ : nullptr, number_keys_);
 }
 
 keys::Resolved Editor::resolved() const {
@@ -2469,10 +2498,14 @@ const std::string& Editor::mod_name() const noexcept {
     return inputs_.mod_name;
 }
 
+bool Editor::accepts_binding(std::string_view id) const {
+    return editor_use(inputs_, id) == keys::ActionUse::bound;
+}
+
 bool Editor::set_chords(std::string_view id, std::vector<keys::Chord> chords) {
     const EditStep step(*this);
     constexpr std::size_t chord_limit = 4;
-    if (chords.size() > chord_limit)
+    if (chords.size() > chord_limit || takes_no_key(id))
         return false;
     const std::optional<Listed> row =
         listed_alone(inputs_, own_, effective_helpers(), in_use()->resolved, id);

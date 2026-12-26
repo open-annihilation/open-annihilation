@@ -950,7 +950,9 @@ void edit_keys_changes_the_players_layout() {
     OA_CHECK(probe.shows("OA default"));
     OA_CHECK(probe.press("settings.key-layout.edit"));
     OA_CHECK(run.shows("oa_key-editor"));
+    const auto sounds = probe.layer().sounds_played();
     OA_CHECK(probe.press("key-editor.row.order.stop"));
+    OA_CHECK(probe.layer().sounds_played() == sounds + 1);
     // A small screen shows the action on a page of its own, which the press opens.
     OA_CHECK(run.control("key-editor.detail.chord.1").text == "S");
     OA_CHECK(probe.press("key-editor.detail.chord.1"));

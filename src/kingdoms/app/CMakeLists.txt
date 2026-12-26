@@ -443,6 +443,7 @@ if(BUILD_TESTING)
   add_executable(oa-kingdoms-app-battle-keys-test tests/battle_keys_test.cpp)
   target_include_directories(oa-kingdoms-app-battle-keys-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-battle-keys-test PRIVATE oa-kingdoms-app
+    oa-ui-engine-settings oa-ui-library oa-ui-mutator-picker oa-ui-brain-picker oa-ui-screen-registry
     oa-ui-key-bindings oa-ui-key-editor oa-data-input-actions oa-kingdoms-ui-console
     oa-kingdoms-ui-screens-options oa-formats-hpi oa-test-game-data oa-test-support oa-options)
   add_test(NAME kingdoms-app-battle-keys COMMAND oa-kingdoms-app-battle-keys-test)

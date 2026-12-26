@@ -334,6 +334,9 @@ class MatchPrompt final : public LayerScreen {
     /// @return the name
     [[nodiscard]] std::string_view name() const override { return kMatchPrompt; }
 
+    /// @return true to use the layer's button sounds
+    [[nodiscard]] bool button_sounds() const override { return true; }
+
     /// Returns where the question shows: centred in the match dialog, as tall
     /// as its text at the dialog's class. Empty off a match.
     ///
@@ -534,6 +537,9 @@ class MatchNotice final : public LayerScreen {
     ///
     /// @return the name
     [[nodiscard]] std::string_view name() const override { return kMatchNotice; }
+
+    /// @return true to use the layer's button sounds
+    [[nodiscard]] bool button_sounds() const override { return true; }
 
     /// Returns where the notice shows: centred in the match dialog. Empty off a match.
     ///
@@ -1072,6 +1078,9 @@ class KeyEditorScreen final : public LayerScreen {
     ///
     /// @return the name
     [[nodiscard]] std::string_view name() const override { return editor::screen_name; }
+
+    /// @return true to use the layer's button sounds
+    [[nodiscard]] bool button_sounds() const override { return true; }
 
     /// Returns where the editor shows. On the menus it is centred at the
     /// view's class. In a match it takes the match dialog's rectangle, class
@@ -1964,7 +1973,6 @@ bool open_key_editor(
         return false;
     editor::EditorInputs inputs;
     fill_inputs(host, *resolver, inputs);
-    layer.play_sound(oa::app::LayerSound::open);
     layer.push(
         std::make_unique<KeyEditorScreen>(
             host, std::move(inputs), over_settings, filter, std::move(select), in_match

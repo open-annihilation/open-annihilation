@@ -589,6 +589,12 @@ class Editor {
     /// @return the played mod's name; empty with no mod
     [[nodiscard]] const std::string& mod_name() const noexcept;
 
+    /// Whether a layout can change this command in the current game.
+    ///
+    /// @param id the action id
+    /// @return false for fixed keys and commands that do not answer a key
+    [[nodiscard]] bool accepts_binding(std::string_view id) const;
+
     /// Replaces the chords an action uses. An empty list writes an unbound
     /// draft, which overrides the layout under it. More than four chords are
     /// refused, and so is dropping Escape from a fixed action, or any change
