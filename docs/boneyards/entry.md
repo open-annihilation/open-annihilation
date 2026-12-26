@@ -37,9 +37,11 @@ Annihilation's package is a different one, and neither game downloads the
 other's. Settings › Game Content does not list the War Room's package.
 
 The update console lists the game's archives as the bar fills, then gives
-way to login. Headless and unattended runs,
-game checks and Boneyards recordings skip the questions and leave the
-player's settings and pending visit alone.
+way to login. Headless and unattended runs, game checks and Boneyards
+recordings skip the questions and leave the player's settings and pending
+visit alone. An unattended run still fetches a listed package. Headless
+runs, checks and recordings ask only the registries the player added, never
+one that ships with the game.
 
 ### Battles that count
 

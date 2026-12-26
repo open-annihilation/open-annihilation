@@ -29,6 +29,8 @@ Each game runs as a program of its own on the dummy SDL drivers, over
   standard input; it names the player's folder and the folder of a mod
   there; with --log-dir the object is still printed on standard
   output, as its only line, and the log does not hold it;
+- the same list, for a copied game with expansions of both games recorded
+  beside it, names Total Annihilation's alone;
 - a launch whose map or mod is not installed, with the status lines on
   standard output, ends with status 2 before a window opens, and its status
   lines are hello and an exit line with reason refused and code 2;
@@ -535,6 +537,30 @@ def check_list_with_log(native, game_dir, workdir):
           "the log holds no listing and no window")
 
 
+def check_list_by_game(native, game_dir, workdir):
+    """--list-content leaves out what the player has installed for Kingdoms."""
+    player = workdir / "both-games"
+    game = player / "Games" / "totala"
+    game.parent.mkdir(parents=True)
+    game.symlink_to(game_dir, target_is_directory=True)
+    for base, bundle, names in (
+            ("totala", "campaign", ('totala4.hpi', 'Data/3.zrb', 'Data/4.zrb')),
+            ("kingdoms", "kingdoms-boneyards", ("Boneyards/version.txt",))):
+        folder = player / "Expansions" / base / bundle
+        folder.mkdir(parents=True)
+        files = "".join(f"file {name}\nsize 1\nmodified 0\nsha256 {'0' * 64}\n" for name in names)
+        (folder / ".oa-content").write_text(
+            f"oa-content 1\nbundle {bundle}\nsource check\n{files}", encoding="utf-8")
+    status, lines, log = run_apart(native, game, workdir, "list-content-both",
+                                   ["--list-content", "--json"])
+    if status != 0 or len(lines) != 1:
+        raise LaunchFileFailure(f"list-content-both exited with {status}: {lines}\n{log}")
+    listed = [item.get("id") for item in json.loads(lines[0])["expansions"]]
+    if listed != ["campaign"]:
+        raise LaunchFileFailure(f"list-content-both listed the expansions {listed}")
+    print(f"list-content-both: {listed} and nothing of Kingdoms")
+
+
 def check_refused_launch(native, game_dir, workdir, name, text, field):
     """A launch whose map or mod is not installed ends with status 2 before a window opens,
     and its status lines end with exit, reason refused."""
@@ -696,6 +722,7 @@ def check(native, game_dir, workdir):
     check_register(native, game_dir, workdir)
     check_list(native, game_dir, workdir)
     check_list_with_log(native, game_dir, workdir)
+    check_list_by_game(native, game_dir, workdir)
     check_refused_launch(native, game_dir, workdir, "missing-map", MISSING_MAP_YAML, "map")
     check_refused_launch(native, game_dir, workdir, "missing-mod", MISSING_MOD_YAML, "content.mod")
     check_launch_brain(native, game_dir, workdir)

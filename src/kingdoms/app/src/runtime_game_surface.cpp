@@ -101,22 +101,22 @@ constexpr auto switched_folder = "open-annihilation.kingdoms.expansion.switched-
 constexpr auto switched_name = "open-annihilation.kingdoms.expansion.switched-name";
 
 /// Tells whether the run is one of the game's own checks or a recording,
-/// which asks no built-in registry (registry_reached).
+/// which asks no built-in registry (registry_reached). A run that plays for
+/// so many frames, or from a file of input events, is not one.
 bool own_check_run(const Runtime& runtime) {
     if (runtime.headless)
         return true;
-    if (!runtime.launch)
-        return false;
-    const auto words = runtime.launch->command_words;
-    return runtime.launch->frame_limit || !runtime.launch->input_events.empty() ||
-           std::ranges::any_of(words, [](std::string_view word) {
+    return runtime.launch &&
+           std::ranges::any_of(runtime.launch->command_words, [](std::string_view word) {
                return word == "--boneyards-replay" || word.starts_with("--check-");
            });
 }
 
 /// A recording, check or unattended start never consumes a player's choices.
 bool quiet_entry(const Runtime& runtime) {
-    return own_check_run(runtime) || game_switch::switch_hooks().density.unattended;
+    if (own_check_run(runtime) || game_switch::switch_hooks().density.unattended)
+        return true;
+    return runtime.launch && (runtime.launch->frame_limit || !runtime.launch->input_events.empty());
 }
 
 /// The layer's name of the Settings screen.

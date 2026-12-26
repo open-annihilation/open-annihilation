@@ -101,7 +101,8 @@ if(BUILD_TESTING AND TARGET oa-game)
     oa_add_kingdoms_native_check(native-kingdoms-warroom-package
       ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_warroom_package.py"
-      $<TARGET_FILE:oa-game> $<TARGET_FILE:oa-tool>)
+      $<TARGET_FILE:oa-game> $<TARGET_FILE:oa-tool>
+      "${CMAKE_CURRENT_SOURCE_DIR}/../kingdoms/warroom/tests/data/kingdoms_warroom_entry.replay")
     if(TEST native-kingdoms-warroom-package)
       set_tests_properties(native-kingdoms-warroom-package PROPERTIES TIMEOUT 240)
     endif()

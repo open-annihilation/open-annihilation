@@ -2,11 +2,17 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Enter Kingdoms against the local catalogue used by Total Annihilation's entry."""
+"""Enter Kingdoms against the local catalogue used by Total Annihilation's entry.
+
+The last two visits find the same registry as one the game ships with, in the
+registries folder beside the program. A recording must not ask it. A run that
+ends after so many frames must, and fetches the package it lists.
+"""
 
 import argparse
 import os
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import threading
@@ -23,8 +29,10 @@ class Handler(entry.CountingHandler):
 
     release = threading.Event()
     requested = threading.Event()
+    asked = []
 
     def do_GET(self):
+        self.asked.append(self.path)
         if self.path.endswith(".oaexp"):
             self.requested.set()
             if not self.release.wait(60):
@@ -55,11 +63,26 @@ def publish(site, revision, case):
     return digest
 
 
-def visit(site, arguments, case):
+def ship_registry(site):
+    """A copy of the program whose only built-in registry is the local one."""
+    built = site.arguments.game.resolve()
+    folder = site.work / "program"
+    (folder / "registries").mkdir(parents=True)
+    try:
+        os.link(built, folder / built.name)
+    except OSError:
+        shutil.copy2(built, folder / built.name)
+    for name in ("fonts", "languages", "brains"):
+        (folder / name).symlink_to(built.parent / name)
+    shutil.copy2(site.serve_dir / "registry.yaml", folder / "registries/local.yaml")
+    return folder / built.name
+
+
+def visit(site, arguments, case, program=None):
     """Press the War Room button, then inspect the actual login or failure prompt."""
     work = site.work
     (work / "endpoint/automation.json").unlink(missing_ok=True)
-    run = automation.Game(site.arguments.game, Path(os.environ["OA_KINGDOMS_GAME_DIR"]), work,
+    run = automation.Game(program or site.arguments.game, Path(os.environ["OA_KINGDOMS_GAME_DIR"]), work,
                           arguments, profile=False)
     client = None
     try:
@@ -111,8 +134,9 @@ def check(site):
                   '"open-annihilation.content-updates" "library"\n')
     install = work / "update"
     install.mkdir()
+    feed = entry.feed_arguments(site, install)
     arguments = ["--game", "kingdoms", "--user-folder", str(work / "user"),
-                 "--preferences-file", str(prefs), *entry.feed_arguments(site, install)]
+                 "--preferences-file", str(prefs), *feed]
     Handler.release.set()
     publish(site, 1, "foreign")
     visit(site, arguments, "foreign")
@@ -145,12 +169,37 @@ def check(site):
         expect("old file", marker.read_bytes(), b"2\n")
         expect("other game", (work / "user/Expansions/totala").exists(), False)
         print(case, "passed", flush=True)
+    check_shipped(site, prefs, feed)
+
+
+def check_shipped(site, prefs, feed):
+    """Only a run that plays asks a registry the game ships with."""
+    Handler.release.set()
+    digest = publish(site, 6, "shipped")
+    program = ship_registry(site)
+    user = site.work / "shipped-user"
+    installed = user / "Expansions/kingdoms/kingdoms-boneyards"
+    arguments = ["--game", "kingdoms", "--user-folder", str(user),
+                 "--preferences-file", str(prefs), *feed]
+    for case, extra, fetches in (
+            ("recording", ["--boneyards-replay", str(site.arguments.replay)], 0),
+            ("unattended", ["--frames", "1000000"], 1)):
+        entry.reset_fetched()
+        Handler.asked.clear()
+        visit(site, [*arguments, *extra], case, program)
+        expect(f"{case} asks the built-in registry", "/v1/catalogue.json" in Handler.asked,
+               fetches == 1)
+        expect(f"{case} package fetches", entry.fetched_count(), fetches)
+        expect(f"{case} record", entry.recorded_package(installed),
+               (digest, 6) if fetches else None)
+        print(case, "passed", flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("game", type=Path)
     parser.add_argument("tool", type=Path)
+    parser.add_argument("replay", type=Path)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as work:
         site = entry.Fixture(args, Path(work), game="kingdoms", handler=Handler)
