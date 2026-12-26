@@ -14,6 +14,7 @@
 #include "oa/boneyards/war_room_stage.hpp"
 #include "oa/formats/gui.hpp"
 #include "oa/formats/hpi.hpp"
+#include "oa/kingdoms/app/extension.hpp"
 #include "oa/kingdoms/app/multiplayer_fixture.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
 #include "oa/platform/files.hpp"
@@ -90,9 +91,10 @@ struct Yard : public Replayed, public Stage {
               }
           ),
           Stage(files, session.dialogue(), [this](uint32_t now) { session.pump(now); }) {
-        oa::kingdoms::app::Extension hooks{};
-        oa::boneyards::kingdoms_warroom::fill_kingdoms_extension(&hooks);
-        live_dialogue = [this, show = hooks.online_dialogue] { return show(&session); };
+        oa::kingdoms::app::Extension table{};
+        oa::boneyards::kingdoms_warroom::fill_kingdoms_extension(&table);
+        table.context = &session;
+        live_dialogue = [table] { return oa::kingdoms::app::war_room_dialogue(table); };
         step(frames);
     }
 
