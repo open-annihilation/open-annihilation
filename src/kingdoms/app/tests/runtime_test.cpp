@@ -2404,7 +2404,9 @@ void the_library_switches_the_game() {
         R"({"frame":11,"events":[{"kind":"pad_down","button":"b"}]},)"
         R"({"frame":12,"events":[{"kind":"key_down","scancode":44,"keycode":32}]},)"
         R"({"frame":13,"events":[{"kind":"finger_down","x":505,"y":150},)"
-        R"({"kind":"finger_up","x":505,"y":150}]}]})"
+        R"({"kind":"finger_up","x":505,"y":150}]},)"
+        R"({"frame":14,"events":[{"kind":"finger_down","x":480,"y":288},)"
+        R"({"kind":"finger_up","x":480,"y":288}]}]})"
     );
     int switches = 0;
     game_switch::SwitchHooks hooks;
@@ -2454,7 +2456,7 @@ void the_library_switches_the_game() {
     OA_CHECK(switches == 0);
     const auto run = [&](bool headless) {
         switches = 0;
-        const int result = run_input(root, headless, 13, {}, input, out, err);
+        const int result = run_input(root, headless, 14, {}, input, out, err);
         if (result != 0 || switches != 1)
             std::fprintf(stderr, "switch %d\n%s%s", result, out.c_str(), err.c_str());
         OA_CHECK(result == 0);
@@ -2473,6 +2475,7 @@ void the_library_switches_the_game() {
             "OA screen oa_library\n"
             "OA screen mainmenu\n"
             "OA screen oa_library\n"
+            "OA screen oa_game-switch\n"
         ));
     };
     run(true);

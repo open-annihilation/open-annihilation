@@ -87,7 +87,8 @@ def play(game, menu, device, locked):
         # The same button opens Games again, and Play there starts the other game.
         step(tap(device, "space" if device == "key" else "accept", (544, 36)), GAMES)
         # Games' first action is Total Annihilation's Play.
-        step(choose(device, "tab" if device == "key" else "right", (505, 150)))
+        step(choose(device, "tab" if device == "key" else "right", (505, 150)), "oa_game-switch")
+        step(choose(device, "right", (480, 288)))
 
     with tempfile.TemporaryDirectory() as home:
         script = Path(home, "input.json")
@@ -186,6 +187,7 @@ def play_demo(game, archive):
         script.write_text(json.dumps({"steps": [
             {"frame": 2, "events": tap("touch", "accept", (544, 36))},
             {"frame": 3, "events": tap("touch", "accept", (505, 326))},
+            {"frame": 4, "events": choose("key", "right", None)},
         ]}), encoding="utf-8")
         prefs = root / "prefs"
         prefs.write_text(native_offline.preferences_text() +
@@ -697,7 +699,7 @@ def shared_choices(game):
     over_battle = [dict(kind="pointer_move", x=121, y=298)]
     steps = [*gear, click(153, 159), wheel, click(537, 162), *choose_language(292), over_battle, [],
              *battle[1:], *choose_language(260), click(256, 204), click(256, 200), over_battle, [],
-             click(544, 36), click(505, 150)]
+             click(544, 36), click(505, 150), choose("key", "right", None)]
     expected = ["OA screen oa_settings", "Interface language french", "Help line: Escarmouche",
                 "OA screen f2menuskirmish", "OA screen oa_settings", "Interface language german",
                 "OA screen mainmenu1", "Help line: Gefecht spielen", "OA screen oa_library"]

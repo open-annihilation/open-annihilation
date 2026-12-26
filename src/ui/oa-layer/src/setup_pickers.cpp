@@ -256,6 +256,8 @@ bool frame_moved(const LayerView& placed_on, const kit::Frame& frame) {
 class PickerScreen : public LayerScreen {
   public:
 
+    [[nodiscard]] bool button_sounds() const override { return true; }
+
     [[nodiscard]] LayerPlacement placement(const LayerView& placed_on) const override {
         if (placed_on.match || gone())
             return {};
@@ -1364,9 +1366,11 @@ LayerAnswer MutatorPickerScreen::take(picker::ScreenResult result) {
         clear_notes();
     switch (result.action) {
     case picker::PickerAction::cancel:
+        layer_.play_sound(oa::app::LayerSound::cancel);
         ending_ = Ending::cancel;
         return LayerAnswer::close;
     case picker::PickerAction::use:
+        layer_.play_sound(oa::app::LayerSound::accept);
         return handle_use();
     case picker::PickerAction::ask_turn_off:
         ask_question();
@@ -1709,9 +1713,11 @@ LayerAnswer BrainPickerScreen::hand() {
 LayerAnswer BrainPickerScreen::take(brains::ScreenResult result) {
     switch (result.action) {
     case brains::PickerAction::cancel:
+        layer_.play_sound(oa::app::LayerSound::cancel);
         ending_ = Ending::cancel;
         return LayerAnswer::close;
     case brains::PickerAction::use:
+        layer_.play_sound(oa::app::LayerSound::accept);
         return hand();
     case brains::PickerAction::none:
         break;

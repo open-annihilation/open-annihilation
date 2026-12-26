@@ -37,7 +37,7 @@ import sys
 import tempfile
 import time
 
-from battle_steps import CARD_LADDER, check, click
+from battle_steps import CARD_LADDER, check, click, key
 from check_native_camera import SETTLE, turn
 from check_native_overlay import F1, GEAR, OK, SHORTCUT, SKIRMISH, Shown
 
@@ -368,7 +368,7 @@ def play_other(player, game_dir, size):
                        f'{LAST_GAME} "kingdoms"')
         # Naming the game on the command line would lock the Library's rows.
         books = probe.play(size, [BOOKS], "--resolution", size, game=("--game-dir", game_dir))
-    return [BOOKS, books.press(PLAY_TA)]
+    return [BOOKS, books.press(PLAY_TA), key(0x4000004F, 79) + key(13, 40)]
 
 
 def check_place(game, game_dir, keep):

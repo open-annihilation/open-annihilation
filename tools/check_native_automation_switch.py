@@ -146,7 +146,8 @@ def check(args, scratch, device, reference=None):
 
     data = {"steps": [
         {"frame": 2, "events": touch(544, 36)},
-        {"frame": 3, "events": touch(505, 150)}
+        {"frame": 3, "events": touch(505, 150)},
+        {"frame": 4, "events": touch(480, 288)}
     ]}
     options = ["--resolution", "640x480"]
     if device == "key":
@@ -223,6 +224,17 @@ def check(args, scratch, device, reference=None):
         if device == "pad":
             send(client, tap(device, "right"))
         send(client, reach(client, device, PLAY, "down" if device == "pad" else "next"))
+        # The confirmation uses the compact question buttons.
+        play = automation.find_control(client, "oa.game-switch.play")
+        if device == "touch":
+            x, y, width, height = play["window_rect"]
+            point = x + width // 2, y + height // 2
+            send(client, [finger("down", *point), finger("up", *point)])
+        else:
+            send(client, tap(device, "right"))
+            if client.request("screen").get("focused") != play["name"]:
+                raise Failure(f"{device} did not reach Play in the switch question")
+            send(client, tap(device, "accept"))
         automation.wait_screen(client, "main_menu")
         target(client, LIBRARY)
         actual = resting_menu(client)

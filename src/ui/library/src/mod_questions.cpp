@@ -14,6 +14,44 @@
 
 namespace oa::ui::library {
 
+oa::ui::kit::Question switch_game_question(GameSlot target, const TextHooks& text) {
+    oa::ui::kit::Question asked;
+    asked.word = "game-switch";
+    switch (target) {
+    case GameSlot::totala:
+        asked.title = shown(text, "Switch to Total Annihilation?");
+        asked.lead = shown(
+            text,
+            "Kingdoms closes. Total Annihilation starts at its main menu. Each game keeps its own "
+            "settings, saved games and recordings."
+        );
+        break;
+    case GameSlot::kingdoms:
+        asked.title = shown(text, "Switch to Total Annihilation: Kingdoms?");
+        asked.lead = shown(
+            text,
+            "Total Annihilation closes. Total Annihilation: Kingdoms starts at its main menu. Each "
+            "game keeps its own settings, saved games and recordings."
+        );
+        break;
+    case GameSlot::totala_demo:
+    case GameSlot::kingdoms_demo:
+        asked.title = shown(text, words::game_play);
+        asked.lead = shown(
+            text,
+            target == GameSlot::totala_demo ? words::game_totala_demo : words::game_kingdoms_demo
+        );
+        break;
+    }
+    asked.buttons = {
+        {std::string(shown(text, words::action_cancel)), false, "cancel"},
+        {std::string(shown(text, words::game_play)), true, "play"}
+    };
+    asked.primary_button = 1;
+    asked.marked = asked.cancel_button;
+    return asked;
+}
+
 oa::ui::kit::Question switch_off_question(const TextHooks& text) {
     oa::ui::kit::Question question;
     question.title = shown(text, words::switch_title);

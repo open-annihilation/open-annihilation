@@ -683,8 +683,12 @@ class UpdatePillScreen final : public LayerScreen {
             ++revision_;
         if (acted == kit::UpdatePillAction::opened && host_.opened)
             host_.opened();
-        else if (acted == kit::UpdatePillAction::pressed && host_.pressed)
+        else if (acted == kit::UpdatePillAction::pressed && host_.pressed) {
+            const auto played = layer_.sounds_played();
             host_.pressed(pill_.button_id);
+            if (layer_.sounds_played() == played)
+                layer_.play_sound(LayerSound::press);
+        }
         if (what == kit::PillPointer::move && !inside)
             return LayerAnswer::pass;
         return acted == kit::UpdatePillAction::none ? LayerAnswer::none : LayerAnswer::redraw;
@@ -2030,7 +2034,12 @@ void UpdateFlow::take_action(update::Act action) {
                 flow->take_action(update::Act::retry);
             return true;
         };
-        show_question(std::move(asked), std::move(host), Prompt::notice);
+        // A failed install also reports itself at startup. Only the player's
+        // request for details should come in front of an open dialog.
+        const bool requested = layer.settings_dialog() || layer.find(kCentreWord);
+        show_question(
+            std::move(asked), std::move(host), requested ? Prompt::action : Prompt::notice
+        );
         return;
     }
     case update::Act::show_log:

@@ -80,6 +80,11 @@ class FirstRunScreen final : public LayerScreen {
     /// @return the walk
     [[nodiscard]] oa::ui::first_run::Walk walk() const noexcept { return session_.model.walk; }
 
+    /// The welcome uses the game's sounds as the player walks its steps.
+    ///
+    /// @return true
+    [[nodiscard]] bool button_sounds() const override { return true; }
+
     /// Returns the screen's name.
     ///
     /// @return first_run_screen_name
@@ -228,8 +233,8 @@ class FirstRunScreen final : public LayerScreen {
     void move_to(oa::ui::first_run::Step next, bool back);
     /// Does Continue on the step shown. Returns true when the setup is over.
     bool advance();
-    /// Does what the player asked.
-    LayerAnswer take(const oa::ui::first_run::Outcome& outcome);
+    /// Does what the player asked. Automatic progress stays quiet.
+    LayerAnswer take(const oa::ui::first_run::Outcome& outcome, bool automatic = false);
 
     const OaLayer& layer_;
     Host host_;

@@ -271,7 +271,7 @@ LayerAnswer FirstRunScreen::tick() {
         session_.copy_continue_stopped = true;
         first_run::Outcome pressed;
         pressed.ask = first_run::Ask::advance;
-        return take(pressed);
+        return take(pressed, true);
     }
     bool changed = session_.carousel.elapsed_ms != slide_before ||
                    session_.copy_continue_ms != continue_before ||
@@ -318,11 +318,12 @@ bool FirstRunScreen::advance() {
     return !next;
 }
 
-LayerAnswer FirstRunScreen::take(const first_run::Outcome& outcome) {
+LayerAnswer FirstRunScreen::take(const first_run::Outcome& outcome, bool automatic) {
     if (outcome.pass)
         return LayerAnswer::pass;
     if (outcome.ask == first_run::Ask::none && !outcome.redraw)
         return LayerAnswer::none;
+    const auto played = layer_.sounds_played();
     switch (outcome.ask) {
     case first_run::Ask::none:
         break;
@@ -331,18 +332,26 @@ LayerAnswer FirstRunScreen::take(const first_run::Outcome& outcome) {
             move_to(*before, true);
         break;
     case first_run::Ask::advance:
-        if (advance())
+        if (advance()) {
+            if (!automatic && played == layer_.sounds_played())
+                layer_.play_sound(oa::app::LayerSound::accept);
             return LayerAnswer::close;
+        }
         break;
     default:
         if (host_.ask)
             host_.ask(session_, outcome);
         if (outcome.ask == first_run::Ask::skip)
             host_.finish();
-        if (outcome.ask == first_run::Ask::skip || outcome.ask == first_run::Ask::quit)
+        if (outcome.ask == first_run::Ask::skip || outcome.ask == first_run::Ask::quit) {
+            if (played == layer_.sounds_played())
+                layer_.play_sound(oa::app::LayerSound::cancel);
             return LayerAnswer::close;
+        }
         break;
     }
+    if (!automatic && outcome.ask != first_run::Ask::none && played == layer_.sounds_played())
+        layer_.play_sound(oa::app::LayerSound::press);
     refill(layer_.view());
     relayout();
     return LayerAnswer::redraw;

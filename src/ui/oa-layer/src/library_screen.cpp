@@ -14,6 +14,7 @@
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/library/library.hpp"
+#include "oa/ui/library/mod_questions.hpp"
 #include "oa/ui/library/screen.hpp"
 #include "oa/ui/game_switch/game_switch.hpp"
 
@@ -483,8 +484,42 @@ LayerAnswer LibraryScreen::apply(const library::ScreenResult& result) {
         relay_out();
         return LayerAnswer::redraw;
     }
+    OaLayer* layer = host_->layer;
+    if (layer != nullptr && result.game) {
+        const auto target = *result.game;
+        const auto& row = host_->model.inputs.games.rows.at(static_cast<std::size_t>(target));
+        if (row.installed && !row.installing) {
+            auto asked = library::switch_game_question(target, host_->model.text);
+            QuestionScreen::Host answers;
+            answers.answer =
+                [layer, host = host_, target, confirm = asked.primary_button](int32_t button) {
+                    LayerScreen* screen = layer->find(library_screen_name);
+                    if (button != confirm || screen == nullptr)
+                        return true;
+                    // A row can change while the question is open. Never start a download here.
+                    auto& games = host->model.inputs.games;
+                    games = library_games(*host);
+                    const auto& chosen = games.rows.at(static_cast<std::size_t>(target));
+                    if (chosen.installed && !chosen.installing) {
+                        const library::ScreenResult play{.redraw = true, .game = target};
+                        if (host->perform(host->context, *host, &play) == LayerAnswer::close) {
+                            layer->close(screen);
+                            // Keep the question on top until the game leaves.
+                            return false;
+                        }
+                    }
+                    ++host->model_revision;
+                    return true;
+                };
+            layer->push(
+                std::make_unique<QuestionScreen>(
+                    *layer, layer->game_screen(), std::move(asked), std::move(answers)
+                )
+            );
+            return LayerAnswer::redraw;
+        }
+    }
     // A press that opened another screen has had that screen's sound.
-    const OaLayer* layer = host_->layer;
     const uint64_t played = layer != nullptr ? layer->sounds_played() : 0;
     const LayerAnswer answer = host_->perform(host_->context, *host_, &result);
     if (layer != nullptr && layer->sounds_played() == played) {

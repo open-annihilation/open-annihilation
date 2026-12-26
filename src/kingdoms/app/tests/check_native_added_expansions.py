@@ -40,8 +40,9 @@ COPY_BOTH = TAB * 14 + PRESS * 3
 # Locate another, Copy the game, Continue.
 INSTALL = TAB * 2 + PRESS + TAB * 2 + PRESS + TAB * 3 + PRESS + PRESS
 # Kingdoms' Library button, then the button of Total Annihilation's row.
-PLAY_TOTALA = [dict(frame=2, events=tap("touch", "accept", (544, 36))),
-               dict(frame=3, events=tap("touch", "accept", (505, 150)))]
+CHOOSE_TOTALA = [dict(frame=2, events=tap("touch", "accept", (544, 36))),
+                 dict(frame=3, events=tap("touch", "accept", (505, 150)))]
+PLAY_TOTALA = CHOOSE_TOTALA + [dict(frame=4, events=tap("key", "right") + PRESS)]
 
 
 def control(client, name):
@@ -196,7 +197,7 @@ def added(game):
         _, env, prefs = home
         env["OA_KINGDOMS_GAME_DIR"] = os.environ["OA_KINGDOMS_GAME_DIR"]
         rewrite(prefs, "kingdoms")
-        script = dict(setup=dict(events=INSTALL, locate=[os.environ["OA_GAME_DIR"]]), steps=PLAY_TOTALA)
+        script = dict(setup=dict(events=INSTALL, locate=[os.environ["OA_GAME_DIR"]]), steps=CHOOSE_TOTALA)
         with started(game, home, script, "Added from the Library") as (client, lines):
             expect("Added from the Library", played(client, lines), WHOLE)
         in_order("".join(lines), ["OA setup game 1 of 2", "OA setup part campaign: All files match"],

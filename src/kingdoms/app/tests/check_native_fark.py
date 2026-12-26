@@ -534,6 +534,10 @@ def switch(player):
     player.press("oa.button")
     player.until("the Library", lambda shown: shown["dialogs"] == ["oa.library"])
     player.press("oa.library.games.kingdoms.play")
+    player.press("oa.game-switch.cancel")
+    expect("Cancel stays on Games", listed(client)["oa.library.tab.games"]["checked"], True)
+    player.press("oa.library.games.kingdoms.play")
+    player.press("oa.game-switch.play")
     player.reach("mainmenu1", [])
     names = {control["name"] for control in client.ask("controls")["controls"]}
     if "PlayComputer" not in names:

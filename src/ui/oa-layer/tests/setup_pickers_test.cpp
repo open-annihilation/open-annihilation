@@ -64,6 +64,7 @@ struct BrainSet {
 
 /// What the made-up game shows and what was handed to it.
 struct World {
+    std::vector<LayerSound> sounds{};
     bool setup{true};                                  ///< a setup shows
     SetupShown shown{};                                ///< the setup it reports
     std::vector<mutators::Chosen> chosen{};            ///< the set the setup starts with
@@ -137,6 +138,9 @@ void fill(World& world) {
 GameSurface game_of(World& world) {
     GameSurface game;
     game.context = &world;
+    game.play_sound = [](void* context, LayerSound sound) {
+        world_of(context).sounds.push_back(sound);
+    };
     game.place = [](void*) { return GamePlace::front_end; };
     game.screen = [](void*) { return ScreenId{7}; };
     game.front_picture_size = [](void*) { return FrontPictureSize{640, 480}; };
@@ -244,7 +248,9 @@ void check_answers(OaLayer& layer, const kit::Question& question, int32_t next) 
             layer, layer.view().game_screen, question, std::move(host)
         );
         auto* prompt = opened.get();
+        const auto before = layer.sounds_played();
         layer.push(std::move(opened));
+        OA_CHECK(layer.sounds_played() == before + 1);
         const auto marked = [&](int32_t button) {
             const auto* screen = layer.top();
             if (screen == nullptr || answered != -1)
@@ -285,7 +291,9 @@ void check_answers(OaLayer& layer, const kit::Question& question, int32_t next) 
             prompt->changed();
             OA_CHECK(marked(0));
         }
+        OA_CHECK(layer.sounds_played() == before + 1);
         press(walk ? SDLK_RETURN : key);
+        OA_CHECK(layer.sounds_played() == before + 2);
         OA_CHECK(answered == (walk ? next : 0));
         OA_CHECK(layer.top() == nullptr);
         if (layer.top() != nullptr)
@@ -382,7 +390,10 @@ void check_mutators_button() {
     OA_CHECK(world.mutator_lists == 1);
     OA_CHECK(world.sets.empty());
 
+    click_at(layer, 0, 0);
+    OA_CHECK(world.sounds == std::vector{LayerSound::open});
     OA_CHECK(click(layer, "oa.mutators.use"));
+    OA_CHECK((world.sounds == std::vector{LayerSound::open, LayerSound::accept}));
     OA_CHECK(layer.find(mutators::screen_name) == nullptr);
     OA_CHECK(world.sets.size() == 1);
     OA_CHECK(world.sets.size() == 1 && world.sets[0].size() == 1);
@@ -395,6 +406,10 @@ void check_mutators_button() {
     OA_CHECK(click(layer, "oa.mutators"));
     OA_CHECK(layer.find(mutators::screen_name) != nullptr);
     OA_CHECK(click(layer, "oa.mutators.cancel"));
+    OA_CHECK(
+        (world.sounds ==
+         std::vector{LayerSound::open, LayerSound::accept, LayerSound::open, LayerSound::cancel})
+    );
     OA_CHECK(layer.find(mutators::screen_name) == nullptr);
     OA_CHECK(world.sets.size() == 1);
 }
@@ -417,6 +432,7 @@ void check_brain_button() {
     OA_CHECK(world.brain_lists == 1);
 
     OA_CHECK(click(layer, "oa.brains.use"));
+    OA_CHECK((world.sounds == std::vector{LayerSound::open, LayerSound::accept}));
     OA_CHECK(layer.find(brains::screen_name) == nullptr);
     OA_CHECK(world.brains.size() == 1);
     OA_CHECK(world.brains.size() == 1 && world.brains[0].slot == kSeat);

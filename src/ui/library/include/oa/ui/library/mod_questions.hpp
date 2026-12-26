@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// What the Library asks and tells about the mod the game plays, as kit
+// What the Library asks about changing games and mods, as kit
 // questions a host shows over it: SWITCH OFF's Switch Mod question, the note
 // that PLAY NOW could not switch to a mod, and ROLL BACK's Roll Back Mod
 // question. Their words are in text.hpp.
@@ -25,6 +25,13 @@ inline constexpr std::string_view roll_back_button_id = "roll-back";
 inline constexpr std::string_view turn_off_button_id = "turn-off";
 /// The note's OK's name to automation.
 inline constexpr std::string_view ok_button_id = "ok";
+
+/// Asks before Play leaves the current game. Cancel starts marked.
+///
+/// @param target the installed game the player chose
+/// @param text how texts are looked up
+/// @return the same question for Settings and the Library
+[[nodiscard]] oa::ui::kit::Question switch_game_question(GameSlot target, const TextHooks& text);
 
 /// Makes SWITCH OFF's question: the Switch Mod question of No Mod, the game
 /// played with no mod. Its title, what it asks of No Mod, and CANCEL then

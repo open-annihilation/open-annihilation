@@ -250,6 +250,11 @@ void the_menu_buttons_open_the_screens() {
     run.probe.click(544, 36);
     OA_CHECK(run.checked("library.tab.games") && !run.screens.switching());
     OA_CHECK(run.probe.press("library.games.totala.play"));
+    OA_CHECK(run.marked("game-switch.cancel") && shell.switches == 0);
+    OA_CHECK(run.probe.key(keys::enter));
+    OA_CHECK(run.checked("library.tab.games") && !run.screens.switching());
+    OA_CHECK(run.probe.press("library.games.totala.play"));
+    OA_CHECK(run.probe.press("game-switch.play"));
     OA_CHECK(run.screens.switching() && shell.switches == 1);
 }
 

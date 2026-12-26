@@ -116,6 +116,7 @@ def from_library(native, root, totala):
             restored.press("oa.roll-back.ok")
             restored.press("oa.button")
             restored.press("oa.library.games.totala.play")
+            restored.press("oa.game-switch.play")
             restored.reach("main_menu")
         finally:
             os.kill(info["pid"], signal.SIGKILL)

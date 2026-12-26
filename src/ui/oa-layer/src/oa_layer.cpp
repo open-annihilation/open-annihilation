@@ -2101,7 +2101,17 @@ LayerAnswer QuestionScreen::take(kit::QuestionAnswer outcome, uint32_t sdl_key) 
         if (sdl_key != 0)
             layer_.latch_key(sdl_key);
         ++revision_;
+        const auto played = layer_.sounds_played();
+        const bool cancel =
+            question_.buttons.size() > 1 && outcome.button == question_.cancel_button;
+        const bool primary = outcome.button == question_.primary_button;
         const bool last = !host_.answer || host_.answer(outcome.button);
+        if (layer_.sounds_played() == played)
+            layer_.play_sound(
+                cancel            ? LayerSound::cancel
+                : primary && last ? LayerSound::accept
+                                  : LayerSound::press
+            );
         return last ? LayerAnswer::close : LayerAnswer::redraw;
     }
     case kit::QuestionAction::redraw:
@@ -2241,6 +2251,7 @@ LayerAnswer GalleryScreen::take(const kit::GalleryEvent& event) {
         return LayerAnswer::none;
     switch (kit::gallery_act(model_, frame_, *fonts, event)) {
     case kit::GalleryResult::close:
+        layer_.play_sound(LayerSound::cancel);
         return LayerAnswer::close;
     case kit::GalleryResult::redraw:
         layout_ = kit::gallery_layout(model_, frame_, *fonts);
@@ -2722,8 +2733,16 @@ pad_controls::Action OaLayer::section_action() const {
 
 void OaLayer::play_sound(LayerSound sound) const {
     ++sounds_played_;
-    if (game_.play_sound != nullptr)
-        game_.play_sound(game_.context, sound);
+    if (game_.play_sound == nullptr)
+        return;
+    game_.play_sound(game_.context, sound);
+    if (layer_notes_requested()) {
+        const char* action = sound == LayerSound::open     ? "open"
+                             : sound == LayerSound::accept ? "accept"
+                             : sound == LayerSound::cancel ? "cancel"
+                                                           : "press";
+        std::cout << "Layer sound " << (top() ? top()->name() : "-") << ' ' << action << '\n';
+    }
 }
 
 void OaLayer::open_library(oa::ui::library::Tab tab) const {
@@ -2805,6 +2824,8 @@ void OaLayer::push(std::unique_ptr<LayerScreen> screen) {
         return;
     screen->lay_out(view());
     screens_.push_back(std::move(screen));
+    if (top()->button_sounds())
+        play_sound(LayerSound::open);
     button_hovered_ = false;
     button_pressed_ = false;
     ++revision_;
@@ -3526,9 +3547,19 @@ OaLayer::hand_input(LayerScreen& screen, const LayerView& seen, const ScreenInpu
                     ? engine_.finger_reach(engine_.context, window_per_point * canvas_per_window)
                     : 1;
         }
-        return screen.pointer_with_clicks(
+        // Only a release over the control that took the press works it. The
+        // kit has already adjusted the hover for a finger's reach.
+        const auto held = input.kind == ScreenInputKind::pointer_up && screen.button_sounds()
+                              ? screen.interaction().pressed
+                              : kit::no_control;
+        const auto played = sounds_played();
+        const auto answer = screen.pointer_with_clicks(
             input.kind, input.button, point, reach, input.clicks, input.modifiers
         );
+        if (answer == LayerAnswer::redraw && held != kit::no_control && played == sounds_played() &&
+            screen.interaction().hovered == held)
+            play_sound(LayerSound::press);
+        return answer;
     }
     case ScreenInputKind::wheel:
         return screen.wheel(point, input.wheel_y);
@@ -3546,10 +3577,19 @@ OaLayer::hand_input(LayerScreen& screen, const LayerView& seen, const ScreenInpu
                                         *editing == kit::Key::left || *editing == kit::Key::right))
                 return screen.key(*editing, input.key);
         }
+        const auto send_key = [&](kit::Key key) {
+            const auto played = sounds_played();
+            const auto answer = screen.key(key, input.key);
+            if (answer == LayerAnswer::redraw &&
+                (key == kit::Key::enter || key == kit::Key::space) && played == sounds_played() &&
+                screen.button_sounds())
+                play_sound(LayerSound::press);
+            return answer;
+        };
         // Without the player's layout the kit's own keys reach the screen.
         if (engine_.screen_action_for_key == nullptr) {
             const auto own_key = layer_key(input.key, input.modifiers, seen.match);
-            return own_key ? screen.key(*own_key, input.key) : LayerAnswer::pass;
+            return own_key ? send_key(*own_key) : LayerAnswer::pass;
         }
         const std::string action =
             engine_.screen_action_for_key(engine_.context, input.key, input.modifiers);
@@ -3561,7 +3601,7 @@ OaLayer::hand_input(LayerScreen& screen, const LayerView& seen, const ScreenInpu
             // In a match the information key is the game's unit information.
             if (*pressed == kit::Key::info && seen.match)
                 return LayerAnswer::pass;
-            return screen.key(*pressed, input.key);
+            return send_key(*pressed);
         }
         // Paste gives a focused field the clipboard's text up to its first
         // line break, as typed text arrives. With no field, the key goes on.

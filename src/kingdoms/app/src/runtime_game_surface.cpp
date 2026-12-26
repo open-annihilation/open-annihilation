@@ -2099,8 +2099,11 @@ LayerAnswer OaScreens::Parts::perform(const library::ScreenResult& result) {
     if (result.action == library::Action::close)
         return LayerAnswer::close;
     const auto& inputs = library_host.model.inputs;
-    if (result.game)
+    if (result.game) {
         switching = game_switch::press_game(*result.game, inputs.in_match, inputs.games);
+        if (switching)
+            return LayerAnswer::close;
+    }
     if (result.action == library::Action::uninstall) {
         ask_uninstall(result.entry);
         return LayerAnswer::redraw;
@@ -2816,19 +2819,7 @@ void OaScreens::Parts::show(
 }
 
 void OaScreens::Parts::ask_switch() {
-    kit::Question asked;
-    asked.word = "game-switch";
-    asked.title = interface_text("Switch to Total Annihilation?");
-    asked.lead = interface_text(
-        "Kingdoms closes. Total Annihilation starts at its main menu. Each game keeps its own "
-        "settings, saved games and recordings."
-    );
-    asked.buttons = {
-        {std::string(interface_text("Cancel")), false, "cancel"},
-        {std::string(interface_text("Play")), true, "play"}
-    };
-    asked.primary_button = 1;
-    asked.marked = asked.cancel_button;
+    auto asked = library::switch_game_question(library::GameSlot::totala, library_host.model.text);
     const auto confirm = asked.primary_button;
     show(std::move(asked), "oa_confirm_switch", [this, confirm](int32_t button) {
         if (button == confirm)

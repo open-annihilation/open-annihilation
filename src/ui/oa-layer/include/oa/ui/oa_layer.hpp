@@ -282,6 +282,12 @@ class LayerScreen {
     /// @return a short lower-case word, such as "settings"
     [[nodiscard]] virtual std::string_view name() const = 0;
 
+    /// Tells whether the layer plays the opening and ordinary button sounds.
+    /// The screen itself knows which actions accept and cancel.
+    ///
+    /// @return true for dialogs using the standard sounds
+    [[nodiscard]] virtual bool button_sounds() const { return false; }
+
     /// Returns where the screen shows.
     ///
     /// @param view what the screen is placed on
@@ -2875,6 +2881,11 @@ class QuestionScreen final : public LayerScreen {
     /// Shows the question over the match too, as photo mode asks there.
     void show_over_match() noexcept { over_match_ = true; }
 
+    /// Questions sound when shown, including after a wait.
+    ///
+    /// @return true
+    [[nodiscard]] bool button_sounds() const override { return true; }
+
     /// Returns the question's word (kit::question_word_of): "prompt" unless
     /// it gives its own.
     ///
@@ -3041,6 +3052,11 @@ class GalleryScreen final : public LayerScreen {
     ///     drawn in
     /// @param in_match it was opened in a match; otherwise on the front end
     GalleryScreen(OaLayer& layer, bool in_match) noexcept;
+
+    /// The gallery's working samples use the same sounds as the dialogs.
+    ///
+    /// @return true
+    [[nodiscard]] bool button_sounds() const override { return true; }
 
     /// Returns "gallery".
     ///

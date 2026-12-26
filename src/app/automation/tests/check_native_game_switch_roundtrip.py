@@ -86,6 +86,7 @@ def switch_ta_to_kingdoms(client):
     if "Playing" not in ta_state.get("text", "") or "Installed" not in tak_state.get("text", ""):
         raise Failure(f"Unexpected Games rows: {ta_state} {tak_state}")
     click_ta_control(client, TA_PLAY_KINGDOMS)
+    click_ta_control(client, "oa.game-switch.play")
 
 
 def wait_for_screen(client, expected, timeout):
@@ -117,6 +118,7 @@ def run_order(args, scratch, start_game, ta_switches, extra=()):
                 "steps": [
                     {"frame": 2, "events": click_point(*KINGDOMS_LIBRARY)},
                     {"frame": 3, "events": click_point(*KINGDOMS_PLAY_TA)},
+                    {"frame": 4, "events": click_point(480, 288)},
                 ]
             }
         ),

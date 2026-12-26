@@ -1257,6 +1257,18 @@ if(BUILD_TESTING)
         set(rollback_check "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_rollback.py")
         oa_add_kingdoms_native_check(native-kingdoms-rollback-no-profile ${Python3_EXECUTABLE}
           "${rollback_check}" $<TARGET_FILE:oa-game>)
+        set(window_check "${PROJECT_SOURCE_DIR}/src/ui/oa-layer/tests/check_native_windows.py")
+        foreach(part library updates dialogs welcome)
+          oa_add_kingdoms_native_check(native-kingdoms-windows-${part} ${Python3_EXECUTABLE}
+            "${window_check}" $<TARGET_FILE:oa-game> $<TARGET_FILE:oa-tool> kingdoms ${part})
+          set_tests_properties(native-kingdoms-windows-${part} PROPERTIES TIMEOUT 120)
+          if(IS_DIRECTORY "${OA_GAME_DIR}")
+            add_test(NAME native-totala-windows-${part} COMMAND ${Python3_EXECUTABLE}
+              "${window_check}" $<TARGET_FILE:oa-game> $<TARGET_FILE:oa-tool> totala ${part})
+            set_tests_properties(native-totala-windows-${part} PROPERTIES TIMEOUT 120
+              ENVIRONMENT "OA_GAME_DIR=${OA_GAME_DIR}")
+          endif()
+        endforeach()
         if(IS_DIRECTORY "${OA_GAME_DIR}")
           add_test(NAME native-games-rollback-library COMMAND ${Python3_EXECUTABLE}
             "${rollback_check}" $<TARGET_FILE:oa-game> --totala-dir "${OA_GAME_DIR}")
