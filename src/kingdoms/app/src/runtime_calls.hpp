@@ -646,6 +646,16 @@ oa::ui::oa_layer::BrainListHold& brain_list_hold(Runtime& runtime);
 /// @param[in,out] runtime the newly opened game
 void resume_switched_save(Runtime& runtime);
 
+/// Offers the built-in player for a save's missing or failing brains.
+///
+/// @param[in,out] runtime the run, which loads the save or shows the list again
+/// @param path the saved skirmish
+/// @param failed the players whose brain is installed but does not start
+/// @return false when every brain is available
+bool offer_built_in(
+    Runtime& runtime, const std::filesystem::path& path, std::vector<int32_t> failed
+);
+
 /// Keeps why a chosen save is not loaded, for the box shown once the chooser closes.
 ///
 /// As in the original, a file that cannot be loaded ends the battle, the room or the book

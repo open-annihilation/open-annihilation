@@ -7,7 +7,7 @@
 #include "match_setup.hpp"
 
 #include "oa/data/mission_bind.hpp"
-#include "oa/kingdoms/app/brain_play.hpp"
+#include "oa/kingdoms/app/brain_publish.hpp"
 #include "oa/kingdoms/audio/sound/channels.hpp"
 #include "oa/kingdoms/core/combat.h"
 #include "oa/kingdoms/core/game.h"
@@ -307,6 +307,30 @@ bool brain_sees_unit(void* context, uint8_t viewer, uint16_t slot) {
     if (slot >= static_cast<uint32_t>(state.env.unit_count))
         return false;
     return unit_in_sight(context, state.game.players[viewer], state.env.units[slot]) != 0;
+}
+
+BrainMatchSources brain_sources(Setup& setup) {
+    BrainMatchSources brains;
+    brains.game = &setup.game;
+    brains.units = setup.env.units;
+    brains.unit_count = setup.env.unit_count;
+    brains.defs = setup.env.defs;
+    brains.def_count = setup.env.def_count;
+    brains.pools = setup.pools.data();
+    brains.pool_count = static_cast<int>(setup.pools.size());
+    brains.queue = &setup.order_queue;
+    brains.pieces = &setup.pieces;
+    brains.products = setup.active_types.products;
+    brains.info = setup.info;
+    brains.info_count = OA_KINGDOMS_PLAYER_RECORD_COUNT;
+    bind_brain_sight(
+        brains,
+        brain_sees_unit,
+        &setup,
+        setup.weapons.data(),
+        static_cast<int>(setup.weapons.size())
+    );
+    return brains;
 }
 
 void set_squad_formation(void* owner, KingdomsPlayer* player, int32_t number, int32_t value) {

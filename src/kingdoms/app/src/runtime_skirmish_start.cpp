@@ -17,6 +17,7 @@
 #include "match_keys.hpp"
 #include "match_state.hpp"
 #include "menu_controls.hpp"
+#include "package_checks.hpp"
 #include "runtime.hpp"
 #include "runtime_calls.hpp"
 #include "runtime_camera.hpp"
@@ -40,7 +41,6 @@
 #include "oa/formats/tdf.hpp"
 #include "oa/formats/tnt.hpp"
 #include "oa/kingdoms/app/brain_play.hpp"
-#include "oa/kingdoms/app/brain_publish.hpp"
 #include "oa/kingdoms/app/extension.hpp"
 #include "oa/kingdoms/app/menu_event.hpp"
 #include "oa/kingdoms/app/menu_input.hpp"
@@ -311,7 +311,15 @@ void resume_skirmish(Runtime& runtime, const char* path, std::span<const int32_t
     // Two battles do not fit the smallest machines, so the running one goes first.
     if (runtime.showing_battle && !return_from_battle(runtime))
         return;
-    finish_start(runtime, std::move(battle), runtime.mutators, map);
+    finish_start(runtime, battle, runtime.mutators, map);
+    if (battle->failed_brains.empty())
+        return;
+    // Only the loaded match can start a brain when Load came from the menu.
+    auto stopped = std::move(battle->failed_brains);
+    stopped.insert(stopped.end(), failed.begin(), failed.end());
+    battle.reset();
+    if (offer_built_in(runtime, oa::platform::path_from_utf8(path), std::move(stopped)))
+        runtime.refused_save.clear();
 }
 
 void offer_mutator_crash(Runtime& runtime) {
@@ -1149,24 +1157,12 @@ std::string check_match(
     formats::gui::Widget panels{};
     bool brain_done = false;
     if ((ticks || live) && pending.empty() && missing.empty()) {
-        BrainMatchSources brains;
-        brains.game = &setup->game;
+        auto brains = brain_sources(*setup);
         brains.profile = played_profile;
         const bool saved_seats = live && !live->saved_brains.empty();
         if ((battle || lan || saved_seats || !brain_match.empty()) &&
             ui::screens_campaign::expansion_installed(store, battle && battle->suppress_expansion))
             brains.expansions.emplace_back(oa::platform::kingdoms().expansions.front().id);
-        brains.units = setup->env.units;
-        brains.unit_count = setup->env.unit_count;
-        brains.defs = setup->env.defs;
-        brains.def_count = setup->env.def_count;
-        brains.pools = setup->pools.data();
-        brains.pool_count = static_cast<int>(setup->pools.size());
-        brains.queue = &setup->order_queue;
-        brains.pieces = &setup->pieces;
-        brains.products = setup->active_types.products;
-        brains.info = setup->info;
-        brains.info_count = OA_KINGDOMS_PLAYER_RECORD_COUNT;
         brains.seed = seed.value_or(1);
         brains.ticks = ticks;
         brains.map_name = std::string(map_name);
@@ -1194,17 +1190,13 @@ std::string check_match(
         }
         brains.brain_match = brain_match;
         brains.brain_levels = brain_levels;
-        bind_brain_sight(
-            brains,
-            brain_sees_unit,
-            setup.get(),
-            setup->weapons.data(),
-            static_cast<int>(setup->weapons.size())
-        );
         std::string brain_error;
         setup->brain_match = open_brain_match(brains, out, brain_error);
-        if (!brain_error.empty())
+        if (!brain_error.empty()) {
+            if (saved_seats)
+                live->failed_brains = failed_brains(live->saved_brains, std::move(brains));
             return brain_error;
+        }
     }
     if (ticks && pending.empty() && missing.empty()) {
         // The frame budget is for a seat at its unit limit. Place a mobile unit from the

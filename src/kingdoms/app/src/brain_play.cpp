@@ -619,6 +619,49 @@ std::string_view room_brain(const BrainMatchSources& sources, uint8_t seat) {
     return {};
 }
 
+/// Points a match at the units, rules and map its seats read.
+std::unique_ptr<BrainMatch, BrainMatchDelete> match_of(const BrainMatchSources& sources) {
+    auto match = std::unique_ptr<BrainMatch, BrainMatchDelete>(new BrainMatch);
+    match->game = sources.game;
+    match->units = sources.units;
+    match->unit_count = sources.unit_count;
+    match->defs = sources.defs;
+    match->def_count = sources.def_count;
+    match->pools = sources.pools;
+    match->pool_count = sources.pool_count;
+    match->queue = sources.queue;
+    match->pieces = sources.pieces;
+    match->products = sources.products;
+    match->info = sources.info;
+    match->info_count = sources.info_count;
+    match->seed = sources.seed;
+    match->ticks = sources.ticks;
+    match->map_name = sources.map_name;
+    if (sources.bank != nullptr)
+        match->bank = *sources.bank;
+    copy_match_view(*match, sources);
+    prepare_types(*match);
+    return match;
+}
+
+/// Describes the match to the scripts of its seats.
+oa::data::brain_facts::GameFacts
+match_facts(const BrainMatch& match, const BrainMatchSources& sources) {
+    std::span<const KingdomsSide> sides;
+    if (match.game) {
+        const int count = match.game->side_count;
+        sides = {
+            match.game->sides,
+            static_cast<std::size_t>(std::clamp(count, 0, int(OA_KINGDOMS_SIDE_SLOT_COUNT)))
+        };
+    }
+    auto facts = facts_of(sides, sources.profile, sources.expansions);
+    facts.map_name = match.map_name;
+    if (!sources.network.empty())
+        facts.mode = oa::data::brain_facts::GameMode::network;
+    return facts;
+}
+
 uint32_t tick_limit(uint64_t ticks) {
     return ticks > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>(ticks);
 }
@@ -654,23 +697,27 @@ std::function<std::optional<oa::ui::library::Verdict>(const std::atomic<bool>&)>
     );
 }
 
-bool saved_brain_opens(
-    const oa::data::saves::ContentBrain& seat,
-    const std::filesystem::path& folder,
-    std::span<const KingdomsSide> sides,
-    const oa::data::mod_profile::ModProfile* profile,
-    const std::vector<std::string>& expansions,
-    std::string_view map
-) {
-    if (seat.player < 0 || seat.player >= OA_KINGDOMS_PLAYER_COUNT)
-        return false;
-    auto facts = facts_of(sides, profile, expansions);
-    facts.map_name = map;
-    // Opening runs the script's fit and start hooks. Give those hooks no
-    // access to the battle the player can still return to.
-    auto trial = std::make_unique<BrainMatch>();
-    std::ostringstream report;
-    return seat_package(*trial, seat.player, folder, seat.level, {}, facts, report).empty();
+std::vector<int32_t>
+failed_brains(std::span<const oa::data::saves::ContentBrain> seats, BrainMatchSources sources) {
+    // Opening runs the script's fit and start hooks. They may read the match
+    // but not order its units.
+    sources.queue = nullptr;
+    const auto installed = oa::data::brain_library::list_installed(
+        sources.packages_folder / std::string(oa::data::brain_library::brains_folder_name)
+    );
+    std::vector<int32_t> failed;
+    for (const auto& seat : seats) {
+        const auto* found = oa::data::brain_library::find(installed, seat.id);
+        if (!found || seat.player < 0 || seat.player >= OA_KINGDOMS_PLAYER_COUNT)
+            continue;
+        const auto trial = match_of(sources);
+        const auto facts = match_facts(*trial, sources);
+        std::ostringstream report;
+        if (!seat_package(*trial, seat.player, found->folder, seat.level, {}, facts, report)
+                 .empty())
+            failed.push_back(seat.player);
+    }
+    return failed;
 }
 
 std::vector<oa::data::saves::ContentBrain> played_brains(const BrainMatch* match) {
@@ -702,38 +749,8 @@ open_brain_match(const BrainMatchSources& sources, std::ostream& out, std::strin
     if (sources.brain_match.empty() && !room_named)
         return nullptr;
 
-    auto match = std::unique_ptr<BrainMatch, BrainMatchDelete>(new BrainMatch);
-    match->game = sources.game;
-    match->units = sources.units;
-    match->unit_count = sources.unit_count;
-    match->defs = sources.defs;
-    match->def_count = sources.def_count;
-    match->pools = sources.pools;
-    match->pool_count = sources.pool_count;
-    match->queue = sources.queue;
-    match->pieces = sources.pieces;
-    match->products = sources.products;
-    match->info = sources.info;
-    match->info_count = sources.info_count;
-    match->seed = sources.seed;
-    match->ticks = sources.ticks;
-    match->map_name = sources.map_name;
-    if (sources.bank != nullptr)
-        match->bank = *sources.bank;
-    copy_match_view(*match, sources);
-    prepare_types(*match);
-    std::span<const KingdomsSide> sides;
-    if (match->game) {
-        const int count = match->game->side_count;
-        sides = {
-            match->game->sides,
-            static_cast<std::size_t>(std::clamp(count, 0, int(OA_KINGDOMS_SIDE_SLOT_COUNT)))
-        };
-    }
-    auto facts = facts_of(sides, sources.profile, sources.expansions);
-    facts.map_name = match->map_name;
-    if (!sources.network.empty())
-        facts.mode = oa::data::brain_facts::GameMode::network;
+    auto match = match_of(sources);
+    const auto facts = match_facts(*match, sources);
 
     if (!sources.brain_match.empty()) {
         std::string parse_error;

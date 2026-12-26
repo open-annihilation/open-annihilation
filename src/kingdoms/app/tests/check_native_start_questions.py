@@ -20,6 +20,13 @@ from check_native_pickers import install
 from native_registry import disabled_registries
 
 
+# A script may read the map as soon as it starts.
+READS_MAP = """return {start = function(game)
+    assert(game.map.world_width > 0)
+end}
+"""
+
+
 class Session:
     """A player with one preferences file and one user folder across game starts."""
 
@@ -95,6 +102,9 @@ def saved_game(session, brain):
     """Save a live battle, then take its brain away or switch its mod off."""
     if brain:
         install(session.user, brain=True)
+        package = session.user / "Brains" / "ridge-walker"
+        script = package / "brain.lua"
+        script.write_text(READS_MAP, encoding="utf-8")
         session.profile.write_text(automation.PREFERENCES +
                                    '"open-annihilation.brain.default" "ridge-walker"\n', encoding="utf-8")
     with session.run(*([] if brain else ["--mod-dir", str(session.mod)])) as player:
@@ -104,7 +114,10 @@ def saved_game(session, brain):
         battle(player)
         save(player, session)
     if brain:
-        package = session.user / "Brains" / "ridge-walker"
+        with session.run() as player:
+            load(player)
+            battle(player)
+            load_in_battle(player, None)
         package.rename(session.home / "away")
     else:
         # --base-game chose this run's mod, so the question must not offer another.
@@ -129,18 +142,31 @@ def saved_game(session, brain):
             load_in_battle(player)
             # The manifest is readable, but opening the seat runs a faulty script.
             (session.home / "away").rename(package)
-            script = package / "brain.lua"
             script.write_text('return {start = function() error("Cannot start") end}\n', encoding="utf-8")
             load_in_battle(player, "Could not start Ridge Walker")
+    if brain:
+        with session.run() as player:
+            load(player)
+            answer(player, "prompt.back", "Could not start Ridge Walker")
+            player.reach("battlemenusingle", ["loadgame"])
+            player.press("LoadGame")
+            answer(player, "prompt.load-built-in", "Could not start Ridge Walker")
+            battle(player)
 
 
 def load_in_battle(player, reason="not installed here"):
-    """The battle's menu holds the battle still until the question is answered."""
+    """The battle's menu holds the battle still until the question is answered.
+
+    With no reason the brain is ready, and nothing is asked."""
     player.key(58)  # F1, the battle's menu
     held = player.reach("battle", ["f2menu"])["tick"]
     player.press("LoadGame")
     player.reach("battle", ["loadgame"])
     hits.click_named(player.client, "LoadGame")
+    if reason is None:
+        player.reach("battle", [])
+        battle(player)
+        return
     time.sleep(0.5)
     answer(player, "prompt.back", "Ridge Walker", reason)
     expect("tick behind the question", player.reach("battle", ["loadgame"])["tick"], held)

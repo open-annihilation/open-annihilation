@@ -1645,6 +1645,9 @@ int32_t unit_in_sight(void* context, const KingdomsPlayer& viewer, const Kingdom
 /// Whether `viewer` sees the unit in `slot` through that seat's own sight.
 bool brain_sees_unit(void* context, uint8_t viewer, uint16_t slot);
 
+/// Points brains at a loaded match. The caller adds the seats and the mod.
+BrainMatchSources brain_sources(Setup& setup);
+
 /// Human and computer orders mark the same formation slot for the next scan.
 void set_squad_formation(void* owner, KingdomsPlayer* player, int32_t number, int32_t value);
 
@@ -3516,6 +3519,8 @@ struct LiveBattle {
     bool record_skirmish{};
     oa::app::ModStartGaps mod_gaps{};
     std::vector<oa::data::saves::ContentBrain> saved_brains{};
+    /// The players whose saved brain is installed but did not start.
+    std::vector<int32_t> failed_brains{};
     /// The failed start hands these to the setup's question.
     std::vector<oa::app::MutatorStartStop> mutator_stops{};
     /// A clean end or refusal clears the record. An interruption leaves it for the next run.

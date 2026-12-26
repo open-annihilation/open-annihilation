@@ -165,45 +165,17 @@ bool ask_about_save(Runtime& runtime, const std::filesystem::path& path) {
         );
         return true;
     }
-    if (saved.brains.empty())
-        return false;
-    namespace brain = oa::data::brain_library;
-    const auto installed =
-        brain::list_installed(packages_folder(runtime) / std::string(brain::brains_folder_name));
-    auto sides = std::make_unique<data::defs_sides::SideTable>();
-    if (!read_table(*runtime.store, "gamedata/sidedata.tdf", *sides, data::defs_sides::load_text))
-        return false;
-    const auto map = map_stem(saved_map_name(*bank));
-    std::vector<brain::Seat> seats;
+    // From the menu there is no match to start a brain in. Loading finds out.
     std::vector<int32_t> failed;
-    for (const auto& item : saved.brains) {
-        seats.push_back(
-            {.place = item.player, .brain = item.id, .version = item.version, .name = item.name}
-        );
-        const auto* found = brain::find(installed, item.id);
-        if (found && !saved_brain_opens(
-                         item,
-                         found->folder,
-                         {sides->sides, static_cast<std::size_t>(sides->count)},
-                         runtime.profile.get(),
-                         now.expansions,
-                         map
-                     ))
-            failed.push_back(item.player);
+    if (!saved.brains.empty() && runtime.battle && runtime.battle->state) {
+        auto sources = brain_sources(*runtime.battle->state);
+        sources.profile = runtime.profile.get();
+        sources.expansions = now.expansions;
+        sources.map_name = map_stem(saved_map_name(*bank));
+        sources.packages_folder = packages_folder(runtime);
+        failed = failed_brains(saved.brains, std::move(sources));
     }
-    auto question = content::missing_brain_question(seats, installed, failed);
-    if (!question)
-        return false;
-    const auto load = question->primary_button;
-    runtime.oa_screens->prompt(
-        std::move(*question), [&runtime, path, load, failed](int32_t button) {
-            if (button == load)
-                load_after_answer(runtime, path, failed);
-            else
-                back_to_saves(runtime);
-        }
-    );
-    return true;
+    return offer_built_in(runtime, path, std::move(failed));
 }
 
 /// Tells what the chooser has to say, and dismisses it once it is answered, with the
@@ -251,6 +223,35 @@ void finish_chooser(Runtime& runtime) {
 } // namespace
 
 namespace runtime_calls {
+
+bool offer_built_in(
+    Runtime& runtime, const std::filesystem::path& path, std::vector<int32_t> failed
+) {
+    namespace brain = oa::data::brain_library;
+    const auto saved = saves::content_record_from_text(content::read_note(content::beside(path)));
+    std::vector<brain::Seat> seats;
+    for (const auto& item : saved.brains)
+        seats.push_back(
+            {.place = item.player, .brain = item.id, .version = item.version, .name = item.name}
+        );
+    auto question = content::missing_brain_question(
+        seats,
+        brain::list_installed(packages_folder(runtime) / std::string(brain::brains_folder_name)),
+        failed
+    );
+    if (!question)
+        return false;
+    const auto load = question->primary_button;
+    runtime.oa_screens->prompt(
+        std::move(*question), [&runtime, path, load, failed = std::move(failed)](int32_t button) {
+            if (button == load)
+                load_after_answer(runtime, path, failed);
+            else
+                back_to_saves(runtime);
+        }
+    );
+    return true;
+}
 
 void resume_switched_save(Runtime& runtime) {
     auto* pending = game_switch::switch_hooks().pending_load;
