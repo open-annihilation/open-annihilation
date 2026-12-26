@@ -376,11 +376,17 @@ void ProfilePage::open_fonts() {
     fonts_.service = html::host_font_service(library_);
 }
 
-void ProfilePage::load(const oa::AssetStore& files, const PageFields& fields) {
+void ProfilePage::load(
+    const oa::AssetStore& files, const PageFields& fields, std::string_view fallback
+) {
     open_fonts();
-    std::string markup = text_.value_or(kWaitingPage);
-    if (std::vector<uint8_t> bytes; !text_ && read_file(context_of(files), file_.c_str(), &bytes))
+    std::string markup;
+    if (text_)
+        markup = *text_;
+    else if (std::vector<uint8_t> bytes; read_file(context_of(files), file_.c_str(), &bytes))
         markup.assign(bytes.begin(), bytes.end());
+    else
+        markup = fallback.empty() ? kWaitingPage : fallback;
     void* lookup = context_of(fields);
     std::size_t size = 0;
     std::string page;

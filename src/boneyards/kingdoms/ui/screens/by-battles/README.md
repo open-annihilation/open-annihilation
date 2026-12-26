@@ -20,7 +20,9 @@ Target `oa-boneyards-kingdoms-ui-screens-by-battles`, header
   and "Required" for a locked battle.
 - The battle in progress panel shows the time, the name, and each player's
   name, kills and losses in eight rows, with the rank pictures named by
-  `rank_pictures`.
+  `rank_pictures`. A score the service has yet to report reads `-1`. Under
+  one minute the time reads as much of "Game Time: Not Available" as fits
+  the time label.
 - The host panel offers For Fun, Duel, Winner Takes All and Clash of
   Nations, and each type allows its own numbers of players. A name and a
   password hold 63 characters.

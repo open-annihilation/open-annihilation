@@ -339,7 +339,9 @@ def main():
 
     # The list as each page shows it, then with a member chosen and the next by a key.
     seen = {}
-    pages = {"overview": [OVERVIEW], "members": [MEMBERS], "online": [ONLINE],
+    contents = {}
+    pages = {"overview": [OVERVIEW], "achievements": [click(*row(1)), *WAIT],
+             "members": [MEMBERS], "online": [ONLINE],
              "pending": [PENDING], "chosen": [MEMBERS, None, click(*row(1)), *WAIT],
              "next": [MEMBERS, None, click(*row(1)), *WAIT, DOWN, *WAIT]}
     for name, steps in pages.items():
@@ -347,6 +349,10 @@ def main():
         check(command, NAME, [*ENTER_HOUSE, *steps, None], None, extra=extra, snapshot=True,
               pictures=pictures, timeout=90)
         seen[name] = region_digest(pictures[0], PICTURE_WIDTH, *LIST)
+        if name in ("overview", "achievements"):
+            contents[name] = region_digest(pictures[0], PICTURE_WIDTH, 273, 141, 301, 239)
+    if contents["overview"] == contents["achievements"]:
+        sys.exit(f"{NAME}: the house texts and history show the same page")
     if len(set(seen.values())) != len(seen):
         sys.exit(f"{NAME}: two of the house's lists look the same: {seen}")
     print(f"{NAME}: ok")

@@ -175,6 +175,42 @@ struct House {
     bool joined{};  ///< the player is one of the members and stands first
     int32_t achievements{};
 
+    /// Shows the house's own words when the selected page is not installed.
+    /// Keeps a player's text literal, even when it contains a tag.
+    [[nodiscard]] std::string page_text(bool history) const {
+        std::string body;
+        const auto paragraph = [&](std::string_view key) {
+            const auto field = fields.find(key);
+            if (field == fields.end() || field->second.empty())
+                return;
+            if (!body.empty())
+                body += "<br><br>";
+            if (key == "creed")
+                body += "<b>";
+            for (char c : field->second) {
+                if (c == '&')
+                    body += "&amp;";
+                else if (c == '<')
+                    body += "&lt;";
+                else if (c == '>')
+                    body += "&gt;";
+                else
+                    body += c;
+            }
+            if (key == "creed")
+                body += "</b>";
+        };
+        if (history) {
+            for (int32_t index = 0; index < achievements; ++index)
+                paragraph("ach" + std::to_string(index + 1));
+        } else {
+            for (const HouseEntry& entry : kHouseEntries)
+                if (!entry.field.empty())
+                    paragraph(entry.field);
+        }
+        return body.empty() ? body : "<body>" + body + "</body>";
+    }
+
     /// Tells whether the player leads the house.
     [[nodiscard]] bool led() const {
         return joined && (members.front().status & member_status::leader) != 0;
@@ -211,6 +247,7 @@ enum class Reading : uint8_t {
 struct Invitation {
     HouseInvitation house{};
     std::string told{}; ///< the server's sentence; empty when the profile named the house
+    bool asked{};       ///< the player's rank has been asked for
     bool shown{};       ///< its dialogue has been open
 };
 
@@ -264,7 +301,7 @@ struct HouseDialogues::State {
     std::map<uint32_t, State*> asked{};
     profiles::PageFields member_fields{};
     profiles::ProfilePage html{kOverviewPage, kPageView};
-    bool shows_member{}; ///< the page is a member's and not the house's
+    std::string_view page_file{kOverviewPage};
     bool console_changed{}, page_changed{}, page_moved{};
     std::vector<shown::DialogueRow> list_rows{};
     std::array<shown::DialogueList, 1> list{{{kList, shown::DialogueRows::people}}};
@@ -303,25 +340,29 @@ struct HouseDialogues::State {
     // ---- The player's own profile ----
 
     /// Asks for the player's own profile.
-    /// @return false when no service is bound or nobody is logged in
+    /// @return false if the request could not be sent
     bool read_profile(Reading purpose) {
         if (!service || !player)
             return false;
         // One answer serves both, and the screen the player asked for still opens.
         if (reading != Reading::open)
             reading = purpose;
-        service->request_profile(
+        const ServiceResult sent = service->request_profile(
             service->user,
             *player,
-            [](void* context, bool, const screens::ProfileFields* reply) {
+            [](void* context, bool ok, const screens::ProfileFields* reply) {
                 State& owner = *static_cast<State*>(context);
                 const Reading wanted = std::exchange(owner.reading, Reading::none);
-                if (wanted != Reading::none)
+                if (ok && reply != nullptr && wanted != Reading::none)
                     owner.take_profile(*reply, wanted);
             },
             nullptr,
             this
         );
+        if (sent != ServiceResult::ok && sent != ServiceResult::pending) {
+            reading = Reading::none;
+            return false;
+        }
         return true;
     }
 
@@ -448,7 +489,7 @@ struct HouseDialogues::State {
         console_changed = true;
         switch (page) {
         case Page::overview:
-            rows.push_back({"Overview" + house.name});
+            rows.push_back({overview_name()});
             rows.push_back({"Achievements"});
             choose_part(0);
             break;
@@ -467,8 +508,7 @@ struct HouseDialogues::State {
     /// Shows the house's overview or its achievements.
     void choose_part(int32_t row) {
         chosen = row;
-        shows_member = false;
-        html.set_file(row == 1 ? kAchievementsPage : kOverviewPage);
+        page_file = row == 1 ? kAchievementsPage : kOverviewPage;
         console_changed = page_changed = true;
     }
 
@@ -479,8 +519,7 @@ struct HouseDialogues::State {
             return;
         chosen = row;
         viewing = rows[static_cast<std::size_t>(row)].user_id;
-        shows_member = true;
-        html.set_file(kMemberPage);
+        page_file = kMemberPage;
         member_fields.clear();
         console_changed = page_changed = true;
         service->request_profile(
@@ -737,7 +776,11 @@ struct HouseDialogues::State {
         const bool moved = std::exchange(page_moved, false);
         if (!std::exchange(page_changed, false))
             return moved;
-        html.load(files, shows_member ? member_fields : house.fields);
+        html.set_file(page_file);
+        if (page_file == kMemberPage)
+            html.load(files, member_fields);
+        else
+            html.load(files, house.fields, house.page_text(page_file == kAchievementsPage));
         return true;
     }
 
@@ -1199,7 +1242,8 @@ struct HouseDialogues::State {
                 house.name = name;
             house.fealty = reply_id(reply, "fealty_uid");
             take_fields(reply);
-            rename_overview();
+            if (page == Page::overview)
+                rows.front().text = overview_name();
         } else if (command == "house_overview")
             take_fields(reply);
         else if (command == "house_history") {
@@ -1221,14 +1265,13 @@ struct HouseDialogues::State {
         show_house_again();
     }
 
-    /// Puts the house's name on the first row of its overview.
-    void rename_overview() {
-        if (page == Page::overview)
-            rows.front().text = "Overview" + house.name;
+    /// Names the first row of the overview until and after the house answers.
+    [[nodiscard]] std::string overview_name() const {
+        return house.name.empty() ? "Overview" : house.name;
     }
 
     /// Reads the house's page again, unless a member's lies beside the list.
-    void show_house_again() { page_changed = page_changed || !shows_member; }
+    void show_house_again() { page_changed = page_changed || page_file != kMemberPage; }
 
     void take_members() {
         const HouseMember* leader = house.officer(member_status::leader);
@@ -1288,6 +1331,7 @@ void HouseDialogues::bind(const BoneyardsService* service) {
     s.leaving = s.map_wanted = s.standing_changed = false;
     s.reading = Reading::none;
     s.standing.reset();
+    s.may_create = false;
     s.invitation.reset();
     s.own.reset();
     s.contents_wanted.reset();
@@ -1312,8 +1356,13 @@ void HouseDialogues::invited(const HouseInvitation& invitation, const char* text
 
 void HouseDialogues::show_invitation() {
     State& s = *state_;
-    if (s.invitation && !s.invitation->shown && s.open.empty())
-        s.open = {kNonMember};
+    if (!s.invitation || s.invitation->shown || !s.open.empty() || s.reading != Reading::none)
+        return;
+    // Ask from the console, once the login has finished reading the same profile.
+    // The invitation names the house but omits the player's rank and side.
+    if (!s.standing && !std::exchange(s.invitation->asked, true) && s.read_profile(Reading::quiet))
+        return;
+    s.open = {kNonMember};
 }
 
 void HouseDialogues::members_may_differ() {

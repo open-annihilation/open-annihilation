@@ -161,17 +161,16 @@ void check_pages(Yard& yard) {
     });
     OA_CHECK(yard.text("HouseName") == "House of Tests");
     OA_CHECK(yard.at("Overview").state == 1 && yard.at("Members").state == 2);
-    // The house's name follows the page's without a space, as far as the row has room.
+    // The name takes the place of Overview when the house answers.
     const Rows parts = yard.rows("List");
     OA_CHECK(parts.size() == 2 && parts.back() == "Achievements");
-    OA_CHECK(
-        parts.front().size() > 15 &&
-        std::string_view("OverviewHouse of Tests").starts_with(parts.front())
-    );
+    OA_CHECK(parts.front() == "House of Tests");
+    const Page overview = page_of(yard.dialogue);
     OA_CHECK(yard.shade(0, chosen) == 190 && yard.shade(1, chosen) == 0);
     OA_CHECK(yard.help() == "Change Orders");
     yard.click(yard.row("List", 1));
     OA_CHECK(yard.shade(0, chosen) == 0 && yard.shade(1, chosen) == 190);
+    OA_CHECK(page_of(yard.dialogue) != overview);
 
     // The leader, the champion, then the others as the server lists them.
     yard.click("Members");
@@ -1132,6 +1131,35 @@ oa::boneyards::HouseInvitation invitation(uint32_t house_id, uint32_t crest, con
 
 using Profile = std::vector<std::pair<std::string, std::string>>;
 
+/// Shows the service's texts as they arrive, without installed house pages.
+void check_house_texts(oa::AssetStore& store) {
+    Lone lone(store);
+    lone.open_house();
+    lone.stage.click("Overview");
+    OA_CHECK(lone.stage.rows("List") == (Rows{"House of Tests", "Achievements"}));
+    Page previous = page_of(lone.dialogues);
+    for (const auto& [field, words] : Profile{
+             {"creed", "For honour"},
+             {"orders", "Guard the ford"},
+             {"house_desc", "A fine house"},
+             {"contact_info", "Write to us"}
+         }) {
+        lone.reply("house_overview", {{field.c_str(), words.c_str()}});
+        Page now = page_of(lone.dialogues);
+        OA_CHECK(now != previous);
+        previous = std::move(now);
+    }
+    lone.stage.click(lone.stage.row("List", 1));
+    const Page waiting = page_of(lone.dialogues);
+    lone.reply("house_history", {{"description", "Founded on 26 December 2026"}});
+    const Page founded = page_of(lone.dialogues);
+    OA_CHECK(founded != waiting);
+    lone.reply("house_history", {{"description", "Won the winter campaign"}});
+    OA_CHECK(page_of(lone.dialogues) != founded);
+    lone.stage.click(lone.stage.row("List", 0));
+    OA_CHECK(page_of(lone.dialogues) == previous);
+}
+
 /// The profile of a player a house has invited.
 Profile invited_profile(const char* house_id, const char* name) {
     return {
@@ -1161,6 +1189,8 @@ void check_invited_online(oa::AssetStore& files, const crusades::CrestPictures& 
     stage.step(1);
     // It waits until the player is at a console.
     OA_CHECK(stage.on("byupdateconsole"));
+    lone.dialogues.show_invitation();
+    lone.answer_own(invited_profile("7", "Order of Lions"));
     lone.dialogues.show_invitation();
     stage.step(1);
     OA_CHECK(stage.on(kOutside) && stage.text("Message") == kLionsText);
@@ -1253,12 +1283,28 @@ void check_invited_online(oa::AssetStore& files, const crusades::CrestPictures& 
 
 /// A player who founds a house has no invitation left.
 void check_founder(oa::AssetStore& files, const crusades::CrestPictures& crests) {
-    Lone lone(files, &crests);
-    auto& stage = lone.stage;
-    OA_CHECK(lone.dialogues.enter());
     Profile profile = invited_profile("7", "Order of Lions");
     profile[1].second = "4";
     profile.emplace_back("CRUSADES_ALLEGIANCE", "2");
+    {
+        Lone online(files, &crests);
+        online.dialogues.invited(invitation(7, 0xd00d48, "Order of Lions"), kLionsText);
+        online.dialogues.show_invitation();
+        online.stage.step(1);
+        OA_CHECK(online.stage.on("byupdateconsole"));
+        online.answer_own(profile);
+        online.dialogues.show_invitation();
+        online.stage.step(1);
+        OA_CHECK(
+            online.stage.text("Message") ==
+            "knight_ann has invited you to join the house Order of Lions. Creating a house of your "
+            "own ends the invitation."
+        );
+        OA_CHECK(online.stage.at("CreateH").width != 0);
+    }
+    Lone lone(files, &crests);
+    auto& stage = lone.stage;
+    OA_CHECK(lone.dialogues.enter());
     lone.answer_own(profile);
     OA_CHECK(
         stage.text("Message") == "You have been invited to join the house Order of Lions. Creating "
@@ -1439,6 +1485,7 @@ int main() {
     check_change_of_side(store, install.c_str());
     check_late_profile(store);
     check_house_pages(folder);
+    check_house_texts(store);
     check_outside(store);
     crusades::CrusadesData war;
     std::string error;

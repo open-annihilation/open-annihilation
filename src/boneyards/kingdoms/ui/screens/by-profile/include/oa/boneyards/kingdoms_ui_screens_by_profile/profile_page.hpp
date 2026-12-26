@@ -197,7 +197,9 @@ class ProfilePage {
     /// Reads the installed page, puts the fields in it and shows its top.
     /// @param files the installed game files
     /// @param fields the page's fields
-    void load(const oa::AssetStore& files, const PageFields& fields);
+    /// @param fallback markup for a missing file, empty for the waiting message
+    void
+    load(const oa::AssetStore& files, const PageFields& fields, std::string_view fallback = {});
 
     /// Returns the address of the link under a point of the view.
     /// @param x columns from the left control's edge; the right control goes on from its last

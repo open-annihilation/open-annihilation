@@ -8,7 +8,9 @@ Target `oa-boneyards-kingdoms-ui-screens-by-houses`, header `oa/boneyards/kingdo
 
 - The houses button of the Crusades' war room asks for the player's own profile. A member gets their house's console, of honour or of terror by their side. A player in no house reads how to join. A profile that says nothing of houses opens nothing.
 - A player a house has invited is asked for the answer in the dialogue that tells how to join, with the house's crest: Join the House, Decline or Answer Later. Answer Later is chosen first and sends nothing, and the houses button asks again. The dialogue opens by itself on the War Room's consoles, when the invitation comes and after a login. On the map of Darien and in a battle it waits for the player to come back.
+- The first invitation waits for the player's rank. From the fourth rank on, Create a House is also available. The player is warned that founding a house ends the invitation.
 - The console has four pages. Overview shows the house's text and its achievements. Members lists the leader, the champion and everybody else, the player's own row first in each. Online and Pending list those who are in the Boneyards and those who wait to be taken in.
+- The first row reads Overview until the house's name arrives. The two rows open `TAK_HouseO.htm` and `TAK_HouseA.htm` from `Boneyards/Profile`. If a file is missing, the first page shows the creed, orders, description and contact information the service provides. The second shows each achievement in order. A missing page waits until it has text to show.
 - A click on a member, or the arrow keys, shows their profile beside the list. Another member can be chosen once that profile has come. The member the player follows has a darker row.
 - A right click on a member opens a menu at the pointer: the profile, and for the leader making them the leader or the champion, booting them, or rejecting those who wait. Every action is asked first. When the server has carried it out the members are asked for again, and when it has not the player is told.
 - The player's own row has a line that leaves the house, and so does the button on Overview for a member who does not lead it. The question names the house. It tells a leader who leads it next, or that the house is disbanded when nobody else is in it.
@@ -39,4 +41,3 @@ The screens ask the shared service through `house_info_req`, `set_house_member_i
 - Paging a house or a member says that it is not in this build, or does nothing where the installed game does nothing either.
 - The picture behind the middle shield is always the installed one. The installed game picks one of two at random.
 - A long text in a dialogue stays on one line of its entry.
-- The game's files have no page for the overview and the achievements, so both show the text of a page still to come.

@@ -15,7 +15,8 @@ invited once more, leaves the War Room without an answer, and is asked at his ne
 login. He joins and leaves as a member, and ann, who is the last, disbands the house.
 
 refused: the service cannot read its houses, so every change of a leader and of an
-invited player is refused, and each one's sentence is read.
+invited player is refused, and each one's sentence is read. A player of the
+fourth rank can start a house from the first invitation in each language.
 """
 
 import argparse
@@ -43,12 +44,19 @@ NAME = "native-kingdoms-house-members"
 # The War Room wants the online checks on. A game whose welcome is not recorded starts
 # none, and there is nothing at the feed's address and no registry to ask.
 PREFERENCES = """open-annihilation-preferences 1
-"open-annihilation.language" "en"
+"open-annihilation.language" "{language}"
 "open-annihilation.update-check" "when-asked"
 "open-annihilation.content-updates" "library"
 """
 NO_FEED = "http://127.0.0.1:1/updates"
 SIZES = ("640x480", "1920x1080")
+CREATING = {
+    "en": "Creating a house of your own ends the invitation.",
+    "de": "Wenn du ein eigenes Haus gründest, endet die Einladung.",
+    "fr": "Si tu crées ta propre maison, l'invitation prend fin.",
+    "es": "Si creas tu propia casa, la invitación termina.",
+    "it": "Se crei una casa tua, l'invito termina.",
+}
 WAIT = 20  # seconds an answer may take
 LIONS = 0x2A
 CREST = 0xD00D48
@@ -70,14 +78,14 @@ QUESTION = "Leave the house Order of Lions?"
 class Guest(Player):
     """One player: a copy of the game, and what the person reads and presses in it."""
 
-    def __init__(self, args, name, folder, size, address):
+    def __init__(self, args, name, folder, size, address, language):
         self.name = name
         self.pictures = args.pictures and Path(args.pictures) / f"{folder.parent.name}-{size}"
         home = folder / name
         home.mkdir()
         disabled_registries(home / "player" / "Registries.yaml")
         preferences = home / "preferences.conf"
-        preferences.write_text(PREFERENCES, encoding="utf-8")
+        preferences.write_text(PREFERENCES.format(language=language), encoding="utf-8")
         game = automation.Game(
             args.game, os.environ["OA_KINGDOMS_GAME_DIR"], home,
             ["--game", "kingdoms", "--user-folder", str(home / "player"),
@@ -334,10 +342,24 @@ def refused(service, ann, bob):
     ])  # fmt: skip
 
 
-def play(args, part, size, number, scratch):
+def first_invitation(service, bob, language):
+    """An invitation before bob has ever asked for the Houses dialogue."""
+    bob.until("a seat", lambda _: service.named("bob").room, WAIT)
+    with service.lock:
+        expect("invited", service.change(service.named("ann"), "Nominate", 5, LIONS), True)
+    bob.reach(OUTSIDE)
+    expect("the invitation", front(bob)["Message"]["text"], INVITED + " " + CREATING[language])
+    bob.picture("invited")
+    bob.answers("CreateH")
+    bob.reach("byhcrestdialogue")
+
+
+def play(args, part, size, language, number, scratch):
     """Plays one part at one size; what went wrong, or nothing."""
     people = [Person(4, "ann", HONOUR, 5), Person(5, "bob")]
     lions = House(LIONS, "Order of Lions", CREST, HONOUR, [4], 4)
+    if part is first_invitation:
+        people[1].rank, people[1].side = 4, HONOUR
     if part is refused:
         people += [Person(6, "carol"), Person(7, "dave"), Person(8, "elsin")]
         people[-1].room = launch.TERRITORY, HALL
@@ -346,22 +368,25 @@ def play(args, part, size, number, scratch):
     # Each pair has a loopback address of its own, as the yard master's port is one.
     address = addresses(number, 1)[0]
     service = Service(address, people, [lions])
-    folder = scratch / part.__name__ / size
+    folder = scratch / f"{part.__name__}-{language}" / size
     folder.mkdir(parents=True)
     guests = []
     try:
-        for name in ("ann", "bob"):
-            guests.append(Guest(args, name, folder, size, address))
-        ann, bob = guests
+        names = ("bob",) if part is first_invitation else ("ann", "bob")
+        for name in names:
+            guests.append(Guest(args, name, folder, size, address, language))
         for guest in guests:
             guest.enter(invited=guest.name == "bob" and part is refused)
-        part(service, ann, bob)
+        if part is first_invitation:
+            first_invitation(service, guests[0], language)
+        else:
+            part(service, *guests)
         return None
     except (Failure, OSError, KeyError) as error:
         for guest in guests:
             guest.game.take_output()
             print(f"--- {part.__name__} {size} {guest.name}", *guest.game.lines[-15:], sep="\n")
-        return f"{part.__name__} at {size}: {type(error).__name__} {error}"
+        return f"{part.__name__} in {language} at {size}: {type(error).__name__} {error}"
     finally:
         for guest in guests:
             guest.close()
@@ -373,9 +398,10 @@ def main():
     parser.add_argument("--game", required=True, help="the open-annihilation executable")
     parser.add_argument("--pictures", help="a folder for a picture of each step")
     args = parser.parse_args()
-    runs = [(part, size) for part in (story, refused) for size in SIZES]
+    runs = [(part, size, "en") for part in (story, refused) for size in SIZES]
+    runs.extend((first_invitation, size, language) for size in SIZES for language in CREATING)
     # Elsewhere every pair has the one loopback address, so they take turns.
-    together = len(runs) if sys.platform.startswith("linux") else 1
+    together = 4 if sys.platform.startswith("linux") else 1
     with tempfile.TemporaryDirectory(prefix="oa-houses-") as scratch:
         with concurrent.futures.ThreadPoolExecutor(together) as pool:
             jobs = [pool.submit(play, args, *run, number, Path(scratch))
