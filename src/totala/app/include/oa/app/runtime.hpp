@@ -7406,11 +7406,9 @@ class Runtime final : public menu::Host,
     /// whatever stands over it.
     void toggle_team_menu();
 
-    /// Tells whether the team panel on screen takes no Escape: the removal
-    /// question, which names no Escape default, and SHARE.GUI opened by its
-    /// own key, which has no keyboard.
+    /// Checks whether the removal question is open.
     ///
-    /// @return whether it does
+    /// @return true while the question needs an explicit answer
     [[nodiscard]] bool team_panel_ignores_escape() const;
 
     /// Moves SHARE.GUI's chosen player one row while the list of players has
@@ -7712,8 +7710,8 @@ class Runtime final : public menu::Host,
     void check_silent_player_window(uint8_t other);
 
     /// Checks the keys, the frame, the hourglass and the places of the team
-    /// panels in a match taken as shared, against what 3.1c does: which of
-    /// Tab, Escape, Space, Up and Down each window takes, both mouse buttons
+    /// panels in a match taken as shared: which windows take Tab, Escape,
+    /// Space, Up and Down, B to close Share, both mouse buttons
     /// on the chat line's choices, the hourglass of a player whose machine
     /// fell behind, and where a large window shows the panels.
     ///
@@ -15042,8 +15040,8 @@ class Runtime final : public menu::Host,
     ///
     /// Up and Down move the choice from the moment the panel opens and stop at
     /// the first mission, Left and Right leave the list and come back, one
-    /// press of either button picks a mission and keeps the panel, Escape
-    /// keeps it too, and a double-click opens the mission's briefing. Must
+    /// press of either button picks a mission and keeps the panel, and a
+    /// double-click opens the mission's briefing. Escape returns from it. Must
     /// start on the panel a finished campaign mission has just opened. Throws
     /// std::runtime_error on a failure.
     void check_end_mission_list();

@@ -6,6 +6,7 @@
 // skirmish saved paused and loaded again.
 #include "oa/app/battle_talk.hpp"
 #include "oa/app/runtime.hpp"
+#include "pad_state.hpp"
 #include "match_models.hpp"
 #include "oa/data/defs/layout.hpp"
 #include "oa/data/persist/save_sections.hpp"
@@ -1872,7 +1873,25 @@ void Runtime::check_team_panel_windows(uint8_t other) {
         key(SDLK_N, SDL_SCANCODE_N);
     });
 
-    // SHARE.GUI opened by 'h' has no keyboard: only its buttons' letters press.
+    // The panel opened directly from play takes Cancel without keyboard focus.
+    for (const bool by_pad : {false, true}) {
+        part(by_pad ? "Share by B" : "Share by Escape", [&] {
+            key(SDLK_H, SDL_SCANCODE_H);
+            rule(shown("SHARE.GUI"), "H did not open Share");
+            if (by_pad) {
+                constexpr auto back = oa::ui::pad_controls::PadButton::b;
+                PadAccess::press(*this, back, SDL_GetTicksNS());
+                PadAccess::release(*this, back, SDL_GetTicksNS());
+            } else {
+                escape();
+            }
+            rule(
+                running && screen_ == Screen::match && match_ && !team_panel_open() &&
+                    !match_paused_ && !chat_composing_,
+                by_pad ? "B did not cancel Share" : "Escape did not cancel Share"
+            );
+        });
+    }
     part("SHARE.GUI by its key", [&] {
         const auto open = [&](const char* name) {
             rule(
@@ -1887,8 +1906,6 @@ void Runtime::check_team_panel_windows(uint8_t other) {
         };
         key(SDLK_H, SDL_SCANCODE_H);
         open("'h'");
-        escape();
-        open("Escape");
         tab();
         open("Tab");
         key(SDLK_RETURN, SDL_SCANCODE_RETURN);
@@ -1898,8 +1915,10 @@ void Runtime::check_team_panel_windows(uint8_t other) {
         // A silent player's window over it gives it back as it was.
         show_silent_player(other, 120);
         close_silent_player();
+        rule(shown("SHARE.GUI"), "Share did not return after the silent player's window");
         escape();
-        open("Escape after the silent player's window");
+        rule(!match_paused_, "Escape did not close Share after the silent player's window");
+        key(SDLK_H, SDL_SCANCODE_H);
         key(SDLK_C, SDL_SCANCODE_C);
         rule(!match_paused_, "'c' did not close the SHARE.GUI 'h' opened");
     });
@@ -2134,7 +2153,7 @@ void Runtime::check_team_panel_windows(uint8_t other) {
         throw std::runtime_error("team panel windows check:" + wrong);
     std::cout << "team panel windows check: Tab moves the frame of SHARE, ALLIES, CONTROL and the "
                  "in-game menu, the removal question takes no Escape, SHARE opened by its key "
-                 "takes its letters alone, Up and Down choose its players, the right button "
+                 "takes Escape and B, Up and Down choose its players, the right button "
                  "chooses who hears the chat, a silent player brings the hourglass, and a large "
                  "window shows the windows in its middle\n";
 }

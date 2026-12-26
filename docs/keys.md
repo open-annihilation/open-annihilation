@@ -765,10 +765,14 @@ keep the way their names say.
 | Clear messages | `F12, Ctrl+F12` | `game.clear-messages` |
 | Screenshot | `Ctrl+F9` | `game.screenshot` |
 | Allies menu | `Tab` | `game.team-menu` |
-| Share panel | `H` | `game.share-panel` |
+| Open Share in multiplayer | `H` | `game.share-panel` |
 | Repeat command | `\` | `game.repeat-command` |
 | Open chat | `Enter` | `chat.open` |
 | Open allies chat | — | `chat.open-allies` |
+
+In Total Annihilation, Escape or a pad's B closes Share without sending
+anything. The battle keeps running. In Kingdoms, H is Heal. D opens
+Diplomacy in a network battle, and Escape cancels it.
 
 ### Photo mode
 
@@ -888,6 +892,11 @@ These answer only while a [Brain Lab](brains/brain-lab.md) match plays. Pause st
 | Previous tab | `Ctrl+Shift+Tab` | `ui.screen-previous-tab` |
 
 ### Menus
+
+On a Total Annihilation mission's results, **Cancel menu** (Escape) or a
+pad's B returns to the main menu. Skirmish and multiplayer scores stay
+open. On a Kingdoms chapter's results, Escape chooses **Main Menu** and
+Enter chooses **Proceed**.
 
 Next button, Previous button, the focus arrows and the list keys follow
 this layout on the original menus, the multiplayer screens, the battle

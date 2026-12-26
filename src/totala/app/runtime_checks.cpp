@@ -3,6 +3,7 @@
 
 // Bounded headless navigation checks.
 #include "oa/app/runtime.hpp"
+#include "pad_state.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/data/defs/layout.hpp"
 #include "map_picture_state.hpp"
@@ -1795,13 +1796,6 @@ void Runtime::check_navigation() {
     };
     const auto leave_results = [&](SDL_Keycode code, std::string_view kind) {
         press(code);
-        // Escape leaves the results up.
-        if (code == SDLK_ESCAPE) {
-            if (screen_ != Screen::campaign_end || endgame_world() == nullptr)
-                throw std::runtime_error(std::string(kind) + " results: Escape left Results");
-            std::cout << kind << " results: Escape stayed on Results\n";
-            return;
-        }
         if (screen_ != Screen::main_menu || endgame_world() != nullptr)
             throw std::runtime_error(
                 std::string(kind) + " results: unexpected destination on " + SDL_GetKeyName(code)
@@ -1831,13 +1825,26 @@ void Runtime::check_navigation() {
         std::string_view(frontend_game().background_name) != "newcampaign4")
         throw std::runtime_error("new campaign did not list the campaigns over newcampaign4");
     std::cout << "new campaign check: campaign list over newcampaign4\n";
-    start_campaign_setup();
-    start_campaign_mission();
-    win_match();
-    if (!step_end_screen_to_panel().panel)
-        throw std::runtime_error("mission results: no panel for Escape");
-    check_end_mission_list();
-    leave_results(SDLK_ESCAPE, "mission");
+    for (const bool by_pad : {false, true}) {
+        if (by_pad)
+            load(Screen::new_campaign);
+        start_campaign_setup();
+        start_campaign_mission();
+        win_match();
+        if (!step_end_screen_to_panel().panel)
+            throw std::runtime_error("mission results: no panel");
+        if (!by_pad) {
+            check_end_mission_list();
+            leave_results(SDLK_ESCAPE, "mission");
+            continue;
+        }
+        constexpr auto back = oa::ui::pad_controls::PadButton::b;
+        PadAccess::press(*this, back, SDL_GetTicksNS());
+        PadAccess::release(*this, back, SDL_GetTicksNS());
+        if (screen_ != Screen::main_menu || endgame_world() != nullptr || exit_requested_)
+            throw std::runtime_error("mission results: B did not return to Main Menu");
+        std::cout << "mission results: B opened Main Menu\n";
+    }
 
     // The skirmish score panel has Main Menu alone. Each exit releases the
     // finished game, so start a fresh skirmish for the next key.
@@ -1848,6 +1855,13 @@ void Runtime::check_navigation() {
         win_match();
         if (!step_end_screen_to_panel().panel)
             throw std::runtime_error("skirmish results: no panel");
+        if (code == SDLK_ESCAPE) {
+            press(code);
+            if (screen_ != Screen::campaign_end || endgame_world() == nullptr)
+                throw std::runtime_error("skirmish results: Escape left Results");
+            std::cout << "skirmish results: Escape stayed on Results\n";
+            continue;
+        }
         if (code == SDLK_M)
             other_letters("skirmish results", "m");
         leave_results(code, "skirmish");

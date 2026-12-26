@@ -4360,8 +4360,6 @@ void Runtime::check_end_mission_list() {
     on_results(1, "Up after a press");
     click(0, SDL_BUTTON_RIGHT, 2);
     on_results(0, "a right double-click");
-    key(SDLK_ESCAPE);
-    on_results(0, "Escape");
     click(2, SDL_BUTTON_LEFT, 2);
     require(
         screen_ == Screen::briefing && bound_mission_index() == 2,
@@ -4376,7 +4374,7 @@ void Runtime::check_end_mission_list() {
     key(SDLK_DOWN);
     on_results(opened + 1, "Down after the briefing");
     std::cout << "end mission list check: the arrows and one press pick a mission, a double-click "
-                 "opens its briefing, and Escape stays\n";
+                 "opens its briefing, and Escape returns from it\n";
 }
 
 void Runtime::check_press_released_away(

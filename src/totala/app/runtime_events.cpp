@@ -13,6 +13,7 @@
 #include "oa/app/hook_call.hpp"
 #include "oa/app/shell/middle_pan.hpp"
 #include "oa/app/mcp_quit.hpp"
+#include "oa/data/campaign/campaign_file.hpp"
 #include "oa/ui/frontend_multiplayer/screens.hpp"
 #include "oa/media/intro_player.hpp"
 #include "oa/ui/gui_input.hpp"
@@ -1496,11 +1497,14 @@ bool Runtime::answer_menu_keys(const SDL_KeyboardEvent& key) {
             return true;
     }
     if (cancel != nullptr) {
-        if (screen_ == Screen::main_menu || screen_ == Screen::campaign_end) {
+        if (screen_ == Screen::main_menu) {
             // The main menu itself does nothing with Escape, as in 3.1c: EXIT
-            // and closing the window end the program. A game's results stay up
-            // until one of their buttons is pressed. A dialog or notice over
-            // either takes the key before it gets here.
+            // and closing the window end the program.
+        } else if (screen_ == Screen::campaign_end) {
+            // Skirmishes and network games use the same screen but keep their scores up.
+            const auto* options = endgame_game_options();
+            if (options != nullptr && options->kind == oa::data::campaign::SessionKind::campaign)
+                load(Screen::main_menu);
         } else if (screen_ == Screen::map_selection)
             close_map_modal();
         else if (screen_ == Screen::match) {

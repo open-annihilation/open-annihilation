@@ -6410,6 +6410,18 @@ int NetworkPlay::run_net_loopback_check(std::size_t ticks) {
     bool whiteboard_drawn = false; // the host's whiteboard marks reached the joiner
     if (!watching) {
         auto& panel_world = *net_->net->world;
+        press_host_key(SDLK_H);
+        require(
+            (panel_world.game.frame_flags & oa::ui::hud::kFrameSharePanelOpen) != 0,
+            "H did not open Share on the host"
+        );
+        press_host_key(SDLK_ESCAPE);
+        require(
+            (panel_world.game.frame_flags & oa::ui::hud::kFrameSharePanelOpen) == 0 &&
+                on_screen(runtime_, Screen::match),
+            "Escape did not close Share on the host"
+        );
+        std::cout << "net loopback check: H opened Share and Escape returned to the battle\n";
         const auto panel_host_slot = panel_world.game.local_player_index;
         const auto panel_client_slot = static_cast<uint8_t>(
             std::find_if(

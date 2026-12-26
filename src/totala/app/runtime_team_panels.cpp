@@ -296,9 +296,7 @@ bool Runtime::reopen_match_panel(const std::string& file) {
 }
 
 bool Runtime::team_panel_ignores_escape() const {
-    const auto panel = team_session().panel;
-    return panel == TeamPanel::removal_question ||
-           (panel == TeamPanel::share && !match_panels_keyboard_);
+    return team_session().panel == TeamPanel::removal_question;
 }
 
 bool Runtime::enter_tab_menu() {

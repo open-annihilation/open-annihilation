@@ -201,7 +201,9 @@ it.
 
 In a game you play alone, Tab (`select.next-primary`) makes the next
 selected unit primary. Shift+Tab goes back one. In a shared game Tab
-opens the allies menu (`game.team-menu`).
+opens the allies menu (`game.team-menu`). H opens Share. Escape or a
+controller's B closes Share without giving anything away. The battle
+keeps running.
 
 A white frame marks one button of the game menu, Resume as it opens. The
 arrow keys move the frame at once, and Space presses the button it is on.
@@ -523,8 +525,8 @@ and on Skirmish it starts the battle. On a page of Options it closes that
 page and leaves Options open. Escape on Options or any of its pages saves
 the changes and closes Options with the same click as OK. Cancel discards
 the changes. On other menus Escape goes back with the sound of Previous
-Menu. On the main menu, and on the results of a battle or a mission,
-Escape does nothing.
+Menu. Escape returns from a mission's results to the main menu. It does
+nothing on the main menu itself or on skirmish and multiplayer scores.
 
 After Tab, Enter presses the focused button and hides the ring. If you stay
 on that screen, another Enter presses the same button. Moving the pointer
@@ -581,7 +583,8 @@ On the other screens Tab reads the screen:
   The screen opens on the mission list, so Up and Down pick a mission at
   once, and Left and Right leave the list for the buttons. Page Up and Page
   Down move through the list, whichever control is focused. A click picks a
-  mission, a double-click starts it as Start does, and Escape does nothing.
+  mission, a double-click starts it as Start does, and Escape returns to
+  the main menu.
 
 A slider changes from the keyboard the same way a drag changes it. Left and
 Right move it one step. Page Up and Page Down move it a larger step, a

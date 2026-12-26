@@ -3462,9 +3462,9 @@ prompts, Settings › Updates and the headers name one state with one size.
   players' machines goes through the extension's `TeamPanelHost`.
   Only over the tab menu itself does Tab close it; over the windows and the
   in-game menu it opens, Tab moves the frame. The removal question takes no
-  Escape. SHARE.GUI opened by 'h' over the running match has no keyboard:
-  its buttons' letters and the pointer press them, and Escape, Tab, Enter
-  and Space do nothing (`match_panels_keyboard_`). A press on SHARE.GUI's
+  Escape. SHARE.GUI opened by 'h' over the running match takes Escape or
+  the pad's B as Cancel. Its buttons still take their letters and the pointer,
+  but Tab, Enter and Space do nothing (`match_panels_keyboard_`). A press on SHARE.GUI's
   list gives it the frame, and Up and Down then choose a player
   (`step_share_list`). A window larger than the interface shows these
   windows in the middle of the battlefield's side (`field_panel_area`), as

@@ -3880,10 +3880,9 @@ bool Runtime::press_match_panel_key(const SDL_KeyboardEvent& key) {
     // confirmation asked from the menu does.
     const bool keyboard =
         match_panels_keyboard_ || match_hud_panel_ == oa::data::defs::gui_path(kPreferencesLayout);
-    // SHARE.GUI opened by its own key over the running match has no keyboard
-    // either, and takes its buttons' letters.
-    const bool letters_only = !keyboard && team_panel_open();
-    if (!keyboard && !confirming && !letters_only)
+    // Share opened by H takes its buttons' letters and Cancel without focus.
+    const bool unfocused_team = !keyboard && team_panel_open();
+    if (!keyboard && !confirming && !unfocused_team)
         return false;
     // The menu moves are the actions the player bound. The match does not
     // search the menus' context, so the feed offers those actions. Tab itself
@@ -3903,9 +3902,9 @@ bool Runtime::press_match_panel_key(const SDL_KeyboardEvent& key) {
     const bool cancel = down(fired_action("ui.menu-cancel"));
     const bool press = down(fired_action("ui.menu-press"));
     const bool menu_key = accept || cancel || press;
-    // There Tab opens no team menu, Enter no chat line, and Escape and Space
-    // press nothing.
-    if (letters_only && (menu_key || tab_key || key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER))
+    // Leave Cancel to the panel's Escape default. Tab, Enter and Space do nothing.
+    if (unfocused_team && !cancel &&
+        (menu_key || tab_key || key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER))
         return true;
     const bool next = moved("ui.menu-focus-next", this);
     const bool previous = moved("ui.menu-focus-previous", this);
