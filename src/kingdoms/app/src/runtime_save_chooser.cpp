@@ -123,11 +123,8 @@ bool ask_about_save(Runtime& runtime, const std::filesystem::path& path) {
     const auto mod = saves::save_read_mod(bank.get());
     auto saved = saves::content_record_from_text(content::read_note(content::beside(path)));
     auto now = playing_content(runtime);
-    const auto words =
-        runtime.launch ? runtime.launch->command_words : std::span<const std::string>{};
-    now.command_line = !runtime.mod_file.empty() ||
-                       std::ranges::find(words, "--mod-dir") != words.end() ||
-                       std::ranges::find(words, "--mod") != words.end();
+    now.command_line =
+        !runtime.mod_file.empty() || (runtime.launch && runtime.launch->mod_from_command_line);
     std::vector<std::string_view> copied{now.base_game};
     for (const auto& expansion : now.expansions)
         copied.push_back(expansion);

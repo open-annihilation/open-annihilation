@@ -106,6 +106,13 @@ def saved_game(session, brain):
     if brain:
         package = session.user / "Brains" / "ridge-walker"
         package.rename(session.home / "away")
+    else:
+        # --base-game chose this run's mod, so the question must not offer another.
+        with session.run("--base-game") as player:
+            load(player)
+            expect("offer to switch", "oa.load-save.turn-on" in listed(player.client), False)
+            answer(player, "load-save.cancel", "Tak Ridge", "This run names its content")
+            expect("mod stored", "tak-ridge" in session.profile.read_text(encoding="utf-8"), False)
     with session.run() as player:
         load(player)
         answer(player, "prompt.back" if brain else "load-save.cancel",
