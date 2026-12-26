@@ -90,6 +90,36 @@ Address resolve(const Address& advertised, const Address& source) {
     return a;
 }
 
+/// Tells whether an address belongs to a home or office network (RFC 1918).
+bool private_ip(const Address& a) {
+    return a.ip[0] == 10 || (a.ip[0] == 172 && (a.ip[1] & 0xf0) == 16) ||
+           (a.ip[0] == 192 && a.ip[1] == 168);
+}
+
+/// Tells whether a header names its sender as the Internet sees it although the message came over the
+/// local network.
+///
+/// A 3.1c player's messages can name the address and port the machine has
+/// on its router. Another machine on the same network may not reach it
+/// there.
+///
+/// @param header Endpoint the message header names.
+/// @param source Address the message arrived from.
+/// @return True when the header's port is the router's, not the machine's.
+bool names_router(const Address& header, const Address& source) {
+    return private_ip(source) && !address_ip_is_zero(header) && !private_ip(header) &&
+           header.ip[0] != 127 && !(header.ip[0] == 169 && header.ip[1] == 254);
+}
+
+/// Returns the port a machine listens on when a router's port may stand in its place.
+///
+/// @param port Port advertised.
+/// @param first First port of DirectPlay's range, the one a machine takes when it is free.
+/// @return The port itself when a machine can listen on it, else first.
+uint16_t local_port(uint16_t port, uint16_t first) {
+    return port >= first && port <= stream_port_last ? port : first;
+}
+
 /// Returns where to answer the machine a message came from: the header's
 /// port at the address the message arrived from, or the header's address
 /// when the arrival address is unknown (0.0.0.0).
@@ -105,6 +135,8 @@ Address sender_endpoint(const Address& header, const Address& source) {
     Address a = header;
     if (!address_ip_is_zero(source))
         std::memcpy(a.ip, source.ip, 4);
+    if (names_router(header, source))
+        a.port = local_port(header.port, stream_port_first);
     return a;
 }
 
@@ -122,6 +154,24 @@ bool same_ip(const Address& a, const Address& b) {
 bool reserved_for_sender(const EnginePlayer& p, const Address& source) {
     return address_ip_is_zero(p.reserved_for) || address_ip_is_zero(source) ||
            same_ip(p.reserved_for, source);
+}
+
+/// Puts a machine's own endpoints in place of its router's, in what it says about itself.
+///
+/// The entry is the sender's when it carries the header's port, at the
+/// header's address or at none. Another machine's entry is left alone.
+///
+/// @param[in,out] info Player whose endpoints are read from the message, or kept.
+/// @param header Endpoint the message header names.
+/// @param source Address the message arrived from.
+void use_local_endpoints(PlayerInfo& info, const Address& header, const Address& source) {
+    if (!names_router(header, source) || info.stream.port != header.port ||
+        (!address_ip_is_zero(info.stream) && !same_ip(info.stream, header)))
+        return;
+    std::memcpy(info.stream.ip, source.ip, 4);
+    std::memcpy(info.datagram.ip, source.ip, 4);
+    info.stream.port = local_port(info.stream.port, stream_port_first);
+    info.datagram.port = local_port(info.datagram.port, datagram_port_first);
 }
 
 Address own_stream(const Engine* e) {
@@ -923,7 +973,9 @@ void host_add_forward_request(Engine* e, const Message& m, const Address& source
         (void)send_stream(e, reply, n);
         return;
     }
-    EnginePlayer* p = add_remote_player(e, m.player, source, true);
+    PlayerInfo joiner = m.player;
+    use_local_endpoints(joiner, m.reply_to, source);
+    EnginePlayer* p = add_remote_player(e, joiner, source, true);
     if (p == nullptr)
         return;
     p->info.flags |= player_flag::in_group;
@@ -1006,9 +1058,10 @@ void peer_roster(Engine* e, const Message& m, const Address& source) {
     copy_name(e->password, m.password);
     e->desc.current_players = 0;
     for (uint32_t i = 0; i < m.roster_count; ++i) {
-        const PlayerInfo& in = m.roster[i];
+        PlayerInfo in = m.roster[i];
         if (in.id == e->system_id)
             continue;
+        use_local_endpoints(in, m.reply_to, source);
         EnginePlayer* p = add_remote_player(e, in, source, false);
         if (p != nullptr && (in.flags & player_flag::name_server) != 0) {
             e->name_server_id = in.id;
@@ -1081,7 +1134,9 @@ void handle_control(Engine* e, const Message& m, const Address& source, uint32_t
         if ((is_open(e) || e->state == EngineState::joining) &&
             may_announce(e, m.player, source, now)) {
             const bool known = find_player(e, m.player.id) != nullptr;
-            EnginePlayer* p = add_remote_player(e, m.player, source, true);
+            PlayerInfo announced = m.player;
+            use_local_endpoints(announced, m.reply_to, source);
+            EnginePlayer* p = add_remote_player(e, announced, source, true);
             if (p != nullptr && p->reserved)
                 p->reserved = false;
             if (m.command == command::add_forward) {
@@ -1150,8 +1205,10 @@ void handle_control(Engine* e, const Message& m, const Address& source, uint32_t
                 p.info.flags &= ~player_flag::name_server;
         server->info.flags |= player_flag::name_server;
         if (m.player.has_addresses && m.player.stream.port != 0) {
-            server->info.stream = resolve(m.player.stream, source);
-            server->info.datagram = resolve(m.player.datagram, source);
+            PlayerInfo named = m.player;
+            use_local_endpoints(named, m.reply_to, source);
+            server->info.stream = resolve(named.stream, source);
+            server->info.datagram = resolve(named.datagram, source);
         }
         e->name_server_id = server->info.id;
         e->name_server = server->info.stream;

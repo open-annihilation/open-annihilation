@@ -75,7 +75,14 @@ struct IoContext {
     Node* self = nullptr;
 };
 
+/// A host that listens on 10.0.0.1:2300 and advertises its router's address and port; null for none.
+Node* g_routed_host = nullptr;
+
 Node* node_for(const Address& to, bool stream) {
+    if (g_routed_host != nullptr && stream && to.port == 2300 && to.ip[0] == 10)
+        return g_routed_host;
+    if (g_routed_host != nullptr && to.port != 2301)
+        return nullptr;
     for (Node* n : g_wire->nodes)
         if (n != nullptr &&
             (stream ? n->engine.config.stream.port : n->engine.config.datagram.port) == to.port)
@@ -2042,6 +2049,69 @@ void a_machine_that_moves_is_heard_after_a_silence() {
     g_wire = nullptr;
 }
 
+/// A host that advertises its router's address and port is joined at its own from the same network.
+void a_host_behind_the_same_router_is_joined_at_its_own_port() {
+    current_test = "a_host_behind_the_same_router_is_joined_at_its_own_port";
+    Wire wire;
+    g_wire = &wire;
+    auto host = make_node(1, 2300, 7);
+    auto client = make_node(2, 2301, 9);
+    wire.nodes[0] = host.get();
+    wire.nodes[1] = client.get();
+    client->engine.io.local_address = mem_local_address;
+
+    SessionDesc desc{};
+    std::memcpy(desc.application_guid, application_guid, 16);
+    desc.max_players = 4;
+    CHECK(engine_host(&host->engine, desc, "Game", "", 0) == result::ok);
+    uint32_t host_player = 0;
+    CHECK(engine_create_player(&host->engine, "h", "h", nullptr, 0, 0, &host_player) == result::ok);
+    // The host listens on 2300 and 2350, and says 203.0.113.5:21193.
+    const uint8_t router[4] = {203, 0, 113, 5};
+    std::memcpy(host->engine.config.stream.ip, router, 4);
+    host->engine.config.stream.port = 21193;
+    for (auto& p : host->engine.players)
+        if (p.used && p.info.has_addresses) {
+            std::memcpy(p.info.stream.ip, router, 4);
+            std::memcpy(p.info.datagram.ip, router, 4);
+            p.info.stream.port = 21193;
+            p.info.datagram.port = 21194;
+        }
+    g_routed_host = host.get();
+
+    Guid app{};
+    std::memcpy(app.bytes, application_guid, 16);
+    const uint8_t host_ip[4] = {10, 0, 0, 1};
+    CHECK(engine_enum_sessions(&client->engine, app, host_ip, 0) == result::ok);
+    deliver_all(0);
+    CHECK(client->engine.session_count == 1);
+    const Address& at = client->engine.sessions[0].host;
+    CHECK(at.ip[0] == 10 && at.ip[3] == 1 && at.port == 2300);
+    CHECK(
+        engine_join(&client->engine, client->engine.sessions[0].instance, nullptr, 0) == result::ok
+    );
+    deliver_all(0);
+    CHECK(engine_join_status(&client->engine) == result::ok);
+    const EnginePlayer* server = engine_find_player(&client->engine, client->engine.name_server_id);
+    CHECK(server != nullptr);
+    if (server != nullptr) {
+        CHECK(server->info.stream.ip[0] == 10 && server->info.stream.port == 2300);
+        CHECK(server->info.datagram.ip[0] == 10 && server->info.datagram.port == 2350);
+    }
+
+    // Heard from the Internet, the router's port is the one to answer.
+    host->source = Address{{203, 0, 113, 5}, 0};
+    auto outsider = make_node(3, 2301, 13);
+    wire.nodes[1] = outsider.get();
+    CHECK(engine_enum_sessions(&outsider->engine, app, router, 0) == result::ok);
+    deliver_all(0);
+    CHECK(outsider->engine.session_count == 1);
+    CHECK(outsider->engine.sessions[0].host.ip[0] == 203);
+    CHECK(outsider->engine.sessions[0].host.port == 21193);
+    g_routed_host = nullptr;
+    g_wire = nullptr;
+}
+
 } // namespace
 
 int main() {
@@ -2071,6 +2141,7 @@ int main() {
     a_stranger_does_not_answer_a_join();
     machines_behind_one_router_play_from_unadvertised_addresses();
     a_machine_that_moves_is_heard_after_a_silence();
+    a_host_behind_the_same_router_is_joined_at_its_own_port();
     if (failures != 0) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;
