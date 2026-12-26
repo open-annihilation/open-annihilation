@@ -29,6 +29,7 @@
 #include "oa/ui/brain_picker/text.hpp"
 #include "oa/ui/key_bindings/dispatcher.hpp"
 #include "oa/ui/kit/controls.hpp"
+#include "oa/ui/kit/text.hpp"
 #include "oa/ui/library/prerequisites.hpp"
 #include "oa/ui/library/text.hpp"
 #include "oa/ui/mutator_picker/prompts.hpp"
@@ -37,7 +38,6 @@
 #include "oa/ui/oa_layer/picker_lists.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -90,11 +90,6 @@ constexpr std::string_view kMutatorsWords = library::words::tab_mutators;
 /// The words of a seat's brain button: the Library's name for them, which
 /// fits beside a room's row where the picker's title does not.
 constexpr std::string_view kBrainWords = library::words::tab_brains;
-
-/// The built-in player's levels where a game names none, easy first.
-constexpr std::array<std::string_view, 3> kLevelWords{
-    library::words::level_easy, library::words::level_medium, library::words::level_hard
-};
 
 /// Tells whether a match is loaded or shown, which closes a picker.
 ///
@@ -2263,14 +2258,6 @@ bool open_brain_picker(OaLayer& layer, BrainPickerRequest request) {
     const BrainPickerFeed* feed = layer.engine().brain_picker_feed;
     if (feed == nullptr || feed->brains == nullptr)
         return false;
-    bool named = false;
-    for (const std::string& level : request.built_in_level_names)
-        named = named || !level.empty();
-    if (!named) {
-        for (std::size_t level = 0; level < kLevelWords.size(); ++level)
-            request.built_in_level_names[level] =
-                std::string(oa::data::languages::interface_text(kLevelWords[level]));
-    }
     auto screen = std::make_unique<BrainPickerScreen>(layer, std::move(request));
     if (!screen->start()) {
         screen->empty_hold();
@@ -2278,6 +2265,19 @@ bool open_brain_picker(OaLayer& layer, BrainPickerRequest request) {
     }
     layer.push(std::move(screen));
     return true;
+}
+
+std::string seat_button_words(
+    std::string_view words, int32_t width, const std::function<int32_t(std::string_view)>& measure
+) {
+    const auto with_stops = [](std::string_view text) {
+        if (!text.ends_with(kit::ellipsis))
+            return std::string(text);
+        return std::string(text.substr(0, text.size() - kit::ellipsis.size())) + "...";
+    };
+    return with_stops(kit::fit(words, width, [&](std::string_view text) {
+        return measure(with_stops(text));
+    }));
 }
 
 void keep_setup_pickers(OaLayer& layer) {

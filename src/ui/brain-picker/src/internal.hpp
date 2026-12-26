@@ -66,6 +66,12 @@ std::string_view difficulty_id(data::brain_library::Difficulty difficulty);
 std::string
 opened_built_in_level(bool fixed, data::brain_library::Difficulty setup, std::string_view current);
 
+/// Tells whether the game gives its built-in player levels.
+///
+/// @param inputs the host's inputs
+/// @return false when the inputs name none of the three
+bool built_in_has_levels(const Inputs& inputs);
+
 /// The name the built-in player shows for `level`.
 ///
 /// The three names are the inputs' Easy, Medium and Hard. Any other id is

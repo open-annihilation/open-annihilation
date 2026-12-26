@@ -749,6 +749,32 @@ void detail_pages() {
     check_choice(fixed);
 }
 
+/// A game whose built-in player has no levels names none, and none is shown or set.
+void built_in_without_levels() {
+    picker::Choice current;
+    current.brain = "steady-commander";
+    current.level = "firm";
+    picker::Inputs inputs = inputs_for(seats::Difficulty::easy, false, true);
+    inputs.built_in_level_names = {};
+    inputs.current = current;
+    picker::Picker model;
+    picker::open(model, std::move(inputs));
+    OA_CHECK(picker::summary(model) == "Steady Commander · Firm");
+    OA_CHECK(picker::select(model, ""));
+    const picker::Details shown = picker::details(model);
+    OA_CHECK(shown.name == "Built-in computer player" && shown.chosen);
+    OA_CHECK(shown.levels.empty() && shown.level_note.empty());
+    const std::vector<picker::Row> listed = picker::rows(model);
+    const picker::Row* built_in = row_named(listed, "");
+    OA_CHECK(built_in != nullptr && built_in->chosen);
+    OA_CHECK(built_in != nullptr && built_in->line == "Built into Open Annihilation");
+    OA_CHECK(picker::summary(model) == "Built-in");
+    OA_CHECK(picker::set_every_seat(model, true));
+    OA_CHECK(picker::summary(model) == "Built-in · every computer seat");
+    OA_CHECK(!picker::set_level(model, "hard"));
+    check_choice(model);
+}
+
 /// The seat's label in both forms, and its hover card.
 void seat_words() {
     picker::SeatShown built_in;
@@ -843,6 +869,7 @@ int main() {
     every_seat();
     row_list();
     detail_pages();
+    built_in_without_levels();
     seat_words();
     translated();
     return oa::test::check_exit_status();

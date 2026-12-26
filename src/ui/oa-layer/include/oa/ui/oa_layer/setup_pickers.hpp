@@ -16,6 +16,9 @@
 #include "oa/app/shell/picker_feeds.hpp"
 #include "oa/ui/oa_layer.hpp"
 
+#include <cstdint>
+#include <functional>
+#include <string>
 #include <string_view>
 
 namespace oa::ui::oa_layer {
@@ -68,6 +71,18 @@ bool open_brain_picker(OaLayer& layer, oa::app::BrainPickerRequest request);
 ///
 /// @param layer the layer
 void keep_setup_pickers(OaLayer& layer);
+
+/// Cuts one line of a seat's button, for a game that draws the button in its
+/// own font. A line too wide for the button ends in three full stops, in
+/// place of the ellipsis the game's font may lack.
+///
+/// @param words the line, in UTF-8
+/// @param width the button's room, in the measure's units
+/// @param measure a text's width in the game's font
+/// @return the line as it fits; empty when not even the full stops fit
+[[nodiscard]] std::string seat_button_words(
+    std::string_view words, int32_t width, const std::function<int32_t(std::string_view)>& measure
+);
 
 /// Drops the pictures the open mutator picker's rows point at, and the ones
 /// the hold keeps, before the feed that listed them is replaced. Does

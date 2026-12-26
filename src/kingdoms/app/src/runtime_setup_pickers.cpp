@@ -19,7 +19,6 @@
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/ui/brain_picker/text.hpp"
-#include "oa/ui/kit/text.hpp"
 #include "oa/ui/library/text.hpp"
 #include "oa/ui/oa_layer/family_ring.hpp"
 #include "oa/ui/oa_layer/picker_lists.hpp"
@@ -242,9 +241,8 @@ bool room_setup_shown(Runtime& runtime, oa::app::SetupShown& shown) {
     shown.maps_button = kMapsButton;
     shown.mutators_button = kMutatorsButton;
     shown.buttons_drawn = true;
-    // The computer player's level is the room's, not the seat's. The picker
-    // names the levels Easy, Medium and Hard itself, in the language shown.
-    shown.level_fixed = true;
+    // Kingdoms has no difficulty: with no level names, the picker offers no
+    // level for the game's own computer player.
     if (opened || pickers.language != oa::data::languages::interface_generation()) {
         pickers.language = oa::data::languages::interface_generation();
         pickers.listed = kingdoms_brain_list(&runtime);
@@ -300,23 +298,16 @@ std::string draw_room_buttons(Runtime& runtime, Frame& frame) {
         label.font.name.text = "times new roman (100).gaf";
         buttons.children.push_back(std::move(ground));
         if (brain) {
-            // Give each line the full width. The room font draws the kit's
-            // ellipsis as three full stops, including when measuring it.
-            const auto stops = [](std::string_view text) {
-                constexpr auto mark = oa::ui::kit::ellipsis;
-                return text.ends_with(mark)
-                           ? std::string(text.substr(0, text.size() - mark.size())) + "..."
-                           : std::string(text);
-            };
+            // Each line has the button's full width.
             const auto measure = [&](std::string_view text) {
                 return runtime.pictures.text_width(
-                    *runtime.store, frame, label.font.name.text, stops(text)
+                    *runtime.store, frame, label.font.name.text, std::string(text)
                 );
             };
             const auto line = [&](std::string_view text) {
                 constexpr int32_t top_left = 5;
                 ui::gui::panel::caption(
-                    label, stops(oa::ui::kit::fit(text, label.width, measure)), top_left
+                    label, layer::seat_button_words(text, label.width, measure), top_left
                 );
                 buttons.children.push_back(label);
                 label.y += label.height;

@@ -301,7 +301,7 @@ in the Library, and closing the Library refreshes the room's maps.
 
 The next match of a room plays the mutators chosen there, in place of the ones `--mutator` or `--no-mutators` gave. A campaign keeps those, and so does a battle the online game launches. A set that cannot be read leaves the room's as it was, and standard output says why. The host of a network room sends a changed set to the guests already seated: each builds it and answers again before the host can start, and an answer to an earlier set does not count. A guest can look at the host's set and not change it.
 
-Choose a brain from the seat menu. The arrows beside the current brain step through its levels. Options opens the full picker for a brain with options. The built-in player keeps the room’s difficulty. A seat keeps the brain, level and options chosen for it until its row is cleared. The match writes them as it starts (`brain match: seat 2 option hold true`), also without `--match-ticks`. A saved game does not keep a seat's brain.
+Choose a brain from the seat menu. The arrows beside the current brain step through its levels. Options opens the full picker for a brain with options. The built-in player has no level, there and on its button: Kingdoms has no difficulty. A seat keeps the brain, level and options chosen for it until its row is cleared. The match writes them as it starts (`brain match: seat 2 option hold true`), also without `--match-ticks`. A saved game does not keep a seat's brain.
 
 ## Kingdoms demo
 

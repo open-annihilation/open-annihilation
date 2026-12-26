@@ -44,7 +44,7 @@ Row built_in_row(const Picker& picker) {
     Row row;
     row.name = std::string(library::shown(hooks, words::built_in_player));
     row.chosen = picker.choice.brain.empty();
-    if (row.chosen) {
+    if (row.chosen && detail::built_in_has_levels(picker.inputs)) {
         row.line = detail::built_in_level_name(picker.inputs, picker.choice.level);
         row.tone = Tone::hint;
     } else {
@@ -190,8 +190,10 @@ Details built_in_details(const Picker& picker) {
     Details shown;
     shown.name = std::string(library::shown(hooks, words::built_in_player));
     shown.description = std::string(library::shown(hooks, words::built_into));
-    shown.levels = built_in_levels(picker.inputs);
     shown.chosen = picker.choice.brain.empty();
+    if (!detail::built_in_has_levels(picker.inputs))
+        return shown;
+    shown.levels = built_in_levels(picker.inputs);
     const std::string level_id =
         shown.chosen ? picker.choice.level
                      : std::string(detail::difficulty_id(picker.inputs.setup_difficulty));
@@ -335,6 +337,8 @@ std::string hint(const Picker& picker) {
 std::string seat_label(const SeatShown& shown, bool with_version, const library::TextHooks& hooks) {
     if (shown.name.empty()) {
         const std::string brain(library::shown(hooks, words::built_in));
+        if (shown.level.empty())
+            return brain;
         return library::filled(
             hooks, words::brain_level, {{"brain", brain}, {"level", shown.level}}
         );

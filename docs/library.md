@@ -924,7 +924,8 @@ the same sentences as a mutator's check. A brain that fits fills
 list the brain's options. Those are on the seat's picker.
 
 The built-in computer player's details are **Levels** (Easy, Medium and
-Hard) and **Works with** **Any mod**, and nothing else.
+Hard) and **Works with** **Any mod**, and nothing else. In Kingdoms it has
+no levels, and **Levels** is left out.
 
 A brain that does not fit the game being played keeps **Get** and
 **Update** on. That is information. At Compact the row ends "· {reason}".

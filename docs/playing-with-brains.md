@@ -12,8 +12,8 @@ replacement, and it is not the default. What a brain may do is
 The Library's **Brains** tab lists the brains the registries offer and
 the ones you have installed. The built-in computer player is listed
 first. Its name is **Built-in computer player**, and the line under it
-reads "Open Annihilation's own computer player. It plays as Total
-Annihilation's does." While it is the default, its status is
+reads "Open Annihilation's own computer player. It plays as the original
+game's does." While it is the default, its status is
 **Built in · Default**. While it is not, the status is **Built in**. It
 cannot be removed: the details offer **Use by default** only while it is
 not already the default, and **Open in Brain Lab** ([below](#brain-lab)).
@@ -80,7 +80,7 @@ The brain menu is drawn as the room's own list box, under the button,
 titled "Computer player for this seat":
 
 - **Computer**, the built-in player, with the level the Difficulty button
-  sets;
+  sets (in Kingdoms, **Built-in computer player**, without a level);
 - each installed brain, with its level. The brain the seat plays has a
   tick, and its level reads "< Firm >": its arrows step the level. A brain
   that cannot play this seat is greyed;
@@ -108,7 +108,8 @@ brain cannot play, the picker opens on the built-in player and says
 
 The details name the **Level** and the brain's options. The built-in
 player's levels, while the Difficulty button owns them, sit under
-"Set by the Difficulty button: {level}". **Use for every computer seat**
+"Set by the Difficulty button: {level}". In Kingdoms the built-in player
+has no levels, and none are shown. **Use for every computer seat**
 is a switch, **Off** or **On**. While it is on, the footer reads
 "{label} · every computer seat". **Use this** hands the choice back.
 **Cancel**, and the header's close mark, hand nothing back. On a narrow

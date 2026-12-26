@@ -100,7 +100,8 @@ struct BrainPickerRequest {
     /// The mod being played, as the picker names it. Empty says No Mod.
     std::string mod_name{};
     /// The built-in player's three levels as the game names them, easy then
-    /// medium then hard, in the language shown.
+    /// medium then hard, in the language shown. All empty when that player
+    /// has no levels.
     std::array<std::string, 3> built_in_level_names{};
     /// The name of the one modal screen of the layer the picker may open
     /// over, which is the screen that asks for it. Empty opens over no

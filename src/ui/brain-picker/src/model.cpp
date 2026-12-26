@@ -8,6 +8,7 @@
 
 #include "internal.hpp"
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -103,6 +104,12 @@ opened_built_in_level(bool fixed, data::brain_library::Difficulty setup, std::st
     if (!fixed && built_in_level(current))
         return std::string(current);
     return std::string(difficulty_id(setup));
+}
+
+bool built_in_has_levels(const Inputs& inputs) {
+    return std::ranges::any_of(inputs.built_in_level_names, [](const std::string& name) {
+        return !name.empty();
+    });
 }
 
 std::string built_in_level_name(const Inputs& inputs, std::string_view level) {
@@ -257,7 +264,8 @@ bool select(Picker& picker, std::string_view id) {
 
 bool set_level(Picker& picker, std::string_view level) {
     if (picker.choice.brain.empty()) {
-        if (picker.inputs.built_in_level_fixed || !detail::built_in_level(level))
+        if (picker.inputs.built_in_level_fixed || !detail::built_in_has_levels(picker.inputs) ||
+            !detail::built_in_level(level))
             return false;
         if (picker.choice.level == level)
             return false;

@@ -6202,6 +6202,14 @@ void test_brain_details() {
         );
         OA_CHECK_TEXT(lib::status_line(built_in_library, *built_in), "Built in · Default");
     }
+    // Kingdoms has no difficulty, so its own computer player has no levels.
+    lib::Inputs kingdoms_inputs = base_inputs();
+    kingdoms_inputs.base_game = "tak-30bb";
+    const lib::Library in_kingdoms = built(std::move(kingdoms_inputs));
+    const lib::Entry* its_own = lib::find_entry(in_kingdoms, lib::built_in_brain_id());
+    OA_CHECK(its_own != nullptr);
+    if (its_own != nullptr)
+        OA_CHECK(fact_labels(in_kingdoms, *its_own) == std::vector<std::string>({"Works with"}));
 
     const auto brain_with = [](std::optional<lib::Verdict> verdict,
                                bool is_default,

@@ -168,7 +168,8 @@ struct SetupShown {
     oa::data::brain_library::Difficulty difficulty{};
     bool level_fixed{}; ///< the game's Difficulty control sets every built-in player's level
     /// The built-in player's three levels as the game names them, easy then
-    /// medium then hard, in the language shown.
+    /// medium then hard, in the language shown. All empty when that player
+    /// has no levels.
     std::array<std::string, 3> level_names{};
 };
 

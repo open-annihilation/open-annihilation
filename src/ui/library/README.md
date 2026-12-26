@@ -313,8 +313,8 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
     Network only when it carries a learned network, and Checked when an
     installed copy's verdict is set (the same words as a mutator's, a
     compatible one reading "it fits this game"), then Size and From. The
-    built-in entry lists only Levels ("Easy, Medium and Hard") and Works
-    with ("Any mod"). A key layout says what it does before which copy it
+    built-in entry lists only Levels ("Easy, Medium and Hard"; left out in
+    Kingdoms, whose own player has none) and Works with ("Any mod"). A key layout says what it does before which copy it
     is: Changes ("12 commands"), Your changes (the player's own changes on
     it, up to three by command and key, "Patrol on Q, Cloak on K and 2
     more", from `KeyLayoutFacts::own_list`, or their count when the host

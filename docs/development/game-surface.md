@@ -190,7 +190,7 @@ front end's picture, lists it for automation (`oa.mutators`, `oa.brain.<slot>`)
 and opens the picker from it: the mutator picker on `chosen_mutators`, read
 only when `host` is false or the game has no `set_mutators`; the brain picker
 on the seat's `choice`, with the setup's `difficulty`, `level_fixed` and
-`level_names`. USE THESE calls `set_mutators` and USE THIS calls `set_brain`
+`level_names`, which a game whose built-in player has no levels leaves empty. USE THESE calls `set_mutators` and USE THIS calls `set_brain`
 with the seat's `slot`; CANCEL calls neither. A seat's `slot` is the game's
 own number and comes back unchanged, so a game may number a seat by whatever
 stays the seat's while the picker is open.

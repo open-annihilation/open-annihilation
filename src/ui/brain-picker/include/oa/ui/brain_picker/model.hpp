@@ -89,6 +89,8 @@ struct Inputs {
     /// seat has its own.
     bool built_in_level_fixed{};
     /// The built-in player's Easy, Medium and Hard, as the game names them.
+    /// All empty for a game whose built-in player has no levels: the picker
+    /// then shows and offers none for it.
     std::array<std::string, 3> built_in_level_names{};
     /// True when the picker offers to put the choice on every computer seat.
     bool offer_every_seat{};
@@ -196,8 +198,8 @@ void open(Picker& picker, Inputs inputs);
 /// Sets the chosen brain's level.
 ///
 /// Refuses a level the chosen brain does not have, and refuses every level
-/// of the built-in player while `built_in_level_fixed`. The built-in
-/// player's levels are `easy`, `medium` and `hard`.
+/// of the built-in player while `built_in_level_fixed`, or when the game
+/// names none. The built-in player's levels are `easy`, `medium` and `hard`.
 ///
 /// @param[in,out] picker the picker
 /// @param level the level id
@@ -232,7 +234,7 @@ void open(Picker& picker, Inputs inputs);
 ///
 /// The built-in player's name is "Built-in computer player". Its line is
 /// its chosen level, or "Built into Open Annihilation" when it is not the
-/// choice. Another row's line is the first that holds: why it cannot play,
+/// choice or the game names no levels for it. Another row's line is the first that holds: why it cannot play,
 /// in the lock tone, the chosen row's level name, in the hint tone, or the
 /// summary.
 ///
@@ -244,6 +246,7 @@ void open(Picker& picker, Inputs inputs);
 ///
 /// The built-in player's level note is "Set by the Difficulty button:
 /// {level}" while `built_in_level_fixed`, and its levels are then locked.
+/// It has no level and no note when the game names no levels for it.
 /// A locked row's levels are locked too, and its reason is the first fact,
 /// in the lock tone, with no label. The other facts are Works with, Full
 /// awareness in the lock tone, and Network. A fact with nothing to say is
@@ -290,7 +293,7 @@ void open(Picker& picker, Inputs inputs);
 /// "Built-in · Hard" for the built-in player, "Steady Commander · Firm"
 /// for a brain, and "Steady Commander 1.2 · Firm" when `with_version` and
 /// the brain names a version. The built-in player has no version in either
-/// form. An empty version uses the form without one.
+/// form, and is "Built-in" alone without a level. An empty version uses the form without one.
 ///
 /// @param shown the seat
 /// @param with_version true in the battle room, where the version is shown

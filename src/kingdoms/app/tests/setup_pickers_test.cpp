@@ -398,7 +398,29 @@ void a_brain_is_chosen(World& world) {
     OA_CHECK(game.setup_shown(game.context, shown));
     OA_CHECK(shown.seats.size() == 1 && shown.seats[0].choice.level == "second");
     OA_CHECK(shown.seats.size() == 1 && !shown.seats[0].name.empty());
-    OA_CHECK(shown.level_fixed && shown.host);
+    OA_CHECK(shown.host);
+
+    // The game's own player has no level in the full picker, on its page or in the footer.
+    const auto words = [&](std::string_view name) {
+        const auto control = world.find(name);
+        return control ? control->text : std::string("no control ") + std::string(name);
+    };
+    world.click("oa.brain-seat.1");
+    world.click("oa.brain-menu.options");
+    OA_CHECK(words("oa.brains.summary") == "Ridge Walker · Second");
+    world.click("oa.brains.row.built-in");
+    OA_CHECK(words("oa.brains.summary") == "Built-in");
+    world.click("oa.brains.details");
+    OA_CHECK(words("oa.brains.name") == "Built-in computer player");
+    OA_CHECK(!world.find("oa.brains.level"));
+    const auto* picker = world.layer->find(brain_picker);
+    OA_CHECK(picker != nullptr);
+    if (picker != nullptr)
+        for (const auto& item : picker->display_list().items)
+            OA_CHECK(item.text != "Level" && item.text.find("Difficulty") == std::string::npos);
+    world.click("oa.brains.back");
+    world.click("oa.brains.cancel");
+    OA_CHECK(battle.brains[1] == "ridge-walker");
 }
 
 /// Tab, Shift with Tab and the pad reach the layer's buttons after the room's

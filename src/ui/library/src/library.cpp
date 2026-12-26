@@ -11,6 +11,7 @@
 #include "oa/data/content_bundles/content_choice.hpp"
 #include "oa/data/input_actions/actions.hpp"
 #include "oa/data/languages.hpp"
+#include "oa/data/mod_profile/games.hpp"
 #include "oa/data/mod_profile/registry.hpp"
 #include "oa/formats/content_needs.hpp"
 #include "oa/formats/oabrain/manifest.hpp"
@@ -2381,8 +2382,8 @@ std::vector<Fact> facts(const Library& library, const Entry& entry) {
     const Installed* installed = entry.installed;
     std::vector<Fact> list;
     // The base game is not a package: its details are its summary alone.
-    // The built-in computer player names its levels and that it works with
-    // any mod, and nothing else.
+    // The built-in computer player names its levels, which it does not have
+    // in Kingdoms, and that it works with any mod, and nothing else.
     if (is_base_game(entry.id) || is_built_in_language(entry.id))
         return list;
     if (is_built_in_layout(entry.id)) {
@@ -2390,13 +2391,15 @@ std::vector<Fact> facts(const Library& library, const Entry& entry) {
         return list;
     }
     if (is_built_in_brain(entry.id)) {
-        const std::string levels = join_names(
-            text,
-            {std::string(shown(text, words::level_easy)),
-             std::string(shown(text, words::level_medium)),
-             std::string(shown(text, words::level_hard))}
-        );
-        list.push_back(fact_of(shown(text, words::fact_levels), levels, levels, Mark::none));
+        if (library.inputs.base_game != data::mod_profile::kingdoms_base_game_id) {
+            const std::string levels = join_names(
+                text,
+                {std::string(shown(text, words::level_easy)),
+                 std::string(shown(text, words::level_medium)),
+                 std::string(shown(text, words::level_hard))}
+            );
+            list.push_back(fact_of(shown(text, words::fact_levels), levels, levels, Mark::none));
+        }
         const std::string any(shown(text, words::works_with_any));
         list.push_back(fact_of(shown(text, words::fact_works_with), any, any, Mark::none));
         return list;
