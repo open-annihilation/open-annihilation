@@ -9,7 +9,8 @@ with no SDL: a build without the platform layer links it as any other does.
   Library's Games rows and a press on one, what the command line asks of
   the window's pixel density (`WindowDensity`), the folder chooser, the
   settings in effect, the shared words in a language as it is chosen
-  (`show_language`), Settings' Game Content (`GameContentHooks`), the folder a
+  (`show_language`), the game's copied files (`GameContentHooks`: Settings' Game
+  Content, the check at the start and the one before online play), the folder a
   game was found in (`installed`), a new release, from the check to
   the install and the way back, with its windows on the game's own layer
   (`UpdateHooks`, `UpdateScene`), and the package actions. `set_switch_hooks` binds it and an

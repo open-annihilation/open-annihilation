@@ -98,6 +98,11 @@ inline constexpr std::string_view interface_words[] = {
     "Some of its files are not the size they are in Total Annihilation 3.1c and its expansions. A "
     "mod or another program may have changed them.",
     "Your Total Annihilation has been changed",
+    "Open Annihilation needs a fresh Kingdoms install, without mods, to set up its copy. Nothing "
+    "has been copied. Choose another place to copy from.",
+    "Some of its files are not the size they are in Kingdoms 4.0 and The Iron Plague. A mod or "
+    "another program may have changed them.",
+    "Your Kingdoms has been changed",
     "{file}, from {bundle}, is {size} bytes. It should be {expected}.",
     "Choose Your Games",
     "Tick each game to set up. A game left out can be added later.",

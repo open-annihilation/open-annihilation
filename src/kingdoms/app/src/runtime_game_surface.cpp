@@ -4200,6 +4200,8 @@ bool OaScreens::update() {
     parts.pump_offers();
     if (parts.entry_step != Parts::Entry::package)
         parts.show_challenge();
+    if (const auto& files = game_switch::switch_hooks().game_content; files.follow_start != nullptr)
+        files.follow_start(files.context, parts.runtime.folder, parts.update_scene());
     if (const auto& updates = game_switch::switch_hooks().updates;
         updates.tick != nullptr && updates.tick(updates.context, parts.update_scene()))
         parts.switching = true;

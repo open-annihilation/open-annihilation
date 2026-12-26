@@ -1645,6 +1645,10 @@ struct CopyWork {
     std::string_view destination{}; ///< where the copies go; empty for Total Annihilation's
     /// Short game name when the full title is too wide.
     std::string_view compact_name{};
+    /// What the question about a changed install says; empty for Total Annihilation's.
+    std::string_view changed_title{};
+    std::string_view changed_reason{};
+    std::string_view changed_advice{};
 };
 
 /// One row for each part the chosen place holds, in the order it is copied.
@@ -2337,6 +2341,11 @@ class ScriptedWalk {
         for (const automation::InputEvent& event : script_->events)
             if (!maker_->make(event, 1, false))
                 throw std::runtime_error("Cannot place a setup event");
+        copying_from_ = maker_->steps().size();
+        for (const automation::InputEvent& event : script_->copying)
+            if (!maker_->make(event, 1, false))
+                throw std::runtime_error("Cannot place a setup event");
+        next_copying_ = copying_from_;
         held_ = game_files_hooks();
         GameFilesHooks hooks;
         hooks.context = this;
@@ -2366,9 +2375,15 @@ class ScriptedWalk {
     ) {
         report(session, scene);
         drawn_ = &pixels;
+        const first_run::CopyView& copy = session.model.copy;
+        if (copy.running && copy.done > 0 && !copy.hashing &&
+            next_copying_ < maker_->steps().size()) {
+            SDL_Event event = maker_->steps()[next_copying_++].event;
+            SDL_PushEvent(&event);
+        }
         if (!waits)
             return;
-        if (next_ < maker_->steps().size()) {
+        if (next_ < copying_from_) {
             SDL_Event event = maker_->steps()[next_++].event;
             SDL_PushEvent(&event);
         } else if (++idle_ > most_idle_passes)
@@ -2420,6 +2435,9 @@ class ScriptedWalk {
             for (const first_run::CopyBundle& part : model.copy.bundles)
                 text += "\nOA setup part " + part.id + ": " + part.amount;
         }
+        for (const first_run::ChangedFile& file : model.copy.changed)
+            text += "\nOA setup changed " + file.name + ": " + std::to_string(file.size) + " for " +
+                    std::to_string(file.expected);
         if (text != reported_) {
             reported_ = text;
             std::cout << text << std::endl;
@@ -2436,6 +2454,8 @@ class ScriptedWalk {
     std::optional<automation::StepMaker> maker_{};
     GameFilesHooks held_{};
     std::size_t next_{};
+    std::size_t copying_from_{}; ///< the first of the steps given while a copy runs
+    std::size_t next_copying_{};
     std::size_t answered_{};
     int idle_{};
     const paint::Canvas* drawn_{};
@@ -3080,6 +3100,8 @@ SetupBefore run_setup_before_game(
         SDL_EnableScreenSaver();
     setup_stop_join();
     release_picked_sources();
+    // Trying again in this window would have gone on with these. No later one is sure to.
+    game_files::drop_unfinished_kingdoms_copy(user);
     if (ended == SetupBefore::not_run)
         ended = SetupBefore::quit;
     if (!installing)
@@ -3190,6 +3212,11 @@ void begin_copy(
     job.view.compact_name = work.compact_name;
     if (!work.destination.empty())
         job.view.destination = work.destination;
+    if (!work.changed_title.empty()) {
+        job.view.changed_title = work.changed_title;
+        job.view.changed_reason = work.changed_reason;
+        job.view.changed_advice = work.changed_advice;
+    }
     job.view.from = path_to_utf8(place.path.filename());
     job.view.running = true;
     job.view.opening = true;
@@ -3365,10 +3392,18 @@ bool setup_begin_kingdoms_copy(const fs::path& user_folder, const first_run::Gam
     work.ready_title = "Total Annihilation: Kingdoms is ready";
     work.compact_name = "TA: Kingdoms";
     work.destination = "To Documents › Open Annihilation › Kingdoms";
+    work.changed_title = "Your Kingdoms has been changed";
+    work.changed_reason = "Some of its files are not the size they are in Kingdoms 4.0 and The "
+                          "Iron Plague. A mod or another program may have changed them.";
+    work.changed_advice = "Open Annihilation needs a fresh Kingdoms install, without mods, to set "
+                          "up its copy. Nothing has been copied. Choose another place to copy "
+                          "from.";
     work.part_name = [](std::string_view id) {
         return std::string(languages::interface_text(game_files::kingdoms_part_name(id)));
     };
-    work.copy = [place = *chosen](const CopyRequest& request) {
+    work.copy = [place = *chosen](const CopyRequest& asked) {
+        CopyRequest request = asked;
+        request.bundles = game_files::kingdoms_bundles();
         return land_kingdoms(place, request);
     };
     work.check = [](CopyJob& job) {

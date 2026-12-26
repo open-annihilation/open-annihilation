@@ -3881,14 +3881,8 @@ kit::Question changed_question(const Model& model, kit::SizeClass size_class) {
     kit::Question question;
     question.word = "changed-install";
     question.size_class = size_class;
-    question.title = show("Your Total Annihilation has been changed");
-    question.paragraphs.push_back(
-        {show(
-             "Some of its files are not the size they are in Total Annihilation 3.1c and its "
-             "expansions. A mod or another program may have changed them."
-         ),
-         false}
-    );
+    question.title = show(model.copy.changed_title);
+    question.paragraphs.push_back({show(model.copy.changed_reason), false});
     const std::vector<ChangedFile>& changed = model.copy.changed;
     const std::size_t named =
         changed.size() > changed_files_shown ? changed_files_shown - 1 : changed.size();
@@ -3914,13 +3908,7 @@ kit::Question changed_question(const Model& model, kit::SizeClass size_class) {
              false}
         );
     }
-    question.paragraphs.push_back(
-        {show(
-             "Open Annihilation needs a fresh Total Annihilation install, without mods, to set up "
-             "its copy. Nothing has been copied. Choose another place to copy from."
-         ),
-         false}
-    );
+    question.paragraphs.push_back({show(model.copy.changed_advice), false});
     question.buttons.push_back({show("Choose another place"), true, "choose"});
     const std::string_view leave = leave_word(model.leave);
     question.buttons.push_back({show(leave), false, tag_word(leave)});

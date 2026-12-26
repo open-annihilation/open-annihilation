@@ -386,15 +386,23 @@ goes on at the chapter each player has reached. A file of the same name that is
 already in the player's folder is kept, and the source's is not copied. Windows
 programs, help files and uninstallers are left out. The files are gathered in
 `Kingdoms.incoming` beside that folder and moved into it once they are all
-there. A copy that stopped goes on from them. When the check after the copy is
+there. A copy that is cancelled removes them. One that failed leaves them for
+another try in the same setup, and one whose game was closed or crashed for the
+setup of the next start, which goes on from them. A setup that ends without the
+copy, or a start that plays a game, removes them. When the check after the copy is
 cancelled, **Copy the game** checks the files that are in place and copies
 nothing again.
 
 GOG's disk image, application and installer are first checked to be the
 release Open Annihilation knows. The check then reads every copied file back.
 A file differs when its bytes are not the source's, or when it has the name of
-one of Kingdoms' own files and other bytes, as a mod leaves it. The question
-about a changed install is Total Annihilation's alone.
+one of Kingdoms' own files and other bytes, as a mod leaves it. A place that
+holds an archive of Kingdoms or The Iron Plague at another size copies nothing:
+the same question as for Total Annihilation, "Your Kingdoms has been changed",
+names each such archive.
+
+Every start that plays the copy checks it
+([game content](game-content.md#only-the-bundles-own-archives)).
 
 ## Online features
 
@@ -539,10 +547,12 @@ The file `--input-events` names can hold a member `setup`, which presses
 the setup's own window on the first start or after the Library's
 **Install**: `events`, a list as `steps` holds, given one at a time while
 the setup waits for the player; `locate`, the folder each **Locate…** is
-answered with, in order; and `snapshot`, a PNG file for the last picture.
+answered with, in order; `copying`, events given one at a time while a
+copy's bytes move; and `snapshot`, a PNG file for the last picture.
 The run prints `OA setup <step> <index> of <count>`, a line for each game
-with its way, and the control with the focus. It fails when the events end
-before the setup does.
+with its way, `OA setup changed <file>: <size> for <expected>` for each
+archive the question about a changed install names, and the control with the
+focus. It fails when the events end before the setup does.
 
 The log says `first-run: showing step language` (or `game`, `copying`,
 `online`, or `buttons`) when the step opens, and `first-run: not showing:`

@@ -380,6 +380,25 @@ read_content_record(const std::filesystem::path& file, std::string* error);
     const std::filesystem::path& file, const ContentRecord& record, std::string* error
 );
 
+/// Finds a file a record names.
+///
+/// @param record the record
+/// @param copy_name the name the file is stored under
+/// @return the file; null when the record does not name it
+[[nodiscard]] const ContentRecordFile*
+find_recorded(const ContentRecord& record, std::string_view copy_name) noexcept;
+
+/// Tells whether a file still has the size and time a record gives it, so its recorded hash
+/// stands without a read.
+///
+/// @param dest the file
+/// @param recorded the record's line for it
+/// @param expected the size it must have, in bytes
+/// @return true when it does
+[[nodiscard]] bool file_matches_record(
+    const std::filesystem::path& dest, const ContentRecordFile& recorded, uint64_t expected
+);
+
 /// A file of the source that belongs to a bundle.
 struct MatchedContentFile {
     /// The bundle id.
@@ -626,6 +645,24 @@ struct CopyRequest {
     /// finds the files already there does.
     std::ostream* news{};
 };
+
+/// Stops a copy of a place that was changed.
+///
+/// A place is changed when it holds an archive of a base game or of an expansion under its
+/// name at another size than the table's, as a mod or another program leaves it.
+///
+/// @param described the place, compared with the request's table
+/// @param request the copy, whose news names every such archive
+/// @param game the game's name, for the player
+/// @param[in,out] result left alone for a place that was not changed; otherwise it ends
+///     `changed`, naming those archives
+/// @return true when the copy must stop
+[[nodiscard]] bool stop_for_changed_archives(
+    const SourceDescription& described,
+    const CopyRequest& request,
+    std::string_view game,
+    CopyResult& result
+);
 
 /// Copies the source's matched files into the player's folder.
 ///

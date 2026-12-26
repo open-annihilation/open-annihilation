@@ -221,7 +221,10 @@ Settings leaves out the rows that do nothing in this game (`kLeftOut` in
 from that list with the work that makes it act. Enable Developer Mode stays, as
 the Library reads unsigned registries on this machine only while it is on, but
 without the list of hacks (`SettingsFacts::without_hacks`). Game Content's files come from
-the shell (`game_switch::GameContentHooks`), as does everything of a new
+the shell (`game_switch::GameContentHooks`), which also checks the player's copy
+at the start and shows the notice over the main menu
+(`native-kingdoms-changed-files`,
+[tests/check_native_changed_files.py](tests/check_native_changed_files.py)), as does everything of a new
 release: the question and the pill at the main menu, Updates, the download, the
 install and the way back (`game_switch::UpdateHooks`; `native-kingdoms-updates`,
 [tests/check_native_updates.py](tests/check_native_updates.py), and

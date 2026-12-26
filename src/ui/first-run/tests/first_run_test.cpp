@@ -2604,6 +2604,15 @@ void check_changed_question() {
     OA_CHECK(question.buttons.size() == 2 && question.buttons[0].accent);
     OA_CHECK(question.buttons.size() == 2 && question.buttons[1].caption == "Quit");
     OA_CHECK(!oa::ui::kit::place_question(question, nullptr).cut);
+    // Another game's copy asks in its own words.
+    Model other = session.model;
+    other.copy.changed_title = "Your Kingdoms has been changed";
+    other.copy.changed_reason = "Why";
+    other.copy.changed_advice = "What now";
+    const oa::ui::kit::Question asked =
+        oa::ui::first_run::changed_question(other, oa::ui::kit::SizeClass::regular);
+    OA_CHECK(asked.title == "Your Kingdoms has been changed" && asked.paragraphs.size() == 4);
+    OA_CHECK(asked.paragraphs.front().text == "Why" && asked.paragraphs.back().text == "What now");
 
     oa::ui::first_run::Scene scene = oa::ui::first_run::lay_out(session, frame, nullptr);
     OA_CHECK(scene.over_from > 0);

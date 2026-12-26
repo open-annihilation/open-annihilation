@@ -305,29 +305,6 @@ void remove_file(const fs::path& path) {
     fs::remove(path, ignored);
 }
 
-[[nodiscard]] bool
-file_matches_record(const fs::path& dest, const ContentRecordFile& recorded, uint64_t expected) {
-    std::error_code failure;
-    if (!fs::is_regular_file(dest, failure))
-        return false;
-    const auto size = fs::file_size(dest, failure);
-    if (failure || narrow_size(size) != expected || recorded.size != expected)
-        return false;
-    const auto stamp = fs::last_write_time(dest, failure);
-    if (failure)
-        return false;
-    return oa::platform::file_seconds_since_1970(stamp) == recorded.modified;
-}
-
-[[nodiscard]] const ContentRecordFile*
-find_recorded(const ContentRecord& record, std::string_view copy_name) noexcept {
-    for (const ContentRecordFile& item : record.files) {
-        if (item.copy_name == copy_name)
-            return &item;
-    }
-    return nullptr;
-}
-
 [[nodiscard]] fs::path existing_ancestor(fs::path directory) {
     std::error_code failure;
     while (!directory.empty()) {

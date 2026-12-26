@@ -13,10 +13,13 @@
 #include "oa/data/content_bundles.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/kit/components.hpp"
+#include "oa/ui/oa_layer.hpp"
 
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
 
 struct SDL_Window;
@@ -120,5 +123,24 @@ void remove_game_content_stray(
 
 /// Stops a check and a copy and waits for both, as the dialog closes.
 void finish_game_content();
+
+/// The layer's name for the main menu's notice about the game's files.
+inline constexpr std::string_view content_notice_word = "content-notice";
+
+/// Shows the main menu's notice about a copy whose files differ, with the list its Details…
+/// opens over it. Any game shows it on its own layer.
+///
+/// @param layer the game's layer
+/// @param main_menu the game's main menu
+/// @param check what the start's check found
+/// @param ok what OK and Escape do besides closing the notice
+/// @param left tells, once a frame, that the main menu has gone and the notice must close
+void show_content_notice_over(
+    oa::ui::oa_layer::OaLayer& layer,
+    oa::ui::oa_layer::GameScreen main_menu,
+    const ContentCheck& check,
+    std::function<void()> ok,
+    std::function<bool()> left
+);
 
 } // namespace oa::app

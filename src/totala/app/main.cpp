@@ -111,6 +111,7 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <cstring>
 #include <iostream>
 #include <limits>
@@ -1884,20 +1885,20 @@ void move_old_settings(const fs::path& file) {
     }
 }
 
-/// Checks Kingdoms' files on the way into the War Room. A worker reads
-/// uncached archives so the game goes on and Cancel works.
-struct EntryFileCheck {
+/// Checks Kingdoms' files at the start and on the way into the War Room. A worker reads
+/// the archives so the game goes on and Cancel works.
+struct KingdomsFileCheck {
     std::atomic<bool> stop{false};
     std::atomic<bool> finished{false};
     ContentCheck result{};
     std::exception_ptr failure{}; ///< raised again on the game's thread
     std::thread worker{};
 
-    EntryFileCheck() = default;
-    EntryFileCheck(const EntryFileCheck&) = delete;
-    EntryFileCheck& operator=(const EntryFileCheck&) = delete;
+    KingdomsFileCheck() = default;
+    KingdomsFileCheck(const KingdomsFileCheck&) = delete;
+    KingdomsFileCheck& operator=(const KingdomsFileCheck&) = delete;
 
-    ~EntryFileCheck() { leave(); }
+    ~KingdomsFileCheck() { leave(); }
 
     /// Asks the check to end, without waiting for a read that is under way.
     void cancel() { stop.store(true); }
@@ -1910,15 +1911,17 @@ struct EntryFileCheck {
     }
 
     /// Starts a check, once one that was cancelled has left.
-    void start(const fs::path& folder) {
+    ///
+    /// @param check reads the files, and ends early once its flag is set
+    void start(std::function<ContentCheck(const std::atomic<bool>& stop)> check) {
         leave();
         stop.store(false);
         finished.store(false);
         result = {};
         failure = nullptr;
-        const auto read = [this, folder] {
+        const auto read = [this, check = std::move(check)] {
             try {
-                result = game_files::check_kingdoms_folder(folder, nullptr, nullptr, &stop, true);
+                result = check(stop);
             } catch (...) {
                 failure = std::current_exception();
             }
@@ -1954,7 +1957,18 @@ struct GameLibrary {
     const Options& launch;
     bool attended{};                  ///< someone is there to use the setup's window
     const SetupScript* setup_input{}; ///< a script's presses for the setup; null without them
-    EntryFileCheck entry_check{};     ///< Kingdoms' files, on the way into the War Room
+    KingdomsFileCheck entry_check{};  ///< Kingdoms' files, on the way into the War Room
+
+    /// Kingdoms' files as its start finds them.
+    struct StartFiles {
+        KingdomsFileCheck check{};
+        ContentCheck found{};
+        bool followed{}; ///< the start has been seen
+        bool at_menu{};  ///< the main menu is up
+        bool closed{};   ///< the player has closed the notice
+    };
+
+    std::optional<StartFiles> start_files{}; ///< made anew for each start of Kingdoms
 
     /// Has the outer loop start `slot` once the game that runs has closed, in
     /// the same window.
@@ -2114,6 +2128,7 @@ struct GameLibrary {
     /// Returns Game Content's functions for Kingdoms' Settings.
     oa::ui::game_switch::GameContentHooks kingdoms_content_hooks() {
         namespace engine = oa::ui::engine_settings;
+        start_files.emplace();
         return {
             .context = this,
             .fill = [](
@@ -2189,13 +2204,67 @@ struct GameLibrary {
                     return std::nullopt;
                 }
                 if (action == EntryAction::check)
-                    check.start(folder);
+                    check.start([folder](const std::atomic<bool>& stop) {
+                        return game_files::check_kingdoms_folder(
+                            folder, nullptr, nullptr, &stop, true
+                        );
+                    });
                 const auto checked = check.take();
                 if (!checked)
                     return std::nullopt;
                 return entry_problem(context, folder, *checked);
-            }
+            },
+            .follow_start =
+                [](void* context,
+                   const fs::path& folder,
+                   const oa::ui::game_switch::UpdateScene& scene) {
+                    static_cast<GameLibrary*>(context)->follow_kingdoms_start(folder, scene);
+                }
         };
+    }
+
+    /// Removes what a copy that never finished left in the player's folder. A run nobody
+    /// watches does so only in a folder it was given.
+    void drop_unfinished_copy() const {
+        if (!attended && !launch.user_folder && !launch.preferences_file)
+            return;
+        if (const auto user = launch_user_folder(launch))
+            game_files::drop_unfinished_kingdoms_copy(*user);
+    }
+
+    /// Checks Open Annihilation's own copy of Kingdoms once its start is up, and tells the
+    /// player over the main menu when files differ. A folder the player keeps or named is
+    /// theirs to change.
+    void
+    follow_kingdoms_start(const fs::path& folder, const oa::ui::game_switch::UpdateScene& scene) {
+        StartFiles& start = *start_files;
+        start.at_menu = scene.at_menu;
+        if (!std::exchange(start.followed, true)) {
+            drop_unfinished_copy();
+            if (attended && !active_options->game_dir_named &&
+                managed_kingdoms(kingdoms_content(this).folder, folder))
+                start.check.start([folder](const std::atomic<bool>& stop) {
+                    return game_files::check_kingdoms_at_start(folder, &stop);
+                });
+        }
+        try {
+            if (auto checked = start.check.take())
+                start.found = std::move(*checked);
+        } catch (const std::exception& failure) {
+            std::cerr << "open-annihilation: Kingdoms' files could not be checked: "
+                      << failure.what() << '\n';
+        }
+        if (start.closed || !scene.settled || scene.layer == nullptr ||
+            !content_notice_due(start.found) || scene.layer->waiting(content_notice_word))
+            return;
+        // The next start tells of them again, while they differ.
+        show_content_notice_over(
+            *scene.layer,
+            oa::ui::oa_layer::GameScreen{scene.main_menu},
+            start.found,
+            [&start] { start.closed = true; },
+            [&start] { return !start.at_menu; }
+        );
     }
 
     /// Returns the row's installation. A missing full game enters Game files.
@@ -2220,6 +2289,7 @@ struct GameLibrary {
             folders.found(GameId::totala).managed =
                 directory.source == GameDirectorySource::managed;
         }
+        drop_unfinished_copy();
     }
 
     /// Gives the two menu hosts the same statuses.
@@ -3509,6 +3579,8 @@ SetupScript setup_script(const fs::path& path) {
     if (!setup)
         return script;
     script.events = scripted_events(setup->find("events"));
+    if (const oa::formats::json::Json* copying = setup->find("copying"))
+        script.copying = scripted_events(copying);
     if (const oa::formats::json::Json* places = setup->find("locate"))
         for (const oa::formats::json::Json& place : places->elements())
             if (const std::string* folder = place.string())
@@ -4059,6 +4131,8 @@ struct StartedBattle {
         }
     }
     select_tone_set(&oa::platform::kingdoms());
+    // The screen refuses to add a game while an earlier copy's files are there.
+    game_files::drop_unfinished_kingdoms_copy(paths.documents);
     HostDisplay display;
     display.initialize(options);
     const GameFilesScreenRequest request{

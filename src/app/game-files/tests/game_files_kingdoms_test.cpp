@@ -6,6 +6,7 @@
 // the reference install is copied and checked the same way. Add --copy-to
 // DIR to leave the checked copy in DIR/Kingdoms for a native start.
 #include "oa/app/game_files_import.hpp"
+#include "oa/app/package_install.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/content_bundles.hpp"
 #include "oa/formats/hpi.hpp"
@@ -722,6 +723,124 @@ oa::app::CopyResult copy_place(
     return copy_kingdoms_to_player(*open, request, copied);
 }
 
+/// Counts the archives of a bundle a game folder lacks.
+///
+/// @param bundle_id the bundle
+/// @param game the game folder
+/// @return how many of those Kingdoms reads from its own folder are not there
+uint32_t archives_missing(std::string_view bundle_id, const fs::path& game) {
+    uint32_t missing = 0;
+    for (const auto& file : oa::data::content_bundles::find_bundle(bundle_id)->files)
+        if (file.copy_name.ends_with(".hpi") &&
+            file.copy_name.find('/') == std::string_view::npos &&
+            !fs::exists(game / file.copy_name))
+            ++missing;
+    return missing;
+}
+
+/// Tells whether a check lists a file as differing.
+///
+/// @param bundle the check's row
+/// @param name the file
+/// @return true when it does
+bool names(const oa::app::ContentBundleCheck& bundle, std::string_view name) {
+    return std::ranges::any_of(bundle.differing, [name](const auto& file) {
+        return file.copy_name == name;
+    });
+}
+
+/// A place with an archive at another size copies nothing and names it; one
+/// that only lacks archives is copied.
+///
+/// @param root a folder this check owns
+void changed_place(const fs::path& root) {
+    write_bytes(root / "game" / "data.hpi", version_two);
+    write_bytes(root / "game" / "IPData.hpi", version_two);
+    write_text(root / "game" / "Own.hpi", "the player's own");
+    std::string error;
+    const auto open = open_kingdoms_place(root / "game", KingdomsPlace::folder, error);
+    OA_CHECK(open != nullptr);
+    oa::app::CopyRequest request;
+    request.user_folder = root / "player";
+    request.bundles = kingdoms_bundles();
+    std::vector<KingdomsCopiedFile> copied;
+    const auto result = copy_kingdoms_to_player(*open, request, copied);
+    OA_CHECK(result.status == oa::app::CopyStatus::changed && copied.empty());
+    OA_CHECK(result.error.find("This Kingdoms has been changed") == 0);
+    OA_CHECK(result.changed.size() == 2);
+    if (result.changed.size() == 2) {
+        OA_CHECK(result.changed[0].copy_name == "data.hpi" && result.changed[0].source_size == 8);
+        OA_CHECK(result.changed[1].bundle_id == "iron-plague" && result.changed[1].size > 8);
+    }
+    OA_CHECK(!fs::exists(root / "player"));
+}
+
+/// What a run that ended in the middle of a copy left goes at the next start,
+/// unless another copy of the game is at work on it.
+///
+/// @param player scratch player folder
+void unfinished_copy(const fs::path& player) {
+    const auto staging = player / "Kingdoms.incoming";
+    const auto lock = player / "Kingdoms.incoming.lock";
+    write_bytes(staging / "data.hpi", version_two);
+    write_text(player / "Kingdoms" / "SavedGames" / "mine.sav", "a saved game");
+    {
+        const auto held = oa::app::package_install::FileLock::take(lock);
+        OA_CHECK(held != nullptr);
+        drop_unfinished_kingdoms_copy(player);
+        OA_CHECK(fs::exists(staging / "data.hpi"));
+    }
+    drop_unfinished_kingdoms_copy(player);
+    OA_CHECK(!fs::exists(staging) && !fs::exists(lock));
+    OA_CHECK(text_of(player / "Kingdoms" / "SavedGames" / "mine.sav") == "a saved game");
+    // The player's own folder behind a link is not the game's to empty.
+    write_text(player / "elsewhere" / "kept", "kept");
+    std::error_code link_error;
+    fs::create_directory_symlink(player / "elsewhere", staging, link_error);
+    if (!link_error) {
+        drop_unfinished_kingdoms_copy(player);
+        OA_CHECK(text_of(player / "elsewhere" / "kept") == "kept");
+    }
+    drop_unfinished_kingdoms_copy({});
+}
+
+/// A start reads a file once and again only when its size or time changed, and
+/// tells of a file the copy was given that has gone.
+///
+/// @param root a folder this check owns
+void checked_at_start(const fs::path& root) {
+    const auto source = root / "game";
+    write_bytes(source / "data.hpi", version_two);
+    write_text(source / "Music" / "track1.wav", "music");
+    Reports reports;
+    std::vector<KingdomsCopiedFile> copied;
+    OA_CHECK(
+        copy_place(source, root / "player", reports, copied).status == oa::app::CopyStatus::finished
+    );
+    const auto game = kingdoms_copy_folder(root / "player");
+    // A copy made without a record is read whole, once.
+    OA_CHECK(check_kingdoms_at_start(game, nullptr).files_hashed == 2);
+    OA_CHECK(check_kingdoms_at_start(game, nullptr).files_hashed == 0);
+    OA_CHECK(fs::remove(game / ".oa-content"));
+    // The setup's own check leaves the record the first start reads.
+    OA_CHECK(check_kingdoms_copy(game, copied).files_hashed == 2);
+    const auto first = check_kingdoms_at_start(game, nullptr);
+    OA_CHECK(first.files_hashed == 0 && first.bundles.size() == 1);
+    if (first.bundles.size() == 1)
+        OA_CHECK(
+            names(first.bundles[0], "data.hpi") && names(first.bundles[0], "Music/track1.wav")
+        );
+    write_text(game / "Music" / "track1.wav", "other music");
+    OA_CHECK(check_kingdoms_at_start(game, nullptr).files_hashed == 1);
+    OA_CHECK(fs::remove(game / "Music" / "track1.wav"));
+    for (int start = 0; start < 2; ++start) {
+        const auto gone = check_kingdoms_at_start(game, nullptr);
+        OA_CHECK(gone.files_hashed == 0 && gone.bundles.size() == 1);
+        if (gone.bundles.size() == 1)
+            OA_CHECK(names(gone.bundles[0], "Music/track1.wav"));
+    }
+}
+
 /// The setup's copy: each part in turn, stopped and gone on with, beside the
 /// player's own files, then read back and compared.
 ///
@@ -772,15 +891,18 @@ void setup_copy(const fs::path& root) {
     std::string error;
     OA_CHECK(copy_kingdoms_folder(source, direct, {}, &error));
 
-    // Stopped in the films: nothing is in the game's folder yet.
+    // Stopped in the films: nothing is in the game's folder, and nothing is kept beside it.
     Reports stopped;
     stopped.stop_at = "Movies/own.bik";
     std::vector<KingdomsCopiedFile> copied;
     OA_CHECK(copy_place(source, player, stopped, copied).status == oa::app::CopyStatus::stopped);
     OA_CHECK(copied.empty() && !fs::exists(game / "data.hpi"));
     OA_CHECK(!fs::exists(game / "SavedGames" / "anna"));
-    OA_CHECK(fs::exists(player / "Kingdoms.incoming" / "data.hpi"));
-    // A file another place left there is not part of this copy.
+    OA_CHECK(!fs::exists(player / "Kingdoms.incoming"));
+    OA_CHECK(!fs::exists(player / "Kingdoms.incoming.lock"));
+    // A run that ended in the middle leaves its files, and the next copy goes on from them. A
+    // file another place left there is not part of this copy.
+    write_bytes(player / "Kingdoms.incoming" / "data.hpi", version_two);
     write_text(player / "Kingdoms.incoming" / "other.hpi", "from another place");
 
     Reports reports;
@@ -834,12 +956,18 @@ void setup_copy(const fs::path& root) {
         OA_CHECK(check.bundles[2].files_differ == 0 && check.bundles[3].files_differ == 0);
     }
     // Settings checks the folder later, with no list of what was copied: the
-    // two archives of each, and nothing of the player's own.
+    // two archives of each, those the folder lacks, and nothing of the player's own.
     const auto folder = oa::app::game_files::check_kingdoms_folder(game);
     OA_CHECK(folder.bundles.size() == 2 && folder.files_hashed == 4);
     if (folder.bundles.size() == 2) {
-        OA_CHECK(folder.bundles[0].id == "kingdoms" && folder.bundles[0].files_differ == 2);
-        OA_CHECK(folder.bundles[1].id == "iron-plague" && folder.bundles[1].files_differ == 2);
+        OA_CHECK(folder.bundles[0].id == "kingdoms" && folder.bundles[1].id == "iron-plague");
+        for (const auto& bundle : folder.bundles)
+            OA_CHECK(
+                bundle.files_differ == bundle.file_count &&
+                bundle.file_count == 2 + archives_missing(bundle.id, game)
+            );
+        OA_CHECK(names(folder.bundles[0], "maps.hpi") && names(folder.bundles[0], "terrain.hpi"));
+        OA_CHECK(!names(folder.bundles[0], "Music/track1.wav"));
     }
     OA_CHECK(oa::app::game_files::check_kingdoms_folder(player / "none").bundles.empty());
     // A copy whose bytes changed on the disk differs from its source.
@@ -976,6 +1104,8 @@ void reference_setup_copy(const fs::path& install, const fs::path& player) {
     OA_CHECK(later.bundles.size() == 2);
     for (const auto& bundle : later.bundles)
         OA_CHECK(bundle.file_count > 0 && bundle.files_differ == 0);
+    const auto start = check_kingdoms_at_start(game, nullptr);
+    OA_CHECK(start.files_hashed == 0 && !oa::app::content_notice_due(start));
     const auto online = [&] {
         return check_kingdoms_folder(game, nullptr, nullptr, nullptr, true);
     };
@@ -1037,6 +1167,9 @@ int main(int argc, char** argv) {
     candidate_cap(scratch / "cap");
     search_here(scratch / "here");
     setup_copy(scratch / "setup");
+    changed_place(scratch / "changed");
+    unfinished_copy(scratch / "unfinished");
+    checked_at_start(scratch / "start");
     entry_files(scratch / "entry");
     setup_copy_needs_room(scratch / "room");
     if (data) {

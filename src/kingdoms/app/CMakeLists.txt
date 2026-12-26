@@ -1214,6 +1214,13 @@ if(BUILD_TESTING)
     if(TEST native-kingdoms-display)
       set_tests_properties(native-kingdoms-display PROPERTIES TIMEOUT 300 PROCESSORS 3)
     endif()
+    # The setup's copy from a changed place, cancelled and killed, and a start
+    # on a damaged copy, at two window sizes.
+    oa_add_kingdoms_native_check(native-kingdoms-changed-files ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_changed_files.py" $<TARGET_FILE:oa-game>)
+    if(TEST native-kingdoms-changed-files)
+      set_tests_properties(native-kingdoms-changed-files PROPERTIES TIMEOUT 300 PROCESSORS 4)
+    endif()
     # A switch for each installed graphics pack, worked in Settings over a
     # battle in each renderer: no heading without a pack for Kingdoms, 0
     # stored for a pack turned off, kept by the next start. The battle has a

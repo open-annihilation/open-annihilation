@@ -23,8 +23,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <functional>
 #include <iostream>
 #include <iterator>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <string_view>
@@ -661,6 +663,12 @@ bool refresh_game_content_rows(settings::Dialog& dialog, std::optional<ContentCh
         if (cancelled_bytes) {
             if (!view.verdict.empty())
                 std::ignore = settings::set_folder_notice(dialog, view.verdict);
+            else if (watch.content.game == GameId::kingdoms && !view.changed.empty())
+                std::ignore = settings::set_folder_notice(
+                    dialog,
+                    std::string(oa::data::languages::interface_text(view.changed_title)) + ". " +
+                        std::string(oa::data::languages::interface_text(view.changed_advice))
+                );
             dialog.game_content = watch.before;
         } else {
             paint_game_content_copy(dialog, view, watch.before);
@@ -822,6 +830,52 @@ void finish_game_content() {
     if (watch.awake)
         SDL_EnableScreenSaver();
     watch = {};
+}
+
+void show_content_notice_over(
+    oa::ui::oa_layer::OaLayer& layer,
+    oa::ui::oa_layer::GameScreen main_menu,
+    const ContentCheck& check,
+    std::function<void()> ok,
+    std::function<bool()> left
+) {
+    using oa::ui::oa_layer::NoticeScreen;
+    using oa::ui::oa_layer::QuestionScreen;
+    const ContentNoticeCopy copy = content_difference_notice(check);
+    oa::ui::kit::Notice told;
+    told.title = copy.title;
+    told.paragraphs.reserve(copy.lines.size());
+    for (const std::string& line : copy.lines)
+        told.paragraphs.push_back({line, false});
+    told.open_caption = copy.details;
+    told.ok_caption = copy.ok;
+    told.word = std::string(content_notice_word);
+    NoticeScreen::Host host;
+    host.ok = std::move(ok);
+    host.tick = std::move(left);
+    // DETAILS lists the files. Settings' Game Content page replaces this
+    // list; the notice stays open underneath it.
+    host.open = [&layer, main_menu, check] {
+        const ContentNoticeCopy files = content_file_notice(check);
+        oa::ui::kit::Question asked;
+        asked.title = files.title;
+        asked.paragraphs.reserve(files.lines.size());
+        for (const std::string& line : files.lines)
+            asked.paragraphs.push_back({line, false});
+        asked.buttons.push_back({files.ok, true, "ok"});
+        asked.cancel_button = 0;
+        asked.primary_button = 0;
+        asked.word = "content-files";
+        QuestionScreen::Host answers;
+        answers.answer = [](int32_t) { return true; };
+        layer.push(
+            std::make_unique<QuestionScreen>(layer, main_menu, std::move(asked), std::move(answers))
+        );
+        return std::string();
+    };
+    layer.show_when_free(
+        std::make_unique<NoticeScreen>(layer, main_menu, std::move(told), std::move(host))
+    );
 }
 
 } // namespace oa::app

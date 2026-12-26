@@ -135,6 +135,12 @@ Game Content offers **Remove…** beside it, which asks once and moves the
 file to the system's trash (on a phone or a tablet, which has no trash, it
 is deleted), then checks the copy again.
 
+Kingdoms' copy is checked in the same way, on a thread of its own while its
+main menu is up, and the same content notice tells of files that differ. It
+also names an archive of the game that is gone, and any other file the copy
+was given that is gone. What was read is kept in `Kingdoms/.oa-content`, so a
+later start reads again only a file whose size or time has changed.
+
 A mod, a map pack, a mutator and the Boneyards keep their own ways of
 adding files. A mod folder layered over the game mounts every archive it
 holds, as before, and may replace the base game's archives on purpose.

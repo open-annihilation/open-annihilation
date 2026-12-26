@@ -45,8 +45,8 @@ if(BUILD_TESTING)
 
   add_executable(oa-app-game-files-kingdoms-test tests/game_files_kingdoms_test.cpp)
   target_link_libraries(oa-app-game-files-kingdoms-test PRIVATE oa-app-game-files oa-formats-hpi
-    oa-base-sha256 oa-platform-game-installs oa-kingdoms-ui-frontend-players oa-test-support
-    oa-test-game-data oa-options)
+    oa-app-package-install oa-base-sha256 oa-platform-game-installs oa-kingdoms-ui-frontend-players
+    oa-test-support oa-test-game-data oa-options)
   add_test(NAME kingdoms-game-files-import COMMAND oa-app-game-files-kingdoms-test)
   oa_add_kingdoms_game_data_test(kingdoms-game-files-import-data oa-app-game-files-kingdoms-test
     --data)

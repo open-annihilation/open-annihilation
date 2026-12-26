@@ -284,8 +284,8 @@ struct CopyBundle {
 };
 
 /// An archive of the base game or of an expansion that the place copied
-/// from holds at another size than Total Annihilation 3.1c's, as a mod or
-/// another program leaves it. Such an archive stops the copy before
+/// from holds at another size than the game's own, as a mod or another
+/// program leaves it. Such an archive stops the copy before
 /// anything is copied.
 struct ChangedFile {
     std::string name{}; ///< the archive's name, as the game stores it
@@ -329,6 +329,17 @@ struct CopyView {
     /// are any, the step asks over itself (changed_question) whether to
     /// choose another place to copy from or to leave.
     std::vector<ChangedFile> changed{};
+    /// The title, the reason and the advice of that question, catalogue texts that name the
+    /// game copied.
+    std::string changed_title{"Your Total Annihilation has been changed"};
+    std::string changed_reason{
+        "Some of its files are not the size they are in Total Annihilation 3.1c and its "
+        "expansions. A mod or another program may have changed them."
+    };
+    std::string changed_advice{
+        "Open Annihilation needs a fresh Total Annihilation install, without mods, to set up "
+        "its copy. Nothing has been copied. Choose another place to copy from."
+    };
 };
 
 /// What the steps show. The host keeps it current.

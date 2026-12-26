@@ -725,8 +725,11 @@ namespace {
     return true;
 }
 
-[[nodiscard]] bool
-file_matches_record(const fs::path& dest, const ContentRecordFile& recorded, uint64_t expected) {
+} // namespace
+
+bool file_matches_record(
+    const fs::path& dest, const ContentRecordFile& recorded, uint64_t expected
+) {
     std::error_code failure;
     if (!fs::is_regular_file(dest, failure))
         return false;
@@ -738,6 +741,17 @@ file_matches_record(const fs::path& dest, const ContentRecordFile& recorded, uin
         return false;
     return oa::platform::file_seconds_since_1970(stamp) == recorded.modified;
 }
+
+const ContentRecordFile*
+find_recorded(const ContentRecord& record, std::string_view copy_name) noexcept {
+    for (const ContentRecordFile& item : record.files) {
+        if (item.copy_name == copy_name)
+            return &item;
+    }
+    return nullptr;
+}
+
+namespace {
 
 [[nodiscard]] uint64_t regular_size(const fs::path& path) {
     std::error_code failure;
@@ -811,15 +825,6 @@ void note_chunk(void* context, uint64_t bytes_written) {
         report.known = false;
     }
     return report;
-}
-
-[[nodiscard]] const ContentRecordFile*
-find_recorded(const ContentRecord& record, std::string_view copy_name) noexcept {
-    for (const ContentRecordFile& item : record.files) {
-        if (item.copy_name == copy_name)
-            return &item;
-    }
-    return nullptr;
 }
 
 struct PlannedFile {
@@ -1566,6 +1571,59 @@ bool managed_base_present(const fs::path& user_folder, std::span<const bundles::
     return false;
 }
 
+bool stop_for_changed_archives(
+    const SourceDescription& described,
+    const CopyRequest& request,
+    std::string_view game,
+    CopyResult& result
+) {
+    // An archive of a base game or of an expansion at another size: the
+    // place was changed, by a mod or another program. Nothing is copied
+    // or recorded, so no half-done copy is taken as made. Such a file is
+    // one of its bundle's files held under its name, so the bundle is
+    // there; a bundle the place holds none of has nothing to stop on.
+    for (const MissingContentFile& missing : described.missing) {
+        if (!missing.different_size || !archive_copy_name(missing.copy_name))
+            continue;
+        for (const bundles::Bundle& bundle : request.bundles) {
+            if (bundle.id != missing.bundle_id)
+                continue;
+            for (const bundles::ContentFile& file : bundle.files) {
+                if (file.copy_name != missing.copy_name)
+                    continue;
+                ChangedContentFile changed;
+                changed.bundle_id = missing.bundle_id;
+                changed.copy_name = missing.copy_name;
+                changed.source_size = missing.source_size;
+                changed.size = file.size;
+                result.changed.push_back(std::move(changed));
+                const std::string line = missing.copy_name + " of " +
+                                         std::string(bundle.english_name) +
+                                         " is not copied: the source holds it at " +
+                                         std::to_string(missing.source_size) + " bytes, not " +
+                                         std::to_string(file.size);
+                say_line(request.news, line.c_str());
+            }
+        }
+    }
+    if (result.changed.empty())
+        return false;
+    std::string sizes;
+    for (const ChangedContentFile& changed : result.changed) {
+        sizes += sizes.empty() ? "" : "; ";
+        sizes += changed.copy_name + " is " + std::to_string(changed.source_size) + " bytes, not " +
+                 std::to_string(changed.size);
+    }
+    const std::string name(game);
+    result.status = CopyStatus::changed;
+    result.error = "This " + name + " has been changed, as a mod or another program changes it (" +
+                   sizes + "). Open Annihilation needs a fresh " + name +
+                   " install, without mods, to set up its copy. Nothing was copied.";
+    const std::string line = "Nothing was copied: this " + name + " has been changed.";
+    say_line(request.news, line.c_str());
+    return true;
+}
+
 CopyResult copy_content(ContentSource& source, const CopyRequest& request) {
     CopyResult together;
     if (source.copy_together(request, together))
@@ -1579,51 +1637,8 @@ CopyResult copy_content(ContentSource& source, const CopyRequest& request) {
             result.error = player_error(problem.empty() ? "the folder could not be read" : problem);
             return result;
         }
-        // An archive of a base game or of an expansion at another size: the
-        // place was changed, by a mod or another program. Nothing is copied
-        // or recorded, so no half-done copy is taken as made. Such a file is
-        // one of its bundle's files held under its name, so the bundle is
-        // there; a bundle the place holds none of has nothing to stop on.
-        for (const MissingContentFile& missing : described.missing) {
-            if (!missing.different_size || !archive_copy_name(missing.copy_name))
-                continue;
-            for (const bundles::Bundle& bundle : request.bundles) {
-                if (bundle.id != missing.bundle_id)
-                    continue;
-                for (const bundles::ContentFile& file : bundle.files) {
-                    if (file.copy_name != missing.copy_name)
-                        continue;
-                    ChangedContentFile changed;
-                    changed.bundle_id = missing.bundle_id;
-                    changed.copy_name = missing.copy_name;
-                    changed.source_size = missing.source_size;
-                    changed.size = file.size;
-                    result.changed.push_back(std::move(changed));
-                    const std::string line = missing.copy_name + " of " +
-                                             std::string(bundle.english_name) +
-                                             " is not copied: the source holds it at " +
-                                             std::to_string(missing.source_size) + " bytes, not " +
-                                             std::to_string(file.size);
-                    say_line(request.news, line.c_str());
-                }
-            }
-        }
-        if (!result.changed.empty()) {
-            std::string sizes;
-            for (const ChangedContentFile& changed : result.changed) {
-                sizes += sizes.empty() ? "" : "; ";
-                sizes += changed.copy_name + " is " + std::to_string(changed.source_size) +
-                         " bytes, not " + std::to_string(changed.size);
-            }
-            result.status = CopyStatus::changed;
-            result.error = "This Total Annihilation has been changed, as a mod or another program "
-                           "changes it (" +
-                           sizes +
-                           "). Open Annihilation needs a fresh Total Annihilation install, "
-                           "without mods, to set up its copy. Nothing was copied.";
-            say_line(request.news, "Nothing was copied: this Total Annihilation has been changed.");
+        if (stop_for_changed_archives(described, request, "Total Annihilation", result))
             return result;
-        }
         if (described.matched.empty())
             return result;
         const fs::path origin = path_from_utf8(source.origin());

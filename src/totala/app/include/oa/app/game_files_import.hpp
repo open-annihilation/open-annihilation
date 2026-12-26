@@ -1059,23 +1059,37 @@ struct KingdomsCopiedFile {
 /// Copies every part of a place into the player's Kingdoms folder.
 ///
 /// The files are gathered in `Kingdoms.incoming` beside it and moved into place once they are
-/// all there and the game accepts them. A copy that stopped leaves them, and the next one goes
-/// on from the bytes already written that match its source. Anything else the Kingdoms folder
-/// holds, such as saved games, stays. A folder that already holds a playable Kingdoms is left
-/// as it is and the copy fails. The source is only read.
+/// all there and the game accepts them. A copy that is stopped removes them. One that failed,
+/// or whose program ended, leaves them, and the next one goes on from the bytes already written
+/// that match its source. Anything else the Kingdoms folder holds, such as saved games, stays.
+/// A folder that already holds a playable Kingdoms is left as it is and the copy fails. The
+/// source is only read.
 ///
 /// @param source the open place
-/// @param request the player's folder, the progress and the stop flag; its table is not used
+/// @param request the player's folder, the progress and the stop flag; a place that holds an
+///     archive of its table at another size copies nothing, and the copy ends `changed`
 /// @param[out] copied the files written, part by part
 /// @return how the copy ended
 [[nodiscard]] CopyResult copy_kingdoms_to_player(
     ContentSource& source, const CopyRequest& request, std::vector<KingdomsCopiedFile>& copied
 );
 
+/// Returns the content table's bundles of Kingdoms and what extends it, without its demo.
+///
+/// @return the bundles, in the table's order
+[[nodiscard]] std::span<const oa::data::content_bundles::Bundle> kingdoms_bundles();
+
+/// Removes the files of a copy that never finished, once no setup will go on with them.
+/// Those another copy of the game is gathering stay.
+///
+/// @param user_folder the player's folder; empty does nothing
+void drop_unfinished_kingdoms_copy(const fs::path& user_folder);
+
 /// Reads a finished copy back and compares it with its source.
 ///
 /// A file differs when its bytes are not those the source gave, or when Kingdoms has a file of
-/// that name and these are not its bytes.
+/// that name and these are not its bytes. What was read is recorded beside the game for
+/// check_kingdoms_at_start.
 ///
 /// @param folder the player's Kingdoms folder
 /// @param copied the files the copy wrote
@@ -1095,8 +1109,10 @@ struct KingdomsCopiedFile {
 /// and the Iron Plague are known by.
 ///
 /// Extra archives at the top of the folder count as strays. Other files
-/// the table does not name, such as saved games, are passed over, and so
-/// are known files the folder lacks, except for online play. Online play
+/// the table does not name, such as saved games, are passed over. A file the
+/// folder lacks differs when it is one of the game's archives, or when the
+/// copy was given it. A bundle the folder holds nothing of is left out.
+/// Online play
 /// requires all base archives and, if any are present, every archive of
 /// the Iron Plague. Music is skipped online. The first failed check ends
 /// the entry. An online check reads a file again only when its size or time
@@ -1115,6 +1131,17 @@ struct KingdomsCopiedFile {
     const std::atomic<bool>* stop = nullptr,
     bool online = false
 );
+
+/// Checks the player's copy as the game starts, as check_kingdoms_folder does.
+///
+/// A file whose size and time are those of the last check is not read again, so a start reads
+/// the whole copy only once.
+///
+/// @param folder the player's Kingdoms folder, where what was read is recorded
+/// @param stop ends the check early; may be null
+/// @return one row per bundle checked
+[[nodiscard]] ContentCheck
+check_kingdoms_at_start(const fs::path& folder, const std::atomic<bool>* stop);
 
 /// Checks the folder for online play using the hashes already taken this run.
 ///

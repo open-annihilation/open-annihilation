@@ -9,6 +9,7 @@
 #include "oa/app/content/service.hpp"
 #include "oa/app/setup_before_game.hpp"
 
+#include "oa/data/content_bundles.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/test/scratch_directory.hpp"
@@ -141,6 +142,21 @@ oa::ui::first_run::CopyView finished_copy() {
     return view;
 }
 
+/// Makes a file as long as Kingdoms' own of that name, its new bytes all zero.
+///
+/// @param file an archive the content table names
+/// @return the size
+uint64_t lengthen(const fs::path& file) {
+    for (const char* bundle : {"kingdoms", "iron-plague"})
+        for (const auto& known : oa::data::content_bundles::find_bundle(bundle)->files)
+            if (known.copy_name == file.filename().string()) {
+                fs::resize_file(file, known.size);
+                return known.size;
+            }
+    OA_CHECK(false);
+    return 0;
+}
+
 /// Kingdoms' places are rows of the game step and its copy fills the copying
 /// step, as Total Annihilation's do.
 void kingdoms_is_copied_on_the_setup_steps() {
@@ -152,6 +168,8 @@ void kingdoms_is_copied_on_the_setup_steps() {
     for (const char* name : {"data.hpi", "maps.hpi", "IPData.hpi", "IPMissions.hpi"})
         write_file(game / name, archive);
     write_file(game / "Movies" / "own.bik", "a film");
+    const uint64_t base_bytes = lengthen(game / "data.hpi") + lengthen(game / "maps.hpi");
+    const uint64_t plague_bytes = lengthen(game / "IPData.hpi") + lengthen(game / "IPMissions.hpi");
 
     const GameRow& row = game_row(GameId::kingdoms);
     first_run::GameOffer offer;
@@ -167,7 +185,9 @@ void kingdoms_is_copied_on_the_setup_steps() {
         return;
     const first_run::GameSource& place = offer.sources.front();
     OA_CHECK(place.title == "Total Annihilation Kingdoms");
-    OA_CHECK(place.mark == first_run::SourceMark::folder && place.bytes == 38);
+    OA_CHECK(
+        place.mark == first_run::SourceMark::folder && place.bytes == base_bytes + plague_bytes + 6
+    );
     std::vector<std::string> parts;
     std::vector<uint64_t> sizes;
     for (const first_run::SourceChip& chip : place.chips) {
@@ -175,7 +195,7 @@ void kingdoms_is_copied_on_the_setup_steps() {
         sizes.push_back(chip.bytes);
     }
     // Two archives, two more, and the film.
-    OA_CHECK(sizes == std::vector<uint64_t>({16, 16, 6}));
+    OA_CHECK(sizes == std::vector<uint64_t>({base_bytes, plague_bytes, 6}));
     OA_CHECK(
         parts == std::vector<std::string>({"Total Annihilation: Kingdoms", "Iron Plague", "Movies"})
     );
@@ -202,7 +222,10 @@ void kingdoms_is_copied_on_the_setup_steps() {
     OA_CHECK(first_run::lay_out(session, compact, nullptr).title_text == "Copying TA: Kingdoms");
     OA_CHECK(first_run::lay_out(session, wide, nullptr).title_text == view.title);
     // The bytes are all there; what the check found is the rows' to say.
-    OA_CHECK(view.from == "Total Annihilation Kingdoms" && view.overall == "38 bytes copied");
+    const std::string copied_words = first_run::size_words(base_bytes + plague_bytes + 6);
+    OA_CHECK(
+        view.from == "Total Annihilation Kingdoms" && view.overall == copied_words + " copied"
+    );
     OA_CHECK(view.done == view.whole && view.whole == 1000);
     OA_CHECK(view.bundles.size() == 3);
     if (view.bundles.size() == 3) {
@@ -210,7 +233,7 @@ void kingdoms_is_copied_on_the_setup_steps() {
         // These archives are not Kingdoms' own, and the film has none to compare with.
         OA_CHECK(view.bundles[0].phase == first_run::CopyPhase::differ);
         OA_CHECK(view.bundles[2].name == "Movies" && view.bundles[2].done == 1000);
-        OA_CHECK(view.bundles[0].bytes_done == 16 && view.bundles[2].bytes_done == 6);
+        OA_CHECK(view.bundles[0].bytes_done == base_bytes && view.bundles[2].bytes_done == 6);
         OA_CHECK(view.bundles[2].phase == first_run::CopyPhase::done);
     }
     const fs::path copied = player / "Kingdoms";
@@ -224,6 +247,18 @@ void kingdoms_is_copied_on_the_setup_steps() {
     OA_CHECK(view.checked && !first_run::copy_failed(view) && view.bundles.size() == 3);
     if (view.bundles.size() == 3)
         OA_CHECK(view.bundles[2].phase == first_run::CopyPhase::differ);
+
+    // An archive at another size copies nothing, and the step asks in Kingdoms' words.
+    write_file(root / "changed" / "data.hpi", archive);
+    first_run::GameOffer changed;
+    offer_game(GameId::kingdoms, changed);
+    first_run::choose_how(changed, first_run::How::copy);
+    row.gather({.player = root / "third", .chosen = {root / "changed"}}, changed, gathered);
+    OA_CHECK(row.copy({.player = root / "third", .offer = &changed}));
+    view = finished_copy();
+    OA_CHECK(!view.checked && !first_run::copy_failed(view) && !fs::exists(root / "third"));
+    OA_CHECK(view.changed.size() == 1 && view.changed.front().name == "data.hpi");
+    OA_CHECK(view.changed_title == "Your Kingdoms has been changed");
 
     // The player's own copy is no place to copy from.
     first_run::GameOffer own;

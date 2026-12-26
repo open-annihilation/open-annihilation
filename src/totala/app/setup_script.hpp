@@ -14,9 +14,10 @@ namespace oa::app {
 
 /// What a script does in the setup's window.
 struct SetupScript {
-    std::vector<automation::InputEvent> events{}; ///< the presses, in order
-    std::vector<std::filesystem::path> locate{};  ///< what each Locate is answered with, in order
-    std::filesystem::path snapshot{};             ///< takes the last step's picture; empty for none
+    std::vector<automation::InputEvent> events{};  ///< the presses, in order
+    std::vector<automation::InputEvent> copying{}; ///< the presses while a copy is under way
+    std::vector<std::filesystem::path> locate{};   ///< what each Locate is answered with, in order
+    std::filesystem::path snapshot{}; ///< takes the last step's picture; empty for none
 };
 
 } // namespace oa::app

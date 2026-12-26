@@ -13,6 +13,7 @@
 #include "oa/app/game_files_import.hpp"
 
 #include "oa/app/mod_profile_loader.hpp"
+#include "oa/app/package_install.hpp"
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/data/content_bundles.hpp"
 #include "oa/formats/hpi.hpp"
@@ -28,6 +29,7 @@
 #include <optional>
 #include <span>
 #include <system_error>
+#include <tuple>
 #include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
@@ -1486,10 +1488,54 @@ constexpr std::array<KingdomsPartWords, kingdoms_part_count> kingdoms_part_words
 
 /// Where a copy gathers its files, beside the folder they end in.
 constexpr std::string_view kingdoms_incoming_name = "Kingdoms.incoming";
+/// Held while a copy gathers its files, beside that folder.
+constexpr std::string_view kingdoms_incoming_lock = "Kingdoms.incoming.lock";
 /// What a copy that found the disk full tells the player.
 constexpr std::string_view kingdoms_no_space =
     "There is not enough free space to copy the game into Open Annihilation. Free some space and "
     "start the game again.";
+
+/// Marks the gathered files as in use, so that another copy of the game does not take them
+/// for what an earlier run left.
+class IncomingHold {
+  public:
+
+    /// Takes the hold.
+    ///
+    /// @param user_folder the player's folder
+    explicit IncomingHold(const fs::path& user_folder)
+        : file_(user_folder / std::string(kingdoms_incoming_lock)),
+          lock_(package_install::FileLock::take(file_)) {}
+
+    IncomingHold(const IncomingHold&) = delete;
+    IncomingHold& operator=(const IncomingHold&) = delete;
+
+    ~IncomingHold() {
+        if (!lock_)
+            return;
+        lock_.reset(); // Windows removes no file that is open.
+        std::error_code failure;
+        fs::remove(file_, failure);
+    }
+
+    /// Tells whether the hold was free.
+    [[nodiscard]] bool taken() const noexcept { return lock_ != nullptr; }
+
+  private:
+
+    fs::path file_{};
+    std::unique_ptr<package_install::FileLock> lock_{};
+};
+
+/// Removes the files a copy gathered. A link the player put in their place stays.
+///
+/// @param user_folder the player's folder
+void remove_incoming(const fs::path& user_folder) {
+    const fs::path staging = user_folder / std::string(kingdoms_incoming_name);
+    std::error_code failure;
+    if (!passes_through_link(user_folder, staging))
+        fs::remove_all(staging, failure);
+}
 
 /// The free bytes of a folder's volume, as the request reads them.
 ///
@@ -1578,21 +1624,52 @@ drop_other_files(const fs::path& staging, std::span<const KingdomsCopiedFile> co
     return true;
 }
 
+/// Finds what the content table says of a file of Kingdoms or The Iron Plague.
+///
+/// @param path the file's path below the game folder
+/// @return the table's file; null for a file it does not name
+[[nodiscard]] const oa::data::content_bundles::ContentFile*
+kingdoms_table_file(std::string_view path) {
+    for (const auto& bundle : kingdoms_bundles()) {
+        for (const auto& known : bundle.files) {
+            if (same_folded(known.copy_name, path))
+                return &known;
+        }
+    }
+    return nullptr;
+}
+
 /// Tells whether a copied file has the bytes Kingdoms has under its name.
 ///
 /// @param file the file
 /// @return false when the content table names it with other bytes; true when it does not name it
 [[nodiscard]] bool kingdoms_bytes_known(const KingdomsCopiedFile& file) {
-    for (const auto& bundle : oa::data::content_bundles::bundles()) {
-        if (!oa::data::content_bundles::bundle_of_game(bundle, oa::platform::kingdoms().id, false))
-            continue;
-        for (const auto& known : bundle.files) {
-            if (same_folded(known.copy_name, file.path))
-                return known.size == file.size &&
-                       oa::data::content_bundles::known_hash(known, file.digest);
-        }
-    }
-    return true;
+    const auto* known = kingdoms_table_file(file.path);
+    return known == nullptr ||
+           (known->size == file.size && oa::data::content_bundles::known_hash(*known, file.digest));
+}
+
+/// Records a file as it was read, in place of what the record held of it.
+///
+/// @param[in,out] record the record
+/// @param read the file
+void record_file(ContentRecord& record, ContentRecordFile read) {
+    const auto held =
+        std::ranges::find(record.files, read.copy_name, &ContentRecordFile::copy_name);
+    if (held == record.files.end())
+        record.files.push_back(std::move(read));
+    else
+        *held = std::move(read);
+}
+
+/// Writes the record of the player's copy. One that cannot be written costs the next start
+/// another read.
+///
+/// @param folder the player's Kingdoms folder
+/// @param[in,out] record the files as they were read
+void write_kingdoms_record(const fs::path& folder, ContentRecord& record) {
+    record.bundle_id = oa::platform::kingdoms().id;
+    std::ignore = write_content_record(folder / std::string(content_record_name), record, nullptr);
 }
 
 /// What a chunk's report needs of the file being copied.
@@ -1682,6 +1759,29 @@ std::string_view kingdoms_part_name(std::string_view id) noexcept {
     return {};
 }
 
+std::span<const oa::data::content_bundles::Bundle> kingdoms_bundles() {
+    namespace bundles = oa::data::content_bundles;
+    static const auto table = [] {
+        std::vector<bundles::Bundle> own;
+        for (const auto& bundle : bundles::bundles())
+            if (bundles::bundle_of_game(bundle, oa::platform::kingdoms().id, false))
+                own.push_back(bundle);
+        return own;
+    }();
+    return table;
+}
+
+void drop_unfinished_kingdoms_copy(const fs::path& user_folder) {
+    std::error_code failure;
+    if (user_folder.empty() ||
+        (!fs::exists(user_folder / std::string(kingdoms_incoming_name), failure) &&
+         !fs::exists(user_folder / std::string(kingdoms_incoming_lock), failure)))
+        return;
+    const IncomingHold hold(user_folder);
+    if (hold.taken())
+        remove_incoming(user_folder);
+}
+
 CopyResult copy_kingdoms_to_player(
     ContentSource& source, const CopyRequest& request, std::vector<KingdomsCopiedFile>& copied
 ) {
@@ -1701,6 +1801,13 @@ CopyResult copy_kingdoms_to_player(
     std::vector<ContentSourceFile> files;
     if (!source.list(files, &error))
         return fail(std::move(error));
+    SourceDescription described;
+    if (!request.bundles.empty()) {
+        if (!describe_source(source, request.bundles, described, &error))
+            return fail(std::move(error));
+        if (stop_for_changed_archives(described, request, "Kingdoms", result))
+            return result;
+    }
     CopyProgress progress;
     // Part by part, so each row of the setup fills once, from the top.
     std::vector<KingdomsCopiedFile> planned;
@@ -1723,6 +1830,7 @@ CopyResult copy_kingdoms_to_player(
         return fail(failure.message());
     if (passes_through_link(request.user_folder, staging))
         return fail("The incoming game folder is a link.");
+    const IncomingHold hold(request.user_folder);
     const uint64_t staged = staged_bytes(staging);
     const uint64_t left = progress.bytes_total - std::min(progress.bytes_total, staged);
     const FreeSpace free = kingdoms_free_space(request, request.user_folder);
@@ -1762,6 +1870,8 @@ CopyResult copy_kingdoms_to_player(
             return result;
         }
         if (streamed.stopped || (request.stop != nullptr && request.stop->load())) {
+            // The player may never copy it again, and it is most of a gigabyte.
+            remove_incoming(request.user_folder);
             result.status = CopyStatus::stopped;
             return result;
         }
@@ -1793,6 +1903,7 @@ ContentCheck check_kingdoms_copy(
     const std::atomic<bool>* stop
 ) {
     ContentCheck check;
+    ContentRecord record;
     const auto total = static_cast<uint32_t>(copied.size());
     const auto told = [&] {
         return on_progress == nullptr || on_progress(check.files_hashed, total, context);
@@ -1820,6 +1931,14 @@ ContentCheck check_kingdoms_copy(
                 ++row.files_differ;
                 row.differing.push_back({file.path});
             }
+            if (const auto* known = kingdoms_table_file(file.path); read && known != nullptr)
+                record_file(
+                    record,
+                    {.copy_name = std::string(known->copy_name),
+                     .size = size,
+                     .modified = modified,
+                     .digest = digest}
+                );
             ++check.files_hashed;
             if (!told())
                 return check;
@@ -1827,12 +1946,13 @@ ContentCheck check_kingdoms_copy(
         if (row.file_count > 0)
             check.bundles.push_back(std::move(row));
     }
+    write_kingdoms_record(folder, record);
     return check;
 }
 
 namespace {
 
-enum class FolderCheck { local, online, cached };
+enum class FolderCheck { local, starting, online, cached };
 
 /// Compares the installed files, deferring the whole answer on a cache miss.
 std::optional<ContentCheck> inspect_folder(
@@ -1842,7 +1962,7 @@ std::optional<ContentCheck> inspect_folder(
     const std::atomic<bool>* stop,
     FolderCheck mode
 ) {
-    const bool online = mode != FolderCheck::local;
+    const bool online = mode == FolderCheck::online || mode == FolderCheck::cached;
     namespace bundles = oa::data::content_bundles;
 
     /// A file of the folder, and what the table knows of its name.
@@ -1853,10 +1973,7 @@ std::optional<ContentCheck> inspect_folder(
     };
 
     ContentCheck check;
-    std::vector<bundles::Bundle> table;
-    for (const auto& bundle : bundles::bundles())
-        if (bundles::bundle_of_game(bundle, oa::platform::kingdoms().id, false))
-            table.push_back(bundle);
+    const auto table = kingdoms_bundles();
     std::vector<Held> held;
     std::error_code failure;
     const bool playable = oa::inspect_kingdoms_install(folder).present;
@@ -1877,6 +1994,16 @@ std::optional<ContentCheck> inspect_folder(
             }
         }
     }
+    // What the last check read, which also says what the copy was given.
+    ContentRecord record;
+    if (playable && !online)
+        record = read_content_record(folder / std::string(content_record_name), nullptr);
+    bool recorded = false;
+    // A check that is stopped keeps what it has read.
+    const auto keep = [&] {
+        if (recorded)
+            write_kingdoms_record(folder, record);
+    };
     const auto told = [&] {
         return on_progress == nullptr ||
                on_progress(check.files_hashed, static_cast<uint32_t>(held.size()), context);
@@ -1888,9 +2015,28 @@ std::optional<ContentCheck> inspect_folder(
         row.id = bundle.id;
         row.english_name = bundle.english_name;
         row.kind = bundle.kind;
+        const auto was_there = [&record](const bundles::ContentFile& file) {
+            return find_recorded(record, file.copy_name) != nullptr;
+        };
         if (std::ranges::find(held, &bundle, &Held::bundle) == held.end() &&
+            !std::ranges::any_of(bundle.files, was_there) &&
             !(online && bundle.kind == bundles::Kind::base_game))
             continue;
+        if (!online) {
+            // The game needs its archives. Anything else is missed only when
+            // the copy had it: not every place has the films or the music.
+            for (const auto& expected : bundle.files) {
+                if (std::ranges::find(held, &expected, &Held::known) != held.end())
+                    continue;
+                if (!was_there(expected) &&
+                    (!archive_file_name(expected.copy_name) ||
+                     expected.copy_name.find('/') != std::string_view::npos))
+                    continue;
+                ++row.file_count;
+                ++row.files_differ;
+                row.differing.push_back({std::string(expected.copy_name)});
+            }
+        }
         if (bundle.kind == bundles::Kind::base_game) {
             row.strays = stray_archives(folder, table);
             // This release installs a file that the archive scan cannot
@@ -1940,8 +2086,10 @@ std::optional<ContentCheck> inspect_folder(
         for (const auto& file : held) {
             if (file.bundle->id != row.id)
                 continue;
-            if (stop != nullptr && stop->load())
+            if (stop != nullptr && stop->load()) {
+                keep();
                 return check;
+            }
             ++row.file_count;
             oa::base::sha256::Digest digest{};
             bool read;
@@ -1953,13 +2101,34 @@ std::optional<ContentCheck> inspect_folder(
                     return std::nullopt;
                 read = source != DigestSource::failed;
                 hashed = source == DigestSource::read;
+            } else if (
+                const auto* last = mode == FolderCheck::starting
+                                       ? find_recorded(record, file.known->copy_name)
+                                       : nullptr;
+                last != nullptr && file_matches_record(file.path, *last, last->size)
+            ) {
+                digest = last->digest;
+                read = true;
+                hashed = false;
             } else {
                 uint64_t size = 0;
                 int64_t modified = 0;
                 read = hash_whole_file(file.path, digest, size, modified, stop);
+                if (read && mode == FolderCheck::starting) {
+                    record_file(
+                        record,
+                        {.copy_name = std::string(file.known->copy_name),
+                         .size = size,
+                         .modified = modified,
+                         .digest = digest}
+                    );
+                    recorded = true;
+                }
             }
-            if (!read && stop != nullptr && stop->load())
+            if (!read && stop != nullptr && stop->load()) {
+                keep();
                 return check;
+            }
             if (!read || !bundles::known_hash(*file.known, digest)) {
                 ++row.files_differ;
                 row.differing.push_back({std::string(file.known->copy_name)});
@@ -1970,6 +2139,7 @@ std::optional<ContentCheck> inspect_folder(
                 return check;
         }
     }
+    keep();
     return check;
 }
 
@@ -1984,6 +2154,10 @@ ContentCheck check_kingdoms_folder(
 ) {
     const auto mode = online ? FolderCheck::online : FolderCheck::local;
     return inspect_folder(folder, on_progress, context, stop, mode).value();
+}
+
+ContentCheck check_kingdoms_at_start(const fs::path& folder, const std::atomic<bool>* stop) {
+    return inspect_folder(folder, nullptr, nullptr, stop, FolderCheck::starting).value();
 }
 
 std::optional<ContentCheck> cached_kingdoms_check(const fs::path& folder) {

@@ -484,7 +484,7 @@ add_library(oa::app::game_files ALIAS oa-app-game-files)
 target_link_libraries(oa-app-game-files PUBLIC oa-app-headers oa-app-game-directory oa-app-mod-profile
   oa-base-threads oa-data-content-bundles PRIVATE oa-formats-zip oa-formats-inno-setup oa-formats-udif
   oa-formats-hfsplus oa-formats-xar oa-formats-cpio oa-formats-hpi oa-base-sha256 oa-platform-preferences
-  oa-platform-shims oa-platform-game-installs oa-app-shell-user-folder oa-options)
+  oa-platform-shims oa-platform-game-installs oa-app-shell-user-folder oa-app-package-install oa-options)
 # Deciding which folder to play, the screen it opens and its native check
 # use the same game files and model as the app, without a window.
 add_library(oa-app-kingdoms-files src/totala/app/kingdoms_start.cpp src/totala/app/kingdoms_screen.cpp
@@ -1784,7 +1784,7 @@ if(OA_BUILD_PLATFORM)
   target_link_libraries(oa-app-startup-windows
     PUBLIC oa-present-renderer oa-app-kingdoms-files oa-ui-first-run oa-ui-paint SDL3::SDL3
       oa-app-command-line oa-ui-frontend-state oa-sim-scenario oa-app-shell-window-surface
-      oa-app-game-switch oa-ui-library
+      oa-app-game-switch oa-ui-library oa-ui-oa-layer
     PRIVATE oa-app-content oa-app-language-packs oa-app-automation-device-events
       oa-app-shell-render-host oa-app-render-pattern oa-app-shell-window-icon oa-app-shell-input
       oa-ui-game-switch oa-present-output oa-platform-game-installs oa-platform-locale oa-data-languages

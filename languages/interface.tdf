@@ -10149,6 +10149,14 @@
 	it=Open Annihilation potrebbe non poter più leggere {location}. Scegli di nuovo la cartella per continuare. Ciò che è stato copiato viene tenuto.;
 	}
 
+[Open Annihilation needs a fresh Kingdoms install, without mods, to set up its copy. Nothing has been copied. Choose another place to copy from.]
+	{
+	de=Open Annihilation braucht eine frische Installation von Kingdoms ohne Mods, um seine Kopie anzulegen. Es wurde nichts kopiert. Wähle einen anderen Ort, von dem kopiert wird.;
+	fr=Open Annihilation a besoin d'une installation neuve de Kingdoms, sans mods, pour créer sa copie. Rien n'a été copié. Choisis un autre emplacement d'où copier.;
+	es=Open Annihilation necesita una instalación nueva de Kingdoms, sin mods, para crear su copia. No se ha copiado nada. Elige otro lugar desde el que copiar.;
+	it=Open Annihilation ha bisogno di un'installazione nuova di Kingdoms, senza mod, per creare la sua copia. Non è stato copiato nulla. Scegli un altro posto da cui copiare.;
+	}
+
 [Open Annihilation needs a fresh Total Annihilation install, without mods, to set up its copy. Nothing has been copied. Choose another place to copy from.]
 	{
 	de=Open Annihilation braucht eine frische Installation von Total Annihilation ohne Mods, um seine Kopie anzulegen. Es wurde nichts kopiert. Wähle einen anderen Ort, von dem kopiert wird.;
@@ -12275,6 +12283,14 @@
 	fr=Certains fichiers dans {location} ont changé depuis le début de la copie. Les fichiers qui correspondent sont gardés. Le reste est copié à nouveau.;
 	es=Algunos archivos en {location} cambiaron desde que empezó la copia. Los archivos que coinciden se conservan. El resto se copia de nuevo.;
 	it=Alcuni file in {location} sono cambiati dall'inizio della copia. I file che coincidono vengono tenuti. Il resto viene copiato di nuovo.;
+	}
+
+[Some of its files are not the size they are in Kingdoms 4.0 and The Iron Plague. A mod or another program may have changed them.]
+	{
+	de=Einige seiner Dateien haben nicht die Größe, die sie in Kingdoms 4.0 und The Iron Plague haben. Ein Mod oder ein anderes Programm hat sie vielleicht verändert.;
+	fr=Certains de ses fichiers n'ont pas la taille qu'ils ont dans Kingdoms 4.0 et The Iron Plague. Un mod ou un autre programme les a peut-être modifiés.;
+	es=Algunos de sus archivos no tienen el tamaño que tienen en Kingdoms 4.0 y The Iron Plague. Puede que un mod u otro programa los haya cambiado.;
+	it=Alcuni dei suoi file non hanno la dimensione che hanno in Kingdoms 4.0 e The Iron Plague. Forse un mod o un altro programma li ha modificati.;
 	}
 
 [Some of its files are not the size they are in Total Annihilation 3.1c and its expansions. A mod or another program may have changed them.]
@@ -16315,6 +16331,14 @@
 	fr=Ton dossier Mutators n'a aucun nom de dossier libre pour lui.;
 	es=Tu carpeta Mutators no tiene un nombre de carpeta libre para él.;
 	it=La tua cartella Mutators non ha un nome di cartella libero per esso.;
+	}
+
+[Your Kingdoms has been changed]
+	{
+	de=Dein Kingdoms wurde verändert;
+	fr=Ton Kingdoms a été modifié;
+	es=Tu Kingdoms ha sido modificado;
+	it=Il tuo Kingdoms è stato modificato;
 	}
 
 [Your Total Annihilation has been changed]

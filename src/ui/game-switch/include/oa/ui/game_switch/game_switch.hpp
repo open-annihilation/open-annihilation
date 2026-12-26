@@ -176,8 +176,11 @@ enum class EntryAction : uint8_t {
     cancel, ///< stop waiting or discard the download
 };
 
-/// Settings' Game Content, for a game that leaves its copied files to the
-/// shell. Every function takes `context` back first. They are set together.
+struct UpdateScene;
+
+/// The game's copied files, for a game that leaves them to the shell: Settings'
+/// Game Content, the main menu's notice about them and the check before online
+/// play. Every function takes `context` back first. They are set together.
 struct GameContentHooks {
     void* context{}; ///< passed back to every member
     /// Lists the game's bundles in a dialog about to open, and starts their check.
@@ -210,10 +213,16 @@ struct GameContentHooks {
     std::optional<GameFileProblem> (*follow_entry_files)(
         void* context, const std::filesystem::path& folder, EntryAction action
     ){};
+    /// Follows the check of the installation in play that a start makes, and
+    /// tells the player over the main menu when its files differ. The game
+    /// calls it once a frame.
+    void (*follow_start)(
+        void* context, const std::filesystem::path& folder, const UpdateScene& scene
+    ){};
 };
 
 /// Where a game stands this frame, for the shell's windows about a new
-/// release: they show on the game's own layer, over its main menu.
+/// release and the game's files: they show on the game's own layer, over its main menu.
 struct UpdateScene {
     oa_layer::OaLayer* layer{}; ///< the game's layer; null before it has one
     uint16_t main_menu{};       ///< the layer's id of the game's main menu

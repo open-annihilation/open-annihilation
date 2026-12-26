@@ -479,13 +479,14 @@ def check_content(game, keep):
         print(f"{page.name}: Kingdoms' files over the buttons at {buttons}")
     with tempfile.TemporaryDirectory() as folder:
         player = Player(game, folder, keep, "Game Content, copied", f'{SIZE_KEY} "800x600"')
-        # Two archives of the game where the setup copies it.
+        # The game's archives where the setup copies them.
         copied = player.home / "user" / "Kingdoms"
         copied.mkdir(parents=True)
-        for name in ("data.hpi", "english.hpi"):
-            (copied / name).symlink_to(Path(os.environ["OA_KINGDOMS_GAME_DIR"]) / name)
+        for archive in Path(os.environ["OA_KINGDOMS_GAME_DIR"]).iterdir():
+            if archive.suffix.lower() == ".hpi" and not archive.name.startswith("IP"):
+                (copied / archive.name).symlink_to(archive)
         user = ("--user-folder", str(player.home / "user"))
-        page = player.play("page", [GEAR, opened.press(CONTENT), *[None] * 240], *user)
+        page = player.play("page", [GEAR, opened.press(CONTENT), *[None] * 600], *user)
         last = last_dialog(page)
         if "All files match" not in last or last.count("Not added") != 1:
             page.fail("the game's copy is not listed as it is")
