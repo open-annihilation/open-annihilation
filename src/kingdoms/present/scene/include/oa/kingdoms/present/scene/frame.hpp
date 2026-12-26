@@ -68,6 +68,11 @@ struct KingdomsFrame : oa::present::scene::Frame {
     std::vector<uint32_t> shimmers{};
     /// The pictures of those, each at one address as the list grows.
     std::deque<oa::formats::gaf::RenderedFrame> pictures{};
+    /// The colours of the glow over units under construction, at the tick
+    /// they were made for, which a turned view lays over the units' own faces
+    /// (MeshDraw::glow). They outlast the frame.
+    oa::formats::gaf::RenderedFrame glow_pattern{};
+    std::optional<uint32_t> glow_tick{};
     /// The rows of ShadowPicture, a buffer for each shadow.
     std::deque<std::vector<uint8_t>> shadow_rows{};
     std::vector<oa::present::scene::FogTile> fog_tiles{}; ///< what `fog` shows
@@ -142,6 +147,8 @@ struct MeshRequest {
     oa::present::scene::MeshCondition condition{};  ///< as MeshDraw::condition
     bool shows_cached{true};                        ///< the device draws its cached pieces
     bool shows_moving{true};                        ///< and the others
+    /// A glow covers its cached pieces, drawn or not (record_shimmer).
+    bool glows{};
     /// As MeshDraw::pose_revision, for a model whose pose the match can tell
     /// from the one before. None numbers the pose anew each frame.
     std::optional<uint64_t> pose_revision{};
@@ -338,7 +345,8 @@ uint32_t record_mesh(
 );
 
 /// Records the glow over a unit under construction. The device draws the
-/// commit that follows it instead.
+/// commit that follows it instead. With `wearer` the glow is the model's too,
+/// in the colours of KingdomsFrame::glow_pattern, for a view from another side.
 ///
 /// @param[in,out] frame the frame
 /// @param picture the glow's own copy of the unit's picture
@@ -346,13 +354,16 @@ uint32_t record_mesh(
 /// @param unit where the unit is in the world
 /// @param opacity how strongly it covers the unit, 255 the most
 /// @param colour_set the set of the side's construction colours
+/// @param wearer the unit's place in Frame::meshes, recorded with
+///     MeshRequest::glows; none for a view from above
 void record_shimmer(
     KingdomsFrame& frame,
     const LayerPicture& picture,
     core::PicturePoint at,
     const KingdomsPoint& unit,
     uint8_t opacity,
-    uint8_t colour_set
+    uint8_t colour_set,
+    std::optional<uint32_t> wearer = {}
 );
 
 /// Records the light of a burst or of a lightning's end as a flash that mixes

@@ -47,6 +47,7 @@
 #include <numeric>
 #include <cmath>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -413,8 +414,11 @@ struct SpriteArt {
     int32_t origin_y{};
 };
 
-/// Returns a sprite's picture's size, or none for a sprite without one.
+/// Returns a sprite's picture's size, or none for a sprite without one and for
+/// one a model wears instead (SpriteDraw::worn).
 std::optional<SpriteArt> art_of(const SpriteDraw& sprite) noexcept {
+    if (sprite.worn)
+        return std::nullopt;
     if (sprite.frame != nullptr)
         return SpriteArt{
             sprite.frame->width,
@@ -1028,8 +1032,11 @@ void find_colours(const Inputs& in, Scene& scene) {
         named.push_back(both);
         take_colours(in, scene, use, set);
     };
-    for (const auto& mesh : in.frame->meshes)
+    for (const auto& mesh : in.frame->meshes) {
         name(present::PictureUse::unit, mesh.colour_set);
+        if (mesh.glow)
+            name(present::PictureUse::unit, mesh.glow->colour_set);
+    }
     for (const auto& shot : in.frame->projectiles)
         name(present::PictureUse::unit, shot.colour_set);
     for (const auto& sprite : in.frame->sprites)
@@ -6872,21 +6879,19 @@ Corner band_edge(const Corner& a, const Corner& b, float t) {
     return out;
 }
 
-/// Clips visible preview surfaces to one boundary of the ground-plane strip.
-std::vector<Vertex> preview_scan_edge(
-    std::span<const Vertex> source,
-    const model::BuildEffectScan& scan,
-    float x,
-    float z,
-    float edge,
-    bool keep_above
-) {
+/// Cuts a face along a line and keeps the part on one side of it.
+///
+/// @param source the face's corners, in their order round it
+/// @param edge the line's place
+/// @param keep_above keep what lies at the line or past it, not before it
+/// @param along gives a corner's place across the line
+/// @return the part's corners; none where nothing is left
+template <class Along>
+std::vector<Vertex>
+cut_face(std::span<const Vertex> source, float edge, bool keep_above, const Along& along) {
     std::vector<Vertex> clipped;
     if (source.empty())
         return clipped;
-    const auto along = [&](const Vertex& vertex) {
-        return scan.axis_x * (vertex.x - x) + scan.axis_z * (vertex.z - z);
-    };
     auto previous = source.back();
     float previous_at = along(previous);
     for (const auto& current : source) {
@@ -6903,6 +6908,20 @@ std::vector<Vertex> preview_scan_edge(
         previous_at = current_at;
     }
     return clipped;
+}
+
+/// Clips visible preview surfaces to one boundary of the ground-plane strip.
+std::vector<Vertex> preview_scan_edge(
+    std::span<const Vertex> source,
+    const model::BuildEffectScan& scan,
+    float x,
+    float z,
+    float edge,
+    bool keep_above
+) {
+    return cut_face(source, edge, keep_above, [&](const Vertex& vertex) {
+        return scan.axis_x * (vertex.x - x) + scan.axis_z * (vertex.z - z);
+    });
 }
 
 /// The materials a sweeping build preview draws with, by palette entry,
@@ -9726,6 +9745,200 @@ void marker_range(
     }
 }
 
+/// The glow one model wears (present::scene::MeshGlow), as the faces that show
+/// it. They are listed at once when the model's own are, since only the
+/// nearest of them may cover what is behind it.
+class WornGlow {
+  public:
+
+    /// Finds the glow's colours, packed with the frame's effects.
+    ///
+    /// @param in the frame
+    /// @param[in,out] pass the models pass
+    /// @param glow the glow, with a pattern
+    /// @param place the model's place, x, height and z
+    /// @param brightness how bright the map is there
+    WornGlow(
+        const Inputs& in,
+        Pass& pass,
+        const present::scene::MeshGlow& glow,
+        std::array<float, 3> place,
+        float brightness
+    )
+        : scene_(pass.scene), pattern_(*glow.pattern),
+          palette_(colours_of(pass.scene, present::PictureUse::unit, glow.colour_set).palette),
+          place_(place), brightness_(brightness),
+          strength_(present::blend_strength(glow.opacity, in.blend_steps)),
+          toward_(standing_axes(in.view_direction).toward) {
+        const auto& p = in.clip_projection;
+        const float scale = std::hypot(p[0], p[1], p[2]);
+        if (in.clip_width > 0 && in.clip_height > 0 && std::isfinite(scale) && scale > 0) {
+            across_ = {p[0] / scale, p[1] / scale, p[2] / scale, float(glow.origin.x)};
+            down_ = {p[4] / scale, p[5] / scale, p[6] / scale, float(glow.origin.y)};
+        } else {
+            across_ = {1, 0, 0, float(glow.origin.x)};
+            down_ = {0, -height_lift, 1, float(glow.origin.y)};
+        }
+        const auto& glows = pass.scene.passes.glow_materials;
+        const auto found = glows.find({glow.pattern, glow.colour_set});
+        if (found != glows.end() && found->second.rectangle) {
+            colours_ = *found->second.rectangle;
+            pass.list.used.push_back(
+                {found->second.digest, pattern_.width, pattern_.height, MaterialUseKind::effect}
+            );
+        } else {
+            colours_ = material(
+                pass,
+                palette_,
+                pattern_.width,
+                pattern_.height,
+                pattern_.pixels,
+                pattern_.coverage,
+                pattern_.transparency_index,
+                Fog::seen,
+                false,
+                FlashStrength::full,
+                false,
+                bench_timers::MaterialKind::effect
+            );
+            // The frame's own rows may hold it in the frame that asks again.
+            pass.list.used.back().kind = MaterialUseKind::effect;
+        }
+    }
+
+    /// Lays the glow over a face, a little nearer the camera than the face.
+    ///
+    /// @param face the face's corners
+    /// @param mask where each lies in the atlas on a white picture of the parts
+    ///     the face covers; none for a face without holes
+    void wear(std::span<const Vertex> face, std::span<const std::array<float, 2>> mask) {
+        constexpr float over_face = 0.25F;
+        // How much of the pattern a piece of a face with holes shows as one
+        // blend of its corners' colours, in the pattern's pixels.
+        constexpr float cell = 16;
+        if (strength_ <= 0)
+            return;
+        std::vector<Vertex> corners;
+        corners.reserve(face.size());
+        for (std::size_t index = 0; index < face.size(); ++index) {
+            auto& corner = corners.emplace_back();
+            corner.x = face[index].x + toward_[0] * over_face;
+            corner.height = face[index].height + toward_[1] * over_face;
+            corner.z = face[index].z + toward_[2] * over_face;
+            corner.brightness = brightness_;
+            if (!mask.empty()) {
+                corner.u = mask[index][0];
+                corner.v = mask[index][1];
+            }
+        }
+        const auto across = [this](const Vertex& corner) { return along(across_, corner); };
+        const auto down = [this](const Vertex& corner) { return along(down_, corner); };
+        const float width = mask.empty() ? float(pattern_.width) : cell;
+        const float height = mask.empty() ? float(pattern_.height) : cell;
+        cut_in_bands(corners, width, across, [&](float left, std::span<const Vertex> strip) {
+            cut_in_bands(strip, height, down, [&](float top, std::span<const Vertex> part) {
+                std::vector<Vertex> shown(part.begin(), part.end());
+                for (auto& corner : shown) {
+                    if (mask.empty())
+                        lay(corner, across(corner) - left, down(corner) - top);
+                    else
+                        colour(corner, across(corner), down(corner));
+                }
+                for (std::size_t corner = 2; corner < shown.size(); ++corner)
+                    faces_.insert(faces_.end(), {shown[0], shown[corner - 1], shown[corner]});
+            });
+        });
+    }
+
+    /// Hands the glow's faces on, first to keep their depth and then to show,
+    /// so that of those one behind another only the nearest is seen, once.
+    ///
+    /// @param draw takes a triangle
+    template <class Draw>
+    void list(const Draw& draw) {
+        for (const float opacity : {renderer_live_gpu::depth_only_opacity, strength_}) {
+            for (auto& corner : faces_)
+                corner.opacity = opacity;
+            for (std::size_t first = 0; first < faces_.size(); first += 3)
+                draw(std::span<const Vertex>(faces_).subspan(first, 3));
+        }
+    }
+
+  private:
+
+    /// How far a place moves over the pattern for each map pixel along x,
+    /// height and z, and where the model's own place lies.
+    using Axis = std::array<float, 4>;
+
+    [[nodiscard]] float along(const Axis& axis, const Vertex& corner) const noexcept {
+        return axis[0] * (corner.x - place_[0]) + axis[1] * (corner.height - place_[1]) +
+               axis[2] * (corner.z - place_[2]) + axis[3];
+    }
+
+    /// Cuts a face into bands of one width across an axis of the pattern.
+    /// @param emit takes where a band begins and the face's part in it
+    template <class Along, class Emit>
+    static void
+    cut_in_bands(std::span<const Vertex> face, float width, const Along& along, const Emit& emit) {
+        if (face.size() < 3)
+            return;
+        const auto [low, high] = std::ranges::minmax(face | std::views::transform(along));
+        if (!std::isfinite(low) || !std::isfinite(high))
+            return;
+        const float first = std::floor(low / width);
+        const auto bands =
+            static_cast<std::size_t>(std::max(1.0F, std::ceil(high / width) - first));
+        if (bands == 1) {
+            emit(first * width, face);
+            return;
+        }
+        for (std::size_t band = 0; band < bands; ++band) {
+            const float start = (first + static_cast<float>(band)) * width;
+            const auto after = cut_face(face, start, true, along);
+            const auto part = cut_face(after, start + width, false, along);
+            if (part.size() >= 3)
+                emit(start, std::span<const Vertex>(part));
+        }
+    }
+
+    /// Lays a corner on the pattern.
+    void lay(Vertex& corner, float x, float y) const {
+        const float texels_across = float(colours_.width) / pattern_.width;
+        const float texels_down = float(colours_.height) / pattern_.height;
+        corner.u =
+            (colours_.x + scenery_texel(x * texels_across, colours_.width)) / scene_.texture_width;
+        corner.v =
+            (colours_.y + scenery_texel(y * texels_down, colours_.height)) / scene_.texture_height;
+    }
+
+    /// Gives a corner the colour of the pattern where it lies.
+    void colour(Vertex& corner, float x, float y) const {
+        const auto within = [](float at, uint32_t size) {
+            const float turns = std::floor(at / size);
+            return std::min(static_cast<std::size_t>(at - turns * size), std::size_t{size - 1});
+        };
+        const std::size_t pixel =
+            within(y, pattern_.height) * pattern_.width + within(x, pattern_.width);
+        const auto* entry = &palette_[pattern_.pixels[pixel] * std::size_t{palette_entry_bytes}];
+        constexpr float full = 255;
+        corner.red = entry[0] / full;
+        corner.green = entry[1] / full;
+        corner.blue = entry[2] / full;
+    }
+
+    const Scene& scene_;
+    const formats::gaf::RenderedFrame& pattern_;
+    const PaletteBytes& palette_;
+    std::array<float, 3> place_;
+    float brightness_;
+    float strength_;
+    std::array<float, 3> toward_;
+    Axis across_{};
+    Axis down_{};
+    AtlasRect colours_{};
+    std::vector<Vertex> faces_{};
+};
+
 /// Lists the animated model geometry, including owned GPU root recipes.
 ///
 /// @param in the frame
@@ -9841,6 +10054,41 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
         );
         return *rect;
     };
+    // The parts of a texture a glow covers, in white; none for a texture
+    // without holes, which it covers whole. A lit texture's holes are those of
+    // its row, since the shade makes holes and fills them.
+    std::map<std::tuple<const FacePicture*, uint8_t, int32_t>, std::optional<AtlasRect>> glow_masks;
+    const auto glow_mask = [&](const FacePicture* frame,
+                               uint8_t colour_set,
+                               std::optional<int32_t> row) -> const AtlasRect* {
+        if (frame == nullptr || frame->indices == nullptr)
+            return nullptr;
+        const auto [found, first] = glow_masks.try_emplace({frame, colour_set, row.value_or(-1)});
+        auto& rect = found->second;
+        if (first) {
+            std::vector<uint8_t> coverage;
+            const auto shade =
+                row ? std::span<const uint8_t>(set->found.colours.shade)
+                          .subspan(
+                              static_cast<std::size_t>(*row) * OA_PALETTE_COLORS, OA_PALETTE_COLORS
+                          )
+                    : std::span<const uint8_t>{};
+            texture_coverage(in.policy, picture_indices(*frame), shade, coverage);
+            if (std::ranges::find(coverage, uint8_t{0}) != coverage.end())
+                rect = material(
+                    pass,
+                    white_palette,
+                    static_cast<uint32_t>(frame->width),
+                    static_cast<uint32_t>(frame->height),
+                    std::vector<uint8_t>(coverage.size()),
+                    coverage,
+                    -1,
+                    Fog::seen
+                );
+        }
+        return rect ? &*rect : nullptr;
+    };
+    std::vector<std::array<float, 2>> mask_places;
     // Cuts a face's fan into the bands of its corners' rows, each handed
     // on with its row. The bands of faces that share an edge meet on it
     // at the same points (renderer_model_shading). The bands are built in
@@ -10038,7 +10286,8 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
         // Detail planning already enclosed every posed vertex with the same
         // surface margin. Its retained ground cast above is independent of
         // that proof, so an offscreen caster needs no second full point scan.
-        if (detail && detail->surface_outside)
+        // That proof leaves out the pieces that show a glow alone.
+        if (detail && detail->surface_outside && !mesh.glow)
             continue;
         // A cloaked unit, or every unit under the debug overlay, is blended
         // at half its opacity, as the classic view blends its picture.
@@ -10115,8 +10364,10 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
         float min_x = std::numeric_limits<float>::infinity();
         float min_y = min_x, max_x = -min_x, max_y = -min_x;
         bool bounded = true;
+        const uint8_t shown_pieces =
+            present::scene::piece_visible | (mesh.glow ? present::scene::piece_glows : 0);
         for (const auto& piece : drawn.pieces) {
-            if ((piece.flags & present::scene::piece_visible) == 0)
+            if ((piece.flags & shown_pieces) == 0)
                 continue;
             for (const auto& point : piece.points) {
                 const float height = h + point.y / fixed_scale;
@@ -10180,7 +10431,7 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
         const float remaining = mesh.build ? std::clamp(mesh.to_build, 0.0F, 1.0F) : 0.0F;
         // The card draws a model whose vertices would all be drawn whole,
         // unlit by its build and unshaded, from its type's model.
-        if (in.models_on_card && !held_back && !reflects && remaining == 0) {
+        if (in.models_on_card && !held_back && !reflects && remaining == 0 && !mesh.glow) {
             const bool image = uses_model_image(drawn);
             const bool shaded = shade_ready && image && mesh.lit;
             const bool recoloured = mesh.cover != nullptr || mesh.silhouette;
@@ -10448,10 +10699,14 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
             }
         };
         const bool image = uses_model_image(drawn);
+        std::optional<WornGlow> glow;
+        if (mesh.glow && mesh.glow->pattern != nullptr)
+            glow.emplace(in, pass, *mesh.glow, std::array{x, h, z}, brightness);
         for (const auto& piece : drawn.pieces) {
-            if ((piece.flags & present::scene::piece_visible) == 0 ||
-                piece.object >= mesh.model->objects.size())
+            if ((piece.flags & shown_pieces) == 0 || piece.object >= mesh.model->objects.size())
                 continue;
+            const bool visible = (piece.flags & present::scene::piece_visible) != 0;
+            const bool glows = glow && (piece.flags & present::scene::piece_glows) != 0;
             const auto points = piece.points;
             const auto& object = mesh.model->model->objects.at(piece.object);
             const auto& prepared = mesh.model->objects[piece.object];
@@ -10659,6 +10914,34 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                         );
                     }
                 }
+                if (glows && (open_behind || !back_facing(corners, in.view_direction))) {
+                    const auto* shape = own && primitive.colours != nullptr ? primitive.indexed
+                                        : mesh.cover != nullptr
+                                            ? mesh.cover
+                                            : shown_picture(primitive, first_frame, mesh.team);
+                    const auto* mask =
+                        colored ? nullptr
+                                : glow_mask(
+                                      shape,
+                                      mesh.colour_set,
+                                      banded ? std::optional(shade_rows[0]) : std::nullopt
+                                  );
+                    mask_places.clear();
+                    for (std::size_t index = 0; mask != nullptr && index < corners.size(); ++index)
+                        mask_places.push_back(
+                            own && mesh.cover == nullptr
+                                ? own_corner_place(pass.scene, *mask, primitive.corners[index])
+                                : std::array{
+                                      (mask->x + 0.5F + u[index] * (mask->width - 1)) /
+                                          pass.scene.texture_width,
+                                      (mask->y + 0.5F + v[index] * (mask->height - 1)) /
+                                          pass.scene.texture_height
+                                  }
+                        );
+                    glow->wear(corners, mask_places);
+                }
+                if (!visible)
+                    continue;
                 // A build preview that sweeps along the ground
                 // (ui.build-preview sweep: facing) is drawn in its own
                 // bands: its fill, its strip and its outline. One that
@@ -10779,10 +11062,11 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
             }
         }
         ++list.drawn;
-        if (held_back && list.vertices.size() > first_vertex) {
-            // Held back, to be drawn over the opaque scene.
+        // Holds back the faces listed from one on, to be drawn over the opaque
+        // scene, and tells where they went.
+        const auto hold_back = [&](std::size_t from) {
             const std::size_t held = list.translucent_vertices.size();
-            const auto begin = list.vertices.begin() + static_cast<std::ptrdiff_t>(first_vertex);
+            const auto begin = list.vertices.begin() + static_cast<std::ptrdiff_t>(from);
             list.translucent_vertices.insert(
                 list.translucent_vertices.end(), begin, list.vertices.end()
             );
@@ -10791,12 +11075,22 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                 list.translucent_ranges.push_back(
                     {id, held, list.translucent_vertices.size() - held}
                 );
+            return held;
+        };
+        if (held_back && list.vertices.size() > first_vertex) {
+            const std::size_t held = hold_back(first_vertex);
             if (shading)
                 list.shaded_ranges.push_back(
                     {held, list.translucent_vertices.size() - held, shading->shader, shading->block}
                 );
         } else if (id != 0 && list.vertices.size() > first_vertex)
             list.unit_ranges.push_back({id, first_vertex, list.vertices.size() - first_vertex});
+        if (glow) {
+            const std::size_t first_glow = list.vertices.size();
+            glow->list(draw_surface);
+            if (list.vertices.size() > first_glow)
+                hold_back(first_glow);
+        }
         if (!reflected_faces.empty())
             naval_reflection(in, pass, reflected_faces, reflection_budget);
     }
@@ -11876,7 +12170,8 @@ std::vector<bool> flash_sprites(const present::scene::Frame& frame) {
     return lights;
 }
 
-/// Packs world effects beside unit shadows before any sprite worker reads the atlas.
+/// Packs world effects, and the colours of the glows models wear, beside unit
+/// shadows before any worker reads the atlas.
 /// @param in the frame's immutable draw list and art
 /// @param[in,out] scene the shared frame rows and per-draw rectangle table
 /// @param find_surface_query also check for a guaranteed standing ground query
@@ -11890,6 +12185,7 @@ bool prepare_frame_effects(const Inputs& in, Scene& scene, bool find_surface_que
     rectangles.clear();
     passes.effect_digests.clear();
     passes.effects_wanted.clear();
+    passes.glow_materials.clear();
     if (sprites.size() > maximum_effect_draws)
         return false;
     rectangles.resize(sprites.size());
@@ -11905,6 +12201,91 @@ bool prepare_frame_effects(const Inputs& in, Scene& scene, bool find_surface_que
     Pass pass{scene, passes.effect_packing, false, 0};
     bool ready_prefix = true;
     bool surface_query = false;
+    // Packs a picture once in its colours, as far as the frame's rows hold it.
+    const auto prepare = [&](const formats::gaf::RenderedFrame& art,
+                             const PaletteBytes& palette,
+                             bool light,
+                             PreparedEffectMaterial& cached) {
+        if (std::exchange(cached.visited, true))
+            return;
+        // A taller picture cannot fit the bounded frame arena. Keep its
+        // existing persistent path, including its atlas-room fallback.
+        if (art.height > maximum_atlas_edge / 2)
+            return;
+        const uint64_t count = uint64_t{art.width} * art.height;
+        if (art.width == 0 || art.height == 0 || art.pixels.size() < count ||
+            (!art.coverage.empty() && art.coverage.size() < count))
+            throw std::runtime_error("experimental scene received an invalid material");
+        if (art.width > scene.texture_width || art.height > scene.texture_height)
+            throw std::runtime_error("experimental material is larger than its atlas");
+        const auto coverage =
+            std::span<const uint8_t>(art.coverage)
+                .first(art.coverage.empty() ? 0 : static_cast<std::size_t>(count));
+        const uint64_t digest = material_digest(
+            scene,
+            palette,
+            art.width,
+            art.height,
+            art.pixels,
+            coverage,
+            art.transparency_index,
+            Fog::seen,
+            light,
+            in.frame->flash_strength,
+            false
+        );
+        cached.digest = digest;
+        passes.effects_wanted.push_back({digest, art.width, art.height, MaterialUseKind::effect});
+        if (const auto scene_found = scene.materials.find(digest);
+            scene_found != scene.materials.end()) {
+            // Retain already cached art without moving its texels. New
+            // animation variants use the frame rows rather than growing it.
+            cached.rectangle = scene_found->second;
+        } else if (
+            const auto frame_found = frame.materials.find(digest);
+            frame_found != frame.materials.end()
+        ) {
+            cached.rectangle = frame_found->second;
+        } else if (const auto digest_found = digests.find(digest); digest_found != digests.end()) {
+            cached.rectangle = digest_found->second;
+        } else {
+            bool written{};
+            cached.rectangle =
+                frame_effect(pass, frame, wanted, digest, art.width, art.height, written);
+            if (cached.rectangle && written) {
+                write_picture(
+                    scene,
+                    *cached.rectangle,
+                    art.width,
+                    art.height,
+                    !light,
+                    [&](const TexelRows& target) {
+                        write_material(
+                            target,
+                            art.width,
+                            art.height,
+                            palette,
+                            art.pixels,
+                            coverage,
+                            art.transparency_index,
+                            Fog::seen,
+                            light,
+                            in.frame->flash_strength,
+                            false
+                        );
+                    }
+                );
+                ++scene.texture_revision;
+                note_rows(
+                    scene,
+                    scene.atlas_update.frame_first_row,
+                    scene.atlas_update.frame_end_row,
+                    *cached.rectangle
+                );
+            }
+            digests.emplace(digest, cached.rectangle);
+        }
+    };
     for (std::size_t index = 0; index < sprites.size(); ++index) {
         const auto& sprite = sprites[index];
         if (index % ground_card_band_draws == 0)
@@ -11922,94 +12303,7 @@ bool prepare_frame_effects(const Inputs& in, Scene& scene, bool find_surface_que
             continue;
         const auto& palette = colours_of(scene, sprite.use, sprite.colour_set).palette;
         auto& cached = prepared[{sprite.frame, &palette}][light ? 1 : 0];
-        if (!cached.visited) {
-            cached.visited = true;
-            const auto& art = *sprite.frame;
-            // A taller picture cannot fit the bounded frame arena. Keep its
-            // existing persistent path, including its atlas-room fallback.
-            if (art.height > maximum_atlas_edge / 2) {
-                if (standing)
-                    ready_prefix = false;
-                continue;
-            }
-            const uint64_t count = uint64_t{art.width} * art.height;
-            if (art.width == 0 || art.height == 0 || art.pixels.size() < count ||
-                (!art.coverage.empty() && art.coverage.size() < count))
-                throw std::runtime_error("experimental scene received an invalid material");
-            if (art.width > scene.texture_width || art.height > scene.texture_height)
-                throw std::runtime_error("experimental material is larger than its atlas");
-            const auto coverage =
-                std::span<const uint8_t>(art.coverage)
-                    .first(art.coverage.empty() ? 0 : static_cast<std::size_t>(count));
-            const uint64_t digest = material_digest(
-                scene,
-                palette,
-                art.width,
-                art.height,
-                art.pixels,
-                coverage,
-                art.transparency_index,
-                Fog::seen,
-                light,
-                in.frame->flash_strength,
-                false
-            );
-            cached.digest = digest;
-            passes.effects_wanted.push_back(
-                {digest, art.width, art.height, MaterialUseKind::effect}
-            );
-            if (const auto scene_found = scene.materials.find(digest);
-                scene_found != scene.materials.end()) {
-                // Retain already cached art without moving its texels. New
-                // animation variants use the frame rows rather than growing it.
-                cached.rectangle = scene_found->second;
-            } else if (
-                const auto frame_found = frame.materials.find(digest);
-                frame_found != frame.materials.end()
-            ) {
-                cached.rectangle = frame_found->second;
-            } else if (
-                const auto digest_found = digests.find(digest); digest_found != digests.end()
-            ) {
-                cached.rectangle = digest_found->second;
-            } else {
-                bool written{};
-                cached.rectangle =
-                    frame_effect(pass, frame, wanted, digest, art.width, art.height, written);
-                if (cached.rectangle && written) {
-                    write_picture(
-                        scene,
-                        *cached.rectangle,
-                        art.width,
-                        art.height,
-                        !light,
-                        [&](const TexelRows& target) {
-                            write_material(
-                                target,
-                                art.width,
-                                art.height,
-                                palette,
-                                art.pixels,
-                                coverage,
-                                art.transparency_index,
-                                Fog::seen,
-                                light,
-                                in.frame->flash_strength,
-                                false
-                            );
-                        }
-                    );
-                    ++scene.texture_revision;
-                    note_rows(
-                        scene,
-                        scene.atlas_update.frame_first_row,
-                        scene.atlas_update.frame_end_row,
-                        *cached.rectangle
-                    );
-                }
-                digests.emplace(digest, cached.rectangle);
-            }
-        }
+        prepare(*sprite.frame, palette, light, cached);
         rectangles[index] = cached.rectangle;
         passes.effect_digests[index] = cached.digest;
         if (standing && ready_prefix) {
@@ -12023,6 +12317,19 @@ bool prepare_frame_effects(const Inputs& in, Scene& scene, bool find_surface_que
             )
                 surface_query = true;
         }
+    }
+    for (const auto& mesh : in.frame->meshes) {
+        if (!mesh.drawn || !mesh.glow || mesh.glow->pattern == nullptr)
+            continue;
+        const auto [place, first] =
+            passes.glow_materials.try_emplace({mesh.glow->pattern, mesh.glow->colour_set});
+        if (!first)
+            continue;
+        PreparedEffectMaterial prepared_glow;
+        const auto& palette =
+            colours_of(scene, present::PictureUse::unit, mesh.glow->colour_set).palette;
+        prepare(*mesh.glow->pattern, palette, false, prepared_glow);
+        place->second = {prepared_glow.digest, prepared_glow.rectangle};
     }
     return surface_query;
 }

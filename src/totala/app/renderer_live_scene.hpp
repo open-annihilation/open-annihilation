@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <deque>
 #include <exception>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -495,6 +496,12 @@ enum class MaterialUseKind : uint8_t {
     shadows,   ///< no picture: here the units' shadows are packed
 };
 
+/// The colours of a glow, packed beside the frame's effects.
+struct GlowMaterial {
+    uint64_t digest{};
+    std::optional<AtlasRect> rectangle{}; ///< none where the frame's rows had no room
+};
+
 /// A picture a pass drew with, at its own size.
 struct MaterialUse {
     uint64_t digest{}; ///< its key among the pictures of its kind
@@ -617,6 +624,9 @@ struct PassLists {
     /// The digest of each of those effects, zero for a card that is none, and
     /// each effect once, in the order they are packed.
     std::vector<uint64_t> effect_digests{};
+    /// Where the colours of the frame's glows lie, by the pattern and its set
+    /// of colours (present::scene::MeshGlow), as the effects' own.
+    std::map<std::pair<const formats::gaf::RenderedFrame*, uint8_t>, GlowMaterial> glow_materials{};
     /// How far towards the camera each effect's card is moved, map pixels; a
     /// sprite past the end is not moved.
     std::vector<float> effect_steps{};

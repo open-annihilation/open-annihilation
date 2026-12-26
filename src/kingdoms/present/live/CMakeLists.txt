@@ -80,6 +80,10 @@ if(BUILD_TESTING)
       COMMAND ${Python3_EXECUTABLE}
               ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_turned_picture.py
               fail $<TARGET_FILE:oa-game>)
+    add_test(NAME kingdoms-present-live-picture-glow
+      COMMAND ${Python3_EXECUTABLE}
+              ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_turned_picture.py
+              glow $<TARGET_FILE:oa-game>)
     add_test(NAME kingdoms-present-live-picture-tap
       COMMAND ${Python3_EXECUTABLE}
               ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_turned_picture.py
@@ -109,6 +113,7 @@ if(BUILD_TESTING)
       kingdoms-present-live-picture-edge
       kingdoms-present-live-picture-wake
       kingdoms-present-live-picture-fail
+      kingdoms-present-live-picture-glow
       kingdoms-present-live-picture-tap
       PROPERTIES TIMEOUT 300)
     set_tests_properties(kingdoms-present-live-full-turn PROPERTIES TIMEOUT 300 PROCESSORS 4)
@@ -128,6 +133,7 @@ if(BUILD_TESTING)
       kingdoms-present-live-picture-edge
       kingdoms-present-live-picture-wake
       kingdoms-present-live-picture-fail
+      kingdoms-present-live-picture-glow
       kingdoms-present-live-picture-tap
       kingdoms-present-live-full-turn
       APPEND PROPERTY ENVIRONMENT "OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")

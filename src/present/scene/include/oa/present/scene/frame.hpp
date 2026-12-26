@@ -180,6 +180,9 @@ struct SpriteDraw {
     /// one flat card about its place, out of the ground it stands on and
     /// behind a hill that hides it.
     bool one_card{};
+    /// The picture from above of a glow a model wears (MeshDraw::glow). A
+    /// camera that can turn draws the model's glow in its place.
+    bool worn{};
 };
 
 /// How strongly a frame's explosion flashes light what is under them.
@@ -337,6 +340,7 @@ struct MeshModel {
 inline constexpr uint8_t piece_visible = 0x1; ///< drawn
 inline constexpr uint8_t piece_cached = 0x2;  ///< held by the mesh's own picture (MeshDraw::image)
 inline constexpr uint8_t piece_lit = 0x4;     ///< its faces take the light, where the mesh is lit
+inline constexpr uint8_t piece_glows = 0x8;   ///< its faces wear MeshDraw::glow, drawn or not
 
 /// One piece of a posed model.
 struct MeshPiece {
@@ -431,6 +435,17 @@ struct BuildBands {
     std::optional<BuildScan> scan{}; ///< the sweep along the ground; none as it climbs
 };
 
+/// A glow that covers a model's pieces marked piece_glows, once wherever any of
+/// them shows, for a camera that can turn. Its colours lie still on the screen
+/// about the model's place, whichever side of the model is seen.
+struct MeshGlow {
+    /// The colours, repeated across and down without end. It leaves no pixel out.
+    const oa::formats::gaf::RenderedFrame* pattern{};
+    FramePoint origin{};  ///< the pixel of the pattern the model's position lies on
+    uint8_t colour_set{}; ///< which of the game's sets of colours a unit's pictures take
+    uint8_t opacity{};    ///< how strongly it covers what is under it, 255 the most
+};
+
 /// What a graphics pack's shader asks about a unit, beside its type.
 struct MeshCondition {
     int32_t health{};
@@ -462,7 +477,8 @@ struct MeshDraw {
     MeshPicture image{};
     MeshShadow shadow{};
     std::optional<BuildBands> build{}; ///< how it shows while it is built; none once it is
-    float to_build{};      ///< how much of it is still to be built, 1 for all of it; 0 once it is
+    float to_build{}; ///< how much of it is still to be built, 1 for all of it; 0 once it is
+    std::optional<MeshGlow> glow{}; ///< a glow over it, for a camera that can turn
     int32_t footprint_x{}; ///< 16-pixel cells of the ground it stands on, across; 0 for none
     int32_t footprint_z{}; ///< and down
     MeshCondition condition{};

@@ -360,6 +360,45 @@ void layered_models() {
          Colour{250, 250, 0, 255})
     );
 
+    // A glow over it keeps the texture's holes, over the pieces that glow alone,
+    // and covers one face behind another once: first they keep their depth.
+    constexpr uint8_t ember = 60;
+    game.paint(1, ember, {255, 120, 0});
+    oa::formats::gaf::RenderedFrame pattern{};
+    pattern.width = 64;
+    pattern.height = 32;
+    pattern.transparency_index = hole;
+    pattern.pixels.assign(std::size_t{64} * 32, ember);
+    for (const bool body_shows : {true, false}) {
+        live::BoundTestInputs bound(fixture.inputs);
+        auto& mesh = fixture.draws.meshes[0];
+        mesh.layered = true;
+        mesh.glow = oa::present::scene::MeshGlow{&pattern, {12, 12}, 1, 200};
+        auto& flags = fixture.draws.mesh_pieces[0].flags;
+        flags |= oa::present::scene::piece_glows;
+        if (!body_shows)
+            flags &= static_cast<uint8_t>(~oa::present::scene::piece_visible);
+        OA_CHECK(live::build(bound.get(), fixture.scene, fixture.error));
+        const auto& vertices = fixture.scene.vertices;
+        const auto glow = fixture.scene.terrain_vertex_count + (body_shows ? 6 : 0);
+        OA_CHECK(vertices.size() == glow + 12);
+        if (vertices.size() != glow + 12)
+            continue;
+        for (const std::size_t pass : {std::size_t{0}, std::size_t{6}}) {
+            const auto& masked = vertices[glow + pass];
+            shown = texture_of(glow + pass);
+            OA_CHECK(alpha(shown) == holes);
+            OA_CHECK((shown[0] == Colour{255, 255, 255, 255}));
+            OA_CHECK(masked.red == 1 && masked.green == 120 / 255.0F && masked.blue == 0);
+            OA_CHECK((triangle_color(fixture.scene, glow + pass + 3) == Colour{255, 120, 0, 255}));
+            for (std::size_t at = glow + pass; at < glow + pass + 6; ++at)
+                OA_CHECK(
+                    pass == 0 ? vertices[at].opacity > 0 && vertices[at].opacity < 1.0F / 510
+                              : vertices[at].opacity > 0.7F && vertices[at].opacity < 0.9F
+                );
+        }
+    }
+
     // A game whose textures show four corners alone draws the coloured face only.
     policy.textured_triangles = false;
     OA_CHECK(built(nullptr, {}) == 3);
@@ -1226,6 +1265,143 @@ void painted_models_face_the_camera() {
         }
 }
 
+/// A glow a model wears covers the faces the camera sees, from every side, in
+/// colours that lie still on the screen, and nothing beside them: its picture
+/// from above does not stand up behind the model.
+void glows_stay_on_their_models() {
+    SceneryStage stage([](int, int) { return 0; });
+    auto& fixture = stage.fixture;
+    SecondGame game;
+    fixture.inputs.profile = &game.profile;
+    constexpr uint8_t dark = 40, bright = 41;
+    constexpr std::array<uint8_t, 3> dark_colour{90, 30, 0}, bright_colour{255, 160, 20};
+    game.paint(1, dark, dark_colour);
+    game.paint(1, bright, bright_colour);
+    game.paint(0, alternate_index, alternate_color);
+    // Squares of eight pixels, which the walls run past the edges of.
+    constexpr int across = 32, down = 16, square = 8;
+    const auto lit = [](int x, int y) { return ((x / square) + (y / square)) % 2 != 0; };
+    oa::formats::gaf::RenderedFrame pattern{};
+    pattern.width = across;
+    pattern.height = down;
+    for (int y = 0; y < down; ++y)
+        for (int x = 0; x < across; ++x)
+            pattern.pixels.push_back(lit(x, y) ? bright : dark);
+    constexpr oa::present::scene::FramePoint origin{5, 3};
+    constexpr int32_t fixed = SceneryStage::fixed;
+    SingleWall tower(fixture, alternate_index);
+    tower.unit.position = {128 * fixed, 0, 128 * fixed};
+    // Two walls back to back, so that one of them faces every camera here.
+    auto source = std::make_shared<oa::formats::objects3d::Model>(tower.instance.model());
+    source->objects[0].primitives.resize(2);
+    source->objects[0].primitives[1].vertex_indices = {0, 2, 1};
+    tower.instance = oa::sim::model_runtime::make_instance(source);
+    tower.instance.rebuild_transforms();
+    auto& prepared = tower.wall.objects[0].primitives;
+    prepared.push_back(prepared[0]);
+    prepared[1].source_index = 1;
+    std::array<oa::present::scene::FixedPoint, 3> wall{
+        {{-20 * fixed, 0, 0}, {20 * fixed, 0, 0}, {0, 50 * fixed, 12 * fixed}}
+    };
+    std::size_t sampled = 0;
+    for (const bool body_shows : {true, false})
+        for (const float yaw : {0.0F, 45.0F, 135.0F, -160.0F, -60.0F})
+            for (const float pitch : {-38.0F, -10.0F, 0.0F}) {
+                stage.draw(yaw, pitch, {128, 0, 128});
+                constexpr std::array<int, 2> view{640, 480};
+                centre_scenery(stage, view, 1);
+                live::BoundTestInputs bound(fixture.inputs);
+                bound.get().clip_projection = stage.camera;
+                bound.get().clip_width = view[0];
+                bound.get().clip_height = view[1];
+                fixture.draws.sprites[0].worn = true;
+                auto& mesh = fixture.draws.meshes[0];
+                mesh.glow = oa::present::scene::MeshGlow{&pattern, origin, 1, 128};
+                auto& piece = fixture.draws.mesh_pieces[0];
+                piece.points = wall;
+                piece.flags |= oa::present::scene::piece_glows;
+                if (!body_shows)
+                    piece.flags &= static_cast<uint8_t>(~oa::present::scene::piece_visible);
+                OA_CHECK(live::build(bound.get(), fixture.scene, fixture.error));
+                const auto& scene = fixture.scene;
+                OA_CHECK(scene.sprite_count == 0);
+                std::array<std::array<float, 2>, 3> seen{};
+                for (std::size_t at = 0; at < wall.size(); ++at)
+                    seen[at] = stage.shown(
+                        128 + static_cast<float>(wall[at].x) / fixed,
+                        static_cast<float>(wall[at].y) / fixed,
+                        128 - static_cast<float>(wall[at].z) / fixed
+                    );
+                const auto place = stage.shown(128, 0, 128);
+                const auto glow = scene.terrain_vertex_count + (body_shows ? 3 : 0);
+                OA_CHECK(scene.vertices.size() > glow);
+                float covered = 0;
+                for (std::size_t first = glow; first + 2 < scene.vertices.size(); first += 3) {
+                    std::array<std::array<float, 2>, 3> corner{};
+                    float u = 0, v = 0;
+                    for (std::size_t at = 0; at < corner.size(); ++at) {
+                        const auto& vertex = scene.vertices[first + at];
+                        corner[at] = stage.shown(vertex.x, vertex.height, vertex.z);
+                        u += vertex.u / 3;
+                        v += vertex.v / 3;
+                    }
+                    const auto area = [](const auto& part) {
+                        return std::abs(
+                                   (part[1][0] - part[0][0]) * (part[2][1] - part[0][1]) -
+                                   (part[2][0] - part[0][0]) * (part[1][1] - part[0][1])
+                               ) /
+                               2;
+                    };
+                    covered += area(corner);
+                    // Every corner lies on the wall: no part of it is outside.
+                    for (const auto& at : corner) {
+                        float parts = 0;
+                        for (std::size_t side = 0; side < seen.size(); ++side) {
+                            auto part = seen;
+                            part[side] = at;
+                            parts += area(part);
+                        }
+                        OA_CHECK(std::abs(parts - area(seen)) < 0.5F);
+                    }
+                    // The colour at its middle is the pattern's there.
+                    const float x = (corner[0][0] + corner[1][0] + corner[2][0]) / 3 - place[0] +
+                                    origin.x + 10 * across;
+                    const float y = (corner[0][1] + corner[1][1] + corner[2][1]) / 3 - place[1] +
+                                    origin.y + 10 * down;
+                    const auto near_edge = [](float at) {
+                        const float within = at - std::floor(at / square) * square;
+                        return within < 0.25F || within > square - 0.25F;
+                    };
+                    if (near_edge(x) || near_edge(y))
+                        continue;
+                    ++sampled;
+                    const auto column = static_cast<std::size_t>(u * scene.texture_width);
+                    const auto row = static_cast<std::size_t>(v * scene.texture_height);
+                    const auto* texel =
+                        scene.texture_rgba.data() + (row * scene.texture_width + column) * 4;
+                    OA_CHECK(
+                        std::ranges::equal(
+                            std::span(texel, 3),
+                            lit(static_cast<int>(x), static_cast<int>(y)) ? bright_colour
+                                                                          : dark_colour
+                        )
+                    );
+                }
+                // It is whole, once to keep its depth and once to show.
+                OA_CHECK(
+                    std::abs(
+                        covered - 2 *
+                                      std::abs(
+                                          (seen[1][0] - seen[0][0]) * (seen[2][1] - seen[0][1]) -
+                                          (seen[2][0] - seen[0][0]) * (seen[1][1] - seen[0][1])
+                                      ) /
+                                      2
+                    ) < 1
+                );
+            }
+    OA_CHECK(sampled > 50);
+}
+
 /// A hill between the camera and the scenery goes on hiding it.
 void scenery_behind_a_hill() {
     SceneryStage stage([](int, int row) { return row >= 9 ? 200 : 0; });
@@ -1257,5 +1433,6 @@ void second_game_scene_tests() {
     open_buildings_have_backs();
     building_at_the_edge_of_sight();
     painted_models_face_the_camera();
+    glows_stay_on_their_models();
     scenery_behind_a_hill();
 }

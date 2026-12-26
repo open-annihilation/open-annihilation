@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 
@@ -104,6 +105,47 @@ Result check_depth_and_cutout(const RendererHooks& renderer) {
     return Result::success;
 }
 
+/// A triangle that keeps its depth alone hides what comes after it behind it,
+/// and changes no colour; one that shows half of itself there does so once.
+void check_depth_only() {
+    constexpr float red = 0, green = 1, faint = 0.001F, half = 0.5F;
+    std::vector<Vertex> vertices;
+    std::vector<std::array<float, 4>> tints;
+    const auto add = [&](float height, float half_of_atlas, float cover) {
+        append_quad(vertices, height, half_of_atlas / 2, (half_of_atlas + 1) / 2);
+        tints.resize(vertices.size(), {1, 1, 1, cover});
+    };
+    add(0, green, 1);
+    add(front_height, green, faint);
+    add(front_height / 2, red, half);
+    add(front_height, red, half);
+    // A solid atlas of the two colours.
+    constexpr std::array<uint8_t, 16> solid{
+        opaque, 0, 0, opaque, opaque, 0, 0, opaque, 0, opaque, 0, opaque, 0, opaque, 0, opaque
+    };
+    const Frame frame{vertices, solid, 4, 1, image_edge, image_edge};
+    std::vector<uint8_t> pixels;
+    std::string error;
+    for (const bool keeps : {false, true}) {
+        OA_CHECK(
+            oa::app::renderer_proof::draw_depth(
+                frame, nullptr, pixels, error, tints, keeps ? faint * 2 : 0
+            ) == Result::success
+        );
+        OA_CHECK(pixels.size() == std::size_t{image_edge} * image_edge * channels);
+        // Half red over green once; without the depth, twice.
+        const int shown = keeps ? 127 : 191;
+        for (std::size_t at = 0; at < pixels.size(); at += channels) {
+            // Both triangles of a square cover the pixels along its diagonal.
+            const auto pixel = at / channels;
+            if (pixel % image_edge + pixel / image_edge == image_edge - 1)
+                continue;
+            OA_CHECK(std::abs(pixels[at] - shown) <= 1);
+            OA_CHECK(std::abs(pixels[at + 1] - (opaque - shown)) <= 2);
+        }
+    }
+}
+
 /// Invalid input must fail with a reason and clear any previous output.
 void require_rejected(const RendererHooks& renderer, const Frame& frame) {
     std::vector<uint8_t> pixels{opaque};
@@ -168,6 +210,7 @@ int main(int argc, char** argv) {
             return oa::test::check_exit_status();
         check_malformed(renderer);
     }
+    check_depth_only();
     if (oa::test::failed_checks())
         return oa::test::check_exit_status();
     if (gpu && !SDL_Init(SDL_INIT_VIDEO)) {

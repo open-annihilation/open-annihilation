@@ -200,8 +200,11 @@ renderer_live_gpu::Result draw_by_processor(
     auto projection = *frame.projection;
     for (std::size_t term = 0; term < placed_terms; ++term)
         projection[term] *= static_cast<float>(factor);
-    if (renderer_proof::draw_depth(drawn, &projection, *frame.output_rgba, *frame.error, tints) !=
-        renderer_proof_gpu::Result::success)
+    // The three corners' shares of the opacity may add up to a little more.
+    constexpr float depth_only = renderer_live_gpu::depth_only_opacity * 1.5F;
+    if (renderer_proof::draw_depth(
+            drawn, &projection, *frame.output_rgba, *frame.error, tints, depth_only
+        ) != renderer_proof_gpu::Result::success)
         return renderer_live_gpu::Result::failed;
     supersample = factor;
     if (factor > 1 &&

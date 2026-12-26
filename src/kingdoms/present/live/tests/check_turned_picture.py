@@ -20,6 +20,8 @@ them below its edge.
 wake: the points of a ship's wake have their place in the turned view.
 fail: a turned picture that fails is told once, and the same record is drawn from
 above, as a battle that never turned shows it.
+glow: the glow over a keep that is going up lies on its walls, from two sides,
+and the ground beside it, where its picture from above would stand, is bare.
 tap: three taps of an arrow key move a tilted and zoomed view three cells, and
 one tap moves it one cell where it lies against the map's edge.
 
@@ -74,6 +76,18 @@ EDGE_TICKS = 1500
 # The water behind the ship, with the points of its wake.
 WAKE = (190, 24, 130, 110, "05e632b5adbd792041a9472c9e213278eee9c6d7dbd3bf9c02b404fab019f833")
 WAKE_TICKS = 90
+
+# Abnar's Terrace, seed 7: the king's keep before it is half built, when its
+# glow is all that shows of it, and once it is up. For two turns of the view,
+# points of its walls, and points of the ground which its picture from above
+# covers when it is stood up at the keep's place.
+KEEP_TICKS = (700, 2000)
+KEEP_VIEWS = {
+    (60, -20): (((266, 104), (316, 183), (197, 259)), ((296, 84), (216, 174), (255, 255))),
+    (-45, -20): (((267, 67), (213, 156), (236, 203)), ((308, 88), (209, 124), (249, 256))),
+}
+# How far apart the same ground may look in the two frames, in levels.
+SAME_GROUND = 24
 
 REFUSED = ("Full 3D needs graphics support this machine does not have. The classic view is used. "
            "(failed as asked)")
@@ -194,16 +208,20 @@ def tap_steps(taps, at_edge=False):
     return steps + [(60 + 2 * index, tap) for index in range(taps)]
 
 
-def script(home, steps, follow, walk=None):
+def script(home, steps, follow, walk=None, raise_keep=False):
     """Write the battle input. The tower is ordered on the first tick.
 
     A battle that follows nothing (None) orders no tower, starts from the
     map's own places and shows its units' health. `walk` sends a unit, its
-    slot, to a cell instead, and the view follows it.
+    slot, to a cell instead, and the view follows it. `raise_keep` has the king
+    build a keep, which the view follows, and nothing else.
     """
     path = home / "events.json"
     body = {"steps": [{"frame": frame, "events": events} for frame, events in steps]}
-    if walk:
+    if raise_keep:
+        body.update(random_start_locations=False, view_unit=22,
+                    moves=[{"tick": 1, "slot": 54, "x": 33, "z": 190, "build": "ARAKEEP"}])
+    elif walk:
         slot, x, z = walk
         body.update(random_start_locations=False, view_unit=slot,
                     moves=[{"tick": 1, "slot": slot, "x": x, "z": z}])
@@ -211,7 +229,7 @@ def script(home, steps, follow, walk=None):
         body.update(random_start_locations=False, show_damage=True)
     else:
         body["moves"] = [{"tick": 1, "slot": 127, "x": 41, "z": 186, "build": "ARAAT"}]
-    if follow:
+    if follow and not raise_keep:
         body["view_unit"] = 131
     path.write_text(json.dumps(body), encoding="utf-8")
     return path
@@ -247,7 +265,7 @@ def sail(game):
 
 
 def launch(game, home, steps, follow, ticks=1100, turned=True, extra=(),
-           terrain="Abnar's Terrace", walk=None):
+           terrain="Abnar's Terrace", walk=None, raise_keep=False):
     """Run the battle on the dummy driver and return the report and the picture.
 
     `turned` is whether its last frame shows the turned view.
@@ -282,7 +300,7 @@ def launch(game, home, steps, follow, ticks=1100, turned=True, extra=(),
             "--preferences-file",
             str(preferences(home)),
             "--input-events",
-            str(script(home, steps, follow, walk)),
+            str(script(home, steps, follow, walk, raise_keep)),
             *extra,
         ],
         env=env,
@@ -322,6 +340,33 @@ def pin(name, data, box):
     actual = region_digest(data, 640, x, y, width, height)
     if actual != expected:
         sys.exit(f"{name} region {x},{y} {width}x{height} digest {actual}, expected {expected}")
+
+
+def glows(colour):
+    """Tells whether a pixel has the green and gold of Aramon's glow, which no sand or stone has."""
+    red, green, blue = colour
+    return green > 100 and green >= red - 15 and green - blue > 70
+
+
+def hold_glow(game, home):
+    """The keep's glow covers its walls from each side, and not the ground beside them.
+
+    Returns the last picture of the glow.
+    """
+    for (yaw, pitch), (walls, ground) in KEEP_VIEWS.items():
+        begun, done = (launch(game, home, turn_steps(yaw, pitch), None, ticks, raise_keep=True)
+                       for ticks in KEEP_TICKS)
+        require(begun[0], f"Camera yaw {yaw} pitch {pitch} ", "Viewing seat 0, slot 22, build remaining 0.63")
+        require(done[0], "Viewing seat 0, slot 22, build remaining 0.")
+        for point in walls:
+            colour = battle_steps.ppm_pixel(begun[1], *point)
+            if not glows(colour):
+                sys.exit(f"yaw {yaw}: no glow on the wall at {point}: {colour}")
+        for point in ground:
+            early, late = (battle_steps.ppm_pixel(frame, *point) for _, frame in (begun, done))
+            if max(abs(a - b) for a, b in zip(early, late)) > SAME_GROUND:
+                sys.exit(f"yaw {yaw}: the ground at {point} is {early}, and {late} once the keep is up")
+    return begun[1]
 
 
 def view(report):
@@ -431,6 +476,8 @@ def main(mode, game):
                 " ground triangles, 1 models, 0 sprites, 0 shadows, 80 points, 0 lines.",
             )
             pin(mode, data, WAKE)
+        elif mode == "glow":
+            data = hold_glow(game, home)
         elif mode == "fail":
             report, data = launch(game, home, tilt_steps(), True, turned=False,
                                   extra=["--fail-full-3d-check"])
@@ -467,8 +514,8 @@ def main(mode, game):
 
 if __name__ == "__main__":
     if len(sys.argv) != 3 or sys.argv[1] not in (
-            "base", "ground", "tall", "pick", "zoom", "reach", "scenery", "edge", "wake", "fail",
+            "base", "ground", "tall", "pick", "zoom", "reach", "scenery", "edge", "wake", "fail", "glow",
             "tap"):
         sys.exit("usage: check_turned_picture.py "
-                 "base|ground|tall|pick|zoom|reach|scenery|edge|wake|fail|tap GAME")
+                 "base|ground|tall|pick|zoom|reach|scenery|edge|wake|fail|glow|tap GAME")
     main(sys.argv[1], sys.argv[2])

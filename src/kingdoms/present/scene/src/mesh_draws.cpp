@@ -109,7 +109,8 @@ void record_shimmer(
     core::PicturePoint at,
     const KingdomsPoint& unit,
     uint8_t opacity,
-    uint8_t colour_set
+    uint8_t colour_set,
+    std::optional<uint32_t> wearer
 ) {
     const auto& full = frame.pictures.emplace_back(full_size(picture));
     SpriteDraw draw{};
@@ -123,6 +124,11 @@ void record_shimmer(
     // stands on the ground and disappears into the same fog.
     draw.grounded = true;
     draw.opacity = opacity;
+    draw.worn = wearer.has_value();
+    if (wearer)
+        frame.meshes[*wearer].glow = oa::present::scene::MeshGlow{
+            &frame.glow_pattern, {full.origin_x, full.origin_y}, colour_set, opacity
+        };
     const auto place = static_cast<uint32_t>(frame.sprites.size());
     frame.shimmers.push_back(place);
     frame.draws.push_back({DrawKind::sprite, place});
@@ -212,9 +218,15 @@ uint32_t record_mesh(
     if (!reserved)
         frame.meshes.emplace_back();
     using namespace oa::present::scene;
-    for (auto& piece : std::span(frame.mesh_pieces).subspan(first_piece))
+    constexpr uint8_t shown_and_cached = piece_visible | piece_cached;
+    for (auto& piece : std::span(frame.mesh_pieces).subspan(first_piece)) {
+        // The glow is the shape of the cached pieces, which a unit less than
+        // half built does not show yet.
+        if (request.glows && (piece.flags & shown_and_cached) == shown_and_cached)
+            piece.flags |= piece_glows;
         if (!((piece.flags & piece_cached) != 0 ? request.shows_cached : request.shows_moving))
             piece.flags &= static_cast<uint8_t>(~piece_visible);
+    }
     MeshDraw& mesh = frame.meshes[place];
     mesh.id = request.id;
     mesh.type = request.type;

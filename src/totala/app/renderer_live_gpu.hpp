@@ -52,6 +52,10 @@ struct Vertex {
     float water_art{1};
 };
 
+/// The opacity of a face that keeps its depth and shows nothing: too faint to
+/// change a colour of 8 bits, and not the zero the card leaves out.
+inline constexpr float depth_only_opacity = 1.0F / 1024;
+
 using Result = renderer_proof_gpu::Result;
 
 /// A unit a graphics pack's shader draws: its vertices among the frame's,

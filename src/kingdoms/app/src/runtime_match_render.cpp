@@ -194,6 +194,49 @@ struct MatchPainter : present::model::IndexedLayers {
         return kept.pose_revision;
     }
 
+    /// Tells whether this frame's picture is made by the turned view.
+    bool turned() const { return active.camera && active.camera->turned_camera() != nullptr; }
+
+    /// Makes the colours of the glow over units under construction for this
+    /// tick, which the turned view repeats over their faces.
+    void ready_glow_pattern() const {
+        // The wave table's 256 places are read at half a step across the
+        // picture, and at a whole one down it.
+        constexpr uint16_t across = 512;
+        constexpr uint16_t down = 256;
+        auto& world = active.software->world;
+        if (world.glow_tick == scene.tick)
+            return;
+        auto& pattern = world.glow_pattern;
+        pattern.width = across;
+        pattern.height = down;
+        pattern.transparency_index = present::model::model_image_key;
+        // Any index but the key takes the glow's colours.
+        pattern.pixels.assign(
+            std::size_t{across} * down, static_cast<uint8_t>(~pattern.transparency_index)
+        );
+        colour_glow(pattern.pixels, across, down, pattern.transparency_index);
+        world.glow_tick = scene.tick;
+    }
+
+    /// Gives the pixels of a shape the colours the game gives its own model's.
+    /// @param[in,out] pixels the shape, a row after another
+    /// @param width pixels across
+    /// @param height and down
+    /// @param key the index outside the shape
+    void
+    colour_glow(std::vector<uint8_t>& pixels, int32_t width, int32_t height, uint8_t key) const {
+        present::core::Picture image{};
+        image.width = static_cast<uint16_t>(width);
+        image.height = static_cast<uint16_t>(height);
+        image.key = key;
+        image.data = 1;
+        present::core::PictureAccess access{};
+        access.context = pixels.data();
+        access.resolve = [](void* bytes, oa_ref32) { return static_cast<uint8_t*>(bytes); };
+        present::model::render_build_shimmer(cache.record, &image, scene.tick, access);
+    }
+
     /// Records the model's pose at this place among the draws, once.
     void record() {
         auto& display = *active.software;
@@ -219,6 +262,7 @@ struct MatchPainter : present::model::IndexedLayers {
         request.shows_cached =
             scene.layers.unit.build_remaining < 0.5f && object.first_surface.picture;
         request.shows_moving = object.second_surface.picture != 0;
+        request.glows = scene.layers.unit.build_remaining != 0 && turned();
         if (drawn)
             request.pose_revision = pose_revision(first);
         recorded = present::scene::record_mesh(world, request, first, reserved) + 1;
@@ -287,29 +331,21 @@ struct MatchPainter : present::model::IndexedLayers {
             if (display.recording && &layer == &scene.layers.object.build_shimmer) {
                 auto glow = drawn ? cover_picture(false) : layer_picture(layer, unpacked);
                 if (drawn) {
-                    // The game colours its own model's shape the same way.
                     unpacked.assign(glow.pixels.begin(), glow.pixels.end());
-                    present::core::Picture image{};
-                    image.width = glow.width;
-                    image.height = glow.height;
-                    image.key = glow.key;
-                    image.data = 1;
-                    present::core::PictureAccess access{};
-                    access.context = unpacked.data();
-                    access.resolve = [](void* pixels, oa_ref32) {
-                        return static_cast<uint8_t*>(pixels);
-                    };
-                    present::model::render_build_shimmer(cache.record, &image, scene.tick, access);
+                    colour_glow(unpacked, glow.width, glow.height, glow.key);
                     glow.pixels = unpacked;
                 }
                 if (!glow.pixels.empty()) {
+                    if (request.glows)
+                        ready_glow_pattern();
                     present::scene::record_shimmer(
                         display.world,
                         glow,
                         at,
                         {unit.pos_x, unit.pos_y, unit.pos_z},
                         alpha,
-                        build_colours
+                        build_colours,
+                        request.glows ? std::optional(recorded - 1) : std::nullopt
                     );
                     glowing = &display.world.pictures.back();
                 }

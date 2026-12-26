@@ -27,13 +27,16 @@ struct Frame {
 /// @param[out] error reason for a failed draw
 /// @param tints what each vertex multiplies red, green and blue by, and how much
 ///     of it covers what the triangles before drew; none for all of them 1
+/// @param depth_only the cover at which a triangle keeps its depth and changes
+///     no colour, as on the card; any other below 1 keeps no depth
 /// @return success or failed for invalid inputs
 renderer_proof_gpu::Result draw_depth(
     const Frame& frame,
     const renderer_live_camera::Matrix* camera,
     std::vector<uint8_t>& pixels,
     std::string& error,
-    std::span<const std::array<float, 4>> tints = {}
+    std::span<const std::array<float, 4>> tints = {},
+    float depth_only = 0
 );
 
 /// The narrow proof seam; the production world renderer contract remains provisional.

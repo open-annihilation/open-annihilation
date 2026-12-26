@@ -1517,6 +1517,55 @@ void check_shimmers() {
     OA_CHECK(device.matches());
 }
 
+/// For a view from another side the unit wears the glow over the pieces its
+/// picture shows, though its body does not show yet, and the picture stands
+/// aside.
+void check_worn_glow() {
+    using namespace oa::present::scene;
+    const SmallPicture small;
+    const KingdomsPoint unit{3 << 16, 4 << 16, 5 << 16};
+    for (const bool glows : {false, true}) {
+        scene::KingdomsFrame frame;
+        frame.mesh_pieces.resize(3);
+        // One in the picture, one that moves over it, and one hidden.
+        frame.mesh_pieces[0].flags = piece_visible | piece_cached;
+        frame.mesh_pieces[1].flags = piece_visible;
+        frame.mesh_pieces[2].flags = piece_cached;
+        scene::MeshRequest request{};
+        request.shows_cached = false;
+        request.glows = glows;
+        const auto place = scene::record_mesh(frame, request, 0);
+        for (std::size_t piece = 0; piece < 3; ++piece)
+            OA_CHECK(
+                ((frame.mesh_pieces[piece].flags & piece_glows) != 0) == (glows && piece == 0)
+            );
+        OA_CHECK((frame.mesh_pieces[0].flags & piece_visible) == 0);
+        scene::record_shimmer(
+            frame,
+            small.layer(2),
+            {30, 40},
+            unit,
+            200,
+            12,
+            glows ? std::optional(place) : std::nullopt
+        );
+        const auto& picture = frame.sprites.front();
+        const auto& glow = frame.meshes[place].glow;
+        OA_CHECK(picture.worn == glows && glow.has_value() == glows);
+        if (!glow)
+            continue;
+        OA_CHECK(glow->pattern == &frame.glow_pattern);
+        OA_CHECK(glow->opacity == uint8_t{200} && glow->colour_set == 12);
+        // The pattern lies on the unit where the picture's colours do.
+        OA_CHECK(glow->origin.x == 2 && glow->origin.y == -4);
+        // Its colours are the match's, which the next frame of the tick keeps.
+        frame.glow_pattern.width = 512;
+        frame.glow_tick = 9;
+        scene::clear_frame(frame);
+        OA_CHECK(frame.meshes.empty() && frame.glow_pattern.width == 512 && frame.glow_tick == 9U);
+    }
+}
+
 /// Records a light's rectangles as the match does, on a device that draws no fans.
 void record_marker(
     Device& device, core::PicturePoint at, int32_t half_width, int32_t half_height, uint32_t alpha
@@ -1991,6 +2040,7 @@ int main() {
     check_shroud();
     check_shadows();
     check_shimmers();
+    check_worn_glow();
     check_lights();
     check_places();
     check_scaled_marks();

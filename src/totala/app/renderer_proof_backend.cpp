@@ -40,7 +40,8 @@ Result draw_depth(
     const renderer_live_camera::Matrix* camera,
     std::vector<uint8_t>& pixels,
     std::string& error,
-    std::span<const std::array<float, 4>> tints
+    std::span<const std::array<float, 4>> tints,
+    float depth_only
 ) {
     pixels.clear();
     error.clear();
@@ -143,6 +144,10 @@ Result draw_depth(
                 constexpr std::size_t alpha = 3;
                 const double cover =
                     std::clamp(tint(alpha) * frame.texture[source + alpha] / opaque, 0.0, 1.0);
+                if (cover > 0 && cover <= depth_only) {
+                    depths[at] = depth;
+                    continue;
+                }
                 for (std::size_t channel = 0; channel < alpha; ++channel) {
                     auto& shown = pixels[at * channels + channel];
                     const double drawn = frame.texture[source + channel] * tint(channel);

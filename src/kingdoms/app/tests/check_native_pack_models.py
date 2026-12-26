@@ -368,11 +368,12 @@ OWNER_SHADES = {0: ((165, 195, 255), (57, 81, 132)), 1: ((255, 73, 0), (148, 0, 
 
 # The views seen again with the view turned: the lines the game writes of
 # the pack, and the turned frame without the pack, recorded from the game
-# without these pictures. A turned view reaches past the window, and in the
-# second battle the computer's own hall stands there.
+# without these pictures. A turned view reaches past the window. In the first
+# battle the player's hall is going up there, its glow lying on its ground
+# plate, and in the second the computer's own hall stands there.
 TURNED_VIEWS = {
     "finished": ([HALL_NOTE, LODESTONE_NOTE],
-                 "78f73a50cb1e7b60e1ea823c70888d742defb4b46426a2165273fb6f40f91c0a"),
+                 "df832c1b023077b2cd32e9fac10749431aa2e3355785155a0d1695be2fb434ab"),
     "other owner": ([HALL_NOTE, LODESTONE_NOTE],
                     "1b25e675b5715b2c83be88a058741ee43900fbe76166cecd48ffaebfa442ac08"),
 }
