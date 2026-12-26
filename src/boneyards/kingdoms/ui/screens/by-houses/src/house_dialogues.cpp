@@ -1149,11 +1149,14 @@ struct HouseDialogues::State {
 
     /// Takes the answer to a change of who is in a house. One about the
     /// player is told apart from a leader's by the word it was asked with; a
-    /// refusal without a word answers what the player did last.
+    /// refusal without a word answers what the player did last. An invitation
+    /// that has ended is declined with a boot, and the answer calls it one.
     void take_member_set(const HouseReply& reply) {
         const bool done = reply_number(reply, "result") != 0;
         const char* type = reply_text(reply, "type");
-        if (own && (type == nullptr || std::string_view(type) == answered_type(*own))) {
+        const std::string_view word = type != nullptr ? type : "";
+        if (own && (type == nullptr || word == answered_type(*own) ||
+                    (!done && word == member_action_type(*own)))) {
             take_own(*std::exchange(own, std::nullopt), done);
             return;
         }

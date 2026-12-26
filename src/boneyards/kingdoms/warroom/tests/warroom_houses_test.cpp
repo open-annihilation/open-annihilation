@@ -1133,6 +1133,15 @@ void check_invited_online(oa::AssetStore& files, const crusades::CrestPictures& 
     lone.dialogues.show_invitation();
     stage.step(1);
     OA_CHECK(stage.on("byupdateconsole"));
+    // An invitation the leader has taken back is refused as a boot.
+    OA_CHECK(lone.dialogues.enter());
+    lone.answer_own(invited_profile("7", "Order of Lions"));
+    choose_answer(stage, "NewsNInfo");
+    lone.check_sent({"Boot 1 in 7"});
+    lone.settle("Boot", false);
+    lone.check_told("Unable to decline this invitation at this time. It may have ended.");
+    lone.answer_own(kNoHouse);
+    // The house invites the player again.
     OA_CHECK(lone.dialogues.enter());
     lone.answer_own(invited_profile("7", "Order of Lions"));
     choose_answer(stage, "NewsNInfo");
