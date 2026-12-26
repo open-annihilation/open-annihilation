@@ -368,6 +368,16 @@ void read_oademo(std::span<const uint8_t> bytes, Replay& replay) {
     fill_from_description(oademo::read_description(bytes), replay);
 }
 
+/// Names a short read only after the header has identified the recording.
+///
+/// @param error what the recording reader found
+/// @return the sentence for the Library
+std::string_view tad_problem(const std::optional<tad::Error>& error) {
+    if (error && error->offset != 0 && error->code == tad::ErrorCode::truncated)
+        return recording_incomplete;
+    return tad_unreadable;
+}
+
 /// Fills a replay from a `.tad`'s header, players and sectors, its last
 /// packet's time and its identity.
 ///
@@ -421,7 +431,7 @@ void fill_from_tad(
 void read_tad(std::span<const uint8_t> bytes, Replay& replay) {
     const tad::ParseResult parsed = tad::parse(bytes);
     if (!parsed.ok()) {
-        replay.damage = std::string(tad_unreadable);
+        replay.damage = tad_problem(parsed.error);
         return;
     }
     const tad::Demo& demo = *parsed.demo;
@@ -466,7 +476,7 @@ void read_long(ReplayFile& file, FileKind kind, Replay& replay) {
         oademo::RecordingWalk walk;
         if (!walk.open_tad(oademo::RecordingSource{&hashed, read_hashed})) {
             replay.damage =
-                std::string(walk.failure().unreadable ? file_unreadable : tad_unreadable);
+                walk.failure().unreadable ? file_unreadable : tad_problem(walk.failure().parse);
             return;
         }
         std::optional<uint64_t> last_time_ms;
@@ -475,7 +485,7 @@ void read_long(ReplayFile& file, FileKind kind, Replay& replay) {
             bool ended = false;
             if (!walk.next(packet, ended)) {
                 replay.damage =
-                    std::string(walk.failure().unreadable ? file_unreadable : tad_unreadable);
+                    walk.failure().unreadable ? file_unreadable : tad_problem(walk.failure().parse);
                 return;
             }
             if (ended)

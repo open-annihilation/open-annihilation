@@ -2482,6 +2482,12 @@ if(OA_BUILD_PLATFORM)
           $<$<AND:$<PLATFORM_ID:Linux>,$<BOOL:${OA_PROCESS_SPAWNING}>>:--folders>)
         set_tests_properties(native-games-library-actions PROPERTIES TIMEOUT 600 PROCESSORS 4
           ENVIRONMENT "OA_GAME_DIR=${OA_GAME_DIR};OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
+        add_test(NAME native-games-library-controls COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/src/ui/library/tests/check_native_library_controls.py"
+          $<TARGET_FILE:oa-game> $<TARGET_FILE:oa-tool>
+          $<$<AND:$<PLATFORM_ID:Linux>,$<BOOL:${OA_PROCESS_SPAWNING}>>:--dialog>)
+        set_tests_properties(native-games-library-controls PROPERTIES TIMEOUT 300
+          ENVIRONMENT "OA_GAME_DIR=${OA_GAME_DIR};OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
         set(oa_game_switch_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/game-switch")
         file(MAKE_DIRECTORY "${oa_game_switch_dir}")
         add_test(NAME native-games-switch COMMAND ${Python3_EXECUTABLE}

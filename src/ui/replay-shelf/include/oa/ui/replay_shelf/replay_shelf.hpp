@@ -26,6 +26,8 @@
 #include <string_view>
 #include <vector>
 
+struct SDL_Window;
+
 namespace oa::ui::replay_shelf {
 
 struct Exports;
@@ -208,6 +210,17 @@ Removed remove(
 /// @param host the Library's host
 /// @return true while the rows may still change
 [[nodiscard]] bool reading(const oa::ui::oa_layer::LibraryHost& host);
+
+/// Asks for one recording in the system's file dialog.
+///
+/// @param window the game's window
+/// @param unattended true when nobody can answer the dialog
+/// @param text the Library's words
+/// @param extensions the recording types the game reads, separated by semicolons
+/// @return the chosen file, or none on Cancel or when the dialog could not open
+[[nodiscard]] std::optional<std::filesystem::path> pick_recording(
+    SDL_Window* window, bool unattended, const library::TextHooks& text, const char* extensions
+);
 
 /// Asks the worker to copy a replay opened from outside into Recordings.
 ///

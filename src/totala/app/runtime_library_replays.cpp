@@ -86,13 +86,9 @@
 #endif
 
 #include <SDL3/SDL.h>
-#include <SDL3/SDL_dialog.h>
-
-#if defined(__APPLE__)
-#include <TargetConditionals.h>
-#endif
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -4000,7 +3996,14 @@ bool Runtime::LibraryHost::start_replay_watch(
             runtime.leave_match();
             runtime.load(Screen::main_menu);
         }
-        library::refuse_replay(model, path, without_file_name(std::move(refusal), name));
+        // The recording hook returns text. Keep the packet offset in the log
+        // and give the card the same sentence for either kind of short read.
+        refusal = without_file_name(std::move(refusal), name);
+        if (refusal.starts_with("demo parse failed at offset ") &&
+            (refusal.ends_with(": missing chunk length") ||
+             refusal.ends_with(": chunk runs past end of file")))
+            refusal = interface_sentence(replay_data::recording_incomplete);
+        library::refuse_replay(model, path, std::move(refusal));
         ++model_revision;
         return false;
     }
@@ -4343,26 +4346,10 @@ bool Runtime::LibraryHost::replay_action(Runtime& runtime, const library::Screen
         ++model_revision;
         return false;
     case library::Action::open_replay_file:
-#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) ||                            \
-    (defined(__APPLE__) && !TARGET_OS_IPHONE)
-    {
-        // The filter outlives the call: the dialog may answer on another thread.
-        static const SDL_DialogFileFilter filters[] = {{"Replay", "oademo;tad"}};
-        SDL_ShowOpenFileDialog(
-            [](void*, const char* const* files, int) {
-                if (files == nullptr || files[0] == nullptr)
-                    return;
-                package_install::post_replay_file(platform::path_from_utf8(files[0]));
-            },
-            nullptr,
-            runtime.sdl_.window,
-            filters,
-            1,
-            nullptr,
-            false
-        );
-    }
-#endif
+        if (const auto file = replay_shelf::pick_recording(
+                runtime.sdl_.window, runtime.options_.unattended, model.text, "oademo;tad"
+            ))
+            package_install::post_replay_file(*file);
         return false;
     case library::Action::delete_replays: {
         // The press asks first. The question's Delete moves the replays it

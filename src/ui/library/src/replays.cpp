@@ -7,6 +7,7 @@
 #include "oa/ui/library/replays.hpp"
 
 #include "oa/data/content_bundles.hpp"
+#include "oa/data/replays/interface_words.hpp"
 #include "oa/ui/library/text.hpp"
 #include "visible.hpp"
 
@@ -1184,9 +1185,10 @@ std::string replay_note(const Library& library, const ReplayRow& row) {
                         *library.replays.selected == row.replay.path;
     const std::string failure = failed ? library.replays.delete_failure : std::string{};
     if (replays_data::damaged(row.replay)) {
-        // Two sentences, as a person reads them. A failed Delete is said first.
-        const std::string damage = std::string(shown(library.text, words::replay_cannot_watch)) +
-                                   " " + std::string(shown(library.text, row.replay.damage));
+        std::string damage;
+        if (row.replay.damage != replays_data::recording_incomplete)
+            damage = std::string(shown(library.text, words::replay_cannot_watch)) + " ";
+        damage += shown(library.text, row.replay.damage);
         return failure.empty() ? damage : failure + " " + damage;
     }
     if (!library.replays.refusal.empty() && library.replays.refused_path == row.replay.path)

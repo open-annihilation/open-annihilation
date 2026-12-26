@@ -16,6 +16,9 @@ namespace oa::data::replays {
 /// A `.tad` that does not parse as a TA Demo recording.
 inline constexpr std::string_view tad_unreadable = "This recording cannot be read.";
 
+/// A recording that ends partway through a chunk.
+inline constexpr std::string_view recording_incomplete = "The recording is incomplete.";
+
 /// A file that cannot be opened or read to its end.
 inline constexpr std::string_view file_unreadable = "This file cannot be read.";
 
@@ -41,6 +44,7 @@ inline constexpr std::string_view added_to_replays = "Added {title} to Replays";
 /// lists together and keeps one of each text.
 inline constexpr std::string_view interface_words[] = {
     tad_unreadable,
+    recording_incomplete,
     file_unreadable,
     file_too_large,
     tad_not_a_recording,

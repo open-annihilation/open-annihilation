@@ -1736,12 +1736,14 @@ void Runtime::fill_library_facts(LibraryFacts& facts) {
     // version and badge as read at start. An expansion bundle is not that
     // folder, so the tile says No Mod while only expansions are mounted.
     const EngineSettingsState& mods = engine_settings_state();
-    if (!mods.playing_mod_folder.empty()) {
+    // Settings keeps the saved choice aside while --mod-dir is in force.
+    if (!options_.layered_mod_folder.empty()) {
+        const std::string folder = kept_path(options_.layered_mod_folder);
         for (std::size_t index = 0;
              index < mods.mod_folders.size() && index < mods.mod_names.size() &&
              index < mods.mod_details.size();
              ++index) {
-            if (mods.mod_folders[index] != mods.playing_mod_folder)
+            if (!same_folder(mods.mod_folders[index], folder))
                 continue;
             const EngineSettingsState::OfferedMod& details = mods.mod_details[index];
             library::PlayingMod played;

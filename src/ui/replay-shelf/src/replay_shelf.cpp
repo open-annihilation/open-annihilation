@@ -14,8 +14,11 @@
 #include "oa/data/replays/interface_words.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/platform/trash.hpp"
+#include "oa/ui/library/text.hpp"
+#include "oa/ui/oa_layer/key_file_dialog.hpp"
 
 #include <algorithm>
+#include <array>
 #include <ctime>
 #include <exception>
 #include <fstream>
@@ -1020,6 +1023,23 @@ bool reading(const oa::ui::oa_layer::LibraryHost& host) {
     base::threads::LockGuard guard(shelf.mutex);
     return shelf.scanning || shelf.due || shelf.result.has_value() ||
            shelf.moves != shelf.moves_seen;
+}
+
+std::optional<fs::path> pick_recording(
+    SDL_Window* window, bool unattended, const library::TextHooks& text, const char* extensions
+) {
+    if (oa_layer::key_file_dialog_unanswered(unattended, window))
+        return std::nullopt;
+    const std::array<SDL_DialogFileFilter, 1> filters{{{"Replay", extensions}}};
+    oa_layer::FileQuestion question;
+    question.title = library::action_text(library::Action::open_replay_file, text);
+    question.filters = filters;
+    const auto picked = oa_layer::pick_file(window, question);
+    if (picked.failed)
+        log("no file dialog: " + picked.error);
+    if (picked.failed || picked.cancelled)
+        return std::nullopt;
+    return picked.path;
 }
 
 bool ask_import(

@@ -324,24 +324,33 @@ end }
 
 
 @contextmanager
+def player_session(native, run, user, size, name, arguments=(), variables=None):
+    """Start either game at its main menu and close it after the checks."""
+    kingdoms = name == "kingdoms"
+    game = automation.Game(
+        native, os.environ["OA_KINGDOMS_GAME_DIR" if kingdoms else "OA_GAME_DIR"], run,
+        ["--game", name, "--user-folder", str(user), "--resolution", size, *arguments],
+        variables=variables)
+    try:
+        with closing(connect(game)) as client:
+            player = Player(client, game)
+            player.reach("mainmenu1" if kingdoms else "main_menu", [])
+            yield player
+            client.ask("quit")
+            game.wait_end()
+    finally:
+        game.stop()
+        game.process.stdout.close()
+
+
+@contextmanager
 def library_session(native, home, user, size, name="kingdoms"):
     """Open the same player's Library in a fresh process, keeping only data and packages."""
-    kingdoms = name == "kingdoms"
+    data = home / ("data" if name == "kingdoms" else "ta-data")
     with tempfile.TemporaryDirectory(dir=home) as run:
-        game = automation.Game(
-            native, os.environ["OA_KINGDOMS_GAME_DIR" if kingdoms else "OA_GAME_DIR"], Path(run),
-            ["--game", name, "--user-folder", str(user), "--resolution", size,
-             "--data-dir", str(home / ("data" if kingdoms else "ta-data"))])
-        try:
-            with closing(connect(game)) as client:
-                player = Player(client, game)
-                player.reach("mainmenu1" if kingdoms else "main_menu", [])
-                open_library(player, "mouse")
-                yield player
-                client.ask("quit")
-                game.wait_end()
-        finally:
-            game.stop()
+        with player_session(native, Path(run), user, size, name, ["--data-dir", str(data)]) as player:
+            open_library(player, "mouse")
+            yield player
 
 
 def check_badge(player, tab, package, colour):

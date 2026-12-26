@@ -256,11 +256,11 @@ list_area(const Editor& editor, const ScreenState& state, const kit::DisplayList
 /// A pane that scrolls, named as its scroll bar is.
 using Pane = ScreenState::Bar;
 
-/// Where a pane keeps how far it is scrolled.
+/// Returns the offset to change, releasing the menu mark that holds a row in view.
 ///
 /// @param[in,out] state the screen's state
 /// @param pane the pane; the list for none
-/// @return the offset, in points
+/// @return the offset in menu entries or, for other panes, points
 int32_t& scroll_of(ScreenState& state, Pane pane) noexcept {
     switch (pane) {
     case Pane::details:
@@ -271,6 +271,9 @@ int32_t& scroll_of(ScreenState& state, Pane pane) noexcept {
         return state.mouse_scroll;
     case Pane::keys:
         return state.key_list_scroll;
+    case Pane::menu:
+        state.menu_marked = -1;
+        return state.menu_first;
     case Pane::list:
     case Pane::none:
         break;
@@ -294,6 +297,7 @@ kit::ControlId bar_of(Pane pane) noexcept {
         return controls::mouse_table_bar;
     case Pane::keys:
         return controls::key_list_bar;
+    case Pane::menu:
     case Pane::none:
         break;
     }
@@ -325,6 +329,26 @@ pane_area(const Editor& editor, const ScreenState& state, const kit::DisplayList
         return std::nullopt;
     if (pane == Pane::list)
         return list_area(editor, state, list);
+    if (pane == Pane::menu) {
+        // The kit draws the bar inside the menu. Its thumb measures entries,
+        // including headings, even when their heights differ.
+        for (const kit::Item& item : list.items) {
+            const auto* menu = std::get_if<kit::ChoiceMenuLook>(&item.look);
+            if (menu == nullptr)
+                continue;
+            kit::ScrollArea area;
+            area.view.height = static_cast<int32_t>(menu->shown.size());
+            area.content_height = menu->total;
+            area.limit = menu->total - area.view.height;
+            area.offset = menu->first;
+            const int32_t width = kit::metrics_of(size_of(list)).scroll_thumb_width;
+            area.well = {
+                item.rect.x + item.rect.width - width, item.rect.y, width, item.rect.height
+            };
+            return area;
+        }
+        return std::nullopt;
+    }
     // The layout leaves the content's height in the bar's group.
     const kit::Control* bar = kit::control_of(list, bar_of(pane));
     if (bar == nullptr || bar->rect.height <= 0)
@@ -402,6 +426,8 @@ bool take_bar(
 ) {
     const std::optional<kit::ScrollArea> area = pane_area(editor, state, list, pane);
     if (!area || area->limit <= 0 || area->well.height <= 0)
+        return false;
+    if (pane == Pane::menu && !kit::contains(area->well, at))
         return false;
     const int32_t least = kit::metrics_of(size_of(list)).least_thumb_height;
     const kit::Rect thumb = area->thumb(least);
@@ -584,6 +610,8 @@ void close_menu(ScreenState& state) {
     state.menu = Menu::none;
     state.menu_marked = -1;
     state.menu_first = 0;
+    if (state.bar == Pane::menu)
+        state.bar = Pane::none;
 }
 
 /// Keeps the marked menu item among the items the menu shows.
@@ -734,6 +762,7 @@ void toggle_menu(
         return;
     }
     state.menu = menu;
+    state.menu_wheel = {};
     const std::vector<MenuEntry> entries = menu_entries(editor, menu, state, compact_list(list));
     state.menu_marked = menu_chosen(editor, menu, state, entries);
     if (state.menu_marked < 0) {
@@ -1270,7 +1299,10 @@ EditorResult turn_pane(
     const int32_t line = std::max(kit::metrics_of(size_of(list)).small_line, int32_t{1});
     int32_t step = std::max(list_row_height(size_of(list)), int32_t{1});
     kit::WheelCarry* carry = &state.list_wheel;
-    if (pane == Pane::details) {
+    if (pane == Pane::menu) {
+        step = 1;
+        carry = &state.menu_wheel;
+    } else if (pane == Pane::details) {
         step = line;
         carry = &state.details_wheel;
     } else if (pane == Pane::nav) {
@@ -2522,6 +2554,8 @@ EditorResult editor_pointer(
         if (button != 1)
             return {};
         const kit::ControlId under = kit::hit(list, at);
+        if (state.menu != Menu::none && take_bar(state, editor, list, Pane::menu, at))
+            return redrawn();
         if (state.menu != Menu::none && !menu_item(under) && !menu_opener(state.menu, under)) {
             close_menu(state);
             return redrawn();
@@ -2873,6 +2907,8 @@ EditorResult editor_wheel(
         }
         return {};
     }
+    if (state.menu != Menu::none)
+        return turn_pane(state, editor, list, Pane::menu, notches);
     if (state.view == View::keyboard && in_keyboard_well(list, at)) {
         const int32_t step = 24;
         const int32_t delta = notches > 0 ? -step : step;

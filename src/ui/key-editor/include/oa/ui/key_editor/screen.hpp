@@ -401,6 +401,7 @@ struct ScreenState {
     kit::WheelCarry nav_wheel{};     ///< the wheel's turn the nav has not scrolled yet
     kit::WheelCarry mouse_wheel{};   ///< the wheel's turn the mouse table has not scrolled yet
     kit::WheelCarry keys_wheel{};    ///< the wheel's turn the list of keys has not scrolled yet
+    kit::WheelCarry menu_wheel{};    ///< the turn left over in the open menu
     /// The search field's text and caret. The rows are filtered by its text.
     kit::TextField search{};
     Menu menu{Menu::none};   ///< which drop-down is open
@@ -427,6 +428,7 @@ struct ScreenState {
         nav,     ///< Large's nav's
         mouse,   ///< the mouse table's
         keys,    ///< the list of every key's
+        menu,    ///< the open menu's
     };
     Bar bar{Bar::none}; ///< the held scroll bar
     int32_t bar_grab{}; ///< where on the thumb the pointer took hold, from its top
@@ -648,8 +650,8 @@ EditorResult editor_text(
     Editor& editor, ScreenState& state, const kit::DisplayList& list, std::string_view utf8
 );
 
-/// Takes a turn of the wheel. It scrolls the pane under the pointer, and in
-/// the capture's well it finishes the chord with the modifier keys held.
+/// Scrolls the open menu, otherwise the pane under the pointer. In the
+/// capture's well the wheel finishes the chord with the modifier keys held.
 ///
 /// @param[in,out] editor the model
 /// @param[in,out] state the screen's state

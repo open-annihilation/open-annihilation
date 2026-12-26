@@ -3138,21 +3138,12 @@ void OaScreens::Parts::land_on_watched() {
 /// copy it into Recordings.
 void OaScreens::Parts::choose_recording() {
     // A relay log is not offered: it is joined to the other logs beside it.
-    static constexpr std::array<SDL_DialogFileFilter, 1> kinds{{{"Replay", "tkd"}}};
-    const auto source = recordings();
-    SDL_Window* const window = layer->engine().window(this);
-    if (source.recordings.empty() || oa_layer::key_file_dialog_unanswered(false, window))
+    if (recordings().recordings.empty())
         return;
-    oa_layer::FileQuestion question;
-    question.title =
-        library::action_text(library::Action::open_replay_file, library_host.model.text);
-    question.filters = kinds;
-    const auto picked = oa_layer::pick_file(window, question);
-    if (picked.failed)
-        replay_shelf::log("no file dialog: " + picked.error);
-    if (picked.failed || picked.cancelled)
-        return;
-    import_recording(picked.path);
+    if (const auto file = replay_shelf::pick_recording(
+            layer->engine().window(this), false, library_host.model.text, "tkd"
+        ))
+        import_recording(*file);
 }
 
 void OaScreens::Parts::import_recording(const fs::path& path) {

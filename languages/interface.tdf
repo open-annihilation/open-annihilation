@@ -25087,6 +25087,14 @@
 	it=La registrazione è danneggiata dopo {time};
 	}
 
+[The recording is incomplete.]
+	{
+	de=Die Aufnahme ist unvollständig.;
+	fr=L'enregistrement est incomplet.;
+	es=La grabación está incompleta.;
+	it=La registrazione è incompleta.;
+	}
+
 [The resource panel on or off]
 	{
 	de=Die Rohstoffleiste an oder aus;
