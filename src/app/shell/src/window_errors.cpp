@@ -8,6 +8,8 @@
 #include <SDL3/SDL.h>
 
 #if defined(SDL_PLATFORM_LINUX) || defined(SDL_PLATFORM_UNIX)
+#include "x_library.hpp"
+
 #include <iostream>
 #endif
 
@@ -17,22 +19,7 @@ namespace oa::app {
 
 namespace {
 
-// The X library's own declarations, as its binary interface fixes them. SDL
-// loads that library as the game runs, so a build needs none of its headers.
-struct XDisplay;
-
-struct XError {
-    int type{};
-    XDisplay* display{};
-    unsigned long resource{};
-    unsigned long serial{};
-    unsigned char error_code{};
-    unsigned char request_code{};
-    unsigned char minor_code{};
-};
-
-using XErrorHandler = int (*)(XDisplay*, XError*);
-using SetXErrorHandler = XErrorHandler (*)(XErrorHandler);
+using SetErrorHandler = x_library::ErrorHandler (*)(x_library::ErrorHandler);
 
 constexpr const char* kXLibrary = "libX11.so.6";
 // The two errors X answers with when a request names a window that is gone:
@@ -40,9 +27,9 @@ constexpr const char* kXLibrary = "libX11.so.6";
 constexpr unsigned char kBadWindow = 3;
 constexpr unsigned char kBadDrawable = 9;
 
-XErrorHandler previous_handler = nullptr;
+x_library::ErrorHandler previous_handler = nullptr;
 
-int log_gone_window(XDisplay* display, XError* error) {
+int log_gone_window(x_library::Display* display, x_library::ErrorEvent* error) {
     if (error->error_code != kBadWindow && error->error_code != kBadDrawable)
         return previous_handler != nullptr ? previous_handler(display, error) : 0;
     std::cerr << "open-annihilation: X11 request " << static_cast<int>(error->request_code)
@@ -62,7 +49,7 @@ bool survive_gone_windows(std::string_view video_driver) {
     if (library == nullptr)
         return false;
     const auto set_handler =
-        reinterpret_cast<SetXErrorHandler>(SDL_LoadFunction(library, "XSetErrorHandler"));
+        reinterpret_cast<SetErrorHandler>(SDL_LoadFunction(library, "XSetErrorHandler"));
     if (set_handler == nullptr) {
         SDL_UnloadObject(library);
         return false;

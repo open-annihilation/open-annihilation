@@ -1949,6 +1949,15 @@ struct KingdomsFileCheck {
     }
 };
 
+/// Kingdoms' files as its start finds them.
+struct KingdomsStartFiles {
+    KingdomsFileCheck check{};
+    ContentCheck found{};
+    bool followed{}; ///< the start has been seen
+    bool at_menu{};  ///< the main menu is up
+    bool closed{};   ///< the player has closed the notice
+};
+
 /// Holds the four destinations across teardown and startup, including a switch
 /// from one edition to another of the same game.
 struct GameLibrary {
@@ -1961,16 +1970,7 @@ struct GameLibrary {
     const SetupScript* setup_input{}; ///< a script's presses for the setup; null without them
     KingdomsFileCheck entry_check{};  ///< Kingdoms' files, on the way into the War Room
 
-    /// Kingdoms' files as its start finds them.
-    struct StartFiles {
-        KingdomsFileCheck check{};
-        ContentCheck found{};
-        bool followed{}; ///< the start has been seen
-        bool at_menu{};  ///< the main menu is up
-        bool closed{};   ///< the player has closed the notice
-    };
-
-    std::optional<StartFiles> start_files{}; ///< made anew for each start of Kingdoms
+    std::optional<KingdomsStartFiles> start_files{}; ///< made anew for each start of Kingdoms
 
     std::optional<library::LibraryPlace> library_return{};
     fs::path pending_load{};
@@ -2262,7 +2262,7 @@ struct GameLibrary {
     /// theirs to change.
     void
     follow_kingdoms_start(const fs::path& folder, const oa::ui::game_switch::UpdateScene& scene) {
-        StartFiles& start = *start_files;
+        KingdomsStartFiles& start = *start_files;
         start.at_menu = scene.at_menu;
         if (!std::exchange(start.followed, true)) {
             drop_unfinished_copy();

@@ -10,6 +10,7 @@
 #include "oa/app/shell/window_errors.hpp"
 
 #include "oa/test/check.hpp"
+#include "x_library.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -19,24 +20,13 @@ namespace {
 
 constexpr int kSkipped = 77;
 
-struct Display;
-
-// The X library's record of an error, as its binary interface fixes it.
-struct ErrorEvent {
-    int type{};
-    Display* display{};
-    unsigned long resource{};
-    unsigned long serial{};
-    unsigned char error_code{};
-    unsigned char request_code{};
-    unsigned char minor_code{};
-};
+using oa::app::x_library::Display;
+using oa::app::x_library::ErrorEvent;
+using Handler = oa::app::x_library::ErrorHandler;
 
 constexpr unsigned char kBadWindow = 3;
 constexpr unsigned char kBadPixmap = 4;
 constexpr unsigned char kBadDrawable = 9;
-
-using Handler = int (*)(Display*, ErrorEvent*);
 
 int others = 0;
 

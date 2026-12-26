@@ -617,6 +617,9 @@ bool adventure_input(Runtime& runtime, const MenuEvent& event) {
             runtime.pending.push_back(state.root.name.text);
     }
     bind_adventure(runtime);
+    // The way back to the main menu has closed the book, and its journal with it.
+    if (!runtime.story)
+        return true;
     // Delete asks in the game's own box, over the names as they are now.
     if (state.screen == Screen::choice && !state.choice.confirmation.empty())
         return compose_menu(runtime) &&

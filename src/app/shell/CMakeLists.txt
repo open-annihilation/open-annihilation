@@ -740,6 +740,7 @@ if(BUILD_TESTING)
     # An X11 error about a window that is gone, given to the handler and, where
     # there is a display, from the server; without the X library it is skipped.
     add_executable(oa-app-window-errors-test tests/window_errors_test.cpp)
+    target_include_directories(oa-app-window-errors-test PRIVATE src)
     target_link_libraries(oa-app-window-errors-test PRIVATE oa-app-shell-game-window
       oa-test-support SDL3::SDL3 oa-options)
     if(CMAKE_CXX_LINK_GROUP_USING_RESCAN_SUPPORTED OR CMAKE_LINK_GROUP_USING_RESCAN_SUPPORTED)

@@ -755,7 +755,8 @@ void show_around_caret(KingdomsSingleEdit& edit, std::string_view text, const Me
     size_t first = 0;
     size_t last = text.size();
     if (!fits(first, last)) {
-        const auto caret = std::min(text.size(), static_cast<size_t>(std::max(0, edit.caret)));
+        const int32_t typed_at = edit.caret;
+        const auto caret = std::min(text.size(), static_cast<size_t>(std::max(0, typed_at)));
         while (first < caret && !fits(first, caret))
             first = next(first);
         last = caret;

@@ -180,7 +180,13 @@ void test_a_battle_starts_at_one_view_in_every_window() {
     const auto view_from = [](Place window, const Place* start) {
         Battle battle;
         auto& match = *battle.setup;
+        // A battle has its units before its session.
+        match.env.units = match.slots.data();
+        match.env.unit_count = unit_count;
         match_calls::bind_session(match);
+        // These units have no pool to give back when the battle ends.
+        match.env.units = nullptr;
+        match.env.unit_count = 0;
         match.view_radar = {nullptr, [](void*, const KingdomsGame&) {}};
         match.game.screen_div_x = match.game.screen_div_y = map_size;
         match.game.map_x = std::bit_cast<float>(window.x);
