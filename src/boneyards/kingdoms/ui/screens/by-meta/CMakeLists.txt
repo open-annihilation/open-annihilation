@@ -18,7 +18,7 @@ if(BUILD_TESTING)
   add_executable(oa-boneyards-kingdoms-ui-screens-by-meta-test tests/meta_console_test.cpp)
   target_link_libraries(oa-boneyards-kingdoms-ui-screens-by-meta-test
     PRIVATE oa-boneyards-kingdoms-ui-screens-by-war-stage oa-boneyards-client oa-kingdoms-app
-      oa-kingdoms-ui-language oa-platform-preferences oa-test-game-data oa-options)
+      oa-data-languages oa-platform-preferences oa-test-game-data oa-options)
   if(OA_BUILD_PLATFORM)
     # A static link reads in order: the fixture, the game library it uses, the
     # renderer host that library reaches, and the host's pattern.
@@ -29,7 +29,8 @@ if(BUILD_TESTING)
   oa_copy_text_fonts(oa-boneyards-kingdoms-ui-screens-by-meta-test
     "$<TARGET_FILE_DIR:oa-boneyards-kingdoms-ui-screens-by-meta-test>")
   target_compile_definitions(oa-boneyards-kingdoms-ui-screens-by-meta-test PRIVATE
-    "OA_META_TEST_DATA=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/data\"")
+    "OA_META_TEST_DATA=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/data\""
+    "OA_META_CATALOGUE=\"${PROJECT_SOURCE_DIR}/languages/interface.tdf\"")
   # The map window's rules, on cases with known answers.
   add_executable(oa-boneyards-kingdoms-meta-map-view-test tests/map_view_test.cpp)
   target_include_directories(oa-boneyards-kingdoms-meta-map-view-test PRIVATE src)

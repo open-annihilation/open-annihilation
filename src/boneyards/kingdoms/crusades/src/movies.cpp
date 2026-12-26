@@ -6,8 +6,8 @@
 // frame draws, and the three screens as War Room dialogues.
 
 #include "oa/boneyards/kingdoms_crusades_movies.hpp"
+#include "oa/boneyards/shown_text.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
-#include "oa/kingdoms/ui/language.hpp"
 #include "oa/platform/files.hpp"
 
 #include <algorithm>
@@ -691,33 +691,20 @@ std::string replay_address(std::string_view darien_id, int32_t index) {
 }
 
 std::string replay_download_line(int32_t index) {
-    const std::string_view language = oa::kingdoms::ui::language::active_word();
-    const std::string file = "Darien" + std::to_string(index) + "...";
-    if (language == "german")
-        return "Lade " + file;
-    if (language == "french")
-        return "Chargement de " + file;
-    if (language == "italian")
-        return "Scaricamento di " + file;
-    if (language == "spanish")
-        return "Descargando " + file;
-    return "Downloading " + file;
+    constexpr std::string_view place = "{file}";
+    std::string line = shown_text("Downloading {file}...");
+    if (const auto at = line.find(place); at != std::string::npos)
+        line.replace(at, place.size(), "Darien" + std::to_string(index));
+    return line;
 }
 
 namespace {
 
 /// Gives the viewer's single line for a war with no playable history.
+///
+/// @return the line in the player's language; valid until the next shown_text
 const char* no_replay_line() {
-    const std::string_view language = oa::kingdoms::ui::language::active_word();
-    if (language == "german")
-        return "Keine Aufzeichnung dieses Krieges.";
-    if (language == "french")
-        return "Aucun film pour cette guerre.";
-    if (language == "italian")
-        return "Nessun filmato per questa guerra.";
-    if (language == "spanish")
-        return "No hay video de esta guerra.";
-    return "No replay is available for this war.";
+    return shown_text("No replay is available for this war.");
 }
 
 void restore_run(
@@ -1307,10 +1294,10 @@ struct MovieDialogues::State {
 
     void download_failed() {
         pending_url.clear();
-        status = first_file_in ? kMovieDownloadFailed : "";
-        notices.push_back(
-            {first_file_in ? kMovieDownloadFailed : no_replay_line(), false, !first_file_in}
-        );
+        const std::string line =
+            first_file_in ? shown_text(kMovieDownloadFailed) : no_replay_line();
+        status = first_file_in ? line : "";
+        notices.push_back({line, false, !first_file_in});
         panel_dirty = true;
     }
 

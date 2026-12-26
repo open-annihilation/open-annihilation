@@ -12,11 +12,12 @@
 #include "oa/boneyards/kingdoms_warroom.hpp"
 #include "oa/boneyards/rover_replay.hpp"
 #include "oa/boneyards/war_room_stage.hpp"
+#include "oa/data/languages.hpp"
+#include "oa/data/languages/interface_text.hpp"
 #include "oa/formats/gui.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/app/extension.hpp"
 #include "oa/kingdoms/app/multiplayer_fixture.hpp"
-#include "oa/kingdoms/ui/language.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/platform/preferences.hpp"
@@ -30,6 +31,7 @@
 #include <fstream>
 #include <functional>
 #include <initializer_list>
+#include <iterator>
 #include <span>
 #include <string>
 #include <string_view>
@@ -848,8 +850,34 @@ void check_history(Yard& yard) {
     OA_CHECK((yard.sent(ReplayRequest::fetch) == Rows{"second0.frd", "second1.frd"}));
 }
 
+/// Shows the interface's own words in one language, from the shipped catalogue.
+class ShownLanguage {
+  public:
+
+    explicit ShownLanguage(std::string_view tag) {
+        std::ifstream file(OA_META_CATALOGUE, std::ios::binary);
+        const std::string bytes{std::istreambuf_iterator<char>(file), {}};
+        OA_CHECK(catalogue_.add(bytes));
+        const auto* language = oa::data::languages::find_by_tag(tag);
+        OA_CHECK(language != nullptr);
+        if (language != nullptr)
+            oa::data::languages::set_interface_language(&catalogue_, *language);
+    }
+
+    ~ShownLanguage() {
+        oa::data::languages::set_interface_language(nullptr, oa::data::languages::english());
+    }
+
+    ShownLanguage(const ShownLanguage&) = delete;
+    ShownLanguage& operator=(const ShownLanguage&) = delete;
+
+  private:
+
+    oa::data::languages::InterfaceText catalogue_{};
+};
+
 /// Checks the installed viewer after a war offers no playable history.
-void check_no_replay(Yard& yard, const char* language, std::string_view line, bool has_address) {
+void check_no_replay(Yard& yard, std::string_view tag, std::string_view line, bool has_address) {
     yard.click("Ok");
     enter(yard);
     yard.step(32);
@@ -864,7 +892,7 @@ void check_no_replay(Yard& yard, const char* language, std::string_view line, bo
         OA_CHECK(yard.session.territories().map.entered);
         OA_CHECK(yard.session.territories().map.darien_id.empty());
     }
-    oa::kingdoms::ui::language::bind_word(language);
+    const ShownLanguage language(tag);
     yard.click("Movie");
     yard.step(20);
     OA_CHECK(yard.on("bymovieviewerdialogue"));
@@ -876,7 +904,6 @@ void check_no_replay(Yard& yard, const char* language, std::string_view line, bo
     yard.step(16);
     OA_CHECK(yard.on("bymetaconsole"));
     OA_CHECK(yard.sent(ReplayRequest::fetch) == (has_address ? Rows{"second0.frd"} : Rows{}));
-    oa::kingdoms::ui::language::bind_word("english");
 }
 
 /// Leaves at once or lets a slow first file expire. Its late arrival must
@@ -1041,24 +1068,24 @@ int main() {
         // A refused connection leaves the empty destination untouched.
         {
             Yard refused(store, kSlowReplay, 16, install.c_str());
-            check_no_replay(refused, "english", kNoReplay, true);
+            check_no_replay(refused, "en", kNoReplay, true);
         }
         // A 404 completes with an empty file, even when a later file exists.
         std::ofstream(scratch / "first.frd").close();
         {
             Yard missing(store, replay.string().c_str(), 16, install.c_str());
-            check_no_replay(missing, "german", "Keine Aufzeichnung dieses Krieges.", true);
+            check_no_replay(missing, "de", "Keine Aufzeichnung dieses Krieges.", true);
         }
         // A starting map without changes must not ask for another file.
         std::ofstream(scratch / "first.frd") << "1 " << std::string(313, 'H') << "\n";
         {
             Yard empty(store, replay.string().c_str(), 16, install.c_str());
-            check_no_replay(empty, "french", "Aucun film pour cette guerre.", true);
+            check_no_replay(empty, "fr", "Aucun film pour cette guerre.", true);
         }
         std::ofstream(scratch / "first.frd") << "0\n";
         {
             Yard empty(store, replay.string().c_str(), 16, install.c_str());
-            check_no_replay(empty, "italian", "Nessun filmato per questa guerra.", true);
+            check_no_replay(empty, "it", "Nessun filmato per questa guerra.", true);
         }
         std::ofstream(replay, std::ios::app)
             << "\ndelay 1\ncrusades_reply {[Rover<S:command=metagame_leave_conf><I:result=0>]}\n"
@@ -1067,7 +1094,7 @@ int main() {
                "crusades_reply {[Rover<S:command=metagame_overview>]}\n";
         {
             Yard unnamed(store, replay.string().c_str(), 16, install.c_str());
-            check_no_replay(unnamed, "spanish", "No hay video de esta guerra.", false);
+            check_no_replay(unnamed, "es", "No hay video de esta guerra.", false);
         }
         std::filesystem::remove_all(scratch);
     }

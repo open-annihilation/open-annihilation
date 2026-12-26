@@ -4413,6 +4413,14 @@
 	it=Download in corso;
 	}
 
+[Downloading {file}...]
+	{
+	de=Lade {file}...;
+	fr=Chargement de {file}...;
+	es=Descargando {file}...;
+	it=Scaricamento di {file}...;
+	}
+
 [Downloading {file} from {cloud}…]
 	{
 	de=Lade {file} von {cloud} herunter…;
@@ -30288,6 +30296,22 @@
 	fr=Core Prime n'a aucun replay à montrer.;
 	es=Core Prime no tiene replays que mostrar.;
 	it=Core Prime non ha replay da mostrare.;
+	}
+
+[No replay is available for this war.]
+	{
+	de=Keine Aufzeichnung dieses Krieges.;
+	fr=Aucun film pour cette guerre.;
+	es=No hay video de esta guerra.;
+	it=Nessun filmato per questa guerra.;
+	}
+
+[HTTP Error: Please try again later]
+	{
+	de=HTTP-Fehler: Bitte noch einmal versuchen;
+	fr=Erreur HTTP : essaie encore dans un moment;
+	es=Error HTTP: prueba en otro momento;
+	it=Errore HTTP: riprova in un altro momento;
 	}
 
 [No replays for this planet.]
