@@ -384,6 +384,9 @@ report_network_starts(Setup& setup, std::span<const NetworkSeat> seats, std::ost
     constexpr int32_t fixed_scale = 65536;
     for (const auto& row : seats) {
         const auto& player = setup.game.players[row.index];
+        // One who left while the match loaded has no start.
+        if (!player.occupied)
+            continue;
         const int32_t number = player.roster_flag;
         sim::map::CellPoint point{};
         if (!scenario::sim_marker_point(setup.markers, point, number))

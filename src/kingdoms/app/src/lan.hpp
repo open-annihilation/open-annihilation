@@ -13,6 +13,7 @@
 #include "oa/ui/brain_picker/model.hpp"
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -597,6 +598,9 @@ class LanRoom {
     /// Finishes the load screen once the gate is open.
     /// @return false when the advertising machine has already left
     [[nodiscard]] bool close_load_screen();
+    /// @return true for the seat of a player who left while the match loaded and whom the
+    /// battle's first tick takes out
+    [[nodiscard]] bool left_loading(uint8_t seat) const;
     /// @return true until the load screen has been closed
     [[nodiscard]] bool load_screen_open() const;
     /// @return true when the advertising machine left the open room, or left before the load
@@ -647,7 +651,7 @@ class LoadProbe {
     /// Has the room's waits read a clock that only the check moves. Rooms can share one.
     /// @param[in,out] now_ms the clock in milliseconds, moved on to the room's own time
     ///        when it is behind; it must outlive the hold
-    static void hold_clock(LanRoom& room, uint32_t& now_ms);
+    static void hold_clock(LanRoom& room, std::atomic<uint32_t>& now_ms);
     /// Lets the room's clock run again from where it was held. A closing room needs it, as it
     /// waits a moment for what it sent to be read.
     static void release_clock(LanRoom& room);

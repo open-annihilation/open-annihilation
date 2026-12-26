@@ -78,6 +78,7 @@
 #include <span>
 #include <string_view>
 #include <thread>
+#include <variant>
 
 namespace oa::kingdoms::app {
 namespace {
@@ -125,7 +126,7 @@ constexpr uint32_t load_clock_step = 0x3c;
 // Most frames one loading pass reads after its first, so a flood cannot hold it.
 constexpr int load_reads = 64;
 constexpr uint8_t player_count_mask = 0x0f;
-constexpr int32_t joining = 2;
+constexpr int32_t joining = 2, in_play = 3;
 constexpr char map[] = "abnar's terrace";
 // The names a room uses when the player gives none.
 constexpr char host_name[] = "Host";
@@ -282,6 +283,13 @@ struct LanRoom::Room : MatchState {
     // The players who left a match on fixed steps. Their units stay as their
     // last update left them, and no later update is waited for.
     std::array<bool, seat_limit> departed{};
+    // The players who have gone since the loading began. Nobody waits for them or listens to
+    // them. They keep their seats until every machine has given out its units by the players
+    // the match started with, and until this machine can end what units they have.
+    std::array<bool, seat_limit> gone_loading{};
+    /// One line for each of them, which the battle shows once it has begun.
+    std::vector<std::string> gone_notices{};
+    bool end_told{}; ///< the player has read that the battle ended while it loaded
     uint32_t local_id{}, remote_id{};
     std::optional<uint32_t> scores_asked{}; ///< when the final scores were last asked for
     bool names_agreed{};                    ///< every player has the same unit names
@@ -679,7 +687,8 @@ struct LanRoom::Room : MatchState {
 
     /// @return true for the seat of another player who is still in the match
     bool other_player(uint8_t slot) const {
-        if (slot == local || slot >= seat_limit || departed[slot] || registering[slot])
+        if (slot == local || slot >= seat_limit || departed[slot] || registering[slot] ||
+            gone_loading[slot])
             return false;
         const auto& seat = game.players[slot];
         return seat.occupied && seat.status == mirrored;
@@ -1520,6 +1529,10 @@ struct LanRoom::Room : MatchState {
         };
         hooks.drop = [](void* ctx, uint32_t id) {
             auto& room = *static_cast<Room*>(ctx);
+            if (room.stage >= LanStage::starting && room.stage < LanStage::placed) {
+                room.lose_while_loading(id);
+                return;
+            }
             if (room.stage < LanStage::starting && room.other_player(room.seat_of(id)))
                 room.unseated.push_back(id);
             room.drop_seat(id);
@@ -1632,21 +1645,100 @@ struct LanRoom::Room : MatchState {
     /// Counts every player's silence from now, as loading starts.
     void hear_everyone() { heard.fill(sock::host_now_ms(&socket)); }
 
-    /// Tells whether another player has gone while the match loads. One who loads slowly
+    /// Looks for players who have gone silent while the match loads. One who loads slowly
     /// goes on sending, however long it takes. One who sends nothing gets as long as a
     /// silent player does in play: the game's timeout and the countdown after it. This
     /// machine may itself have been too busy to read, so nobody is silent before
     /// everything that came has been read.
-    bool fell_silent() const {
+    void reject_silent() {
         if (!wire_empty)
-            return false;
+            return;
         const auto now = sock::host_now_ms(&socket);
         const auto longest =
             static_cast<uint32_t>(drop_timeout_secs + control::stall_grace_seconds) * second_ms;
         for (uint8_t slot = 0; slot < seat_limit; ++slot)
             if (other_person(slot) && now - heard[slot] >= longest)
-                return true;
+                (void)records::net_send_reject(
+                    match, game.players[slot].directplay_id, control::stall_reject_reason
+                );
+    }
+
+    /// Notes that a player has gone while the match loads, with the computers of the same
+    /// machine. The others are told once and load on without them.
+    void lose_while_loading(uint32_t id) {
+        const auto slot = seat_of(id);
+        if (own_seat(slot)) {
+            // The others gave this machine up. It has no part in their battle.
+            failed = true;
+            return;
+        }
+        if (!other_player(slot))
+            return;
+        std::array<bool, seat_limit> machine{};
+        for (uint8_t seat = 0; seat < seat_limit; ++seat)
+            machine[seat] = speaks_for(slot, seat);
+        // Without its host the battle ends here for everyone, and the others go too.
+        const bool ending = gone_loading[host_seat] && game.match_phase != in_play;
+        for (uint8_t seat = 0; seat < seat_limit; ++seat) {
+            if (!machine[seat])
+                continue;
+            if (!remote_computer[seat] && !ending) {
+                out << "Kingdoms player " << game.players[seat].name << " left the game.\n";
+                gone_notices.emplace_back(
+                    control::format_session_notice(game.players[seat], false, notice_buffer)
+                );
+            }
+            gone_loading[seat] = true;
+            setups[seat].role = {};
+            commander_built[seat] = true;
+            set_aside[seat].clear();
+            held[seat].clear();
+            if (waiting && waiting->from == game.players[seat].directplay_id)
+                waiting.reset();
+            // A map this machine still sends there would hold up its own loading.
+            if (auto& file = files.slots[seat]) {
+                if (std::holds_alternative<records::SendData>(file->state))
+                    records::net_destroy_send_data(*file);
+                file.reset();
+            }
+        }
+    }
+
+    /// Looks who is still there while the match loads. The others load on without a guest
+    /// who has gone. Without the host nobody can finish loading, as nobody gives out the
+    /// starts, but once the battle has begun another player takes the host's part over.
+    /// @return false when the battle ends here: the host is needed, or nobody else is left
+    bool still_together() {
+        if (failed)
+            return false;
+        reject_silent();
+        if (std::ranges::none_of(gone_loading, std::identity{}))
+            return !failed;
+        const bool begun = game.match_phase == in_play;
+        bool others = false;
+        for (uint8_t slot = 0; slot < seat_limit; ++slot)
+            others = others || other_person(slot);
+        if (others && (begun || !gone_loading[host_seat]))
+            return !failed;
+        out << "The other Kingdoms player left the game.\n";
+        end_told = failed = true;
         return false;
+    }
+
+    /// Takes everyone who left while the match loaded out of it, as a live match does at
+    /// once: their units go, and the match's own result check decides who has won.
+    void drop_gone_loading() {
+        for (uint8_t slot = 0; slot < seat_limit; ++slot)
+            if (std::exchange(gone_loading[slot], false))
+                drop_seat(game.players[slot].directplay_id);
+    }
+
+    /// Tells the player, in the battle's own messages, who left while it loaded.
+    void show_gone_notices() {
+        constexpr uint8_t notice_channel = 4;
+        const auto& calls = events->hooks;
+        for (const auto& line : std::exchange(gone_notices, {}))
+            calls.chat(calls.context, line, notice_channel, 0, local);
     }
 
     /// Scaled display clock (30 ticks per second) shared by pings, samples and stall checks.
@@ -2118,7 +2210,7 @@ struct LanRoom::Room : MatchState {
             }
             // A player who left the match can still have records waiting. No seat takes them.
             const auto from = seat_of(sender);
-            if (from == seat_limit && stage == LanStage::placed)
+            if (stage >= LanStage::starting && (from == seat_limit || gone_loading[from]))
                 continue;
             // A player can append its commander records to its last loaded
             // announcement. They wait until placement is bound, and so does
@@ -2440,7 +2532,7 @@ struct LanRoom::Room : MatchState {
             // ticks. Its units stay as its last update left them. A live match
             // drops a player who leaves at once, and a fixed one only when the
             // match plays on without that player.
-            const bool playing = stage == LanStage::placed && game.match_phase == 3;
+            const bool playing = stage == LanStage::placed && game.match_phase == in_play;
             const bool stepped = playing && pace == LanPace::locked;
             // Once a seat has gone, no further owner tick can arrive from it.
             wire::dplay::PlayerDestroyedView player{};
@@ -2454,6 +2546,13 @@ struct LanRoom::Room : MatchState {
             }
             if ((playing && !stepped) || (slot != seat_limit && registering[slot]))
                 return dispatch_system_message(size);
+            // One who leaves while the match loads is taken out of it. The loading then
+            // looks whether it can go on.
+            if (stage >= LanStage::starting && stage < LanStage::placed &&
+                (other_player(slot) || (slot != seat_limit && gone_loading[slot]))) {
+                (void)records::net_send_reject(match, player.id, left_the_game);
+                return !failed;
+            }
             if (destroyed)
                 std::erase(unseated, player.id);
             // Anybody but the host can leave the open room, which the others stay in. A host
@@ -2512,7 +2611,7 @@ struct LanRoom::Room : MatchState {
         }
         if (stage >= LanStage::starting) {
             const auto slot = seat_of(connection.recv_from);
-            if (slot == seat_limit || registering[slot])
+            if (slot == seat_limit || registering[slot] || gone_loading[slot])
                 return true;
         }
         // Settings can still be on their way to a computer player that just left.
@@ -3811,7 +3910,7 @@ std::string LanRoom::start_loading() {
     while (!entered()) {
         // A guest who still settles the room asks for the group of the last player.
         r.sample_load_clock();
-        if (!r.receive() || !r.flush() || r.fell_silent())
+        if (!r.receive() || !r.flush() || !r.still_together())
             return "The other Kingdoms player did not start loading.";
     }
     r.stage = LanStage::catalogue;
@@ -3830,6 +3929,10 @@ std::string LanRoom::exchange_names(const data::defs_units::UnitTable& units) {
     auto& exchange = r.names;
     for (size_t i = 0; i < r.setups.size(); ++i)
         r.setups[i] = std::bit_cast<KingdomsNetPlayerSetup>(r.info[i]);
+    // Nobody waits for the names of a player who has already gone.
+    for (uint8_t slot = 0; slot < seat_limit; ++slot)
+        if (r.gone_loading[slot])
+            r.setups[slot].role = {};
     for (size_t i = 0; i < r.keys.size(); ++i) {
         r.keys[i].resize(count);
         exchange.storage[i] = r.keys[i];
@@ -3871,7 +3974,7 @@ std::string LanRoom::exchange_names(const data::defs_units::UnitTable& units) {
         r.serve_files();
         if (!r.flush() || !r.receive() || !r.flush())
             return "Failed to exchange the selected unit names.";
-        if (r.fell_silent())
+        if (!r.still_together())
             return "Timed out waiting for the peer's unit catalogue.";
     }
     for (uint8_t slot = Room::remote; slot < seat_limit; ++slot) {
@@ -3900,7 +4003,7 @@ std::string LanRoom::fetch_map() {
         r.sample_load_clock();
         if (!r.flush() || !r.receive())
             return "The host did not send the map.";
-        if (r.fell_silent())
+        if (!r.still_together())
             return "Timed out waiting for the host's map.";
         r.game.start_percent = records::net_lowest_file_slot_progress(r.files.slots);
     }
@@ -3946,7 +4049,7 @@ std::string LanRoom::exchange_units(
         }
         const auto arrived = [&r, &engines] {
             return std::ranges::all_of(engines, [&r](uint8_t slot) {
-                return r.peer_data_count[slot] == r.peer_data[slot].size();
+                return r.gone_loading[slot] || r.peer_data_count[slot] == r.peer_data[slot].size();
             });
         };
         while (!arrived()) {
@@ -3954,10 +4057,12 @@ std::string LanRoom::exchange_units(
             r.serve_files();
             if (!r.flush() || !r.receive())
                 return "Failed to exchange the unit data.";
-            if (r.fell_silent())
+            if (!r.still_together())
                 return "Timed out waiting for the other player's unit data.";
         }
         for (const auto slot : engines) {
+            if (r.gone_loading[slot])
+                continue;
             for (std::size_t kind = 0; kind < own.size(); ++kind) {
                 if (*r.peer_data[slot][kind] != own[kind]) {
                     const auto name = kind == 0 ? std::string_view{"unit and weapon data"}
@@ -4113,10 +4218,15 @@ bool LanRoom::poll_load(void* owner, uint32_t (*send)(void*)) {
             std::this_thread::sleep_for(remaining);
         }
     }
-    if (!r.take_frame()) {
+    if (!r.take_frame() || !r.still_together()) {
         r.failed = true;
         return false;
     }
+    // The mission's own load gives out the units by the seats, so those who left keep theirs
+    // until this machine has done it. The machines notice at different moments, and the
+    // units need the same places on all of them.
+    if (g.loaded_gate & OA_KINGDOMS_LOADED_GATE_BIT)
+        r.drop_gone_loading();
     // The loaded announcement waits until no file transfer is still open.
     if (!(g.loaded_gate & tick::loaded_gate_open_bit) &&
         !records::net_any_file_slot_pending(r.files.slots))
@@ -4141,7 +4251,7 @@ bool LanRoom::poll_load(void* owner, uint32_t (*send)(void*)) {
         records::net_send_unit_name_list(r.names);
         r.serve_files();
     }
-    if (r.fell_silent()) {
+    if (!r.still_together()) {
         r.failed = true;
         return false;
     }
@@ -4197,7 +4307,8 @@ void LanRoom::bind_load_clock(
 bool LanRoom::close_load_screen() {
     auto& r = *room;
     if (r.selected.header.kind == network_mission && host_id() == -1) {
-        r.out << "The other Kingdoms player left the game.\n";
+        if (!r.end_told)
+            r.out << "The other Kingdoms player left the game.\n";
         r.creator_left = true;
         r.load_screen = false;
         return false;
@@ -4208,6 +4319,10 @@ bool LanRoom::close_load_screen() {
                 static_cast<uint8_t>(r.info[slot].session_flags | entering);
     r.load_screen = false;
     return true;
+}
+
+bool LanRoom::left_loading(uint8_t seat) const {
+    return seat < seat_limit && room->gone_loading[seat];
 }
 
 bool LanRoom::load_screen_open() const {
@@ -4364,6 +4479,8 @@ bool LanRoom::dispatch(
                 ) != wire::WireError::ok)
                 peer.failed = true;
         };
+    r.drop_gone_loading();
+    r.show_gone_notices();
     if (pace == LanPace::locked)
         r.drop_left_early();
     bool ok = alone || (pace == LanPace::live ? r.catch_up() : r.keep_step());
@@ -4402,10 +4519,15 @@ std::string LanRoom::exchange_commanders(
     r.construction = &build;
     r.bind_completions();
     while (stage() != LanStage::placed) {
-        if (!r.flush() || !r.receive() || r.fell_silent()) {
+        // A player who waits goes on telling the others that it is there.
+        records::net_send_ping(r.match);
+        if (!r.flush() || !r.receive() || !r.still_together()) {
             r.construction = nullptr;
             return "The peer's commander could not be placed.";
         }
+        // Nobody waits for the monarch of a player who has gone.
+        if (std::ranges::all_of(r.commander_built, std::identity{}))
+            r.stage = LanStage::placed;
     }
     r.construction = nullptr;
     return r.leave_loading();
@@ -4594,12 +4716,12 @@ void LoadProbe::arm(LanRoom& room, uint32_t local, uint32_t remote) {
     r.send_setup();
 }
 
-void LoadProbe::hold_clock(LanRoom& room, uint32_t& now_ms) {
+void LoadProbe::hold_clock(LanRoom& room, std::atomic<uint32_t>& now_ms) {
     auto& socket = room.room->socket;
-    now_ms = std::max(now_ms, sock::host_now_ms(&socket));
+    now_ms = std::max(now_ms.load(), sock::host_now_ms(&socket));
     auto& clock = socket.config.clock;
     clock.context = &now_ms;
-    clock.now_ms = [](void* now) { return *static_cast<const uint32_t*>(now); };
+    clock.now_ms = [](void* now) { return static_cast<const std::atomic<uint32_t>*>(now)->load(); };
 }
 
 void LoadProbe::release_clock(LanRoom& room) {

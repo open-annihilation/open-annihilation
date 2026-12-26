@@ -1119,6 +1119,10 @@ std::string check_match(
             const auto& seat = game.players[i];
             if (!seat.occupied || seat.status == 0 || (lan && lan->watching(seat.index)))
                 continue;
+            if (lan && lan->left_loading(seat.index)) {
+                out << "Player " << seat.name << " left before the battle began.\n";
+                continue;
+            }
             // A map's script starts a player with any units, or with none yet.
             if (scripted) {
                 if (i == game.local_seat)

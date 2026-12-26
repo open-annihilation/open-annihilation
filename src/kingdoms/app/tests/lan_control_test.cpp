@@ -51,6 +51,7 @@
 #include "oa/kingdoms/sim/core/pool.hpp"
 #include "oa/kingdoms/sim/core/units.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/orders/construction_orders.hpp"
 #include "oa/kingdoms/sim/scenario/victory.hpp"
 #include "oa/kingdoms/sim/visibility/sight.hpp"
 #include "oa/test/check.hpp"
@@ -1746,11 +1747,14 @@ class LoadingBattle {
         const auto title = "Loading" + std::to_string(ip_base);
         if (!settle_loopback_rooms(nodes, std::span(names).first(count), title.c_str(), ip_base))
             return;
+        for (auto& node : nodes)
+            app::LoadProbe::hold_clock(*node->room, now_ms);
+        // The clock the battle is shown by starts with the match.
+        started_ms = now_ms;
         for (auto& node : nodes) {
             auto& display = *displays.emplace_back(std::make_unique<Display>());
-            const video::ClockHooks hooks{.context = &clock, .seconds = read_clock};
+            const video::ClockHooks hooks{.context = this, .seconds = read_battle_clock};
             video::video_set_time_scale(display.tables, 30, display.timers, hooks);
-            app::LoadProbe::hold_clock(*node->room, now_ms);
             node->room->bind_load_clock(display.tables, hooks);
             app::LoadProbe::prepare_mission(*node->room);
         }
@@ -1809,7 +1813,6 @@ class LoadingBattle {
     bool pass(int seconds, const std::vector<std::size_t>& machines) {
         for (int second = 0; second < seconds; ++second) {
             now_ms += 1000;
-            clock.seconds += 1.0;
             for (const auto machine : machines)
                 if (room(machine).stage() != app::LanStage::loaded &&
                     !room(machine).poll_load(&room(machine), app::tests::send_loaded))
@@ -1824,6 +1827,19 @@ class LoadingBattle {
         });
     }
 
+    /// The machine reaches the wait for the others' monarchs, where its match has begun.
+    void begin(std::size_t machine) {
+        app::LoadProbe::reach(room(machine), app::LanStage::loaded);
+        app::LoadProbe::game(room(machine)).match_phase = 3;
+    }
+
+    /// Gives the machine's network the battle's clock back after a check's services took it.
+    void bind_clock(std::size_t machine) {
+        room(machine).bind_load_clock(
+            displays[machine]->tables, {.context = this, .seconds = read_battle_clock}
+        );
+    }
+
     bool opened{};
 
   private:
@@ -1833,8 +1849,13 @@ class LoadingBattle {
         video::Countdowns timers{};
     };
 
-    uint32_t now_ms{};
-    ClockBox clock{};
+    static double read_battle_clock(void* battle) {
+        const auto& self = *static_cast<const LoadingBattle*>(battle);
+        return (self.now_ms.load() - self.started_ms) / 1000.0;
+    }
+
+    std::atomic<uint32_t> now_ms{};
+    uint32_t started_ms{};
     std::vector<std::unique_ptr<Display>> displays{};
     std::vector<std::unique_ptr<LoopbackNode>> nodes{};
 };
@@ -1909,6 +1930,195 @@ std::string notice_lost_loader(std::size_t lost, bool final_wait, bool leaves, i
     return {};
 }
 
+std::size_t times_said(const std::string& log, std::string_view line) {
+    std::size_t count = 0;
+    for (auto at = log.find(line); at != std::string::npos; at = log.find(line, at + 1))
+        ++count;
+    return count;
+}
+
+/// A guest who leaves or is lost while three players load goes alone. The other two enter the
+/// battle in the seats they had, and each is told once who has gone. Without the host, or
+/// with one player left, the battle ends.
+/// @param lost the machine that goes: 0 for the host, or a guest
+/// @return what went wrong, empty when nothing did
+std::string play_on_without(std::size_t lost, bool final_wait, bool leaves, int ip_base) {
+    constexpr std::array<const char*, 3> names{"Host", "Bea", "Cy"};
+    constexpr std::string_view ended = "The other Kingdoms player left the game.";
+    LoadingBattle battle(names.size(), ip_base);
+    if (!battle.opened)
+        return "the rooms did not start loading";
+    std::vector<std::size_t> others;
+    std::vector<uint8_t> seats;
+    for (std::size_t machine = 0; machine < names.size(); ++machine)
+        if (machine != lost) {
+            others.push_back(machine);
+            seats.push_back(seat_named(battle.room(machine), names[lost]));
+            // All three are one team, and the last of those who stay only watches.
+            for (uint8_t seat = 0; seat < names.size(); ++seat) {
+                auto& info = app::LoadProbe::info(battle.room(machine), seat);
+                phases::info_alliance_mark(info).mark = 1;
+                if (leaves && seat == seat_named(battle.room(machine), names[lost == 2 ? 1 : 2]))
+                    info.flags_hi = static_cast<uint8_t>(info.flags_hi | OA_KINGDOMS_INFO_HI_OPEN);
+            }
+        }
+    if (final_wait)
+        for (const auto machine : others)
+            battle.finish(machine);
+    if (!battle.pass(3, {0, 1, 2}))
+        return "the match did not load";
+    if (leaves)
+        battle.leave(lost);
+    else if (lost != 0 && !battle.pass(78, others))
+        return "a silent player was given up too soon";
+    const bool went_on = battle.pass(leaves ? 10 : lost != 0 ? 4 : 82, others);
+    if (lost == 0) {
+        if (went_on)
+            return "the battle loaded on without its host";
+        for (const auto machine : others) {
+            // Each machine notices by itself in its own pass.
+            while (battle.room(machine).poll_load(&battle.room(machine), app::tests::send_loaded))
+                if (!battle.pass(1, {}))
+                    return "time stood still";
+            if (battle.room(machine).close_load_screen())
+                return "the battle began without its host";
+            if (times_said(battle.said(machine), ended) != 1)
+                return "a player was not told once that the battle ended";
+        }
+        return {};
+    }
+    if (!went_on)
+        return "the battle ended for the players who are still there";
+    // The units are given out by the seats while a machine loads. All machines need the same.
+    for (std::size_t at = 0; at < others.size(); ++at)
+        if ((battle.room(others[at]).game().players[seats[at]].occupied != 0) == final_wait)
+            return final_wait ? "the seat was kept in the final wait"
+                              : "the seat went before the machine had loaded";
+    for (const auto machine : others)
+        battle.finish(machine);
+    const auto both_loaded = [&] {
+        return std::ranges::all_of(others, [&](std::size_t machine) {
+            return battle.room(machine).stage() == app::LanStage::loaded;
+        });
+    };
+    for (int second = 0; second < 30 && !both_loaded(); ++second)
+        if (!battle.pass(1, others))
+            return "the last wait failed";
+    if (!both_loaded())
+        return "the battle did not begin";
+    const auto told = "Kingdoms player " + std::string(names[lost]) + " left the game.";
+    for (std::size_t at = 0; at < others.size(); ++at) {
+        const auto machine = others[at];
+        auto& room = battle.room(machine);
+        const auto& game = room.game();
+        if (!room.close_load_screen())
+            return "a player did not enter the battle";
+        if (game.players[seats[at]].occupied || game.player_count != 2)
+            return "the player who has gone still has a seat";
+        if (times_said(battle.said(machine), told) != 1 ||
+            times_said(battle.said(machine), ended) != 0)
+            return "a player was not told once who has gone";
+        if (room.host_id() != static_cast<int32_t>(battle.room(0).game().players[0].directplay_id))
+            return "the host changed";
+        // The original names a player who left in the result by the id the seat had.
+        if (room.state().reports.seats[seats[at]].player.net_id == 0)
+            return "the result does not know who has gone";
+        if (std::strcmp(game.players[seats[at]].name, names[lost]) != 0)
+            return "the seat lost the name of its player";
+        const auto mate = seat_named(room, names[others[1 - at]]);
+        auto& info = app::LoadProbe::info(room, mate);
+        const auto& self = game.players[seat_named(room, names[machine])];
+        if (phases::info_alliance_mark(info).mark != 1 || !self.allied[mate] ||
+            self.allied[seats[at]])
+            return "the teams changed";
+        const bool watches = leaves && others[1 - at] == others.back();
+        if (((info.flags_hi & OA_KINGDOMS_INFO_HI_OPEN) != 0) != watches)
+            return "the watcher changed";
+    }
+    return {};
+}
+
+/// Two players watch a third, whose machine keeps sending but needs longer than a silent player
+/// gets to place the monarch. The two who wait hear each other all the while. When the third
+/// leaves instead, both enter the battle, take that player out in its first tick, and read who
+/// it was.
+/// @return what went wrong, empty when nothing did
+std::string wait_for_a_monarch(int ip_base) {
+    LoadingBattle battle(3, ip_base);
+    if (!battle.opened)
+        return "the rooms did not start loading";
+    constexpr std::size_t builder = 2;
+    for (std::size_t machine = 0; machine < 3; ++machine) {
+        auto& room = battle.room(machine);
+        for (uint8_t seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat)
+            if (room.game().players[seat].occupied &&
+                std::strcmp(room.game().players[seat].name, "Cy") != 0) {
+                auto& flags = app::LoadProbe::info(room, seat).flags_hi;
+                flags = static_cast<uint8_t>(flags | OA_KINGDOMS_INFO_HI_OPEN);
+            }
+        battle.begin(machine);
+    }
+    std::array<std::string, 2> problems;
+    std::array<std::unique_ptr<RoomServices>, 2> services;
+    std::array<uint8_t, 2> seats{};
+    std::array<std::atomic<bool>, 2> done{};
+    const auto assets = std::make_unique<FallbackRejectAssets>();
+    for (std::size_t machine = 0; machine < 2; ++machine) {
+        seats[machine] = seat_named(battle.room(machine), "Cy");
+        services[machine] = std::make_unique<RoomServices>(
+            battle.room(machine), assets->store.get(), &assets->labels
+        );
+        battle.bind_clock(machine);
+    }
+    std::vector<std::thread> waiting;
+    for (std::size_t machine = 0; machine < 2; ++machine)
+        waiting.emplace_back([&, machine] {
+            oa::kingdoms::sim::orders::ConstructionEnv build{};
+            std::array<uint16_t, OA_KINGDOMS_PLAYER_COUNT> types{};
+            types[seats[machine]] = 1;
+            problems[machine] = battle.room(machine).exchange_commanders(build, types);
+            done[machine] = true;
+        });
+    // A second of the match for each few milliseconds of the check.
+    for (int second = 0; second < 95 && !done[0] && !done[1]; ++second) {
+        battle.pass(1, {});
+        battle.room(builder).send_ping();
+        (void)battle.room(builder).flush(static_cast<uint32_t>(second) * 30, true);
+        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+    }
+    const bool gave_up = done[0] || done[1];
+    battle.leave(builder);
+    for (int second = 0; second < 300 && !(done[0] && done[1]); ++second) {
+        battle.pass(gave_up ? 1 : 0, {});
+        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+    }
+    const bool stuck = !done[0] || !done[1];
+    if (stuck)
+        battle.pass(200, {});
+    for (auto& thread : waiting)
+        thread.join();
+    if (gave_up)
+        return "a player who waits was given up: " + problems[0] + problems[1];
+    if (stuck)
+        return "a player who left was still waited for";
+    for (std::size_t machine = 0; machine < 2; ++machine) {
+        auto& room = battle.room(machine);
+        auto& game = room.game();
+        if (!problems[machine].empty())
+            return problems[machine];
+        if (!game.players[seats[machine]].occupied || !room.left_loading(seats[machine]))
+            return "the player was taken out before the battle could end the units";
+        if (!services[machine]->dispatch() || game.players[seats[machine]].occupied ||
+            room.left_loading(seats[machine]))
+            return "the battle's first tick did not take the player out";
+        (void)services[machine]->dispatch();
+        const auto& chats = services[machine]->chats;
+        if (chats.size() != 1 || chats[0].text != "Player Cy has disconnected")
+            return "the battle did not show once who has gone";
+    }
+    return {};
+}
+
 /// Each battle has rooms and a clock of its own, so they all load side by side.
 void test_loading_waits() {
     std::vector<std::pair<std::string, std::future<std::string>>> battles;
@@ -1932,6 +2142,22 @@ void test_loading_waits() {
                 );
                 ip_base += 2;
             }
+    for (const int lost : {0, 1, 2})
+        for (const bool final_wait : {false, true})
+            for (const bool leaves : {false, true}) {
+                constexpr std::array<const char*, 3> who{"host", "first guest", "second guest"};
+                battles.emplace_back(
+                    "3 players, " + std::string(who[lost]) + (leaves ? " leaves" : " is lost") +
+                        (final_wait ? " in the final wait" : " during loading"),
+                    std::async(
+                        std::launch::async, play_on_without, lost, final_wait, leaves, ip_base
+                    )
+                );
+                ip_base += 3;
+            }
+    battles.emplace_back(
+        "3 players, a slow monarch", std::async(std::launch::async, wait_for_a_monarch, ip_base)
+    );
     for (auto& [name, battle] : battles) {
         const auto problem = battle.get();
         std::printf("loading, %s: %s\n", name.c_str(), problem.empty() ? "ok" : problem.c_str());
