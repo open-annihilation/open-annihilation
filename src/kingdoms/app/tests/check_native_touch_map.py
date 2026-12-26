@@ -176,36 +176,39 @@ def pad_groups(run, name, options, steps):
     expect(f"{name} unit in the pad's groups", len(set(slots) - {""}), 1, report)
 
 
-def group_cases(command, name, options, units, stores, chips, wedges):
+def group_cases(run, name, options, units, stores, chips, wedges, turn=()):
     """STORE fills the groups 1 to 9 with a unit each, and each chip selects its own again. A pad
-    stores and selects the same nine with its buttons and its ring."""
-    options = dict(options, timeout=180, notes=[])
+    stores and selects the same nine with its buttons and its ring. `turn` turns the view once the
+    units are picked: the chips and the ring are then used in the turned view."""
+    options = dict(options, timeout=180)
+    facts = ("Camera yaw 10 pitch 17.5", "Turned view: ") if turn else ()
     numbers = [str(number) for number in range(1, 10)]
 
     def fingers():
         steps = chapter()
         for unit, store in zip(units, stores):
             steps += [finger(*unit), None, finger(*store), None]
+        steps += turn
         for chip in chips:
             steps += [finger(*chip), None]
-        report = check(windowed(command), f"{name} groups", steps, None, **options)
+        report = check(run, f"{name} groups", steps, None, *facts, **options)
         slots = stored_groups(name, report, numbers, numbers)
         expect(f"{name} units in the groups", len(set(slots) - {""}), 9, report)
 
     yield fingers
 
-    yield lambda: pad_groups(windowed(command), name, options,
-                             chapter() + [pad("down"), click(*units[0]), None])
+    picked = chapter() + [pad("down"), click(*units[0]), None, *turn]
+    yield lambda: pad_groups(run, name, options, picked)
 
     # The pad's ring has all nine; 8 and 9 are taken there.
     def pad_ring():
-        steps = chapter() + [pad("down"), click(*units[0]), None]
+        steps = list(picked)
         for x, y in wedges:
             aimed = [{"kind": "pointer_move", "x": x, "y": y}]
             steps += layer(None, aimed + [{"kind": "button_down"}], *[None] * HOLD_FRAMES,
                            [{"kind": "button_up"}])
             steps += layer(None, aimed, None)
-        report = check(windowed(command), f"{name} groups on the pad's ring", steps, None,
+        report = check(run, f"{name} groups on the pad's ring", steps, None, *facts,
                        preferences=HOLD, **options)
         stored_groups(name, report, numbers[7:], numbers[7:])
 
@@ -286,13 +289,15 @@ def main():
                    (312, 157), (375, 157), (534, 123)]
     phone_stores = [(122 + 52 * number, 311) for number in range(9)]
     phone_chips = [(104 + 52 * number, 311) for number in range(9)]
+    tablet_groups = (tablet_units, tablet_stores, tablet_chips, [(57, 348), (88, 295)])
+    phone_groups = (phone_units, phone_stores, phone_chips, [(37, 217), (56, 184)])
+    full = [*command, "--renderer=full-3d"]
     jobs = [
         *map_cases(command, "tablet", TABLET, (896, 720)),
         *map_cases(command, "phone", PHONE, (912, 432)),
-        *group_cases(command, "tablet", TABLET, tablet_units, tablet_stores, tablet_chips,
-                     [(57, 348), (88, 295)]),
-        *group_cases(command, "phone", PHONE, phone_units, phone_stores, phone_chips,
-                     [(37, 217), (56, 184)]),
+        *group_cases(windowed(command), "tablet", dict(TABLET, notes=[]), *tablet_groups),
+        *group_cases(windowed(command), "phone", dict(PHONE, notes=[]), *phone_groups),
+        *group_cases(full, "turned tablet", TABLET, *tablet_groups, turn=turned_view()),
         *build_cases(command, "tablet", TABLET, 1600, (400, 300), (520, 420)),
         *build_cases(command, "phone", PHONE, 1000, (456, 200), (520, 280)),
         *turned_cases(command, "turned tablet", TABLET, 1600, (400, 300), (520, 420)),
