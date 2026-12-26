@@ -38,6 +38,13 @@ inline constexpr std::string_view ok_button_id = "ok";
 [[nodiscard]] oa::ui::kit::Question
 switch_game_question(GameSlot target, bool from_kingdoms, const TextHooks& text);
 
+/// Asks before Play leaves the game marked as playing in the Library.
+///
+/// @param library the Games rows and text lookups
+/// @param target the installed game the player chose
+/// @return the question in the Library's language
+[[nodiscard]] oa::ui::kit::Question switch_game_question(const Library& library, GameSlot target);
+
 /// Makes SWITCH OFF's question: the Switch Mod question of No Mod, the game
 /// played with no mod. Its title, what it asks of No Mod, and CANCEL then
 /// SWITCH. CANCEL is marked at first; SWITCH has the primary look, and Y

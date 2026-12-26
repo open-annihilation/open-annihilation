@@ -8,6 +8,7 @@
 #include "oa/data/content_bundles.hpp"
 #include "oa/ui/library/text.hpp"
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -31,6 +32,13 @@ namespace {
 }
 
 } // namespace
+
+oa::ui::kit::Question switch_game_question(const Library& library, GameSlot target) {
+    const auto& rows = library.inputs.games.rows;
+    const bool from_kingdoms = rows[static_cast<std::size_t>(GameSlot::kingdoms)].playing ||
+                               rows[static_cast<std::size_t>(GameSlot::kingdoms_demo)].playing;
+    return switch_game_question(target, from_kingdoms, library.text);
+}
 
 oa::ui::kit::Question
 switch_game_question(GameSlot target, bool from_kingdoms, const TextHooks& text) {
