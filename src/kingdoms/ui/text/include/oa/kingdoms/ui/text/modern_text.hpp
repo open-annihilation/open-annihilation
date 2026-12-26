@@ -11,6 +11,7 @@
 #include "oa/platform/text_font.hpp"
 #include "oa/present/drawing/caption_layout.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -68,6 +69,12 @@ struct Font {
 /// @param[in,out] text the text
 /// @return true when the modern fonts draw it
 [[nodiscard]] bool prepare(const Hooks* hooks, std::string& text);
+
+/// Lists where the characters that `prepare` keeps of a text start.
+///
+/// @param text the text as it was given to `prepare`
+/// @return the places, one for each character of the prepared text, in order
+[[nodiscard]] std::vector<std::size_t> character_starts(std::string_view text);
 
 /// Lists a line's characters with the pen after each.
 ///

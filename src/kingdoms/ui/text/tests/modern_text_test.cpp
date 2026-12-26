@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Which texts the modern fonts draw, and that a caption stays whole in its box.
+// Which texts the modern fonts draw, that a caption stays whole in its box, and where the
+// characters and the caret of a typed text stand.
+#include "oa/kingdoms/ui/text/fonts.hpp"
 #include "oa/kingdoms/ui/text/modern_text.hpp"
 #include "oa/test/check.hpp"
 
@@ -16,6 +18,7 @@
 namespace {
 
 namespace drawing = oa::present::drawing;
+namespace fonts = oa::kingdoms::ui::text::fonts;
 namespace modern = oa::kingdoms::ui::text::modern;
 namespace text_font = oa::platform::text_font;
 
@@ -107,6 +110,46 @@ void test_cut_character(const Screen& screen) {
     expect_prepared(&screen.hooks, "日本\xE8\xAA", true, "日本");
 }
 
+/// What is left of a cut character goes with the one before it, in either kind of font.
+void test_places_in_a_cut_text(const Screen& screen) {
+    alignas(fonts::FontHandlerWords) oa::kingdoms::KingdomsFontHandler handler{};
+    fonts::FontHostStore store{};
+    store.modern = &screen.hooks;
+    auto& slot = fonts::font_words(handler).slots[0];
+    slot.references = 1;
+    slot.line_height = menu_font.line_height;
+    slot.extra_spacing = menu_font.spacing;
+    for (auto& glyph : slot.glyphs)
+        glyph.width = 5;
+
+    struct Case {
+        std::string_view text;
+        std::vector<std::size_t> bytes;
+    };
+
+    // The cut character ends the text, or other letters follow it.
+    const std::vector<Case> cases{
+        {"\xD0\x9F\xD0\xBE\xD0", {2, 3}},
+        {"\xE6\x97\xA5\xE8\xAA z", {5, 1, 1}},
+        {"\xC3\xA9\xC3 z", {3, 1, 1}},
+    };
+    for (const Case& c : cases) {
+        const auto ends = fonts::character_ends(handler, store, 0, c.text);
+        OA_CHECK(ends.size() == c.bytes.size());
+        std::size_t at = 0;
+        int32_t pen = 0;
+        for (std::size_t i = 0; i < std::min(ends.size(), c.bytes.size()); ++i) {
+            OA_CHECK(ends[i].offset == at && ends[i].bytes == c.bytes[i] && ends[i].end > pen);
+            at += ends[i].bytes;
+            pen = ends[i].end;
+        }
+        OA_CHECK(at == c.text.size());
+        const auto caret = fonts::caret_place(handler, store, 400, c.text, c.text.size(), 0);
+        OA_CHECK(caret.row == 0 && caret.column > 0);
+        OA_CHECK(fonts::caret_place(handler, store, 400, c.text, 0, 0).column == 0);
+    }
+}
+
 /// Draws a caption in a box and checks that every line's marks are in it.
 std::size_t
 expect_inside(Screen& screen, int32_t width, int32_t height, std::string_view text, bool wrap) {
@@ -174,6 +217,7 @@ int main(int argc, char** argv) {
         return oa::test::check_exit_status();
     test_which_fonts_draw(screen);
     test_cut_character(screen);
+    test_places_in_a_cut_text(screen);
     test_captions_stay_in_their_boxes(screen);
     test_rows_keep_every_word(screen);
     return oa::test::check_exit_status();

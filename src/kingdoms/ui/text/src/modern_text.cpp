@@ -52,6 +52,25 @@ bool is_letter(char32_t character) noexcept {
            character >= base_text::first_high_byte;
 }
 
+/// Visits each character of a text that is drawn, with the place it starts at.
+///
+/// The bytes left of a character that did not fit the buffer it was written into are
+/// passed over.
+template <typename Visit>
+void each_character(std::string_view text, const Visit& visit) {
+    bool after_utf8 = false;
+    for (std::size_t at = 0; at < text.size();) {
+        const auto read = base_text::break_character(text.substr(at));
+        const auto lead = static_cast<unsigned char>(text[at]);
+        if (!after_utf8 || read.bytes > 1 || lead < base_text::first_high_byte) {
+            visit(at, read);
+            if (lead != ' ')
+                after_utf8 = read.bytes > 1;
+        }
+        at += read.bytes;
+    }
+}
+
 std::vector<drawing::GlyphEnd>
 characters_at(const Hooks& hooks, const text_font::Style& style, std::string_view line) {
     std::vector<drawing::GlyphEnd> ends;
@@ -169,17 +188,8 @@ bool prepare(const Hooks* hooks, std::string& text) {
     std::string installed;
     std::string utf8;
     bool wanted = hooks->whole_line;
-    bool after_utf8 = false;
-    for (std::string_view rest = text; !rest.empty();) {
-        const auto read = base_text::break_character(rest);
-        const auto lead = static_cast<unsigned char>(rest.front());
-        // The bytes left of a character that did not fit the buffer it was written into.
-        if (after_utf8 && read.bytes == 1 && lead >= base_text::first_high_byte) {
-            rest.remove_prefix(1);
-            continue;
-        }
-        if (lead != ' ')
-            after_utf8 = read.bytes > 1;
+    each_character(text, [&](std::size_t at, const base_text::BreakCharacter& read) {
+        const auto lead = static_cast<unsigned char>(text[at]);
         const auto character =
             read.bytes == 1 ? base_text::code_page_character(lead) : read.character;
         const auto byte =
@@ -187,12 +197,19 @@ bool prepare(const Hooks* hooks, std::string& text) {
         wanted = wanted || !byte || (whole_language && is_letter(character));
         installed.push_back(static_cast<char>(byte.value_or('?')));
         base_text::append_utf8(utf8, character);
-        rest.remove_prefix(read.bytes);
-    }
+    });
     const bool modern =
         wanted && hooks->fonts != nullptr && hooks->fonts(hooks->context) != nullptr;
     text = std::move(modern ? utf8 : installed);
     return modern;
+}
+
+std::vector<std::size_t> character_starts(std::string_view text) {
+    std::vector<std::size_t> starts;
+    each_character(text, [&starts](std::size_t at, const base_text::BreakCharacter&) {
+        starts.push_back(at);
+    });
+    return starts;
 }
 
 std::vector<drawing::GlyphEnd>

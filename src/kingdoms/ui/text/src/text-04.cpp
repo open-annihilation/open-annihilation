@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <cstring>
 #include <iterator>
+#include <numeric>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -162,6 +163,15 @@ modern::Font stood_for(const FontHostStore& store, const FontSlot& slot, int32_t
         slot.extra_spacing,
         name.size() > bold.size() && base::text::iequals(name.substr(0, bold.size()), bold)
     };
+}
+
+/// Lists where the characters that are drawn of a text start: every byte without the modern fonts.
+std::vector<std::size_t> character_starts(const FontHostStore& store, std::string_view text) {
+    if (store.modern != nullptr)
+        return modern::character_starts(text);
+    std::vector<std::size_t> starts(text.size());
+    std::iota(starts.begin(), starts.end(), std::size_t{0});
+    return starts;
 }
 
 /// Draws a run in the installed font from the pen.
@@ -695,12 +705,13 @@ std::vector<oa::present::drawing::GlyphEnd> character_ends(
     const bool drawn_modern = modern::prepare(store.modern, read);
     if (drawn_modern)
         ends = modern::characters(*store.modern, stood_for(store, *slot, index), read);
-    // The places are those of the text given, which may hold bytes of the code page.
-    std::size_t place = 0;
+    // The places are those of the text given, which may hold bytes of the code page. What
+    // is left of a cut character is not drawn, and goes with the character before it.
+    const auto starts = character_starts(store, line);
     int32_t pen = 0;
-    for (std::size_t at = 0; at < line.size(); ++place) {
-        const auto bytes =
-            store.modern == nullptr ? 1 : base::text::break_character(line.substr(at)).bytes;
+    for (std::size_t place = 0; place < starts.size(); ++place) {
+        const auto at = starts[place];
+        const auto bytes = (place + 1 < starts.size() ? starts[place + 1] : line.size()) - at;
         if (drawn_modern) {
             ends[place].offset = at;
             ends[place].bytes = bytes;
@@ -711,7 +722,6 @@ std::vector<oa::present::drawing::GlyphEnd> character_ends(
             );
             ends.push_back({at, bytes, pen});
         }
-        at += bytes;
     }
     return ends;
 }
@@ -728,12 +738,9 @@ CaretPlace caret_place(
     if (slot == nullptr)
         return {};
     std::string whole(text);
-    const auto characters_before = [&](std::string_view before) {
-        std::size_t count = 0;
-        for (; !before.empty(); ++count)
-            before.remove_prefix(base::text::break_character(before).bytes);
-        return count;
-    }(text.substr(0, caret));
+    const auto starts = character_starts(store, text);
+    const auto characters_before =
+        static_cast<std::size_t>(std::ranges::lower_bound(starts, caret) - starts.begin());
     if (modern::prepare(store.modern, whole)) {
         const auto font = stood_for(store, *slot, index);
         const auto rows = modern::rows(*store.modern, font, width, whole);
@@ -746,11 +753,9 @@ CaretPlace caret_place(
         const auto before = whole.substr(rows[row].offset, at - rows[row].offset);
         return {static_cast<int32_t>(row), modern::width(*store.modern, font, before)};
     }
-    // The space a row ends at becomes a line feed, and no byte moves. Without the modern
-    // fonts a character may take several bytes.
-    const auto at = store.modern == nullptr ? caret : characters_before;
+    // The space a row ends at becomes a line feed, and no byte moves.
     (void)text_wrap_font_line(handler, store, width, whole.data(), index);
-    const auto end = whole.begin() + static_cast<std::ptrdiff_t>(std::min(at, whole.size()));
+    const auto end = whole.begin() + static_cast<std::ptrdiff_t>(characters_before);
     const auto start = std::find(std::make_reverse_iterator(end), whole.rend(), '\n').base();
     const std::string before(start, end);
     return {
