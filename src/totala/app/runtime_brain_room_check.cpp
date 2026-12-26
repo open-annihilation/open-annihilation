@@ -823,6 +823,20 @@ void Runtime::check_brain_room() {
         require(stepped == level, "the Mem cell did not step to " + level + " (" + stepped + ")");
     }
     std::cout << "brain room check: the Mem cell steps the brain's level and comes round\n";
+
+    auto room_context = screen_context();
+    require(mp::multiplayer_click(&room_context, "READY0"), "the host could not mark ready");
+    for (int32_t frame = 0; frame < kOpeningFrames; ++frame) {
+        frames(1);
+        const auto& panel = mp::multiplayer_panel();
+        const auto* start = mp::panel_control(panel, "START");
+        const auto* doors = mp::panel_control(panel, "battlestart");
+        if (start && start->active && !start->grayed && doors && !doors->hot) {
+            std::cout << "brain room check: Start Game opens for the host and two computers\n";
+            return;
+        }
+    }
+    require(false, "Start Game stayed closed for the host and two computers");
 }
 
 } // namespace oa::app

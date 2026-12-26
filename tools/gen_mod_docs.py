@@ -197,7 +197,7 @@ SENTENCES = {
         "Maps may place units for each player at the start and at set times, with a neutral computer player "
         "for unowned ones.",
     "setup.allow-start-with-ai":
-        "Retired: a multiplayer game waits for a remote player with or without it, as in 3.1c.",
+        "Retired: a multiplayer game may start with one human and computer players without it.",
     "setup.multiple-local-ai":
         "One machine may add several computer players to a multiplayer game.",
     "setup.ai-player-name-format":

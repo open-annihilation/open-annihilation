@@ -169,9 +169,9 @@ the brain and its level in the same cells, need nothing installed, and do
 not run the script. Full awareness is flagged on the seat. The `ai.*`
 hacks still apply to the match.
 
-As in 3.1c, a computer player does not take another player's place: Start
-Game opens once another player is in the room and everyone is ready. To
-play against computer players alone, set up a skirmish.
+You can host a game against one or more computer players. Once everyone
+is ready, press **Start Game**. If a [launch](command-line.md#launch-settings)
+locks the options, the room waits for a remote player too.
 
 ## When a brain stops
 

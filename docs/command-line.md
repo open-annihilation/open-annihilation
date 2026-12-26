@@ -2130,8 +2130,10 @@ screen size the RES column shows, which is the player's own Screen size
 setting and which the room only shows, and the buttons a mod adds, which
 type a command into the chat.
 
-As in 3.1c, START waits for a remote player: one player and computer
-players alone play a skirmish instead.
+A host's room lets one player start against computer players. A launch
+that locks the options (`rules.lock-options`, `-b lock`, or the `-c`
+file's `lockOptions`) arranged its players, so its room keeps 3.1c's rule:
+START waits for a remote player.
 
 <!-- netgame-launch-help checks that this table is the table of launch
 settings in src/totala/app/netgame/launch_file.cpp, word for word. -->

@@ -609,7 +609,7 @@ and the hacks within each follow their titles alphabetically. Scope is
 | [Map Scripted Units](standard-hacks/setup.map-scripted-units.md) | `setup.map-scripted-units` | Maps may place units for each player at the start and at set times, with a neutral computer player for unowned ones. | sim | implemented |
 | [Prebuilt Base](standard-hacks/setup.recorder-prebuilt-base.md) | `setup.recorder-prebuilt-base` | Adds opt-in chat commands that build a prebuilt base for each player at the start. | sim | implemented |
 | [Several Local AI Players](standard-hacks/setup.multiple-local-ai.md) | `setup.multiple-local-ai` | One machine may add several computer players to a multiplayer game. | sim | implemented |
-| [Start with One Human](standard-hacks/setup.allow-start-with-ai.md) | `setup.allow-start-with-ai` | Retired: a multiplayer game waits for a remote player with or without it, as in 3.1c. | sim | retired |
+| [Start with One Human](standard-hacks/setup.allow-start-with-ai.md) | `setup.allow-start-with-ai` | Retired: a multiplayer game may start with one human and computer players without it. | sim | retired |
 | [Team Start Positions](standard-hacks/setup.team-start-positions.md) | `setup.team-start-positions` | Start positions are given out by team, with team-mates next to each other. | sim | implemented |
 
 ### Interface

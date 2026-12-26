@@ -346,18 +346,6 @@ bool host_is_local(Lobby& lobby) noexcept {
     return (local_info(lobby).role & kRoleHost) != 0;
 }
 
-/// Counts the occupied remote slots.
-///
-/// @param lobby Lobby state.
-/// @return The count.
-int32_t remote_count(Lobby& lobby) noexcept {
-    int32_t count = 0;
-    for (int32_t slot = 0; slot < kSlotCount; ++slot)
-        if (occupied_by(slot_player(lobby, slot), kSlotRemote))
-            ++count;
-    return count;
-}
-
 /// The setup rules of the lobby's profile; 3.1c's without one.
 ///
 /// @param lobby Lobby state.
@@ -3042,10 +3030,9 @@ void lobby_update_status(Lobby& lobby, Panel& panel) noexcept {
 }
 
 bool lobby_ready_to_start(Lobby& lobby) noexcept {
-    // As in 3.1c, a computer player of this machine is no opponent here: the
-    // start waits for a remote player.
-    if (remote_count(lobby) == 0)
-        return false;
+    // A launch that locks the options has arranged its players and waits for a guest.
+    const bool options_locked = lobby_options_locked(lobby);
+    bool has_opponent = false;
     bool everyone_watching = true;
     for (int32_t slot = 0; slot < kSlotCount; ++slot) {
         auto& player = slot_player(lobby, slot);
@@ -3053,6 +3040,8 @@ bool lobby_ready_to_start(Lobby& lobby) noexcept {
             everyone_watching = false;
             continue;
         }
+        if (player.status == kSlotRemote || (player.status == kSlotComputer && !options_locked))
+            has_opponent = true;
         const auto options = info_of(lobby, player).options;
         if ((player.status == kSlotLocal || player.status == kSlotComputer ||
              player.status == kSlotRemote) &&
@@ -3061,9 +3050,7 @@ bool lobby_ready_to_start(Lobby& lobby) noexcept {
         if ((options & option::watcher) == 0)
             everyone_watching = false;
     }
-    if (lobby_player_count(*lobby.game) != 1)
-        return !everyone_watching;
-    return false;
+    return has_opponent && !everyone_watching && lobby_player_count(*lobby.game) != 1;
 }
 
 namespace {

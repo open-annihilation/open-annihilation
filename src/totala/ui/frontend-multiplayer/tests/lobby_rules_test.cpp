@@ -11,7 +11,9 @@
 #include "oa/netgame/records.hpp"
 #include "oa/ui/frontend_multiplayer/lobby.hpp"
 #include "oa/ui/frontend_multiplayer/team_rules.hpp"
+#include "oa/test/check.hpp"
 #include "oa/test/game_assets.hpp"
+#include "lobby_expect.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -24,15 +26,6 @@ namespace rules = oa::data::match_rules;
 namespace tr = oa::ui::frontend_multiplayer::team_rules;
 
 namespace {
-
-int failures = 0;
-
-void expect(bool condition, const char* what) {
-    if (!condition) {
-        std::fprintf(stderr, "FAILED: %s\n", what);
-        ++failures;
-    }
-}
 
 uint32_t clock_ticks = 1000;
 std::string last_message;
@@ -155,14 +148,13 @@ void test_start_with_computers() {
         auto& computer = mp::slot_player(f.lobby, 1);
         computer.in_use = 1;
         mp::lobby_player_count(*f.game) = 3;
+        expect(!mp::lobby_ready_to_start(f.lobby), "the computer player is not ready yet");
         mp::slot_info(f.lobby, 1)->options |= mp::option::ready;
-        expect(
-            !mp::lobby_ready_to_start(f.lobby), "a computer player does not stand for a remote one"
-        );
-        // Options a launch locked change nothing here.
+        expect(mp::lobby_ready_to_start(f.lobby), "one human and a computer player may start");
+        // Options a launch locked keep 3.1c's wait for a remote player.
         mp::lobby_option_word(*f.game) = static_cast<uint16_t>(mp::lobby_option_word(*f.game) | 1U);
         expect(mp::lobby_options_locked(f.lobby), "the options are locked");
-        expect(!mp::lobby_ready_to_start(f.lobby), "a locked room waits for a remote player too");
+        expect(!mp::lobby_ready_to_start(f.lobby), "locked options wait for a remote player");
         f.join(0x200, "Guest");
         mp::PlayerSetupInfo* guest = nullptr;
         for (int32_t slot = 0; slot < mp::kSlotCount; ++slot)
@@ -183,7 +175,7 @@ void test_start_with_computers() {
     mp::slot_player(base.lobby, 1).in_use = 1;
     mp::slot_info(base.lobby, 1)->options |= mp::option::ready;
     mp::lobby_player_count(*base.game) = 3;
-    expect(!mp::lobby_ready_to_start(base.lobby), "without a profile it waits too");
+    expect(mp::lobby_ready_to_start(base.lobby), "without a profile one human may start too");
 }
 
 void test_computer_names() {
@@ -461,10 +453,7 @@ int main(int argc, char** argv) {
             test_neutral_computer(*lounge.layout);
         }
     }
-    if (failures != 0) {
-        std::fprintf(stderr, "%d failure(s)\n", failures);
-        return 1;
-    }
-    std::puts("battle room setup rules tests passed");
-    return 0;
+    if (oa::test::failed_checks() == 0)
+        std::puts("battle room setup rules tests passed");
+    return oa::test::check_exit_status();
 }

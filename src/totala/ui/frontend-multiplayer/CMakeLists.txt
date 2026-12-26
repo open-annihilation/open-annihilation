@@ -34,7 +34,7 @@ target_link_libraries(oa-ui-frontend-multiplayer
 if(BUILD_TESTING)
   add_executable(oa-ui-frontend-multiplayer-lobby-test tests/lobby_test.cpp)
   target_link_libraries(oa-ui-frontend-multiplayer-lobby-test PRIVATE oa-ui-frontend-multiplayer oa-ui-frontend oa-formats-hpi
-    oa-formats-gaf oa-data-defs oa-data-languages oa-data-mod-profile oa-test-game-data)
+    oa-formats-gaf oa-data-defs oa-data-languages oa-data-mod-profile oa-test-game-data oa-test-support)
   add_test(NAME ui-multiplayer-lobby COMMAND oa-ui-frontend-multiplayer-lobby-test)
   # The lounge and game list over the GUI files of the install OA_GAME_DIR
   # names, and the screens over its store.
@@ -116,7 +116,7 @@ if(BUILD_TESTING)
   add_test(NAME ui-multiplayer-team-rules COMMAND oa-ui-frontend-multiplayer-team-rules-test)
   add_executable(oa-ui-frontend-multiplayer-lobby-rules-test tests/lobby_rules_test.cpp)
   target_link_libraries(oa-ui-frontend-multiplayer-lobby-rules-test PRIVATE oa-ui-frontend-multiplayer
-    oa-formats-hpi oa-test-game-data)
+    oa-formats-hpi oa-test-game-data oa-test-support)
   add_test(NAME ui-multiplayer-lobby-rules COMMAND oa-ui-frontend-multiplayer-lobby-rules-test)
   # The panel cases over the GUI files of the install OA_GAME_DIR names.
   add_test(NAME ui-multiplayer-lobby-rules-data COMMAND oa-ui-frontend-multiplayer-lobby-rules-test --data)

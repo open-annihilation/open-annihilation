@@ -42,8 +42,8 @@ loads, with the hashes it had, so a mod made for an earlier build plays
 on, and with the same machines; but nothing reads it, so it changes
 nothing. It is not among the standard hacks, the player's overrides of it
 are left out without a warning, and the engine keeps no title for it.
-`setup.allow-start-with-ai` is retired: with or without it the battle room
-waits for a remote player, as 3.1c's does.
+`setup.allow-start-with-ai` is retired: the battle room lets one human
+start against computer players without it.
 
 `tools/gen_mod_registry.py` checks the registry's consistency (a hack's
 area is the first word of its id, among others) and writes what the engine

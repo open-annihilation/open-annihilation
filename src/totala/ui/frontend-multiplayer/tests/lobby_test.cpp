@@ -19,6 +19,7 @@
 #include "oa/ui/frontend_multiplayer/restrict_lists.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_assets.hpp"
+#include "lobby_expect.hpp"
 
 #include <algorithm>
 #include <array>
@@ -32,7 +33,6 @@
 #include <iterator>
 #include <map>
 #include <memory>
-#include <source_location>
 #include <span>
 #include <string>
 #include <string_view>
@@ -42,16 +42,6 @@
 namespace mp = oa::ui::frontend_multiplayer;
 
 namespace {
-
-/// Counts a failed expectation at the line that made it.
-void expect(
-    bool condition,
-    const char* what,
-    const std::source_location where = std::source_location::current()
-) {
-    if (!condition)
-        oa::test::report_failed_check(where.file_name(), static_cast<int>(where.line()), what);
-}
 
 uint32_t clock_ticks = 1000;
 // The lobby's clock reads 30 ticks a second from 0 through 4,294,967 and
@@ -1416,7 +1406,7 @@ void test_room_rules(const oa::ui::gui_layout::Layout& lounge) {
 
 void test_ready_and_start(const oa::ui::gui_layout::Layout& lounge) {
     Fixture f(lounge);
-    expect(!mp::lobby_ready_to_start(f.lobby), "no remote players: not ready");
+    expect(!mp::lobby_ready_to_start(f.lobby), "a host alone cannot start");
     f.join(0x200, "Guest");
     f.remote_info(0x200, 0, 1);
     mp::lobby_player_count(*f.game) = 2;
@@ -1660,14 +1650,15 @@ void test_start_doors(const oa::ui::gui_layout::Layout& lounge) {
         "the doors stay open and out of the way"
     );
 
-    // One player and a computer, as in 3.1c: the doors stay shut while both
-    // are ready, and after Ready is taken off.
+    // A host can start against a computer without waiting for a guest.
     Fixture alone(lounge);
     mp::lobby_add_computer(alone.lobby, 1);
     mp::slot_player(alone.lobby, 1).in_use = 1;
     mp::lobby_player_count(*alone.game) = 2;
-    const auto* shut = mp::panel_control(alone.panel, "battlestart");
-    for (const bool ready : {true, false}) {
+    const auto* solo_doors = mp::panel_control(alone.panel, "battlestart");
+    const auto solo_index = mp::panel_find(alone.panel, "START");
+    const auto* solo_start = mp::panel_control(alone.panel, "START");
+    for (const bool ready : {true, false, true}) {
         expect(alone.press("READY0"), "READY0 clickable beside a computer player");
         expect(
             ((mp::local_info(alone.lobby).options & mp::option::ready) != 0) == ready &&
@@ -1677,10 +1668,16 @@ void test_start_doors(const oa::ui::gui_layout::Layout& lounge) {
         alone.game->gui_flags |= 1;
         (void)mp::lobby_tick(alone.lobby, alone.panel);
         expect(
-            shut->hot && shut->stage == 0 && mp::panel_control(alone.panel, "START")->grayed,
-            "a computer player alone does not open the doors over START"
+            !solo_doors->hot && hit_centre(alone.panel, "START") == solo_index,
+            "the doors let clicks through to START"
         );
+        expect(solo_start->grayed == !ready, "START follows the host's ready light");
     }
+    expect(mp::panel_press(alone.panel, "START"), "START takes a press without a guest");
+    expect(
+        mp::lobby_handle_event(alone.lobby, alone.panel) == mp::LobbyAction::start,
+        "the host starts against the computer"
+    );
 }
 
 /// Checks each seated row's Go? light, colour square and CD icon.
