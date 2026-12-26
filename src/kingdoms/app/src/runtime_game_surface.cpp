@@ -2714,9 +2714,23 @@ bool OaScreens::Parts::take_in(const install::PackageKind& kind) {
             runtime.room_stale = true;
         }
     }
-    // The room's mutators name a version and a digest, which the package that arrived may change.
-    if (kind.name == "oamut" && runtime.launch_mutators && !runtime.mutators.empty())
-        set_room_mutators(runtime, picker_mutators(runtime));
+    if (kind.name == "oamut" && !runtime.mutators.empty()) {
+        const auto* lan = runtime.in_room ? runtime.lan.get() : nullptr;
+        const bool guest = lan && !lan->info(lan->game().local_seat).host;
+        if (runtime.launch_mutators && !guest) {
+            set_room_mutators(runtime, picker_mutators(runtime));
+        } else {
+            // A guest's picker shows the host's list. Refresh the player's own choices
+            // in place, keeping any paths and options named on the command line.
+            const auto listing = oa::data::mutator_library::list_installed(runtime.mutators_folder);
+            for (auto& item : runtime.mutators) {
+                if (auto updated = mut::resolve_choice(item.choice, listing)) {
+                    updated->clashes = item.clashes;
+                    item = std::move(*updated);
+                }
+            }
+        }
+    }
     if (kind.name == "oalang")
         follow_interface_language(runtime);
     // The layout chosen may be the one that has just arrived.

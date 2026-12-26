@@ -2,9 +2,10 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Read the room's Mutators tip and get a host's map pack and mutator from a local registry."""
+"""Get the host's packages and update a guest's own mutator from a local registry."""
 
 from contextlib import ExitStack, closing
+import json
 from pathlib import Path
 import shutil
 import sys
@@ -13,14 +14,16 @@ import tempfile
 from check_native_map_packs import map_source, publish
 from check_native_lan_captures import map_package
 from check_native_library_registry import (
-    BOOKS, GET, MAPS, MUTATOR, MUTATOR_TITLE, REFRESH, Shelf, environment, packs, room_packages)
-from check_native_pickers import room_player
-from check_native_fark import ENTER, TAB, Failure, expect, hits, listed
+    BOOKS, GET, MAPS, MUTATOR, MUTATOR_RANGE, MUTATOR_TITLE, REFRESH, OneRun, Shelf, environment, packs,
+    publish_update, room_packages)
+from check_native_pickers import MATCH, room_player
+from check_native_fark import ENTER, ESCAPE, TAB, Failure, expect, hits, listed
 import kingdoms_lan as lan
 
 MUTATORS = "oa.mutators"
 TIP = "oa.battleroom.tip.line.0"
 HOME = 74
+UPDATED_RANGE = 80
 
 
 def room_button(host):
@@ -115,6 +118,15 @@ def ready_with_file(host, guest):
     print("A guest with the host's release from a file was ready.", flush=True)
 
 
+def wait_for_agreement(host):
+    """Wait until the host has the guest's answer to its list."""
+    def agreed(_):
+        host.game.take_output()
+        return "Kingdoms guest loadout agrees" in host.game.lines
+
+    host.until("guest agreement", agreed)
+
+
 def check(game, root, user, registry, size, pair, case):
     """Play each case in a fresh room, so an early departure cannot hide another fault."""
     folder = root / size / case
@@ -164,12 +176,7 @@ def check(game, root, user, registry, size, pair, case):
             else:
                 get(guest, "oa.get-mutators", (MUTATOR, MUTATOR_TITLE),
                     shelf.user / "Mutators" / MUTATOR / "oamut.yaml", host, registry)
-
-                def agreed(_):
-                    host.game.take_output()
-                    return "Kingdoms guest loadout agrees" in host.game.lines
-
-                host.until("guest agreement after download", agreed)
+                wait_for_agreement(host)
                 host.until("waiting line gone", lambda _: "oa.mutators.waiting" not in listed(host.client))
             expect("guest picture", guest.client.canvas["rect"], rect)
         except Failure:
@@ -179,6 +186,66 @@ def check(game, root, user, registry, size, pair, case):
                 useful = [line for line in player.game.lines if " frame " not in line]
                 print("\n".join(useful[-22:]), flush=True)
             raise
+
+
+def guest_update(game, root, installed, registry, release, command):
+    """Update a personal choice in another player's room, then play it without choosing again."""
+    folder = root / ("command" if command else "picker")
+    shelf = Shelf(game, folder / "guest", None)
+    registry.add_to(shelf.user)
+    host_user = root / "packages"
+    other = "wide-range"
+    for source in (installed, host_user / "Mutators" / other):
+        shutil.copytree(source, shelf.user / "Mutators" / source.name)
+    addresses = lan.addresses(11 if command else 10)
+    options = ("--mutator", MUTATOR) if command else ()
+    with ExitStack() as cleanup:
+        host = room_player(cleanup, game, folder / "host", host_user, "1280x960", "host", addresses,
+                           "--mutator", other)
+        host.until("host room", lambda _: MUTATORS in listed(host.client))
+        run = cleanup.enter_context(OneRun(shelf, *options, addresses=addresses))
+        run.connect()
+        guest = run.player
+        if not command:
+            guest.press("PlayComputer")
+            guest.reach("battlemenusingle")
+            run.press("mutators", f"mutators.row.{MUTATOR}.switch.on", "mutators.use")
+            guest.press("Previous")
+            guest.reach("mainmenu1", [])
+
+        opponent, update, join, _ = lan.JOIN_BUTTONS
+        guest.click(*opponent)
+        guest.reach("selectgame")
+        guest.click(*update)
+        guest.reach("selectgame")
+        guest.client.ask("input", events=lan.type_keys("\tguest"))
+        guest.click(*join)
+        guest.reach("battlemenumulti")
+        wait_for_agreement(host)
+        run.update_mutator("more-maps")
+        guest.reach("battlemenumulti")
+        run.press("mutators")
+        run.ready("mutators.done")
+        controls = listed(run.client)
+        for name in (MUTATOR, other):
+            switch = controls[f"oa.mutators.row.{name}.switch.on"]
+            expect(f"guest sees {name}", (switch["checked"], switch["enabled"]), (name == other, False))
+        run.press("mutators.done")
+        guest.click(77, 435)
+        guest.reach("selectgame")
+        guest.key(ESCAPE)
+        guest.reach("mainmenu1", [])
+        guest.press("PlayComputer")
+        guest.reach("battlemenusingle")
+        guest.press("Play")
+        guest.reach("battle")
+        run.game.take_output()
+        played = [(int(reach), item["id"], item["version"], item["sha256"])
+                  for reach, loadout in MATCH.findall("\n".join(run.game.lines))
+                  for item in json.loads(loadout)["mutators"]]
+        print(folder.name, "room kept", other, "next skirmish", played, flush=True)
+        expect("guest's next skirmish", played, [(UPDATED_RANGE, MUTATOR, release["version"], release["sha256"])])
+        run.quit()
 
 
 def main(tool, game, root):
@@ -204,6 +271,16 @@ def main(tool, game, root):
                 except Failure as error:
                     failures.append(f"{size} {case}: {error}")
                     print(failures[-1], flush=True)
+        script = mutator[0] / "mutator.lua"
+        rules = script.read_text(encoding="utf-8")
+        script.write_text(rules.replace(f"range = {MUTATOR_RANGE}", f"range = {UPDATED_RANGE}"), encoding="utf-8")
+        release = publish_update(registry, MUTATOR)
+        for command in (False, True):
+            try:
+                guest_update(game, root, host.user / "Mutators" / MUTATOR, registry, release, command)
+            except Failure as error:
+                failures.append(f"guest update {'command' if command else 'picker'}: {error}")
+                print(failures[-1], flush=True)
         if failures:
             sys.exit("\n".join(failures))
 

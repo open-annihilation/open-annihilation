@@ -233,22 +233,27 @@ def publish_update(registry, package):
     text = manifest.read_text(encoding="utf-8")
     manifest.write_text(text.replace('version: "1.0"', 'version: "2.0"'), encoding="utf-8")
     registry.others = [item for item in registry.others if item != source]
-    registry.entries.append(registry.serve_package(folder, kind, package, name, 2, "2.0", facts))
+    entry = registry.serve_package(folder, kind, package, name, 2, "2.0", facts)
+    registry.entries.append(entry)
     registry.publish(2)
+    return entry
 
 
 class OneRun:
     """The game running once with a shelf's player, whose Library is worked as a player would."""
 
-    def __init__(self, shelf):
+    def __init__(self, shelf, *options, addresses=None):
         work = shelf.player.home / "one-run"
         work.mkdir()
         homes = {name: value for name, value in environment(shelf.player.home).items()
                  if name in ("HOME", "CFFIXED_USER_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME")}
+        if addresses:
+            homes.update(OA_KINGDOMS_JOIN_ADDRESS=addresses[0], OA_KINGDOMS_BIND_ADDRESS=addresses[1])
         self.user = shelf.user
         self.game = fark.automation.Game(
             shelf.player.game, os.environ["OA_KINGDOMS_GAME_DIR"], work,
-            ["--game", "kingdoms", "--resolution", "1280x960", "--preferences-file", str(shelf.player.preferences)],
+            ["--game", "kingdoms", "--resolution", "1280x960", "--preferences-file", str(shelf.player.preferences),
+             *options],
             profile=False, variables=homes)
         self.client = None
 
@@ -292,6 +297,13 @@ class OneRun:
                 shown = [control["text"] for control in fark.listed(self.client).values() if control.get("text")]
                 raise fark.Failure(f"{version} was not installed: {shown}")
             time.sleep(0.05)
+
+    def update_mutator(self, opening):
+        """Update the player's mutator and return to the screen under the Library."""
+        self.press(opening, REFRESH, "library.tab.mutators", f"library.row.{packs.REGISTRY}.{MUTATOR}", UPDATE)
+        self.installs(self.user / "Mutators" / MUTATOR / "oamut.yaml", "2.0")
+        self.ready(UNINSTALL)
+        self.press("library.close")
 
     def open_files(self, folder):
         """The files of a folder that the game holds open, on a system that lists them."""
@@ -377,11 +389,8 @@ def play_and_update(shelf):
         run.player.press("Previous")
         run.player.reach("mainmenu1", [])
         fark.expect("the mutator's open files after its battle", run.open_files(folder), [])
-        run.press("button", REFRESH, "library.tab.mutators", f"library.row.{packs.REGISTRY}.{MUTATOR}", UPDATE)
-        run.installs(folder / "oamut.yaml", "2.0")
+        run.update_mutator("button")
         # The room still has the mutator chosen, and the next battle records the release it plays.
-        run.ready(UNINSTALL)
-        run.press("library.close")
         run.player.reach("mainmenu1", [])
         run.player.press("PlayComputer")
         run.player.reach(*room)
