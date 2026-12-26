@@ -235,7 +235,7 @@ def check_room(shelf, registry):
                 f"GET did not install {package}")
     played = shelf.walk(
         "played", PLAY_THE_MACHINE, MUTATORS_BUTTON, f"mutators.row.{MUTATOR}.switch.on",
-        "mutators.use", BRAIN_BUTTON, f"brains.row.{BRAIN}", "brains.use", PLAY)
+        "mutators.use", BRAIN_BUTTON, f"brain-menu.row.{BRAIN}", PLAY)
     require(played, f"brain match: seat 2 {BRAIN} 1.0 level patrol" in played.report,
             "the match does not play the brain")
     found = MATCH.findall(played.report)

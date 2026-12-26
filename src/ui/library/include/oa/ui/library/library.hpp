@@ -1441,6 +1441,8 @@ struct BaseUse {
     BaseUseKind kind{BaseUseKind::none};
     /// The marked base game, when `kind` is `needs_source`.
     std::string id{};
+    /// A game with fixed expansions switches editions through Games.
+    std::optional<GameSlot> game{};
 };
 
 /// What opening the chooser did, and which control takes the focus.
@@ -2090,8 +2092,7 @@ struct ActiveContent {
     /// under the pills: "The command line chose this run's mod, which needs
     /// Campaign." It names every locked pill. Empty when none is locked.
     std::string lock{};
-    /// The tile has CHANGE…. A game that plays what its folder holds
-    /// (ContentSnapshot::fixed) has no other base game to choose here.
+    /// The tile has CHANGE… when another edition can be chosen.
     bool change_offered{true};
     /// CHANGE… takes a press. Off while it is not offered, during a match,
     /// while `--content` locked the run, and while the command line chose the

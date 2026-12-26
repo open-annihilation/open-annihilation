@@ -851,6 +851,8 @@ list_picker_brains(BrainListHold& hold, const BrainListSources& sources) {
     probe.engine = content::this_engine_rules().engine;
     probe.played = sources.played;
     probe.content.enabled = sources.expansions;
+    if (!sources.base_game.empty())
+        probe.base_game = sources.base_game;
 
     std::vector<brains::Brain> listed;
     brains::Brain built_in;

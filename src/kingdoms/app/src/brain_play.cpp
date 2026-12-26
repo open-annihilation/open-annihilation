@@ -608,10 +608,12 @@ void pool_amounts(const BrainMatch& match, int seat, double& stored, double& pro
 /// The brain the room chose for a seat. Only a computer player has one.
 ///
 /// @return the library spec; empty leaves the seat to whoever sits in it
-std::string_view room_brain(const ui::screens_skirmish::Battle& battle, int seat) {
-    if (!ui::screens_skirmish::computer_seat(battle, seat))
-        return {};
-    return battle.brains[static_cast<std::size_t>(seat)];
+std::string_view room_brain(const BrainMatchSources& sources, uint8_t seat) {
+    if (seat < sources.network.size())
+        return sources.network[seat].brain;
+    if (sources.battle && ui::screens_skirmish::computer_seat(*sources.battle, seat))
+        return sources.battle->brains[seat];
+    return {};
 }
 
 uint32_t tick_limit(uint64_t ticks) {
@@ -657,9 +659,9 @@ std::unique_ptr<BrainMatch, BrainMatchDelete>
 open_brain_match(const BrainMatchSources& sources, std::ostream& out, std::string& error) {
     error.clear();
     bool room_named = false;
-    if (sources.brain_match.empty() && sources.battle != nullptr) {
-        for (int seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat) {
-            if (!room_brain(*sources.battle, seat).empty())
+    if (sources.brain_match.empty()) {
+        for (uint8_t seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat) {
+            if (!room_brain(sources, seat).empty())
                 room_named = true;
         }
     }
@@ -696,6 +698,8 @@ open_brain_match(const BrainMatchSources& sources, std::ostream& out, std::strin
     }
     auto facts = facts_of(sides, sources.profile, sources.expansions);
     facts.map_name = match->map_name;
+    if (!sources.network.empty())
+        facts.mode = oa::data::brain_facts::GameMode::network;
 
     if (!sources.brain_match.empty()) {
         std::string parse_error;
@@ -724,11 +728,12 @@ open_brain_match(const BrainMatchSources& sources, std::ostream& out, std::strin
         return match;
     }
 
-    for (int index = 0; index < OA_KINGDOMS_PLAYER_COUNT; ++index) {
-        const std::string_view spec = room_brain(*sources.battle, index);
+    for (uint8_t index = 0; index < OA_KINGDOMS_PLAYER_COUNT; ++index) {
+        const std::string_view spec = room_brain(sources, index);
         if (spec.empty())
             continue;
-        const auto& choice = sources.battle->brain_choices[static_cast<std::size_t>(index)];
+        const auto& choice = index < sources.network.size() ? sources.network[index]
+                                                            : sources.battle->brain_choices[index];
         const std::string reason = seat_one(
             *match, index, spec, choice.level, choice.options, facts, sources.packages_folder, out
         );

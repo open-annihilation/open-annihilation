@@ -289,7 +289,7 @@ std::optional<bool> take_setup_button_key(Runtime& runtime, const MenuEvent& eve
     } else if (
         network ? (event.key == menu_keys::enter || event.key == ' ') && runtime.pad_focus &&
                       takes_press(runtime.pad_focus->kind)
-                : event.key == menu_keys::enter && on_button()
+                : (event.key == menu_keys::enter || event.key == ' ') && on_button()
     ) {
         if (network && event.repeat)
             return false;

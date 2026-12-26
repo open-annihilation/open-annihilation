@@ -16,6 +16,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
 import native_offline
+from check_native_overlay import BOOKS, Shown
 
 
 KEYS = {
@@ -174,6 +175,39 @@ def picture(game, locked):
         for top in (125, 185, 245, 305):
             if len({pixel(x, y) for y in range(top, top + 40) for x in range(195, 455)}) < 4:
                 sys.exit(f"Blank game row near {top} of {expected}")
+
+
+def choose_demo(game, archive, size):
+    """Use the Active tile to play the installed demo, checking the remembered edition."""
+    with tempfile.TemporaryDirectory() as home:
+        root = Path(home)
+        folder = root / "Open Annihilation" / "Games" / "kingdoms-demo"
+        folder.mkdir(parents=True)
+        shutil.copyfile(archive, folder / "demo.hpi")
+        prefs = root / "prefs"
+        picture = root / "active.ppm"
+        script = root / "active.json"
+        steps = [BOOKS]
+        env = dict(os.environ, HOME=home, XDG_DATA_HOME=str(root / "offline-data"),
+                   XDG_CONFIG_HOME=str(root / "config"), SDL_VIDEO_DRIVER="dummy",
+                   SDL_AUDIO_DRIVER="dummy", OA_NOTE_LIBRARY="1")
+        for control in ("library.tab.active", "library.active.change", "library.base.kingdoms-demo",
+                        "library.base.use", None):
+            prefs.write_text(native_offline.preferences_text() +
+                             '"open-annihilation.last-game" "kingdoms"\n', encoding="utf-8")
+            script.write_text(json.dumps({"steps": [
+                {"frame": frame, "events": events} for frame, events in enumerate(steps, 2)
+            ]}), encoding="utf-8")
+            run = subprocess.run(
+                [game, "--skip-intro", "--mute", "--frames", str(len(steps) + 3),
+                 "--resolution", size, "--preferences-file", prefs, "--input-events", script,
+                 "--snapshot", picture], env=env, timeout=60, capture_output=True, text=True,
+                check=True)
+            if control:
+                steps.append(Shown(size, run.stdout, picture.read_bytes()).press(control))
+            elif ('text "v2.0 Demo"' not in run.stdout or
+                  '"open-annihilation.last-game" "kingdoms-demo"' not in prefs.read_text()):
+                sys.exit(f"{size}: Active did not start and remember the demo\n{run.stdout}")
 
 
 def play_demo(game, archive):
@@ -1223,6 +1257,8 @@ def main():
     demo = os.environ.get("OA_KINGDOMS_DEMO_DIR")
     if not locked and demo and (Path(demo) / "demo.hpi").is_file():
         play_demo(sys.argv[1], Path(demo) / "demo.hpi")
+        for size in ("640x480", "1920x1080"):
+            choose_demo(sys.argv[1], Path(demo) / "demo.hpi", size)
     for menu in ("mainmenu1", "mainmenu"):
         for device in ("key", "pad", "touch"):
             if not play(sys.argv[1], menu, device, locked):

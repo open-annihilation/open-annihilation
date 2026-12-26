@@ -38,6 +38,10 @@ namespace oa::kingdoms {
 struct KingdomsWeapon;
 }
 
+namespace oa::ui::brain_picker {
+struct Choice;
+}
+
 namespace oa::kingdoms::app {
 
 struct BrainMatch;
@@ -78,6 +82,8 @@ struct BrainMatchSources {
     std::filesystem::path packages_folder{};
     /// The room's match. Its choices play the computer players' seats alone.
     const ui::screens_skirmish::Battle* battle{};
+    /// In a network room only the computers owned here have choices.
+    std::span<const oa::ui::brain_picker::Choice> network{};
     /// Two library specs separated by a comma, or empty when `battle` names them.
     std::string_view brain_match{};
     /// One level for each seat of `brain_match`. Empty selects each brain's

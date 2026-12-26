@@ -67,29 +67,39 @@ SetupPickers& pickers_of(Runtime& runtime) {
     return *runtime.setup_pickers;
 }
 
-/// Lists the computer players of the skirmish's room.
+/// Lists the computer players run on this machine.
 ///
-/// @param[in,out] battle the room
+/// @param[in,out] runtime the session
+/// @param network the connection, null for a skirmish
 /// @param fallback the default for new computer seats
 /// @param[out] seats the computer players that have a row
 void fill_seats(
-    setup::Battle& battle, std::string_view fallback, std::vector<oa::app::SetupSeat>& seats
+    Runtime& runtime,
+    const LanRoom* network,
+    std::string_view fallback,
+    std::vector<oa::app::SetupSeat>& seats
 ) {
-    for (int32_t slot = 0; slot < kRows; ++slot) {
-        if (!setup::computer_seat(battle, slot))
-            continue;
-        // Even a deliberate choice of the built-in player has a spec.
-        // Only a new computer seat starts with none.
-        const auto index = static_cast<std::size_t>(slot);
-        if (!fallback.empty() && battle.brains[index].empty())
-            setup::name_brain(battle, index, fallback);
+    for (uint8_t slot = 0; slot < kRows; ++slot) {
         oa::app::SetupSeat seat;
+        if (network) {
+            if (!network->computer(slot) || !network->own_seat(slot))
+                continue;
+            seat.name = network->player_name(slot);
+            seat.choice = network->brain_choices[slot];
+        } else {
+            auto& battle = *runtime.setup_battle;
+            if (!setup::computer_seat(battle, slot))
+                continue;
+            // Even a deliberate choice of the built-in player has a spec.
+            if (!fallback.empty() && battle.brains[slot].empty())
+                setup::name_brain(battle, slot, fallback);
+            const auto& name = battle.game.players[slot].name;
+            seat.name.assign(std::begin(name), std::ranges::find(name, '\0'));
+            seat.choice = battle.brain_choices[slot];
+        }
         seat.slot = slot;
-        const auto& name = battle.game.players[slot].name;
-        seat.name.assign(std::begin(name), std::ranges::find(name, '\0'));
         seat.button = kBrainButton;
         seat.button.y += kRowHeight * slot;
-        seat.choice = battle.brain_choices[index];
         seats.push_back(std::move(seat));
     }
 }
@@ -105,7 +115,7 @@ void list_stops(const oa::app::SetupShown& shown, std::vector<pad_menus::Stop>& 
     };
     add("oa." + std::string(layer::setup_mutators_control), shown.mutators_button);
     for (const auto& seat : shown.seats)
-        add("oa." + std::string(layer::setup_brain_control) + std::to_string(seat.slot),
+        add("oa." + std::string(layer::setup_seat_control) + std::to_string(seat.slot),
             seat.button);
 }
 
@@ -118,6 +128,9 @@ std::vector<brains::Brain> kingdoms_brain_list(void* context) {
     auto& pickers = pickers_of(runtime);
     layer::BrainListSources sources;
     sources.installed = &pickers.installed;
+    sources.base_game = oa::data::mod_profile::kingdoms_base_game_id;
+    if (!runtime.demo && runtime_calls::iron_plague_installed(runtime))
+        sources.expansions.emplace_back(oa::platform::kingdoms().expansions.front().id);
     sources.played = listed_mod(runtime);
     return layer::list_picker_brains(pickers.brain_hold, sources);
 }
@@ -178,8 +191,13 @@ bool room_setup_shown(Runtime& runtime, oa::app::SetupShown& shown) {
     // The computer player's level is the room's, not the seat's. The picker
     // names the levels Easy, Medium and Hard itself, in the language shown.
     shown.level_fixed = true;
-    if (room == BattleRoom::skirmish && !pickers.installed.brains.empty())
-        fill_seats(*runtime.setup_battle, pickers.default_brain, shown.seats);
+    if (!pickers.installed.brains.empty())
+        fill_seats(
+            runtime,
+            room == BattleRoom::network ? runtime.lan.get() : nullptr,
+            pickers.default_brain,
+            shown.seats
+        );
     list_stops(shown, runtime.setup_stops);
     return true;
 }
@@ -292,7 +310,16 @@ void set_room_mutators(Runtime& runtime, const std::vector<picker::Chosen>& set)
 }
 
 void set_room_brain(Runtime& runtime, int32_t slot, const brains::Choice& choice, bool every_seat) {
-    setup::choose_brain(*runtime.setup_battle, slot, choice, every_seat);
+    if (runtime.in_room && runtime.lan) {
+        auto& room = *runtime.lan;
+        for (uint8_t seat = 0; seat < kRows; ++seat)
+            if ((every_seat || seat == slot) && room.own_seat(seat) && room.computer(seat))
+                room.brain_choices[seat] = choice;
+    } else if (runtime.in_setup && runtime.setup_battle) {
+        setup::choose_brain(*runtime.setup_battle, slot, choice, every_seat);
+    } else {
+        return;
+    }
     runtime.pending.push_back(
         "Room brain " + (every_seat ? std::string("every seat") : std::to_string(slot + 1)) + ' ' +
         (choice.brain.empty() ? "builtin" : choice.brain)
@@ -303,6 +330,10 @@ void fill_brain_feed(Runtime& runtime, oa::app::EngineServices& engine) {
     auto& pickers = pickers_of(runtime);
     pickers.brain_feed.context = &runtime;
     pickers.brain_feed.brains = kingdoms_brain_list;
+    pickers.brain_feed.seat_menus = true;
+    pickers.brain_feed.get_brains = [](void* context) {
+        main_menu(*static_cast<Runtime*>(context));
+    };
     engine.brain_picker_feed = &pickers.brain_feed;
 }
 

@@ -1547,6 +1547,12 @@ ScreenResult work_control(
     case controls::active_change:
         if (!active_content(library).change_enabled)
             return {};
+        if (library.inputs.content.fixed) {
+            const BaseOpen opened = open_base_chooser(library);
+            state.interaction.focused = opened.focus;
+            state.interaction.focus_shown = opened.opened;
+            return redrawn();
+        }
         result.action = Action::change_base_game;
         return result;
     case controls::base_cancel:
@@ -1557,7 +1563,11 @@ ScreenResult work_control(
         const BaseUse used = use_marked_base_game(library);
         if (!library.chooser.open)
             state.interaction.focused = controls::active_change;
-        if (used.kind == BaseUseKind::needs_source) {
+        if (used.game) {
+            result.game = used.game;
+            if (!library.inputs.games.rows[static_cast<std::size_t>(*used.game)].installed)
+                set_tab(library, Tab::games);
+        } else if (used.kind == BaseUseKind::needs_source) {
             result.action = Action::copy_base_game;
             result.base_game = used.id;
         }

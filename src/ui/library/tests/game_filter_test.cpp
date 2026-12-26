@@ -528,7 +528,14 @@ void test_expansions() {
     OA_CHECK(says(installed, "Installed with the game, and always on."));
     OA_CHECK(lib::press_expansion(kingdoms, iron).kind == lib::ContentPressKind::none);
     OA_CHECK(!kingdoms.content.edited);
-    OA_CHECK(!has_control(installed, "library.active.change"));
+    OA_CHECK(has_control(installed, "library.active.change"));
+    OA_CHECK(lib::open_base_chooser(kingdoms).opened);
+    OA_CHECK(kingdoms.chooser.marked == "kingdoms");
+    OA_CHECK(kingdoms.chooser.rows.size() == 2);
+    lib::mark_base_game(kingdoms, "kingdoms-demo");
+    OA_CHECK(kingdoms.chooser.marked == "kingdoms-demo");
+    lib::close_base_chooser(kingdoms);
+    OA_CHECK(!kingdoms.content.edited);
     OA_CHECK(has_control(installed, "library.active.keys.change"));
     OA_CHECK(lines_of(kingdoms).row == "Needs Iron Plague · on");
     OA_CHECK(lines_of(kingdoms).expansions == "Iron Plague ✓");
@@ -538,6 +545,7 @@ void test_expansions() {
     lib::Inputs without;
     play(without, true);
     without.content.fixed = true;
+    without.games.command_line_chose = true;
     lib::DownloadableExpansion offer;
     offer.id = iron;
     offer.registry = "local";

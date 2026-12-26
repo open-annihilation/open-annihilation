@@ -181,7 +181,7 @@ void mutators_are_chosen(World& world) {
     world.open_room();
     OA_CHECK(stands_at(world.find("oa.mutators"), 444, 2, 140, 18));
     // No brain is installed, so no seat has a choice to offer.
-    OA_CHECK(!world.find("oa.brain.1"));
+    OA_CHECK(!world.find("oa.brain-seat.1"));
 
     world.click("oa.mutators");
     OA_CHECK(world.layer->find(mutator_picker) != nullptr);
@@ -272,20 +272,35 @@ void a_brain_is_chosen(World& world) {
     world.layer->tick();
     OA_CHECK(!world.find("oa.mutators"));
     world.open_room();
-    OA_CHECK(!world.find("oa.brain.0"));
-    OA_CHECK(stands_at(world.find("oa.brain.1"), 2, 84, 60, 18));
-    OA_CHECK(!world.find("oa.brain.2"));
+    OA_CHECK(!world.find("oa.brain-seat.0"));
+    OA_CHECK(stands_at(world.find("oa.brain-seat.1"), 2, 84, 60, 18));
+    OA_CHECK(!world.find("oa.brain-seat.2"));
     the_room_draws_its_buttons(world);
 
     const auto& battle = *runtime.setup_battle;
-    world.click("oa.brain.1");
-    OA_CHECK(world.layer->find(brain_picker) != nullptr);
-    world.click("oa.brains.row.ridge-walker");
-    world.click("oa.brains.cancel");
+    world.click("oa.brain-seat.1");
+    OA_CHECK(world.find("oa.brain-menu.row.built-in"));
+    if (!world.find("oa.brain-menu.row.built-in"))
+        return;
+    OA_CHECK(world.find("oa.brain-menu.get-brains"));
+    OA_CHECK(!world.find("oa.brain-menu.options"));
+    world.press(app::MenuEvent::Kind::key, app::menu_keys::escape);
+    OA_CHECK(!world.find("oa.brain-menu.row.built-in"));
     OA_CHECK(battle.brains[1].empty() && battle.brain_choices[1].brain.empty());
 
-    world.click("oa.brain.1");
-    world.click("oa.brains.row.ridge-walker");
+    world.click("oa.brain-seat.1");
+    world.click("oa.brain-menu.row.ridge-walker");
+    OA_CHECK(battle.brains[1] == "ridge-walker");
+    OA_CHECK(battle.brain_choices[1].level == "patrol");
+    world.click("oa.brain-seat.1");
+    world.click("oa.brain-menu.level.next");
+    OA_CHECK(battle.brain_choices[1].level == "second");
+    world.click("oa.brain-menu.level.previous");
+    OA_CHECK(battle.brain_choices[1].level == "patrol");
+    world.click("oa.brain-menu.every-seat");
+    OA_CHECK(battle.brains[0].empty());
+    world.click("oa.brain-menu.options");
+    OA_CHECK(world.layer->find(brain_picker) != nullptr);
     // The room's picture is the picker's smallest window, whose details are a page.
     world.click("oa.brains.details");
     world.click("oa.brains.level", 0.75F);
@@ -321,7 +336,7 @@ void keys_reach_the_buttons(World& world) {
     runtime.pad_focus.reset();
     // Before the first control comes the last: the computer player's button.
     world.press(Kind::pad, oa::ui::pad_controls::gamepad_left_shoulder);
-    OA_CHECK(focus() == "oa.brain.1");
+    OA_CHECK(focus() == "oa.brain-seat.1");
     world.press(Kind::pad, oa::ui::pad_controls::gamepad_left_shoulder);
     OA_CHECK(focus() == "oa.mutators");
     // The top edge of the ring above Mutators lights up and clears again
@@ -336,16 +351,22 @@ void keys_reach_the_buttons(World& world) {
     OA_CHECK(ring_shown());
     world.press(Kind::key, app::menu_keys::tab);
     OA_CHECK(!ring_shown());
-    OA_CHECK(focus() == "oa.brain.1");
+    OA_CHECK(focus() == "oa.brain-seat.1");
     OA_CHECK(runtime.pad_focus && runtime.pad_focus->x == 2 && runtime.pad_focus->y == 84);
 
     runtime.pending.clear();
     world.press(Kind::key, app::menu_keys::enter);
     OA_CHECK(!runtime.showing_battle && !runtime.battle && runtime.skirmish);
+    OA_CHECK(world.find("oa.brain-menu.row.ridge-walker"));
+    world.click("oa.brain-menu.options");
     OA_CHECK(world.layer->find(brain_picker) != nullptr);
     world.click("oa.brains.cancel");
     OA_CHECK(world.layer->find(brain_picker) == nullptr);
-    OA_CHECK(focus() == "oa.brain.1");
+    OA_CHECK(focus() == "oa.brain-seat.1");
+
+    world.press(Kind::key, ' ');
+    OA_CHECK(world.find("oa.brain-menu.level.next"));
+    world.press(Kind::key, app::menu_keys::escape);
 
     // A press on the room's own controls leaves Enter to the room.
     app::MenuEvent pointer{};
@@ -357,14 +378,14 @@ void keys_reach_the_buttons(World& world) {
     std::ignore = calls::take_menu_input(runtime, pointer);
     OA_CHECK(focus() == "nothing");
     world.press(Kind::pad, oa::ui::pad_controls::gamepad_left_shoulder);
-    OA_CHECK(focus() == "oa.brain.1");
+    OA_CHECK(focus() == "oa.brain-seat.1");
 
     // The room's file lists Play first.
     world.press(Kind::key, app::menu_keys::tab);
     OA_CHECK(focus() == "Play");
     runtime.keyboard.update(app::menu_keys::left_shift, true);
     world.press(Kind::key, app::menu_keys::tab);
-    OA_CHECK(focus() == "oa.brain.1");
+    OA_CHECK(focus() == "oa.brain-seat.1");
     runtime.keyboard.update(app::menu_keys::left_shift, false);
 
     // A room that is gone takes its buttons with it.
@@ -535,6 +556,10 @@ int main() {
         calls::set_room_brain(runtime, 1, {}, false);
         world.layer->tick();
         OA_CHECK(battle.brains[1] == "builtin");
+        world.click("oa.brain-seat.1");
+        world.click("oa.brain-menu.get-brains");
+        OA_CHECK(!runtime.in_setup);
+        OA_CHECK(world.find("oa.library.tab.brains"));
     }
     fs::remove_all(user);
     SDL_Quit();

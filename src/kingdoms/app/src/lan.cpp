@@ -3293,6 +3293,7 @@ RowClick LanRoom::click_name(uint8_t seat, ui::screens_skirmish::ComputerNames& 
                                       : "AI:" + r.player_name;
         if (!r.add_computer(seat, given))
             return RowClick::full;
+        brain_choices[seat] = {};
         r.out << "Kingdoms computer " << r.game.players[seat].name << " id "
               << r.game.players[seat].directplay_id << " seated\n";
         break;

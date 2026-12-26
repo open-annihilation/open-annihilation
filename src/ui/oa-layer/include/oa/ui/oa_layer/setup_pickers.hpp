@@ -27,6 +27,8 @@ inline constexpr std::string_view setup_mutators_control = "mutators";
 /// What the control of a seat's brain button starts with; the seat's number
 /// follows.
 inline constexpr std::string_view setup_brain_control = "brain.";
+/// A seat whose button opens the short menu.
+inline constexpr std::string_view setup_seat_control = "brain-seat.";
 
 /// Opens the mutator picker on the layer, over the screen of the game shown.
 ///

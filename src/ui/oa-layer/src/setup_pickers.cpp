@@ -23,10 +23,12 @@
 #include "oa/app/content/library.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/formats/oamut/manifest.hpp"
+#include "oa/ui/brain_picker/menu.hpp"
 #include "oa/ui/brain_picker/model.hpp"
 #include "oa/ui/brain_picker/screen.hpp"
 #include "oa/ui/brain_picker/text.hpp"
 #include "oa/ui/key_bindings/dispatcher.hpp"
+#include "oa/ui/kit/controls.hpp"
 #include "oa/ui/library/prerequisites.hpp"
 #include "oa/ui/library/text.hpp"
 #include "oa/ui/mutator_picker/prompts.hpp"
@@ -79,6 +81,8 @@ constexpr std::string_view kCouldNotQueue = "It could not be queued.";
 
 /// The name the setup's buttons have on the layer.
 constexpr std::string_view kButtonsScreen = "setup-buttons";
+/// The short menu a room opens over a computer seat.
+constexpr std::string_view seat_menu_name = "brain-menu";
 
 /// The words of the Mutators button: the Library's name for them.
 constexpr std::string_view kMutatorsWords = library::words::tab_mutators;
@@ -1462,18 +1466,55 @@ class BrainPickerScreen final : public PickerScreen {
             kept->badges.clear();
     }
 
-    [[nodiscard]] std::string_view name() const override { return brains::screen_name; }
+    [[nodiscard]] std::string_view name() const override {
+        return menu_ ? seat_menu_name : brains::screen_name;
+    }
+
+    [[nodiscard]] bool backdrop() const override { return !menu_; }
+
+    [[nodiscard]] LayerPlacement placement(const LayerView& view) const override {
+        auto placed = PickerScreen::placement(view);
+        if (!menu_ || !placed.shown.width)
+            return placed;
+        const auto button =
+            kit::to_canvas(frame_to_points(view, request_.menu_button), view.scale_percent);
+        const auto& room = view.room;
+        auto& box = placed.shown;
+        const int32_t bottom = room.y + room.height;
+        box.x = std::max(room.x, std::min(button.x, room.x + room.width - box.width));
+        box.y = button.y + button.height;
+        if (box.y + box.height > bottom)
+            box.y = std::max(room.y, button.y - box.height);
+        return placed;
+    }
 
     [[nodiscard]] kit::Point window_size(const kit::Frame& frame) const override {
+        if (menu_) {
+            constexpr int32_t width = 340;
+            const int32_t height = kit::metrics_in(frame).control_height;
+            const auto rows = static_cast<int32_t>(menu_->rows.size());
+            return {
+                std::min(width, frame.area.width),
+                std::min(rows, frame.area.height / height) * height
+            };
+        }
         return brains::window_size(frame);
     }
 
     void draw(const kit::Canvas& canvas) const override {
-        brains::draw_picker(canvas, list_, brains::window_size(frame_));
+        if (menu_) {
+            const auto size = window_size(frame_);
+            kit::fill_rect(canvas, {0, 0, size.x, size.y}, kit::colour::list);
+            kit::paint(canvas, list_);
+        } else {
+            brains::draw_picker(canvas, list_, brains::window_size(frame_));
+        }
     }
 
     LayerAnswer
     pointer(ScreenInputKind kind, uint8_t button, kit::Point at, int32_t finger_reach) override {
+        if (menu_)
+            return menu_pointer(kind, button, at, finger_reach);
         brains::PointerKind moved = brains::PointerKind::move;
         if (kind == ScreenInputKind::pointer_down)
             moved = brains::PointerKind::down;
@@ -1487,6 +1528,11 @@ class BrainPickerScreen final : public PickerScreen {
     }
 
     LayerAnswer key(kit::Key pressed, uint32_t /*sdl_key*/) override {
+        if (menu_) {
+            if (pressed == kit::Key::tab || pressed == kit::Key::back_tab)
+                pressed = pressed == kit::Key::tab ? kit::Key::down : kit::Key::up;
+            return apply_menu(brains::brain_menu_key(*menu_, pressed));
+        }
         return take(brains::picker_key(picker_, state_, list_, pressed));
     }
 
@@ -1496,6 +1542,15 @@ class BrainPickerScreen final : public PickerScreen {
 
     LayerAnswer pad_action(oa::ui::pad_controls::Action action) override {
         using oa::ui::pad_controls::Action;
+        if (menu_) {
+            if (action == Action::back)
+                return LayerAnswer::close;
+            if (action == Action::default_button)
+                return key(kit::Key::enter, 0);
+            if (const auto pressed = focus_key(action))
+                return key(*pressed, 0);
+            return LayerAnswer::none;
+        }
         if (action == Action::back)
             return take(
                 brains::picker_command(picker_, state_, list_, brains::ScreenCommand::back)
@@ -1508,10 +1563,16 @@ class BrainPickerScreen final : public PickerScreen {
     }
 
     LayerAnswer pad_stick(float notches) override {
+        if (menu_)
+            return wheel({}, notches);
         return take(brains::picker_stick(picker_, state_, list_, notches));
     }
 
     LayerAnswer wheel(kit::Point at, float notches) override {
+        if (menu_ && notches == 0)
+            return LayerAnswer::none;
+        if (menu_)
+            return key(notches > 0 ? kit::Key::up : kit::Key::down, 0);
         return take(brains::picker_wheel(picker_, state_, list_, at, notches));
     }
 
@@ -1543,7 +1604,19 @@ class BrainPickerScreen final : public PickerScreen {
   private:
 
     /// How the picker is leaving. A close that is not a hand cancels.
-    enum class Ending : uint8_t { cancel, hand };
+    enum class Ending : uint8_t { cancel, hand, library };
+
+    /// Places the short list and its level buttons in the visible rows.
+    void lay_out_menu(const kit::Fonts& fonts);
+
+    /// Gives a press to a row or to a level arrow.
+    LayerAnswer menu_pointer(ScreenInputKind kind, uint8_t button, kit::Point at, int32_t reach);
+
+    /// Applies a menu answer to this seat, or opens its options or the Library.
+    LayerAnswer apply_menu(const brains::BrainMenuAnswer& answer);
+
+    std::optional<brains::BrainMenu> menu_{};
+    int32_t first_row_{}; ///< first row visible on a long list
 
     /// The feed the engine has installed now.
     ///
@@ -1624,6 +1697,13 @@ void BrainPickerScreen::close(bool /*by_key*/) {
     brains::Choice handed = std::move(handed_);
     const bool every = handed_every_;
     const bool hand = ending_ == Ending::hand;
+    if (ending_ == Ending::library && feed().get_brains) {
+        feed().get_brains(feed().context);
+        const auto& engine = layer_.engine();
+        if (engine.open_library)
+            engine.open_library(engine.library_host, library::Tab::brains);
+        return;
+    }
     if (hand) {
         if (used)
             used(std::move(handed), every);
@@ -1658,6 +1738,9 @@ bool BrainPickerScreen::load(bool opening) {
     brains::open(picker_, std::move(inputs));
     if (!opening)
         std::ignore = brains::set_every_seat(picker_, every);
+    if (request_.menu_button.width > 0)
+        menu_ =
+            brains::seat_menu(picker_, feed.get_brains && request_.setup == seats::Setup::skirmish);
     return true;
 }
 
@@ -1729,11 +1812,129 @@ LayerAnswer BrainPickerScreen::take(brains::ScreenResult result) {
     return LayerAnswer::none;
 }
 
+void BrainPickerScreen::lay_out_menu(const kit::Fonts& fonts) {
+    list_ = {};
+    const auto size = window_size(frame_);
+    const int32_t height = kit::metrics_in(frame_).control_height;
+    const int32_t visible = size.y / height;
+    const auto count = static_cast<int32_t>(menu_->rows.size());
+    if (!visible)
+        return;
+    const auto selected = std::max(0, menu_->selected);
+    first_row_ = std::clamp(
+        first_row_, std::max(0, selected - visible + 1), std::min(selected, count - visible)
+    );
+    auto& state = state_.interaction;
+    state.focused = selected + 1;
+    const auto add = [&](kit::Rect rect, kit::ControlId id, kit::Control control) {
+        kit::ButtonLook look;
+        look.enabled = control.enabled;
+        look.font = kit::FontRole::regular;
+        look.caption = kit::cut_to_width(fonts, look.font, control.text, rect.width - 8);
+        look.hovered = state.hovered == id || state.focused == id;
+        look.held = state.pressed == id && state.hovered == id;
+        if (control.checked)
+            look.style = kit::ButtonStyle::accent;
+        if (control.name.empty())
+            look.style = kit::ButtonStyle::inset;
+        kit::add_button(list_, rect, look, id, control.name);
+        control.id = id;
+        control.rect = rect;
+        list_.controls.back() = std::move(control);
+    };
+    for (int32_t line = 0; line < visible; ++line) {
+        const auto index = first_row_ + line;
+        const auto& row = menu_->rows[static_cast<std::size_t>(index)];
+        kit::Rect rect{0, line * height, size.x, height};
+        if (row.current && row.level_ids.size() > 1) {
+            rect.width -= 2 * height;
+            kit::Control arrow;
+            arrow.kind = kit::ControlKind::button;
+            arrow.name = "brain-menu.level.previous";
+            arrow.text = "<";
+            add({rect.width, rect.y, height, height}, count + 1, arrow);
+            arrow.name = "brain-menu.level.next";
+            arrow.text = ">";
+            add({rect.width + height, rect.y, height, height}, count + 2, arrow);
+        }
+        add(rect, index + 1, brains::menu_control(*menu_, row));
+    }
+}
+
+LayerAnswer BrainPickerScreen::menu_pointer(
+    ScreenInputKind kind, uint8_t button, kit::Point at, int32_t reach
+) {
+    auto& state = state_.interaction;
+    kit::PointerOutcome outcome;
+    if (kind == ScreenInputKind::pointer_move)
+        outcome = kit::pointer_move(state, list_, at);
+    else if (kind == ScreenInputKind::pointer_down && button == 1) {
+        outcome = reach > 0 ? kit::finger_down(state, list_, at, reach)
+                            : kit::pointer_down(state, list_, at);
+        const auto size = window_size(frame_);
+        if (outcome.control == kit::no_control && !kit::contains({0, 0, size.x, size.y}, at))
+            return LayerAnswer::close;
+    } else if (kind == ScreenInputKind::pointer_up && button == 1)
+        outcome = kit::pointer_up(state, list_, at);
+    if (outcome.result == kit::PointerResult::none)
+        return LayerAnswer::none;
+    if (outcome.result == kit::PointerResult::activated) {
+        const auto count = static_cast<int32_t>(menu_->rows.size());
+        if (outcome.control <= count)
+            return apply_menu(brains::press_row(*menu_, outcome.control - 1));
+        for (const auto& row : menu_->rows)
+            if (row.current)
+                return apply_menu(brains::step_level(*menu_, row, outcome.control == count + 2));
+    }
+    relayout();
+    return LayerAnswer::redraw;
+}
+
+LayerAnswer BrainPickerScreen::apply_menu(const brains::BrainMenuAnswer& answer) {
+    using Kind = brains::BrainMenuAnswer::Kind;
+    std::ignore = brains::set_every_seat(picker_, menu_->every);
+    switch (answer.kind) {
+    case Kind::close:
+        return LayerAnswer::close;
+    case Kind::get_brains:
+        ending_ = Ending::library;
+        return LayerAnswer::close;
+    case Kind::options:
+        menu_.reset();
+        request_.menu_button = {};
+        state_ = {};
+        break;
+    case Kind::choose:
+        std::ignore = brains::select(picker_, answer.choice.brain);
+        return hand();
+    case Kind::level:
+        std::ignore = brains::set_level(picker_, answer.choice.level);
+        menu_ = brains::seat_menu(
+            picker_, feed().get_brains && request_.setup == seats::Setup::skirmish
+        );
+        [[fallthrough]];
+    case Kind::every: {
+        const auto choice = brains::result(picker_);
+        if (request_.used && choice_allowed(choice))
+            request_.used(choice, answer.every);
+        break;
+    }
+    case Kind::none:
+        break;
+    }
+    relayout();
+    return LayerAnswer::redraw;
+}
+
 void BrainPickerScreen::relayout() {
     ++revision_;
     const kit::Fonts* fonts = layer_.screen_fonts();
     if (fonts == nullptr) {
         list_ = {};
+        return;
+    }
+    if (menu_) {
+        lay_out_menu(*fonts);
         return;
     }
     const auto layout = [&] { return brains::picker_layout(picker_, state_, frame_, *fonts); };
@@ -1983,6 +2184,9 @@ class SetupButtonsScreen final : public LayerScreen {
                     game.set_brain(game.context, slot, choice, every_seat);
             };
             request.cancelled = [] {};
+            const auto* feed = layer_.engine().brain_picker_feed;
+            if (feed && feed->seat_menus)
+                request.menu_button = button.place;
             open_brain_picker(layer_, std::move(request));
             return;
         }
@@ -2044,7 +2248,7 @@ bool open_brain_picker(OaLayer& layer, BrainPickerRequest request) {
         return false;
     if (layer.screen_fonts() == nullptr)
         return false;
-    if (layer.find(brains::screen_name) != nullptr)
+    if (layer.find(brains::screen_name) || layer.find(seat_menu_name))
         return false;
     const BrainPickerFeed* feed = layer.engine().brain_picker_feed;
     if (feed == nullptr || feed->brains == nullptr)
@@ -2086,7 +2290,9 @@ void keep_setup_pickers(OaLayer& layer) {
             SetupButton button;
             button.place = seat.button;
             button.drawn = shown.buttons_drawn;
-            button.control = std::string(setup_brain_control) + std::to_string(seat.slot);
+            const auto* feed = layer.engine().brain_picker_feed;
+            const auto prefix = feed && feed->seat_menus ? setup_seat_control : setup_brain_control;
+            button.control = std::string(prefix) + std::to_string(seat.slot);
             button.caption = std::string(oa::data::languages::interface_text(kBrainWords));
             button.brain = true;
             button.seat = seat;
@@ -2114,8 +2320,9 @@ void forget_mutator_picker_pictures(OaLayer& layer) {
 }
 
 void forget_brain_picker_pictures(OaLayer& layer) {
-    if (LayerScreen* screen = layer.find(brains::screen_name))
-        static_cast<BrainPickerScreen*>(screen)->drop_badges();
+    for (const auto name : {brains::screen_name, seat_menu_name})
+        if (LayerScreen* screen = layer.find(name))
+            static_cast<BrainPickerScreen*>(screen)->drop_badges();
 }
 
 } // namespace oa::ui::oa_layer

@@ -16,7 +16,7 @@
 
 #include "oa/app/runtime.hpp"
 #include "oa/data/brain_library/seats.hpp"
-#include "oa/ui/brain_picker/model.hpp"
+#include "oa/ui/brain_picker/menu.hpp"
 #include "oa/ui/frontend_multiplayer/presence_card.hpp"
 #include "oa/ui/frontend_renderer/room_parts.hpp"
 #include "oa/ui/frontend_state/oa_button_place.hpp"
@@ -190,40 +190,12 @@ void follow_button_card(
     const std::optional<oa::ui::kit::Rect>& arrow
 );
 
-/// What one row of a seat's brain menu is.
-enum class BrainMenuKind : uint8_t {
-    heading,    ///< the menu's title
-    built_in,   ///< the built-in computer player
-    brain,      ///< an installed brain
-    options,    ///< "Options...", which opens the brain picker on the seat's options
-    every_seat, ///< "Use for every computer seat", a check box
-    get_brains, ///< "Get more brains…", which opens the Library at Brains
-};
-
-/// One row of a seat's brain menu.
-struct BrainMenuRow {
-    BrainMenuKind kind{};                    ///< what the row is
-    std::string id{};                        ///< the brain's id; empty for every other row
-    std::string words{};                     ///< the row's words, in UTF-8
-    std::string level_id{};                  ///< the level the row plays at; empty for none
-    std::string level_words{};               ///< that level's name, in UTF-8
-    std::vector<std::string> level_ids{};    ///< the brain's levels, in its order
-    std::vector<std::string> level_names{};  ///< their names, in UTF-8
-    bool current{};                          ///< the seat plays it now
-    bool unfit{};                            ///< it cannot play this game, and cannot be chosen
-    oa::ui::brain_picker::SeatShown shown{}; ///< what its card reads
-};
-
-/// A seat's brain menu while it is open.
-struct BrainMenu {
-    int32_t seat{-1};                 ///< the seat it is open on; -1 while it is closed
-    std::vector<BrainMenuRow> rows{}; ///< its rows, top to bottom
-    int32_t selected{-1};             ///< the row the pointer or the keys are on; -1 for none
-    bool every{};                     ///< "Use for every computer seat" is ticked
-    /// The seat's options, kept while it keeps its brain.
-    std::vector<std::pair<std::string, std::string>> options{};
-    oa::ui::frontend_renderer::SourceRect rect{}; ///< the list box, in frame pixels
-};
+using oa::ui::brain_picker::BrainMenu;
+using oa::ui::brain_picker::BrainMenuAnswer;
+using oa::ui::brain_picker::BrainMenuKind;
+using oa::ui::brain_picker::BrainMenuRow;
+using oa::ui::brain_picker::brain_menu_key;
+namespace brain_menu_words = oa::ui::brain_picker::brain_menu_words;
 
 /// Where the pointer and the focus are among a room's seats.
 struct SeatCardInput {
@@ -250,36 +222,6 @@ void follow_seat_card(
     const SeatCardInput& input,
     bool& have_pointer
 );
-
-/// What a press or a key on the menu asks for.
-struct BrainMenuAnswer {
-    /// What to do.
-    enum class Kind : uint8_t {
-        none,       ///< nothing; the menu takes the input
-        close,      ///< close the menu
-        choose,     ///< write `choice` and close
-        level,      ///< write `choice` and keep the menu open
-        every,      ///< write `choice` onto every computer seat and keep the menu open
-        options,    ///< close and open the brain picker on the seat's choice and its options
-        get_brains, ///< close and open the Library at Brains
-    } kind{};
-    oa::ui::brain_picker::Choice choice{}; ///< the choice to write
-    bool every{};                          ///< write it onto every computer seat
-};
-
-/// Words of the brain menu.
-namespace brain_menu_words {
-/// The menu's title over a seat.
-inline constexpr std::string_view seat_heading = "Computer player for this seat";
-/// The menu's title on the new-campaign screen.
-inline constexpr std::string_view campaign_heading = "Computer player in the missions";
-/// The check box that writes the seat's brain onto every computer seat.
-inline constexpr std::string_view every_seat = "Use for every computer seat";
-/// The row that opens the Library at Brains.
-inline constexpr std::string_view get_brains = "Get more brains...";
-/// The row that opens the brain picker on the seat's brain and its options.
-inline constexpr std::string_view options = "Options...";
-} // namespace brain_menu_words
 
 /// Pixels of the value column, where a row's level stands.
 inline constexpr int32_t brain_menu_value_width = 84;
@@ -345,15 +287,6 @@ struct BrainMenuArrows {
 [[nodiscard]] BrainMenuAnswer brain_menu_press(
     const oa::ui::frontend_renderer::RoomArt& art, BrainMenu& menu, oa::ui::kit::Point at
 );
-
-/// Answers a key: Up and Down move the selection over the rows that can be
-/// chosen, Left and Right step the current row's level on its row, Return
-/// and Space press the selected row, Escape closes.
-///
-/// @param[in,out] menu the menu
-/// @param pressed the key
-/// @return what to do; none for a key the menu does not use, which it takes all the same
-[[nodiscard]] BrainMenuAnswer brain_menu_key(BrainMenu& menu, oa::ui::kit::Key pressed);
 
 /// Adds the menu's controls to a display list for automation and the
 /// pointer: brain-menu.row.<id> for each brain (brain-menu.row.built-in for

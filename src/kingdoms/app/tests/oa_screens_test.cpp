@@ -258,6 +258,52 @@ void the_menu_buttons_open_the_screens() {
     OA_CHECK(run.screens.switching() && shell.switches == 1);
 }
 
+/// The Active tile offers the other edition through the same switch as Games.
+void choose_the_other_edition() {
+    Shell shell("oa-screens-editions", {});
+    for (const bool demo : {false, true}) {
+        shell.hooks.read = [](void* context) {
+            library::Games games;
+            const bool playing_demo = static_cast<Shell*>(context)->picked == "kingdoms-demo";
+            games.rows[2].installed = games.rows[3].installed = true;
+            games.rows[2].playing = !playing_demo;
+            games.rows[3].playing = playing_demo;
+            return games;
+        };
+        shell.hooks.press = [](void* context, library::GameSlot slot) {
+            auto& owner = *static_cast<Shell*>(context);
+            OA_CHECK(
+                slot == (owner.picked == "kingdoms-demo" ? library::GameSlot::kingdoms
+                                                         : library::GameSlot::kingdoms_demo)
+            );
+            ++owner.switches;
+            return true;
+        };
+        shell.picked = demo ? "kingdoms-demo" : "kingdoms";
+        shell.bind();
+        for (const auto& [width, height] : {std::pair{640, 480}, std::pair{1920, 1080}}) {
+            Run run;
+            run.runtime.screen.width = width;
+            run.runtime.screen.height = height;
+            run.runtime.demo = demo;
+            run.probe.click(544, 36);
+            OA_CHECK(run.probe.press("library.tab.active"));
+            OA_CHECK(run.probe.press("library.active.change"));
+            OA_CHECK(run.checked("library.base." + shell.picked));
+            OA_CHECK(!run.probe.control("library.base.totala"));
+            const auto other = demo ? "library.base.kingdoms" : "library.base.kingdoms-demo";
+            OA_CHECK(run.probe.press(other));
+            OA_CHECK(run.probe.press("library.base.cancel"));
+            OA_CHECK(!run.screens.switching());
+            OA_CHECK(run.probe.press("library.active.change"));
+            OA_CHECK(run.probe.press(other));
+            OA_CHECK(run.probe.press("library.base.use"));
+            OA_CHECK(run.screens.switching());
+        }
+    }
+    OA_CHECK(shell.switches == 4);
+}
+
 /// A press beside the menu's button, or let go off it, opens nothing.
 void a_battle_menus_button_opens_settings() {
     Shell shell("oa-screens-battle", {});
@@ -1579,7 +1625,7 @@ void the_library_actions() {
         case Action::copy_base_game:
         case Action::add_expansion:
         case Action::ask_expansion_off:
-            OA_CHECK(inputs.content.fixed && !library::active_content(model).change_offered);
+            OA_CHECK(inputs.content.fixed && library::active_content(model).change_offered);
             break;
         case Action::check_with_mod:
             OA_CHECK(offered(brain, action));
@@ -2312,6 +2358,7 @@ int main() {
     online_mod_and_return();
     online_download();
     the_menu_buttons_open_the_screens();
+    choose_the_other_edition();
     a_battle_menus_button_opens_settings();
     every_menu_opens_one_dialog();
     notices_return_to_the_menu();

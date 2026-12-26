@@ -1053,7 +1053,7 @@ std::string check_match(
         BrainMatchSources brains;
         brains.game = &setup->game;
         brains.profile = played_profile;
-        if ((battle || !brain_match.empty()) &&
+        if ((battle || lan || !brain_match.empty()) &&
             ui::screens_campaign::expansion_installed(store, battle && battle->suppress_expansion))
             brains.expansions.emplace_back(oa::platform::kingdoms().expansions.front().id);
         brains.units = setup->env.units;
@@ -1072,6 +1072,13 @@ std::string check_match(
         brains.map_name = std::string(map_name);
         brains.packages_folder = packages_folder;
         brains.battle = battle;
+        decltype(LanRoom::brain_choices) local_brains{};
+        if (lan) {
+            for (uint8_t seat = 0; seat < local_brains.size(); ++seat)
+                if (lan->own_seat(seat) && lan->computer(seat))
+                    local_brains[seat] = lan->brain_choices[seat];
+            brains.network = local_brains;
+        }
         brains.brain_match = brain_match;
         brains.brain_levels = brain_levels;
         bind_brain_sight(

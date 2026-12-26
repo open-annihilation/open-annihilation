@@ -875,8 +875,11 @@ ActiveContent active_content(const Library& library) {
             return !holds(pending.choice.expansions, bundle->id);
         });
     const bool pills_on = !stored.locked && !library.inputs.in_match && !stored.fixed;
-    face.change_offered = !stored.fixed;
-    face.change_enabled = pills_on && !library.inputs.mod_from_command_line;
+    face.change_offered = !stored.fixed || !library.inputs.games.command_line_chose;
+    face.change_enabled =
+        face.change_offered && !stored.locked && !library.inputs.in_match &&
+        !library.inputs.mod_from_command_line &&
+        (!stored.fixed || !std::ranges::any_of(library.inputs.games.rows, &GameRow::installing));
     int32_t on_count = 0;
     std::vector<std::string> locked_names;
     face.pills.reserve(expansions.size());
@@ -1094,11 +1097,15 @@ namespace {
 
 /// Returns the base games, in the built-in order.
 ///
+/// @param playing for games with fixed expansions, the title whose editions the shell offers
 /// @return those bundles
-std::vector<const bundles::Bundle*> base_games() {
+std::vector<const bundles::Bundle*> base_games(const oa::platform::GameIdentity* playing) {
     std::vector<const bundles::Bundle*> found;
     for (const bundles::Bundle& bundle : bundles::bundles()) {
-        if (bundle.kind == bundles::Kind::base_game && oa::platform::engine_can_play(bundle.id))
+        if (bundle.kind != bundles::Kind::base_game)
+            continue;
+        if (playing ? oa::platform::find_game(bundle.id) == playing
+                    : oa::platform::engine_can_play(bundle.id))
             found.push_back(&bundle);
     }
     return found;
@@ -1122,7 +1129,8 @@ void fill_chooser(Library& library, std::string_view marked) {
     chooser.problem = problem;
     chooser.marked = marked_id;
     const std::string mounted = resolved_base(stored.base_id);
-    for (const bundles::Bundle* game : base_games()) {
+    const auto* playing = stored.fixed ? oa::platform::find_game(mounted) : nullptr;
+    for (const bundles::Bundle* game : base_games(playing)) {
         BaseGameRow row;
         row.id = std::string(game->id);
         const bool demo = game->id == oa::platform::total_annihilation().demo_bundle_id;
@@ -1146,7 +1154,17 @@ void fill_chooser(Library& library, std::string_view marked) {
             row.version = std::string(shown(text, words::active_version));
         else if (demo)
             row.version = std::string(shown(text, words::base_demo_version));
-        const bool copied = holds(stored.copied, game->id);
+        bool copied = holds(stored.copied, game->id);
+        if (playing) {
+            const auto& rows = library.inputs.games.rows;
+            for (std::size_t index = 0; index < rows.size(); ++index) {
+                if (slot_game_id(index) != game->id)
+                    continue;
+                copied = rows[index].installed;
+                row.version = rows[index].version;
+                break;
+            }
+        }
         if (game->id == pending.base)
             row.state = BaseGameState::in_use;
         else if (copied)
@@ -1159,7 +1177,11 @@ void fill_chooser(Library& library, std::string_view marked) {
             row.state_text = std::string(shown(text, words::base_copied));
         else
             row.state_text = std::string(shown(text, words::base_not_added));
-        if (row.state == BaseGameState::not_added) {
+        if (playing && row.state == BaseGameState::not_added) {
+            row.detail = std::string(shown(
+                text, row.id == playing->demo_bundle_id ? words::game_install : words::game_locate
+            ));
+        } else if (row.state == BaseGameState::not_added) {
             row.detail =
                 std::string(shown(text, demo ? words::base_demo_detail : words::base_ask_game));
         } else if (game->id == mounted && !stored.source.empty()) {
@@ -1198,7 +1220,7 @@ void fill_chooser(Library& library, std::string_view marked) {
         row.marked = row.id == chooser.marked;
         chooser.rows.push_back(std::move(row));
     }
-    if (chooser.marked != pending.base) {
+    if (!playing && chooser.marked != pending.base) {
         const std::string mod = played_mod_name(library);
         if (mod.empty())
             chooser.note = std::string(shown(text, words::base_note_plain));
@@ -1280,6 +1302,20 @@ BaseUse use_marked_base_game(Library& library) {
     if (marked.empty() || marked == pending.base) {
         close_base_chooser(library);
         used.kind = BaseUseKind::none;
+        return used;
+    }
+    if (library.inputs.content.fixed) {
+        if (!active_content(library).change_enabled) {
+            used.kind = BaseUseKind::refused;
+            return used;
+        }
+        for (std::size_t index = 0; index < library.inputs.games.rows.size(); ++index) {
+            if (slot_game_id(index) != marked)
+                continue;
+            used.game = static_cast<GameSlot>(index);
+            close_base_chooser(library);
+            break;
+        }
         return used;
     }
     if (!holds(library.inputs.content.copied, marked)) {

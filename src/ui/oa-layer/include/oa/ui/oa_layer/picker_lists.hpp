@@ -199,6 +199,8 @@ struct ListedMod {
 
 /// Where the brain list is read from.
 struct BrainListSources {
+    /// The game the seat plays. Empty keeps the Library's default.
+    std::string_view base_game{};
     /// The installed brains, already listed. Null lists the built-in player
     /// alone.
     const oa::data::brain_library::Listing* installed{};

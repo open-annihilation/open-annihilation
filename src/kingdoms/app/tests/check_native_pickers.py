@@ -5,7 +5,7 @@
 """Choose mutators and brains in Kingdoms' battle rooms and play the choices.
 
 The mutators and the brain sit in an isolated user folder, and every choice is
-made with the pointer from the main menu on:
+made from the main menu with the pointer and keys:
 
 - Play the Machine: a mutator, and for the computer player a brain with a level
   and an option that are not its defaults. The match that Play starts reports
@@ -89,9 +89,11 @@ BRAIN_PLACE = (2, 84, 60, 18)
 FIRST_ON, FIRST_OFF = click(530, 170), click(504, 170)  # the first row's switch
 OTHER_ON = click(530, 220)  # the switch of the first row not played, under one that is
 USE_MUTATORS, CANCEL_MUTATORS = click(509, 377), click(435, 377)
-BRAIN_ROW, BRAIN_DETAILS = click(300, 158), click(372, 384)
+DOWN, RIGHT = lan.key((81, 0x40000051)), lan.key((79, 0x4000004F))
+ENTER, ESCAPE = lan.key((40, 13)), lan.key((41, 27))
+BRAIN_DETAILS = click(372, 384)
 SECOND_LEVEL, HOLD_ON = click(175, 205), click(114, 257)
-BRAIN_BACK = CANCEL_BRAIN = click(440, 384)
+BRAIN_BACK = click(440, 384)
 USE_BRAIN = click(511, 384)
 
 MATCH = re.compile(r"^Mutators: ARAKING weapon 1 range (\d+), .*loadout (\{.*\})", re.M)
@@ -124,7 +126,8 @@ def alone(command, folder, steps, *arguments, brain=True, after=6):
     preferences = native_offline.ensure(folder / "preferences.conf")
     events = folder / "input.json"
     lan.script(events, {2 + 2 * at: step for at, step in enumerate(steps)})
-    launched = [*command, "--headless-check", "--preferences-file", str(preferences),
+    display = [] if "--resolution" in arguments else ["--headless-check"]
+    launched = [*command, *display, "--preferences-file", str(preferences),
                 "--user-folder", str(folder / "user"), "--input-events", str(events),
                 "--frames", str(2 * len(steps) + after), *arguments]
     env = dict(os.environ, HOME=str(folder), XDG_DATA_HOME=str(folder / "data"),
@@ -132,7 +135,7 @@ def alone(command, folder, steps, *arguments, brain=True, after=6):
     run = subprocess.run(launched, env=env, cwd=folder, timeout=240, capture_output=True,
                          encoding="utf-8", errors="replace", check=False)
     (folder / "run.log").write_text(run.stdout + run.stderr, encoding="utf-8")
-    return f"the game ended with {run.returncode}" if run.returncode else "", run.stdout
+    return f"the game ended with {run.returncode}" if run.returncode else "", run.stdout + run.stderr
 
 
 def lacks(text, *words):
@@ -142,8 +145,8 @@ def lacks(text, *words):
 def picks(command, folder):
     problem, report = alone(
         command, folder,
-        [PLAY_THE_MACHINE, MUTATORS_BUTTON, FIRST_ON, USE_MUTATORS, BRAIN_BUTTON, BRAIN_ROW,
-         BRAIN_DETAILS, SECOND_LEVEL, HOLD_ON, BRAIN_BACK, USE_BRAIN, PLAY],
+        [PLAY_THE_MACHINE, MUTATORS_BUTTON, FIRST_ON, USE_MUTATORS, BRAIN_BUTTON, DOWN, ENTER,
+         BRAIN_BUTTON, DOWN, ENTER, BRAIN_DETAILS, SECOND_LEVEL, HOLD_ON, BRAIN_BACK, USE_BRAIN, PLAY],
         after=60,
     )  # fmt: skip
     problem = problem or lacks(
@@ -160,17 +163,44 @@ def picks(command, folder):
 def cancels(command, folder):
     problem, report = alone(
         command, folder,
-        [PLAY_THE_MACHINE, MUTATORS_BUTTON, FIRST_ON, CANCEL_MUTATORS, BRAIN_BUTTON, BRAIN_ROW,
-         CANCEL_BRAIN, PLAY],
+        [PLAY_THE_MACHINE, MUTATORS_BUTTON, FIRST_ON, CANCEL_MUTATORS, BRAIN_BUTTON, DOWN, ESCAPE, PLAY],
         after=60,
     )  # fmt: skip
     problem = problem or lacks(
-        report, "OA screen oa_mutator-picker", "OA screen oa_brain-picker", "Ready for play."
+        report, "OA screen oa_mutator-picker", "OA screen oa_brain-menu", "Ready for play."
     )
     for word in ("Mutators:", "brain match:", "Room mutators", "Room brain"):
         if word in report:
             problem += f"'{word}' after CANCEL; "
     return problem
+
+
+def seat_levels(command, folder):
+    """The same menu assigns a level to a local computer in either room."""
+    def select(button):
+        return [button, DOWN, ENTER, button, RIGHT, ESCAPE]
+
+    for size in ("640x480", "1920x1080"):
+        place = folder / size
+        place.mkdir()
+
+        problem, report = alone(command, place, [PLAY_THE_MACHINE, *select(BRAIN_BUTTON), PLAY],
+                                "--resolution", size, after=60)
+        problem = problem or lacks(report, f"window: {size} ",
+                                   "brain match: seat 2 ridge-walker 1.0 level second",
+                                   "brain match: seat 2 playing")
+        if problem:
+            return f"{size} skirmish: {problem}"
+        steps = lan.live_steps(True, ready=600)
+        moves = [click(*lan.COMPUTER_ROWS["join"]), *select(click(32, 115))]
+        steps.update({300 + 4 * at: move for at, move in enumerate(moves)})
+        problem, host, guest = room([*command, "--resolution", size], place / "lan", 3, steps,
+                                    ("Kingdoms host listening",), brain=True)
+        problem = problem or lacks(host, f"window: {size} ",
+                                   "brain match: seat 3 ridge-walker 1.0 level second")
+        if problem or "ridge-walker" in guest:
+            return f"{size} network: {problem or 'guest played the host brain'}"
+    return ""
 
 
 def button_shows(command, folder):
@@ -228,7 +258,7 @@ def wait_for(found, seconds, processes):
     return False
 
 
-def room(command, folder, number, steps, opened):
+def room(command, folder, number, steps, opened, *, brain=False):
     """Plays a host and a guest until both matches are on; the problem and the two logs.
 
     steps are the host's by frame, and opened are the lines of its log the
@@ -241,7 +271,7 @@ def room(command, folder, number, steps, opened):
             ("host", steps, host_address),
             ("guest", lan.live_steps(False, ready=360), guest_address),
         ):
-            install(folder / f"{name}-user", False)
+            install(folder / f"{name}-user", brain and name == "host")
             process, log, path = lan.start(
                 [*command, "--user-folder", str(folder / f"{name}-user")], folder / name, name,
                 buttons, [], {**lan.DRIVERS, "OA_KINGDOMS_BIND_ADDRESS": address,
@@ -320,7 +350,7 @@ def main():
     if not command:
         sys.exit("give the game after --")
     shutil.rmtree(args.scratch, ignore_errors=True)
-    checks = (picks, cancels, button_shows, speaks, set_before, set_after)
+    checks = (picks, cancels, seat_levels, button_shows, speaks, set_before, set_after)
     # Only Linux gives each game an address of its own.
     with ThreadPoolExecutor(len(checks) if sys.platform.startswith("linux") else 1) as pool:
         runs = []

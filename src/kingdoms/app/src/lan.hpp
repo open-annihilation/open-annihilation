@@ -9,6 +9,7 @@
 #include "oa/kingdoms/platform/options.hpp"
 #include "oa/kingdoms/ui/frontend/lobby.hpp"
 #include "oa/kingdoms/ui/frontend/messages.hpp"
+#include "oa/ui/brain_picker/model.hpp"
 
 #include <array>
 #include <cstddef>
@@ -345,6 +346,8 @@ class LanRoom {
     /// @param ticked whether the box is ticked now
     /// @return empty on success or the reason the change failed
     [[nodiscard]] std::string choose_rule(std::string_view name, bool ticked);
+    /// Choices of computer players run here, kept only for this connection.
+    std::array<oa::ui::brain_picker::Choice, OA_KINGDOMS_PLAYER_COUNT> brain_choices{};
     /// Tells whether a computer player, of this machine or another, has a row.
     /// @param seat the row, from 0
     [[nodiscard]] bool computer(uint8_t seat) const;

@@ -651,7 +651,8 @@ Core Prime there is one list, so the switch over it goes too.
     hint. A game that plays every expansion it has sets
     `ContentSnapshot::fixed`: the tile shows only those that are on, filled
     and without a press, and says they are always on, or that none is
-    installed. The base game tile then has no Change…, and a package that
+    installed. Change… switches between the full game and demo through
+    Games unless the command line chose the game. A package that
     needs an expansion that is not there says "Needs Iron Plague · not
     installed", with no Turn on. No pill is locked during a game, while `--content` named the
     choice or while the mod is chosen in the game. The mod tile has a large badge, the name,

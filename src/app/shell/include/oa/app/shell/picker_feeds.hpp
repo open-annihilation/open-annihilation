@@ -93,7 +93,7 @@ struct BrainPickerRequest {
     /// True when the picker offers to put the choice on every computer seat.
     bool offer_every_seat{};
     /// Called with the choice and whether it is for every computer seat,
-    /// when USE THIS closes the picker.
+    /// on a seat menu change or when USE THIS closes the picker.
     std::function<void(oa::ui::brain_picker::Choice, bool every_seat)> used{};
     /// Called when the picker closes without handing a choice.
     std::function<void()> cancelled{};
@@ -106,6 +106,8 @@ struct BrainPickerRequest {
     /// over, which is the screen that asks for it. Empty opens over no
     /// modal screen.
     std::string_view over_modal{};
+    /// A seat menu opens under this button, in picture pixels. Empty opens the full picker.
+    oa::ui::kit::Rect menu_button{};
 };
 
 /// Where the brain picker reads the brains it lists.
@@ -119,6 +121,10 @@ struct BrainPickerFeed {
     std::vector<oa::ui::brain_picker::Brain> (*brains)(void* context){nullptr};
     /// A count that moves on when `brains` would give something else.
     uint64_t (*generation)(void* context){nullptr};
+    /// Open a short menu before the full picker on setup buttons.
+    bool seat_menus{};
+    /// Leaves a skirmish for the Library at Brains. Null omits that row.
+    void (*get_brains)(void* context){};
 };
 
 } // namespace oa::app
