@@ -175,16 +175,12 @@ def check(native, tool, name, part):
                            ["Layer sound prompt open", "Layer sound prompt accept",
                             "Layer sound update-receipt open", "Layer sound update-receipt accept"])
                 elif part == "dialogs":
-                    # Kingdoms changes the seat menu into the picker in place.
-                    picker = ["press", "accept"]
                     if name == "kingdoms":
                         expect("seat menu", [line.split()[-1] for line in sounds if " brain-menu " in line],
                                ["open", "accept", "open"])
-                    else:
-                        picker.insert(0, "open")
                     for screen, actions in (("gallery", ["open", "cancel"]),
                                             ("mutator-picker", ["open", "cancel"]),
-                                            ("brain-picker", picker)):
+                                            ("brain-picker", ["open", "press", "accept"])):
                         expect(screen, [line.split()[-1] for line in sounds if f" {screen} " in line], actions)
                 elif name == "kingdoms":
                     page = home / "data/kingdoms-atlas/index.html"
