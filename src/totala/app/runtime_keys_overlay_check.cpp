@@ -727,6 +727,35 @@ void Runtime::check_keys_overlay() {
             overlay_state().focus_shown && overlay_state().focused == editor::id_overlay_edit,
             "Tab did not show the focus on EDIT KEYS…"
         );
+        {
+            // The battle gives Tab a command that does not repeat, so with
+            // the player's own timing the system's repeats still walk here.
+            const auto saved = engine_settings();
+            auto chosen = saved;
+            chosen.repeat_delay_ms = 200;
+            chosen.repeat_rate = 10;
+            apply_engine_settings(chosen);
+            key_event(true, SDLK_TAB, SDL_SCANCODE_TAB, SDL_KMOD_NONE);
+            SDL_Event again{};
+            again.type = SDL_EVENT_KEY_DOWN;
+            again.key.windowID = SDL_GetWindowID(sdl_.window);
+            again.key.key = SDLK_TAB;
+            again.key.scancode = SDL_SCANCODE_TAB;
+            again.key.down = true;
+            again.key.repeat = true;
+            dispatch_event(again, running);
+            require(
+                overlay_state().focused == editor::id_overlay_list,
+                "held Tab stopped in the overlay"
+            );
+            key_event(false, SDLK_TAB, SDL_SCANCODE_TAB, SDL_KMOD_NONE);
+            tap(SDLK_TAB, SDL_SCANCODE_TAB, SDL_KMOD_NONE);
+            apply_engine_settings(saved);
+            require(
+                overlay_state().focused == editor::id_overlay_edit,
+                "Tab did not come back to EDIT KEYS…"
+            );
+        }
         snapshot("keys-overlay-focus", 640, 480);
         tap(SDLK_TAB, SDL_SCANCODE_TAB, SDL_KMOD_NONE);
         require(

@@ -676,6 +676,24 @@ struct Runtime::KeyBindingsState {
     };
 
     std::array<HeldBack, keys::scancode_limit> held_back{};
+    /// The last key whose press fired a menu or window move, or 0. The
+    /// dispatcher repeats that move at the player's own timing.
+    uint16_t move_key{};
+
+    /// Notes whether a key's press fired a move the dispatcher repeats.
+    ///
+    /// @param scancode the key pressed
+    /// @param fired the actions its press fired
+    void note_press(uint16_t scancode, std::span<const keys::ActionEvent> fired) {
+        const bool moves = std::any_of(fired.begin(), fired.end(), [](const auto& action) {
+            return action.phase == keys::Phase::pressed && repeats_menu_move(action.action);
+        });
+        if (moves)
+            move_key = scancode;
+        else if (move_key == scancode)
+            move_key = 0;
+    }
+
     /// The order file stem the game's own keys were last counted with.
     std::string order_stem{};
     /// The category letters the game's own keys were last counted with. A
@@ -2208,13 +2226,16 @@ bool Runtime::feed_input_actions(const SDL_Event& event) {
             state.held_back[held_back_slot(input->scancode)] = {};
         return true;
     }
+    if (input->kind == keys::InputKind::key && input->down && !input->repeat)
+        state.note_press(input->scancode, fed.events);
     // OA windows can resolve a key by its chord even without a fired
     // action. Keep a platform repeat from stepping the same control too.
-    if (input->repeat && fed.bound && !contexts.text_entry &&
-        (contexts.active & context_bit("oa-screens")) != 0) {
+    // A key the battle gave another command, such as Tab under the keys
+    // overlay, has no repeat of the dispatcher's, so the platform's go on.
+    if (input->repeat && fed.bound && !contexts.text_entry && input->scancode != 0 &&
+        input->scancode == state.move_key && (contexts.active & context_bit("oa-screens")) != 0) {
         const auto timings = state.resolver.dispatcher().timings();
-        if ((timings.repeat_delay_ms != 0 || timings.repeat_rate != 0) &&
-            repeats_menu_move(screen_action_for_key(input->key_code, event.key.mod)))
+        if (timings.repeat_delay_ms != 0 || timings.repeat_rate != 0)
             return true;
     }
     // The bindings accepted this event. A key held back or dropped returned above.
@@ -2273,6 +2294,7 @@ void Runtime::advance_input_actions(bool& running) {
     }
     step_pointer_keys();
     for (const keys::InputEvent& admitted : fed.admitted) {
+        state.note_press(admitted.scancode, fed.events);
         // The down was held back, so the shared latches did not see it then.
         apply_shared_key_latches(admitted, contexts);
         KeyBindingsState::HeldBack& slot = state.held_back[held_back_slot(admitted.scancode)];
