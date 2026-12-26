@@ -524,6 +524,14 @@ struct MapStage {
         }
     }
 
+    /// Runs the clock some ticks with something over the map, which is painted beneath.
+    void run_under(int count) {
+        for (int i = 0; i < count; ++i) {
+            meta.pump(++ticks * 1000 / 30 + 1);
+            (void)meta.refresh_under("bymetaconsole", panel);
+        }
+    }
+
     void point(MapPlace at) { meta.moved(panel, at.x, at.y); }
 
     void press(MapPlace at, bool secondary = false) {
@@ -609,8 +617,7 @@ void check_panning(const oa::AssetStore& files) {
     OA_CHECK(stage.meta.screen() == "rc2line");
     const auto hold = [&] {
         const std::vector<uint16_t> before(stage.window().begin(), stage.window().end());
-        for (int i = 0; i < 9; ++i)
-            stage.meta.pump(++stage.ticks * 1000 / 30 + 1);
+        stage.run_under(9);
         stage.meta.dismiss();
         OA_CHECK(stage.meta.screen() == "bymetaconsole");
         stage.frame();
@@ -694,6 +701,42 @@ void check_flash(const oa::AssetStore& files) {
     stage.meta.show_again();
     stage.frame();
     OA_CHECK(stage.shows(centred(stage, 2)));
+}
+
+/// The flash runs its length under a box, a page or a menu, so the territory
+/// is unlit once the map is in front again.
+void check_flash_under(const oa::AssetStore& files) {
+    // A sentence box and a page leave the console as it is; the leave box and a
+    // territory's menu are its own.
+    for (const char* over : {"", "bymetaleave", "rc2line"}) {
+        MapStage stage(files, false);
+        by::MapFlash flash{false, true, by::kFlashChanges, by::kOpeningFlashWait};
+        for (int tick = 0; tick < 3; ++tick) {
+            stage.run(1);
+            (void)by::step_flash(flash);
+        }
+        OA_CHECK(stage.lit());
+        if (over == std::string_view("bymetaleave"))
+            stage.meta.press(stage.panel, "WarRoom");
+        else if (*over != '\0')
+            stage.press({200, 200}, true);
+        OA_CHECK(stage.meta.screen() == (*over != '\0' ? over : "bymetaconsole"));
+        bool same = true;
+        for (int tick = 0; tick < 120; ++tick) {
+            stage.run_under(1);
+            (void)by::step_flash(flash);
+            same = same && stage.lit() == flash.lit;
+        }
+        OA_CHECK(same);
+        if (*over != '\0')
+            stage.meta.dismiss();
+        OA_CHECK(stage.meta.screen() == "bymetaconsole");
+        for (int tick = 0; tick <= 60; ++tick) {
+            stage.frame();
+            OA_CHECK(!stage.lit());
+            stage.meta.pump(++stage.ticks * 1000 / 30 + 1);
+        }
+    }
 }
 
 /// The presses on the map and the menus they open, with what each asks for.
@@ -808,7 +851,8 @@ void check_presses(const oa::AssetStore& files) {
     OA_CHECK(stage.opened_page(1, by::TerritoryPage::contested));
 }
 
-/// The capture scale burns from tick to tick beside a map that stands still.
+/// The capture scale burns from tick to tick beside a map that stands still,
+/// also under a box.
 void check_scale(const oa::AssetStore& files) {
     MapStage stage(files, true);
     stage.data.scale_mask.width = 156;
@@ -823,7 +867,11 @@ void check_scale(const oa::AssetStore& files) {
     stage.run(8);
     const auto first = scale();
     stage.run(4);
-    OA_CHECK(!first.empty() && first != scale());
+    const auto second = scale();
+    OA_CHECK(!first.empty() && first != second);
+    stage.meta.press(stage.panel, "WarRoom");
+    stage.run_under(4);
+    OA_CHECK(second != scale());
 }
 
 } // namespace
@@ -834,6 +882,7 @@ int main() {
     check_labels(files);
     check_panning(files);
     check_flash(files);
+    check_flash_under(files);
     check_presses(files);
     check_scale(files);
     return oa::test::check_exit_status();

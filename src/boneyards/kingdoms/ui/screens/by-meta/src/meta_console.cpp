@@ -475,9 +475,12 @@ struct MetaConsole::State {
     }
 
     /// Takes the map one tick on.
-    void run_tick() {
+    ///
+    /// @param pans the window moves with the pointer: nothing stands over the map
+    void run_tick(bool pans) {
         ++marker_tick;
-        (void)pan_view(data->painted, view_at, pointer, pan_speed);
+        if (pans)
+            (void)pan_view(data->painted, view_at, pointer, pan_speed);
         (void)step_flash(flash);
         if (const auto* t = territory()) {
             burn_scale(scale, *t, data->scale_mask, oa::base::rand15::rand15_source, nullptr);
@@ -545,11 +548,12 @@ void MetaConsole::pump(uint32_t clock_ms) {
     const uint32_t now = clock::scaled_clock(clock_ms, kTicksPerSecond);
     const uint32_t passed = s.tick ? clock::scaled_clock_elapsed(now, *s.tick) : 0;
     s.tick = now;
-    // A menu or box opened since the last frame holds the map from here on.
-    if (!std::exchange(s.in_front, false) || !s.made || s.view != View::meta)
+    // A menu or box opened since the last frame holds the window from here on.
+    const bool pans = std::exchange(s.in_front, false) && s.view == View::meta;
+    if (!s.made)
         return;
     for (uint32_t i = 0; i < std::min(passed, kMostTicks); ++i)
-        s.run_tick();
+        s.run_tick(pans);
 }
 
 void MetaConsole::follow_contest() {
@@ -560,6 +564,8 @@ void MetaConsole::follow_contest() {
 void MetaConsole::show_again() {
     State& s = *state_;
     s.placed = false;
+    // The time away is not made up.
+    s.tick.reset();
     s.flash.left = kFlashChanges;
     s.flash.wait = kOpeningFlashWait;
     s.flash.lit = true;

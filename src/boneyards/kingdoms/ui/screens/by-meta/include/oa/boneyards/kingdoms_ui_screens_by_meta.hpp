@@ -103,9 +103,10 @@ class MetaConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomD
     /// Tells whether the console is open.
     [[nodiscard]] bool is_open() const noexcept;
 
-    /// Runs the map's clock: the window moves while the pointer rests at an
-    /// edge of the screen, the selected territory flashes and the capture
-    /// scale burns. All of it waits while a box or a menu is in front.
+    /// Runs the map's clock: the selected territory flashes, the fires and the
+    /// capture scale burn, and the window moves while the pointer rests at an
+    /// edge of the screen. While a box, a page or a menu is over the map only
+    /// the window waits.
     ///
     /// @param clock_ms the game's running clock, in milliseconds
     void pump(uint32_t clock_ms);

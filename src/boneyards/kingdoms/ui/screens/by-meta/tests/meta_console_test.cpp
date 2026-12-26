@@ -32,6 +32,7 @@
 #include <functional>
 #include <initializer_list>
 #include <iterator>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -712,6 +713,32 @@ void check_war_room(Yard& yard) {
     OA_CHECK(yard.kept("BYMetaConsole_Purpleize") == "0");
 }
 
+/// The colours of Geola's Inlet where the tests look at it.
+constexpr uint16_t kGeolaUnlit = 0xb8a5, kGeolaLit = 0xb8eb;
+constexpr Point kInGeola{232, 239};
+
+/// Shows the map one tick of its clock after another.
+///
+/// @param start the tick counted from
+/// @param tick how many ticks later it is
+void show_tick(Yard& yard, uint32_t start, int tick) {
+    yard.clock = ((start + tick) * 1000 + 29) / 30;
+    yard.feed(yard.clock);
+    (void)yard.screens.update();
+}
+
+/// Returns the colour of the map window there; nothing without a map.
+[[nodiscard]] std::optional<uint16_t> geola_colour(const Yard& yard) {
+    const auto* dialogue = yard.live_dialogue();
+    if (dialogue == nullptr)
+        return std::nullopt;
+    const auto pictures = dialogue->pictures();
+    constexpr std::size_t pixel = (kInGeola.y - 114) * 412 + (kInGeola.x - 28);
+    if (pictures.empty() || pictures.front().samples.size() <= pixel)
+        return std::nullopt;
+    return pictures.front().samples[pixel];
+}
+
 /// A new player's map opens on the first land fought over, Geola's Inlet, with
 /// its numbers, though the service is slow to tell who holds what and slower
 /// with the numbers. No other land is shown before it.
@@ -725,28 +752,16 @@ void check_slow_news(Yard& yard, int first_dark, int stays_dark) {
     for (int i = 0; i < 12 && yard.text("TName").empty(); ++i)
         yard.step(1);
     OA_CHECK(yard.text("TName") == "Geola's Inlet" && yard.text("PChat") == "0");
-    // Follow the pixel at 232,239 in Geola's Inlet from the first painted
-    // frame. The tint goes out for one tick between the two lit intervals.
+    // Follow a pixel of Geola's Inlet from the first painted frame. The tint
+    // goes out for one tick between the two lit intervals.
     const auto start = yard.clock * 30 / 1000;
     for (int tick = 0; tick <= 90; ++tick) {
-        if (tick != 0) {
-            yard.clock = ((start + tick) * 1000 + 29) / 30;
-            yard.feed(yard.clock);
-            (void)yard.screens.update();
-        }
-        const auto* dialogue = yard.live_dialogue();
-        OA_CHECK(dialogue != nullptr);
-        if (dialogue == nullptr)
-            break;
-        const auto pictures = dialogue->pictures();
-        constexpr int pixel = (239 - 114) * 412 + (232 - 28);
-        OA_CHECK(!pictures.empty() && pictures.front().samples.size() > pixel);
-        if (pictures.empty() || pictures.front().samples.size() <= pixel)
-            break;
-        const auto colour = pictures.front().samples[pixel];
-        const auto expected = tick == first_dark || tick >= stays_dark ? 0xb8a5 : 0xb8eb;
+        if (tick != 0)
+            show_tick(yard, start, tick);
+        const auto colour = geola_colour(yard);
+        const auto expected = tick == first_dark || tick >= stays_dark ? kGeolaUnlit : kGeolaLit;
         if (colour != expected)
-            std::fprintf(stderr, "Geola's Inlet tick %d: %04x\n", tick, unsigned(colour));
+            std::fprintf(stderr, "Geola's Inlet tick %d: %04x\n", tick, colour.value_or(0));
         OA_CHECK(colour == expected);
     }
     OA_CHECK(sent_in_order(
@@ -774,6 +789,28 @@ void check_slow_news(Yard& yard, int first_dark, int stays_dark) {
     OA_CHECK(yard.on("bymetaconsole"));
     (void)yard.screens.hover(yard.centre("House").x, yard.centre("House").y);
     OA_CHECK(yard.text("HelpText") == "Houses (Coming Soon)");
+}
+
+/// The first press on a contested land opens a box over the map and flashes the
+/// land. The flash runs on under the box, so the land is unlit when it closes.
+void check_flash_under_help(Yard& yard) {
+    yard.click(kInGeola);
+    OA_CHECK(yard.on("ok") && yard.told() == kContestedHelp);
+    auto start = yard.clock * 30 / 1000;
+    bool flashed = false;
+    for (int tick = 1; tick <= 150; ++tick) {
+        show_tick(yard, start, tick);
+        flashed = flashed || geola_colour(yard) == kGeolaLit;
+    }
+    OA_CHECK(flashed);
+    yard.click("Ok");
+    OA_CHECK(yard.on("bymetaconsole") && yard.text("TName") == "Geola's Inlet");
+    start = yard.clock * 30 / 1000;
+    for (int tick = 0; tick <= 60; ++tick) {
+        if (tick != 0)
+            show_tick(yard, start, tick);
+        OA_CHECK(geola_colour(yard) == kGeolaUnlit);
+    }
 }
 
 /// Plays a war in two files through the viewer's own buttons and slider.
@@ -1064,6 +1101,7 @@ int main() {
     {
         Yard slow(store, kSlowReplay, 16, install.c_str());
         check_slow_news(slow, 32, 54);
+        check_flash_under_help(slow);
     }
     {
         // The remembered land remains contested. Its flash began before the map was made.
