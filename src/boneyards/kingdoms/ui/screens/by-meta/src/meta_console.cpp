@@ -60,23 +60,39 @@ constexpr uint8_t kClearIndex = 9;
 constexpr const char* kBegunAnew = "The Darien Crusades has begun anew since your last visit. "
                                    "Click this button to see what you missed.";
 constexpr const char* kChecking = "Checking Crusade Status...";
-constexpr const char* kContestedHelp =
-    "This is a contested territory. This is the only place where battles may be fought. Your "
-    "victories and defeats will count for control of this land. Right click on the territory to "
-    "battle here. The ~ key will cycle through additional information about the territories.";
-constexpr const char* kHeldHelp =
-    "This is an uncontested territory. You may not fight here this day. Green and blue "
-    "territories are controlled by the Order of Honor. Brown and beige lands are controlled by "
-    "the Council of Terror.";
-constexpr const char* kStandingHelp =
-    "This gives additional information about the contested territory you have selected. The scale "
-    "at the bottom measures how close the territory is from being captured by Honor (green) or "
-    "Terror (brown).";
+// The three hints keep these lines in every language. The first starts
+// at the margin and each following one stands two spaces further in.
+constexpr std::string_view kContestedHelp[] = {
+    "This is a contested territory. This is the",
+    "only place where battles may be fought.",
+    "Your victories and defeats will count for",
+    "control of this land. Right click on the",
+    "territory to battle here. The ~ key will",
+    "cycle through additional information",
+    "about the territories."
+};
+constexpr std::string_view kHeldHelp[] = {
+    "This is an uncontested territory. You may",
+    "not fight here this day. Green and blue",
+    "territories are controlled by the Order of",
+    "Honor. Brown and beige lands are",
+    "controlled by the Council of Terror."
+};
+constexpr std::string_view kStandingHelp[] = {
+    "This gives additional information about the contested",
+    "territory you have selected. The scale at the bottom",
+    "measures how close the territory is from being",
+    "captured by Honor (green) or Terror (brown)."
+};
+constexpr MapPlace kStandingOrigin{550, 350};
+constexpr int32_t kLandWidth = 275, kStandingWidth = 350;
+constexpr int32_t kGrowFrames = 20, kFadeFrames = 10;
+constexpr int32_t kHelpOpacity = 200;
 constexpr const char* kUnavailable = "The Crusades service is not available in this build.";
 
 } // namespace
 
-enum class View : uint8_t { meta, leave, menu };
+enum class View : uint8_t { meta, leave, menu, help };
 
 /// What a line of a territory's menu does.
 enum class MenuLine : uint8_t { enter, details, battles };
@@ -145,6 +161,10 @@ struct MetaConsole::State {
     std::optional<uint32_t> tick{}; ///< the clock's reading at the last pump
     bool in_front{};                ///< the console was the screen in front since the last pump
     TerritoryMenu menu{};
+    MapPlace help_origin{};
+    int32_t help_width{};
+    std::span<const std::string_view> help_lines{};
+    int32_t help_frame{};
     CaptureScale scale{};
     MarkerMode mode{MarkerMode::fires};
     uint32_t marker_tick{1};
@@ -321,10 +341,92 @@ struct MetaConsole::State {
         return data->map.territories[index].owner == kingdoms_crusades::Owner::contested;
     }
 
-    /// Tells a help the player has not read yet.
-    void help_once(MapHelp help, const char* words) {
-        if (actions.first_help != nullptr && actions.first_help(actions.user, help))
-            tell(words);
+    /// Opens a hint beside the press, or beside the standing's scale.
+    void help_once(MapHelp help, MapPlace at) {
+        if (actions.first_help == nullptr || !actions.first_help(actions.user, help))
+            return;
+        view = View::help;
+        help_frame = 0;
+        help_origin = at;
+        help_width = help == MapHelp::standing ? kStandingWidth : kLandWidth;
+        if (help == MapHelp::standing)
+            help_lines = kStandingHelp;
+        else if (help == MapHelp::contested)
+            help_lines = kContestedHelp;
+        else
+            help_lines = kHeldHelp;
+    }
+
+    /// Grows the panel from the pointer, then fades its lettering into view.
+    void prepare_help(Widget& panel) const {
+        using formats::gui::Kind;
+        constexpr int32_t gap = 30, above = 50;
+        constexpr int32_t row = 17, row_room = 18, padding = 5, inset = 3, indent = 10, left = 1;
+        const int32_t width = help_width;
+        const int32_t height = row_room * static_cast<int32_t>(help_lines.size()) + padding;
+        const int32_t across = help_origin.x + gap + width < kPanelWidth ? gap : -width - gap;
+        const int32_t grown = std::min(help_frame, kGrowFrames);
+        const int32_t x = help_origin.x + across * grown / kGrowFrames;
+        const int32_t y = help_origin.y - above * grown / kGrowFrames;
+        const int32_t w = width * grown / kGrowFrames, h = height * grown / kGrowFrames;
+        const int32_t fade = std::max(0, help_frame - kGrowFrames);
+        const int32_t opacity =
+            grown < kGrowFrames ? kHelpOpacity : kHelpOpacity * fade / kFadeFrames;
+        panel.x = x;
+        panel.y = y;
+        panel.width = w;
+        panel.height = h;
+        panel.children.clear();
+        const auto shade = [&](int32_t dx,
+                               int32_t dy,
+                               int32_t columns,
+                               int32_t rows,
+                               formats::gui::Colour colour) {
+            auto& patch = panel.children.emplace_back();
+            patch.kind = Kind::framed_window;
+            patch.fill_client = 1;
+            patch.x = x + dx;
+            patch.y = y + dy;
+            patch.width = columns;
+            patch.height = rows;
+            patch.colour = colour;
+        };
+        constexpr int32_t rgba = 3;
+        shade(0, 0, w, h, {rgba, {0, 0, 0, opacity}});
+        // Keep the capture at the same index throughout a press, even if
+        // the words come into view between pressing and letting go.
+        int32_t top = y + inset;
+        int32_t margin = 2 * inset;
+        for (const auto line : help_lines) {
+            auto& label = panel.children.emplace_back();
+            label.kind = Kind::static_widget;
+            label.enabled = 1;
+            label.x = x + margin;
+            label.y = top;
+            label.width = width - margin;
+            label.height = row;
+            label.font.name.text = "B_Times New Roman (100).gaf";
+            label.text_colour = {rgba, {231, 206, 148, 255}};
+            if (grown == kGrowFrames)
+                panels::caption(label, line, left);
+            top += row;
+            margin = 2 * inset + indent;
+        }
+        shade(0, 0, w, h, {rgba, {0, 0, 0, kHelpOpacity - opacity}});
+        const formats::gui::Colour edge{rgba, {99, 82, 66, opacity}};
+        shade(0, 0, w, 1, edge);
+        shade(0, h, w, 1, edge);
+        shade(0, 0, 1, h, edge);
+        shade(w, 0, 1, h, edge);
+
+        // The next primary press and release belong to the hint anywhere on
+        // the screen. The button has no face, sound or keyboard shortcut.
+        auto& capture = panel.children.emplace_back();
+        capture.kind = Kind::button;
+        capture.name.text = "DismissHelp";
+        capture.state = kRaised;
+        capture.width = kPanelWidth;
+        capture.height = kPanelHeight;
     }
 
     /// Begins the selected territory's flash again.
@@ -341,12 +443,9 @@ struct MetaConsole::State {
 
     /// Takes a press on a territory: a contested one is chosen. The first
     /// press on each kind of territory tells what it is.
-    void press_territory(int index) {
+    void press_territory(int index, MapPlace at) {
         const bool fought_over = contested(static_cast<std::size_t>(index));
-        help_once(
-            fought_over ? MapHelp::contested : MapHelp::held,
-            fought_over ? kContestedHelp : kHeldHelp
-        );
+        help_once(fought_over ? MapHelp::contested : MapHelp::held, at);
         if (fought_over)
             select(index);
     }
@@ -596,6 +695,8 @@ std::string_view MetaConsole::screen() const {
     const State& s = *state_;
     if (!s.open)
         return {};
+    if (s.view == View::help)
+        return kMenuScreens[0];
     if (s.view == View::menu)
         return s.menu_screen();
     return s.view == View::leave ? kLeaveScreen : kMetaScreen;
@@ -603,7 +704,12 @@ std::string_view MetaConsole::screen() const {
 
 void MetaConsole::opened(Widget& panel, const oa::AssetStore& /*files*/) {
     State& s = *state_;
-    if (s.open && s.view == View::menu)
+    if (s.open && s.view == View::help) {
+        panel.frames.clear();
+        panel.enter_key.clear();
+        panel.escape_key.clear();
+        s.prepare_help(panel);
+    } else if (s.open && s.view == View::menu)
         s.prepare_menu(panel);
     else if (s.open && s.view == View::leave)
         State::prepare_leave(panel);
@@ -621,6 +727,13 @@ void MetaConsole::opened(Widget& panel, const oa::AssetStore& /*files*/) {
 
 bool MetaConsole::refresh(Widget& panel, const oa::AssetStore& /*files*/) {
     State& s = *state_;
+    if (s.view == View::help) {
+        if (s.help_frame == kGrowFrames + kFadeFrames)
+            return false;
+        ++s.help_frame;
+        s.prepare_help(panel);
+        return true;
+    }
     if (s.view == View::leave) {
         bool enabled = false;
         for (const char* button : {"Ok", "Cancel"})
@@ -643,6 +756,10 @@ bool MetaConsole::refresh_under(std::string_view scr, Widget& panel) {
 
 void MetaConsole::press(Widget& panel, std::string_view control) {
     State& s = *state_;
+    if (s.view == View::help) {
+        s.view = View::meta;
+        return;
+    }
     if (s.view == View::leave) {
         if (control == "Ok")
             s.leave_now(panel);
@@ -691,19 +808,19 @@ void MetaConsole::press(Widget& panel, std::string_view control) {
 
 void MetaConsole::pressed_away(Widget& panel, int32_t x, int32_t y, bool secondary) {
     State& s = *state_;
-    if (s.view == View::menu)
+    if (s.view == View::menu || (s.view == View::help && !secondary))
         s.view = View::meta;
     else if (s.view == View::meta) {
         if (!secondary && x >= kLabelsLeft && x < kLabelsLeft + kLabelsWidth && y >= kLabelsTop &&
             y < kLabelsTop + kLabelsHeight)
-            s.help_once(MapHelp::standing, kStandingHelp);
+            s.help_once(MapHelp::standing, kStandingOrigin);
         if (!s.made || s.press_small_map(panel, x, y))
             return;
         const auto index = s.pressed_territory(panel, x, y);
         if (index && secondary)
             s.open_menu(*index, x, y);
         else if (index)
-            s.press_territory(*index);
+            s.press_territory(*index, {x, y});
     }
 }
 
@@ -731,11 +848,13 @@ void MetaConsole::pointed(Widget& panel, std::string_view control) {
 }
 
 bool MetaConsole::key(Widget& /*panel*/, int32_t code) {
-    return state_->view == View::meta && state_->press_key(code);
+    return state_->view == View::help || (state_->view == View::meta && state_->press_key(code));
 }
 
 bool MetaConsole::holds(std::string_view scr) const {
     const State& s = *state_;
+    if (s.view == View::help && scr == kMenuScreens[0])
+        return true;
     if (s.view == View::menu && scr == s.menu_screen())
         return true;
     return s.open && (scr == kMetaScreen || scr == kLeaveScreen);
@@ -743,6 +862,9 @@ bool MetaConsole::holds(std::string_view scr) const {
 
 void MetaConsole::dismiss() {
     State& s = *state_;
+    // Escape leaves a map hint on screen.
+    if (s.view == View::help)
+        return;
     if (s.view != View::meta)
         s.view = View::meta;
     else

@@ -120,8 +120,17 @@ struct Yard : public Replayed, public Stage {
         return found;
     }
 
-    /// The sentence shown on the notice in front.
+    /// The sentence on a notice or the lines of a help panel.
     [[nodiscard]] std::string told() const {
+        if (screens.current() == "rc1line") {
+            std::string words;
+            for (const auto& line : menu()) {
+                if (!words.empty())
+                    words += ' ';
+                words += line;
+            }
+            return words;
+        }
         for (const char* label : {"Message", "HelpText"})
             if (find(label) != nullptr && !text(label).empty())
                 return text(label);
@@ -217,8 +226,10 @@ void walk(
         if (!arrived)
             std::fprintf(stderr, "control %s\n", std::string(name).c_str());
         OA_CHECK(arrived);
-        if (way != ways.end() && !way->told.empty())
+        if (way != ways.end() && !way->told.empty()) {
+            yard.step(32);
             OA_CHECK(yard.told() == way->told);
+        }
         if (yard.screens.current() != screen)
             back(name);
         read_pages(yard);
@@ -280,9 +291,24 @@ void check_map(Yard& yard) {
     const Widget* frame = yard.find("MapBorder");
     OA_CHECK(frame != nullptr && frame->x == 507 && frame->y == 147);
     yard.click(Point{234, 245});
-    OA_CHECK(yard.on("ok") && yard.told() == kContestedHelp);
+    yard.step(5);
+    const Widget* growing = panel_with(yard, "DismissHelp");
+    OA_CHECK(growing != nullptr && growing->width > 0 && growing->width < 275);
+    yard.step(27);
+    const Widget* hint = panel_with(yard, "DismissHelp");
+    OA_CHECK(hint != nullptr && hint->x == 264 && hint->y == 195);
+    OA_CHECK(hint != nullptr && hint->width == 275 && hint->height == 131);
+    OA_CHECK(yard.on("rc1line") && yard.told() == kContestedHelp);
     OA_CHECK(yard.kept("BYHelp_MetaConsole") == "1");
-    yard.click("Ok");
+    yard.key(13);
+    yard.key(27);
+    yard.click(Point{340, 100}, true);
+    OA_CHECK(yard.on("rc1line") && yard.told() == kContestedHelp);
+    // The press that closes the panel does not open Overview.
+    yard.press(Point{343, 417});
+    yard.step();
+    OA_CHECK(yard.on("rc1line"));
+    yard.release(Point{343, 417});
     OA_CHECK(yard.on("bymetaconsole") && yard.text("TName") == "Altus");
     yard.click(Point{150, 200});
     OA_CHECK(yard.on("bymetaconsole") && yard.text("TName") == "Varro");
@@ -352,7 +378,7 @@ void check_visits(Yard& yard, bool returning) {
         {"Overview", "byviewprofiledialogue"},
         {"Details", "byviewprofiledialogue"},
         // The first of the labels pressed tells what they say.
-        {"TName", "ok", kStandingHelp},
+        {"TName", "rc1line", kStandingHelp},
     };
     walk(
         yard,
@@ -362,6 +388,8 @@ void check_visits(Yard& yard, bool returning) {
         [&](std::string_view name) {
             if (name == "WarRoom")
                 click_on(yard, "DontShow", "Cancel");
+            else if (name == "TName")
+                yard.click(Point{185, 335});
             else if (name == "MetaWarConsole")
                 click_on(yard, "GatheringName", "Metagame");
             else if (name == "News" || name == "Help")
@@ -681,8 +709,9 @@ void check_war_room(Yard& yard) {
     // Two presses on a territory select it and then ask for its details.
     yard.step(20);
     yard.click(fire);
-    OA_CHECK(yard.on("ok") && yard.told() == kContestedHelp);
-    yard.click("Ok");
+    yard.step(32);
+    OA_CHECK(yard.on("rc1line") && yard.told() == kContestedHelp);
+    yard.click(Point{340, 100});
     yard.step(20);
     (void)yard.sent();
     yard.click(fire);
@@ -795,7 +824,7 @@ void check_slow_news(Yard& yard, int first_dark, int stays_dark) {
 /// land. The flash runs on under the box, so the land is unlit when it closes.
 void check_flash_under_help(Yard& yard) {
     yard.click(kInGeola);
-    OA_CHECK(yard.on("ok") && yard.told() == kContestedHelp);
+    OA_CHECK(yard.on("rc1line") && yard.screens.front_box() == nullptr);
     auto start = yard.clock * 30 / 1000;
     bool flashed = false;
     for (int tick = 1; tick <= 150; ++tick) {
@@ -803,7 +832,8 @@ void check_flash_under_help(Yard& yard) {
         flashed = flashed || geola_colour(yard) == kGeolaLit;
     }
     OA_CHECK(flashed);
-    yard.click("Ok");
+    OA_CHECK(yard.on("rc1line") && yard.told() == kContestedHelp);
+    yard.click(kInGeola);
     OA_CHECK(yard.on("bymetaconsole") && yard.text("TName") == "Geola's Inlet");
     start = yard.clock * 30 / 1000;
     for (int tick = 0; tick <= 60; ++tick) {

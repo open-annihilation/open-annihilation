@@ -756,14 +756,14 @@ void check_presses(const oa::AssetStore& files) {
     stage.press(kInLabels, true);
     OA_CHECK(told().empty());
     stage.press(kInLabels);
-    OA_CHECK(
-        told() ==
-        "This gives additional information about the contested territory you have selected. The "
-        "scale at the bottom measures how close the territory is from being captured by Honor "
-        "(green) or Terror (brown)."
-    );
+    OA_CHECK(told().empty() && stage.meta.screen() == "rc1line");
+    OA_CHECK(stage.meta.holds("bymetaconsole"));
+    stage.press(own, true);
+    OA_CHECK(stage.meta.screen() == "rc1line");
+    stage.press(own);
+    OA_CHECK(stage.meta.screen() == "bymetaconsole" && stage.actions.chosen.empty());
     stage.press(kInLabels);
-    OA_CHECK(told().empty() && stage.actions.read == 4);
+    OA_CHECK(stage.meta.screen() == "bymetaconsole" && stage.actions.read == 4);
 
     // A held territory's menu has its details alone; no help is told for a menu.
     stage.press(side, true);
@@ -818,6 +818,15 @@ void check_presses(const oa::AssetStore& files) {
     OA_CHECK(stage.actions.chosen.size() == 1);
     stage.frame();
     OA_CHECK(stage.shows(view));
+
+    // The first primary press on held land has its own help. The second
+    // half of a double click only closes it, without opening the details.
+    stage.press(side);
+    OA_CHECK(stage.meta.screen() == "rc1line" && stage.actions.read == 6);
+    stage.meta.pressed_twice(stage.panel, side.x, side.y);
+    OA_CHECK(stage.meta.screen() == "bymetaconsole" && stage.asked().empty());
+    stage.press(side);
+    OA_CHECK(stage.meta.screen() == "bymetaconsole" && stage.actions.chosen.size() == 1);
 
     // The small map moves the window for every kind of press.
     const auto small = [&](MapPlace at) {

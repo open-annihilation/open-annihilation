@@ -34,6 +34,7 @@ The password is drawn as marks, so two of one length give one picture.
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
 import os
 from pathlib import Path
 import re
@@ -59,6 +60,7 @@ SMALL_MAP = click(530, 163)
 ELSEWHERE = click(490, 190)
 TERRITORY = click(234, 245)
 NOTICE_OK = key(13, 40)
+CLOSE_HELP = click(340, 100)
 WAR_CONSOLE = click(251, 417)
 # The Crusades button of the Crusades' war room.
 CRUSADES = click(74, 432)
@@ -226,6 +228,59 @@ def check_map_captions(command, replay, enter):
                 sys.exit(f"{NAME}: territory captions in {language} differ: {digest}")
 
 
+def check_help(command, extra, enter):
+    """Check each panel's gold lettering over the moving map in all five languages."""
+    # The two land panels follow the pointer. The standing has a fixed place.
+    panels = (
+        (TERRITORY, 264, 195, 275, 131,
+         "4cc590fe5b4cfd58a4730f1a466e0327ddf0a27ae4f7e8ac7fc2fbe7fde9f72c"),
+        (click(*HELD), 358, 281, 275, 95,
+         "4a71a1a2dec4d9e263e90558682c961a9c8e373b99304a699d28bb41fc032ebd"),
+        (LABEL, 170, 300, 350, 77,
+         "9876a18312b994a2abb5c088b10815d33c367530e9822eb6da3869f1deebf386"),
+    )
+    five_bits = bytes(channel >> 3 for channel in range(256))
+    gold = bytes((28, 25, 18))
+    start = [*enter, SMALL_MAP, KEEP_LIT]
+    away = rest(300, 100)
+
+    def picture(press, language):
+        pictures = []
+        check(command, NAME, [*start, press, away, *[None] * 40], None,
+              extra=extra, snapshot=True, pictures=pictures, timeout=90,
+              preferences={"open-annihilation.language": language})
+        return pictures[0]
+
+    # The same strip of map left of all three panels stays at full brightness.
+    beside = region_digest(picture(None, "en"), 640, *BESIDE)
+    with ThreadPoolExecutor(4) as pool:
+        for press, x, y, width, height, expected in panels:
+            frames = {lang: pool.submit(picture, press, lang)
+                      for lang in ("en", "fr", "de", "it", "es")}
+            for language, result in frames.items():
+                frame = result.result()
+                where = f"{NAME}: help at {x},{y} in {language}"
+                if region_digest(frame, 640, *BESIDE) != beside:
+                    sys.exit(f"{where}: map dimmed beside help")
+                pixels = frame.split(b"\n", 3)[3].translate(five_bits)
+                # The bronze rim includes the right and bottom edges. The
+                # dark field shows the map through it, even above the text.
+                stride = 640 * 3
+                start_at = y * stride + x * 3
+                right = start_at + width * 3
+                bottom = start_at + height * stride
+                rim = (pixels[start_at:right:3] + pixels[bottom:bottom + width * 3:3]
+                       + pixels[start_at:bottom:stride] + pixels[right:right + height * stride:stride])
+                field = pixels[start_at + 2 * stride + 3:right + 2 * stride:3]
+                if min(rim) < 9 or max(rim) > 16 or not 0 < max(field) <= 7:
+                    sys.exit(f"{where}: wrong frame or shading")
+                mask = bytes(pixels[at:at + 3] == gold
+                             for row in range(start_at, bottom, stride)
+                             for at in range(row, row + width * 3, 3))
+                if sha256(mask).hexdigest() != expected:
+                    sys.exit(f"{where}: {sum(mask)} gold pixels, digest {sha256(mask).hexdigest()}")
+
+
 def check_slow(command, replay, enter):
     """History opens over the contested land and leaves its details available."""
     # Geola's Inlet: the two territories before it are held.
@@ -294,6 +349,8 @@ def main():
     paced = [part for part in command if part != "--headless-check"]
     enter = [*OPEN, NOTICE_OK, None, PAGE_OK, METAGAME, *WAIT, *WAIT]
 
+    check_help(command, extra, enter)
+
     # The dark ring beside the leave question is centred on the caption.
     pictures = []
     check(command, NAME, [*enter, WAR_ROOM, None], None, extra=extra, snapshot=True,
@@ -305,7 +362,7 @@ def main():
 
     check(
         command, NAME,
-        [*enter, SMALL_MAP, TERRITORY, None, NOTICE_OK, *WAIT, WAR_CONSOLE, *WAIT, PAGE_OK,
+        [*enter, SMALL_MAP, TERRITORY, None, CLOSE_HELP, *WAIT, WAR_CONSOLE, *WAIT, PAGE_OK,
          CRUSADES, *WAIT, WAR_ROOM, None, LEAVE_OK, *WAIT],
         None,
         extra=extra,
@@ -314,7 +371,7 @@ def main():
             "Multiplayer screen ok",
             "Multiplayer screen bywarconsole",
             "Multiplayer screen bymetaconsole",
-            "Multiplayer screen ok",
+            "Multiplayer screen rc1line",
             "Multiplayer screen bymetaconsole",
             "Multiplayer screen bymetawarconsole",
             "Multiplayer screen bymetaconsole",
@@ -326,21 +383,21 @@ def main():
 
     check(
         command, NAME,
-        [*enter, SMALL_MAP, LABEL, None, NOTICE_OK, None,
+        [*enter, SMALL_MAP, LABEL, None, CLOSE_HELP, None,
          secondary(*HELD), None, line(HELD, FIRST_LINE), None, OKAY, None,
-         TERRITORY, None, NOTICE_OK, *WAIT,
+         TERRITORY, None, CLOSE_HELP, *WAIT,
          secondary(*CONTESTED), None, line(CONTESTED, FIRST_LINE), None, OKAY, None,
          secondary(150, 200), None, line((150, 200), THIRD_LINE), *WAIT],
         None,
         extra=extra,
         ordered=[
             "Multiplayer screen bymetaconsole",
-            "Multiplayer screen ok",
+            "Multiplayer screen rc1line",
             "Multiplayer screen bymetaconsole",
             "Multiplayer screen rc1line",
             "Multiplayer screen byviewprofiledialogue",
             "Multiplayer screen bymetaconsole",
-            "Multiplayer screen ok",
+            "Multiplayer screen rc1line",
             "Multiplayer screen bymetaconsole",
             "Multiplayer screen rc2line",
             "Multiplayer screen byviewprofiledialogue",
@@ -364,7 +421,7 @@ def main():
     crusade = [*ALTUS_BATTLES, PEOPLE, away, None]
     # The first press tells of contested territories. The next two are far
     # enough from it, and from each other or not, to be a double click or not.
-    told = [SMALL_MAP, KEEP_LIT, TERRITORY, None, NOTICE_OK, None, click(244, 245)]
+    told = [SMALL_MAP, KEEP_LIT, TERRITORY, None, CLOSE_HELP, None, click(244, 245)]
     runs = {
         # The pointer stays on the small map both times.
         "elsewhere": ([ELSEWHERE], command),
