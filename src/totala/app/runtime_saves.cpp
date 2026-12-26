@@ -9,12 +9,13 @@
 #include "library_host.hpp"
 #include "oa_layer.hpp"
 
+#include "oa/app/content/save_notes.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/package_install/replay_release.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/data/saves/content_record.hpp"
-#include "oa/ui/frontend_dialogs/content_question.hpp"
+#include "oa/ui/library/content_question.hpp"
 #include "oa/ui/kit/components_more.hpp"
 
 #include <fstream>
@@ -31,35 +32,7 @@ namespace oa::app {
 namespace {
 
 namespace saves = oa::data::saves;
-namespace dialogs = oa::ui::frontend_dialogs;
-
-/// Reads a note file. A missing file is a file from before the note.
-///
-/// @param path the note
-/// @return its text, or empty when it cannot be read
-std::string read_note(const fs::path& path) {
-    std::ifstream in(path);
-    if (!in)
-        return {};
-    std::string text;
-    text.reserve(512);
-    std::string line;
-    while (text.size() < 65536 && std::getline(in, line)) {
-        text += line;
-        text += '\n';
-    }
-    return text;
-}
-
-/// The note beside a save or a recording.
-///
-/// @param path the save or the recording
-/// @return the note's path
-fs::path beside(const fs::path& path) {
-    fs::path note = path;
-    note += saves::content_note_suffix;
-    return note;
-}
+namespace dialogs = oa::ui::library;
 
 /// Views of ids a vector owns.
 ///
@@ -71,51 +44,6 @@ std::vector<std::string_view> views_of(const std::vector<std::string>& ids) {
     for (const std::string& id : ids)
         views.emplace_back(id);
     return views;
-}
-
-/// The name a bundle shows, in the language shown.
-///
-/// @param id the bundle id
-/// @return the name; an unknown id as it was given
-std::string shown_bundle_name(std::string_view id) {
-    return std::string(oa::data::languages::interface_text(saves::bundle_english_name(id)));
-}
-
-/// Joins the names of bundles, in the language shown.
-///
-/// @param ids the bundle ids
-/// @return the names, joined with ", "
-std::string shown_bundle_names(const std::vector<std::string>& ids) {
-    std::string line;
-    for (const std::string& id : ids) {
-        if (!line.empty())
-            line += ", ";
-        line += shown_bundle_name(id);
-    }
-    return line;
-}
-
-/// Joins the names of the note's expansions, in the language shown.
-///
-/// @param record the note
-/// @return the names, or None when there are none
-std::string expansion_line(const saves::ContentRecord& record) {
-    if (!record.present || record.expansions.empty())
-        return std::string(oa::data::languages::interface_text("None"));
-    return shown_bundle_names(record.expansions);
-}
-
-/// One column of the comparison.
-///
-/// @param record the note
-/// @return the names the question shows
-dialogs::ContentColumn column_of(const saves::ContentRecord& record) {
-    dialogs::ContentColumn column;
-    column.base_game = record.present ? shown_bundle_name(record.base_game) : std::string{};
-    column.expansions = expansion_line(record);
-    column.mod = record.mod.empty() ? std::string(oa::data::languages::interface_text("No Mod"))
-                                    : record.mod;
-    return column;
 }
 
 /// The note this run would write.
@@ -151,14 +79,15 @@ saves::ContentGap gap_for(
     const oa::data::content_bundles::ContentChoice& choice,
     const fs::path& game_dir
 ) {
-    const fs::path note = film ? path / std::string(saves::film_content_name) : beside(path);
-    const saves::ContentRecord saved = saves::content_record_from_text(read_note(note));
+    const fs::path note =
+        film ? path / std::string(saves::film_content_name) : content::beside(path);
+    const saves::ContentRecord saved = saves::content_record_from_text(content::read_note(note));
     const std::vector<std::string> copied = copied_content_bundles(game_dir);
     const std::vector<std::string_view> copied_ids = views_of(copied);
     saves::ContentGap gap = saves::content_gap(saved, choice, copied_ids);
     // The question names the bundles in the language shown.
     if (!gap.focus_ids.empty())
-        gap.focus = shown_bundle_names(gap.focus_ids);
+        gap.focus = dialogs::shown_bundle_names(gap.focus_ids);
     return gap;
 }
 
@@ -199,9 +128,11 @@ bool Runtime::offer_content_switch(const fs::path& path, std::string_view title,
     const saves::ContentGap gap = gap_for(path, false, choice, options_.game_dir);
     if (!gap.needed)
         return false;
-    const saves::ContentRecord saved = saves::content_record_from_text(read_note(beside(path)));
-    dialogs::ContentColumn saved_column = column_of(saved);
-    dialogs::ContentColumn now_column = column_of(current_record(choice, mod_name(mod_profile())));
+    const saves::ContentRecord saved =
+        saves::content_record_from_text(content::read_note(content::beside(path)));
+    dialogs::ContentColumn saved_column = dialogs::column_of(saved);
+    dialogs::ContentColumn now_column =
+        dialogs::column_of(current_record(choice, mod_name(mod_profile())));
     oa::ui::kit::Question question =
         dialogs::content_switch_question(saved_column, now_column, title, gap);
     int32_t turn_on = -1;

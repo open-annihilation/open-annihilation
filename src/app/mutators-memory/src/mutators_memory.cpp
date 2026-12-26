@@ -120,6 +120,20 @@ Sentinel Sentinel::disabled() {
     return Sentinel{};
 }
 
+std::optional<Crash> Sentinel::take_leftover() {
+    if (!leftover_)
+        return std::nullopt;
+    if (leftover_->loadout.entries.empty()) {
+        std::cerr << "open-annihilation: mutators: the last game ended in a crash; its "
+                     "mutators could not be read\n";
+    } else {
+        std::cerr << "open-annihilation: mutators: the last game ended in a crash with "
+                  << mutators::mutators_in_play(leftover_->loadout) << '\n';
+    }
+    clear();
+    return std::exchange(leftover_, std::nullopt);
+}
+
 void Sentinel::write(const Crash& crash) {
     if (!enabled_)
         return;

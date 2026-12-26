@@ -6,6 +6,7 @@
 
 #include "app.hpp"
 #include "oa/app/move_formation.hpp"
+#include "oa/app/mutators_memory.hpp"
 #include "oa/app/player_mutes.hpp"
 #include "oa/app/automation_host.hpp"
 #include "oa/app/brain_lab.hpp"
@@ -279,11 +280,6 @@ struct ContentMutator;
 struct ContentRecord;
 } // namespace oa::data::saves
 
-namespace oa::app::mutators_memory {
-enum class Setup : uint8_t;
-struct Crash;
-} // namespace oa::app::mutators_memory
-
 namespace oa::platform::text_font {
 class FontStack;
 } // namespace oa::platform::text_font
@@ -551,15 +547,6 @@ struct BrainSeat {
     /// Saved state `start` receives. Empty when the brain saved none, or when
     /// the installed brain is not the version and package the save recorded.
     std::optional<std::vector<uint8_t>> saved{};
-};
-
-/// One mutator that stopped a skirmish or a campaign mission from starting.
-///
-/// The start question reads it. An empty id is a refusal of the whole list.
-struct MutatorStartStop {
-    std::string id{};     ///< the mutator's id; empty when the list was refused
-    std::string name{};   ///< the name a player sees; empty when the list was refused
-    std::string reason{}; ///< why it stopped, as the player reads it
 };
 
 namespace update {
@@ -25393,15 +25380,11 @@ class Runtime final : public menu::Host,
     std::optional<std::string> pending_replay_refusal_{};
     /// The film folder whose content note this run already wrote.
     std::string film_content_noted_{};
-    /// The missing-language notice for this run (runtime_language_notice.cpp).
-    friend class LanguageNoticeHost;
 
+    /// The missing-language notice for this run (runtime_language_notice.cpp).
     struct LanguageNoticeRun {
         uint32_t main_menu_frames{}; ///< settled main-menu frames since the case last applied
         bool closed_for_run{};       ///< Escape or B closed it; it stays closed
-        std::string tag;             ///< the language the notice is about
-        bool system_case{};          ///< the operating system asked, not the setting
-        bool download_failed{};      ///< Download was asked and did not queue
     };
 
     LanguageNoticeRun language_notice_run_{};

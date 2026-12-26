@@ -10,6 +10,7 @@
 #include "oa_layer.hpp"
 
 #include "oa/app/brain_seats.hpp"
+#include "oa/app/content/save_notes.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/core/game_state.h"
 #include "oa/data/brain_library/library.hpp"
@@ -237,15 +238,6 @@ brain::Difficulty saved_difficulty(persist::Bank* bank, uint32_t preference) {
     return difficulty_of(preference);
 }
 
-/// Returns one of the interface's words in the language shown.
-///
-/// @param context unused
-/// @param english the word, in English
-/// @return its translation, or the English
-std::string_view shown_word(void* /*context*/, std::string_view english) {
-    return oa::data::languages::interface_text(english);
-}
-
 /// One save file's bank, destroyed with the guard.
 struct BankGuard {
     persist::Bank bank{};
@@ -406,25 +398,10 @@ bool Runtime::offer_builtin_brain_load(const std::filesystem::path& path) {
     if (!parsed)
         return false;
     const brain::Listing& listing = installed_brains();
-    std::vector<picker::MissingBrain> missing;
-    for (const brain::Seat& seat : parsed->seats) {
-        if (seat.brain.empty() || brain::find(listing, seat.brain) != nullptr)
-            continue;
-        picker::MissingBrain one;
-        one.name = seat.name.empty() ? seat.brain : seat.name;
-        one.version = seat.version;
-        one.player = seat.place;
-        missing.push_back(std::move(one));
-    }
-    if (missing.empty())
+    auto question = content::missing_brain_question(parsed->seats, listing);
+    if (!question)
         return false;
-    const library::TextHooks hooks{nullptr, shown_word};
-    kit::Question question = picker::load_built_in_question(missing, hooks);
-    int32_t load_button = 1;
-    for (int32_t index = 0; index < static_cast<int32_t>(question.buttons.size()); ++index) {
-        if (question.buttons[static_cast<std::size_t>(index)].id == picker::load_built_in_id)
-            load_button = index;
-    }
+    const auto load_button = question->primary_button;
     const std::filesystem::path stored = path;
     QuestionScreen::Host answers;
     answers.answer = [this, stored, load_button](int32_t button) {
@@ -435,7 +412,7 @@ bool Runtime::offer_builtin_brain_load(const std::filesystem::path& path) {
         return true;
     };
     OaLayer& layer = oa_layer();
-    layer.push(std::make_unique<QuestionScreen>(layer, screen_, std::move(question), answers));
+    layer.push(std::make_unique<QuestionScreen>(layer, screen_, std::move(*question), answers));
     return true;
 }
 

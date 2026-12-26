@@ -405,34 +405,6 @@ bool same_available_row(
            left.failure == right.failure;
 }
 
-/// Tells whether a registry can download.
-///
-/// A registry the snapshot does not list can: a check's registry is one.
-/// Downloads are off when the registry requires an install id and that id
-/// is off.
-///
-/// @param snapshot the catalogues in effect
-/// @param values the preference values
-/// @param registry the registry id
-/// @return false when its downloads are off
-bool registry_downloads_on(
-    const content::Snapshot& snapshot,
-    const oa::platform::preferences::Values& values,
-    std::string_view registry
-) {
-    for (const content::RegistryView& listed : snapshot.registries) {
-        if (listed.registry.descriptor.id != registry)
-            continue;
-        const bool required =
-            listed.registry.descriptor.install_id == oa::data::registry::InstallIdUse::required;
-        if (required &&
-            content::read_install_id(values, registry).state == content::InstallIdState::off)
-            return false;
-        return true;
-    }
-    return true;
-}
-
 } // namespace
 
 void Runtime::register_available_languages() {
@@ -582,8 +554,9 @@ bool Runtime::refresh_settings_languages(settings::Dialog& dialog) {
         row.endonym_drawable = modern_fonts_draw(pack.entry.endonym);
         // A catalogue that has not been read yet still offers the pack. One
         // the snapshot does not list can be chosen: a check's registry.
-        row.choosable = snapshot == nullptr ||
-                        registry_downloads_on(*snapshot, preference_values_, pack.registry);
+        row.choosable =
+            snapshot == nullptr ||
+            content::language_downloads_on(snapshot.get(), preference_values_, pack.registry);
         row.aside = settings::language_download_aside(
             pack.reviewed, pack.publisher, pack.coverage, pack.bytes, row.choosable
         );

@@ -10,7 +10,6 @@ add_library(oa-ui-frontend-dialogs
   src/cd_check.cpp
   src/help_panel.cpp
   src/notice.cpp
-  src/content_question.cpp
   src/dialog_screens.cpp)
 add_library(oa::ui::frontend_dialogs ALIAS oa-ui-frontend-dialogs)
 target_include_directories(oa-ui-frontend-dialogs PUBLIC include)
@@ -33,7 +32,7 @@ if(BUILD_TESTING)
   set_tests_properties(frontend-dialogs frontend-dialogs-packed frontend-dialogs-notice PROPERTIES
     TIMEOUT 120)
   add_executable(oa-frontend-content-question-test tests/content_question_test.cpp)
-  target_link_libraries(oa-frontend-content-question-test PRIVATE oa-ui-frontend-dialogs oa-test-support)
+  target_link_libraries(oa-frontend-content-question-test PRIVATE oa-ui-library oa-test-support)
   add_test(NAME frontend-content-question COMMAND oa-frontend-content-question-test)
   add_executable(oa-frontend-dialogs-art-test tests/dialog_art_test.cpp)
   target_include_directories(oa-frontend-dialogs-art-test PRIVATE src)

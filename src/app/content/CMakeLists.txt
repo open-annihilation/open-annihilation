@@ -20,7 +20,7 @@ target_link_libraries(oa-app-content-maps PUBLIC oa-data-map-pack oa-data-map-fi
 add_library(oa-app-content src/service.cpp src/worker.cpp src/refresh.cpp src/cache.cpp
   src/updates.cpp src/registries_edit.cpp src/settings.cpp src/download_api.cpp
   src/download.cpp src/demo_download.cpp src/library.cpp src/library_packages.cpp src/mod_checks.cpp src/pictures.cpp
-  src/session.cpp src/expansion.cpp src/offers.cpp src/language_cards.cpp)
+  src/session.cpp src/save_notes.cpp src/expansion.cpp src/offers.cpp src/language_cards.cpp)
 add_library(oa::app::content ALIAS oa-app-content)
 target_include_directories(oa-app-content PUBLIC include)
 target_include_directories(oa-app-content PRIVATE src)
@@ -32,7 +32,7 @@ target_link_libraries(oa-app-content
     oa-app-game-directory oa-ui-game-files oa-ui-library oa-ui-first-run
     oa-data-mutators oa-data-mutator-library oa-data-brain-library oa-data-key-library oa-ui-key-bindings
     oa-formats-oamut oa-formats-oabrain oa-formats-oakeys oa-data-input-actions
-  PRIVATE oa-app-brain-package oa-sim-brains oa-data-script-host oa-app-game-files oa-data-languages oa-formats-oamod oa-formats-json oa-platform-shims
+  PRIVATE oa-data-saves oa-ui-brain-picker oa-app-brain-package oa-sim-brains oa-data-script-host oa-app-game-files oa-data-languages oa-formats-oamod oa-formats-json oa-platform-shims
     oa-base-sha256 oa-base-signing oa-base-threads oa-app-shell-user-folder oa-data-mod-profile oa-data-content-bundles
     oa-data-map-pack oa-platform-random)
 set_property(SOURCE src/updates.cpp src/download_api.cpp APPEND PROPERTY COMPILE_DEFINITIONS

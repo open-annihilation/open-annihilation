@@ -150,15 +150,19 @@ std::vector<OfferedLanguage> offered_languages(const Snapshot& catalogues) {
 }
 
 bool language_downloads_on(
-    const Snapshot* catalogues, const platform::preferences::Values& values
+    const Snapshot* catalogues,
+    const platform::preferences::Values& values,
+    std::string_view registry
 ) {
     if (catalogues == nullptr)
         return true;
+    if (registry.empty())
+        registry = online_features_registry;
     for (const RegistryView& listed : catalogues->registries) {
         const auto& descriptor = listed.registry.descriptor;
-        if (descriptor.id == online_features_registry)
+        if (descriptor.id == registry)
             return descriptor.install_id != data::registry::InstallIdUse::required ||
-                   read_install_id(values, online_features_registry).state != InstallIdState::off;
+                   read_install_id(values, registry).state != InstallIdState::off;
     }
     return true;
 }

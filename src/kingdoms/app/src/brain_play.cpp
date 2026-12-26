@@ -59,6 +59,7 @@ struct HeldSeat {
     uint32_t stopped_tick{};
     std::string stop_reason{};
     std::string id{};
+    std::string name{};
     std::string version{};
     std::string level{};
     /// 0 easy, 1 medium, 2 hard. The report's built-in word is read from this.
@@ -465,6 +466,7 @@ std::string seat_package(
     if (!opened)
         return open_reason(open_error);
     held.tool = std::move(*opened);
+    held.name = installed->manifest.name;
     held.version = resolved.version;
     held.level = resolved.level;
     held.used = true;
@@ -649,6 +651,18 @@ std::function<std::optional<oa::ui::library::Verdict>(const std::atomic<bool>&)>
             return true;
         }
     );
+}
+
+std::vector<oa::data::saves::ContentBrain> played_brains(const BrainMatch* match) {
+    std::vector<oa::data::saves::ContentBrain> brains;
+    if (!match)
+        return brains;
+    for (uint8_t seat = 0; seat < match->seats.size(); ++seat) {
+        const auto& held = match->seats[seat];
+        if (held.used && !held.builtin)
+            brains.push_back({seat, held.id, held.version, held.level, held.name});
+    }
+    return brains;
 }
 
 void destroy_brain_match(BrainMatch* match) {

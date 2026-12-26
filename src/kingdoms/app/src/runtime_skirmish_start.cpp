@@ -23,6 +23,9 @@
 #include "skirmish.hpp"
 #include "terrain.hpp"
 
+#include "oa/app/mutators_memory/questions.hpp"
+#include "oa/app/content/save_notes.hpp"
+#include "oa/data/brain_library/library.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/base/text.hpp"
 #include "oa/data/key_library/library.hpp"
@@ -98,10 +101,52 @@ namespace oa::kingdoms::app {
 
 namespace runtime_calls {
 
+namespace memory = oa::app::mutators_memory;
+
 namespace {
 
+/// Stores a setup's last set, or clears only its key for Forget it.
+void store_mutators(const Runtime& runtime, const oa::data::mutators::Loadout& loadout) {
+    if (!runtime.preferences_file)
+        return;
+    try {
+        const std::string key(skirmish_mutators_key);
+        auto values = prefs::load(*runtime.preferences_file);
+        if (!loadout.entries.empty())
+            values[key] = oa::data::mutators::canonical_loadout(loadout);
+        else if (!values.erase(key))
+            return;
+        prefs::save(*runtime.preferences_file, values);
+    } catch (const std::exception& error) {
+        write_problem(error.what());
+    }
+}
+
+/// Asks before removing anything from the setup. A refusal of the list as
+/// a whole has no single id to leave out, so the retry plays without the set.
+void offer_mutator_retry(Runtime& runtime, std::vector<oa::app::MutatorStartStop> stops) {
+    auto asked = memory::start_question(stops);
+    const auto retry = asked.primary_button;
+    runtime.oa_screens->prompt(
+        std::move(asked), [&runtime, stops = std::move(stops), retry](int32_t button) {
+            if (button != retry)
+                return;
+            std::vector<std::string> among;
+            for (const auto& one : runtime.mutators)
+                among.push_back(one.manifest.id);
+            const auto drop = memory::stopped_ids(runtime.mutators_folder, among, stops);
+            if (!runtime.launch_mutators)
+                runtime.launch_mutators = {runtime.mutators, runtime.no_mutators};
+            std::erase_if(runtime.mutators, [&](const auto& one) {
+                return drop.empty() || drop.contains(one.manifest.id);
+            });
+            (void)start_skirmish(runtime);
+        }
+    );
+}
+
 /// Keeps the map, players and rules a loaded battle was saved with.
-std::shared_ptr<const ui::screens_skirmish::Battle>
+std::shared_ptr<ui::screens_skirmish::Battle>
 loaded_battle(const Setup& setup, const std::string& map) {
     auto battle = std::make_shared<ui::screens_skirmish::Battle>();
     battle->map = map;
@@ -112,8 +157,8 @@ loaded_battle(const Setup& setup, const std::string& map) {
 
 /// Loads the terrain for Play, Load or Restart and enters the battle.
 ///
-/// A save supplies its own seats during loading. Only a fresh start uses the
-/// room or the saved roster and opens the selected computer players' packages.
+/// A save supplies its own seats during loading. A fresh start uses the
+/// room or the saved roster.
 /// @param[in,out] runtime the run
 /// @param battle the new battle, with its save ready for Load
 /// @param mutators the chosen mutators, overridden by the save during Load
@@ -129,6 +174,18 @@ void finish_start(
     battle->record_skirmish = !resume && records_games(runtime);
     const auto* setup = battle->loaded ? battle->loaded.get() : runtime.setup_battle.get();
     const auto& map = resume ? saved_map : setup->map;
+    // A setup's selection is remembered before any script runs. Load and
+    // Restart use their own sets and leave the setup's choice alone.
+    if (!resume && !battle->loaded && runtime.launch_mutators && !runtime.no_mutators &&
+        runtime.preferences_file) {
+        const auto loadout = oa::data::mutators::loadout_of(mutators);
+        store_mutators(runtime, loadout);
+        if (!mutators.empty()) {
+            battle->sentinel =
+                memory::Sentinel::open_folder(runtime.preferences_file->parent_path() / "Kingdoms");
+            battle->sentinel.write({memory::Setup::skirmish, loadout});
+        }
+    }
     std::string report;
     const auto problem = check_terrain(
         runtime.keyboard,
@@ -164,13 +221,17 @@ void finish_start(
         nullptr,
         packages_folder(runtime)
     );
+    if (!resume && runtime.profile && battle->mod_gaps.games_cannot_start())
+        runtime.oa_screens->missing_mod_files(battle->mod_gaps);
     if (resume) {
-        if (runtime.match_completed && battle->state)
-            battle->loaded = loaded_battle(*battle->state, map);
-        else
+        if (!runtime.match_completed || !battle->state)
             runtime.refused_save = problem.empty() ? damaged_save : problem;
+        else if (!battle->loaded)
+            battle->loaded = loaded_battle(*battle->state, map);
     }
     runtime.pending.push_back(problem.empty() ? std::move(report) : problem);
+    if (!battle->mutator_stops.empty() && !battle->loaded)
+        offer_mutator_retry(runtime, std::move(battle->mutator_stops));
     if (!problem.empty() || !runtime.match_completed)
         return;
     if (battle->record_skirmish) {
@@ -240,10 +301,30 @@ void resume_skirmish(Runtime& runtime, const char* path) {
         refuse_save(runtime, std::move(reason));
         return;
     }
+    const auto note = oa::app::content::beside(oa::platform::path_from_utf8(path));
+    battle->saved_brains =
+        oa::data::saves::content_record_from_text(oa::app::content::read_note(note)).brains;
     // Two battles do not fit the smallest machines, so the running one goes first.
     if (runtime.showing_battle && !return_from_battle(runtime))
         return;
     finish_start(runtime, std::move(battle), runtime.mutators, map);
+}
+
+void offer_mutator_crash(Runtime& runtime) {
+    if (!runtime.preferences_file || runtime.mutator_crash_offered)
+        return;
+    runtime.mutator_crash_offered = true;
+    auto sentinel =
+        memory::Sentinel::open_folder(runtime.preferences_file->parent_path() / "Kingdoms");
+    auto crash = sentinel.take_leftover();
+    if (!crash || !crash->setup || crash->loadout.entries.empty())
+        return;
+    auto asked = memory::forget_question(runtime.mutators_folder, crash->loadout);
+    const auto forget = asked.primary_button;
+    runtime.oa_screens->prompt(std::move(asked), [&runtime, forget](int32_t button) {
+        if (button == forget)
+            store_mutators(runtime, {});
+    });
 }
 
 bool start_skirmish(Runtime& runtime) {
@@ -657,8 +738,11 @@ std::string check_match(
         !mutator_reason.empty())
         return mutator_reason;
     if (!defs::load_installed(store, set, &types, &context, nullptr) || types.units.size() <= 1 ||
-        types.units.size() - 1 > std::numeric_limits<uint16_t>::max())
+        types.units.size() - 1 > std::numeric_limits<uint16_t>::max()) {
+        if (live && played_profile && types.units.size() <= 1)
+            live->mod_gaps.no_units = true;
         return "Could not load the skirmish units.";
+    }
     stages.units = complete;
     update_loading();
     if (!read_features(store, terrain, *setup))
@@ -768,8 +852,11 @@ std::string check_match(
             if ((watch && player.index == game.local_seat) || (lan && lan->watching(player.index)))
                 continue;
             const auto* unit = defs::find_by_unitname(&types, side.commander);
-            if (!unit || unit->def.id == 0 || unit->def.id >= env.def_count)
+            if (!unit || unit->def.id == 0 || unit->def.id >= env.def_count) {
+                if (live && played_profile)
+                    live->mod_gaps.missing_commanders.push_back({side.name, side.commander});
                 return "Missing commander for " + std::string(side.nameprefix) + ".";
+            }
             const auto& definition = env.defs[unit->def.id];
             if (!unit->assets.movement_class.empty() && definition.movement_class == 0)
                 return "Missing movement class for " + std::string(side.commander) + ".";
@@ -1061,7 +1148,8 @@ std::string check_match(
         BrainMatchSources brains;
         brains.game = &setup->game;
         brains.profile = played_profile;
-        if ((battle || lan || !brain_match.empty()) &&
+        const bool saved_seats = live && !live->saved_brains.empty();
+        if ((battle || lan || saved_seats || !brain_match.empty()) &&
             ui::screens_campaign::expansion_installed(store, battle && battle->suppress_expansion))
             brains.expansions.emplace_back(oa::platform::kingdoms().expansions.front().id);
         brains.units = setup->env.units;
@@ -1086,6 +1174,19 @@ std::string check_match(
                 if (lan->own_seat(seat) && lan->computer(seat))
                     local_brains[seat] = lan->brain_choices[seat];
             brains.network = local_brains;
+        } else if (saved_seats) {
+            namespace brain = oa::data::brain_library;
+            const auto installed =
+                brain::list_installed(packages_folder / std::string(brain::brains_folder_name));
+            auto roster = loaded_battle(*setup, std::string(map_name));
+            for (const auto& seat : live->saved_brains) {
+                if (brain::find(installed, seat.id))
+                    ui::screens_skirmish::choose_brain(
+                        *roster, seat.player, {.brain = seat.id, .level = seat.level}, false
+                    );
+            }
+            live->loaded = std::move(roster);
+            brains.battle = live->loaded.get();
         }
         brains.brain_match = brain_match;
         brains.brain_levels = brain_levels;

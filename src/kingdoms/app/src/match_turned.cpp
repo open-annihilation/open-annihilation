@@ -510,6 +510,7 @@ std::string draw_full_turn(Setup& state, GroundPicture& picture, float zoom, std
 } // namespace match_calls
 
 LiveBattle::~LiveBattle() {
+    sentinel.clear();
     if (const auto* live = match_calls::live_table(ground))
         live->forget(live->context);
 }

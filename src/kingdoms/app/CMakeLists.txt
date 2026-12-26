@@ -62,7 +62,7 @@ add_library(oa::kingdoms::app::headers ALIAS oa-kingdoms-app-headers)
 target_include_directories(oa-kingdoms-app-headers INTERFACE include)
 target_compile_features(oa-kingdoms-app-headers INTERFACE cxx_std_20)
 target_link_libraries(oa-kingdoms-app PUBLIC oa-platform-screen-reader oa-app-shell-game oa-app-battle-card oa-kingdoms-sim-brains oa-kingdoms-session-demo
-  oa-data-mutators oa-netgame-room-loadout oa-formats-hpi oa-formats-gui
+  oa-data-mutators oa-app-mutators-memory oa-netgame-room-loadout oa-formats-hpi oa-formats-gui
   oa-kingdoms-ui-gui oa-kingdoms-ui-screens-skirmish oa-kingdoms-ui-screens-mainmenu
   oa-kingdoms-ui-text oa-kingdoms-ui-touch oa-kingdoms-present-model oa-kingdoms-present-scene
   oa-kingdoms-media-video oa-kingdoms-ui-screens-options
@@ -1231,6 +1231,17 @@ if(BUILD_TESTING)
       $<TARGET_FILE:oa-game>)
     if(TEST native-kingdoms-graphics-packs)
       set_tests_properties(native-kingdoms-graphics-packs PROPERTIES TIMEOUT 300 PROCESSORS 3)
+    endif()
+    # Choices after a failed start and an interruption, including loading a saved battle.
+    if(TARGET oa-tool)
+      foreach(size IN ITEMS 640x480 1920x1080)
+        oa_add_kingdoms_native_check(native-kingdoms-start-questions-${size} ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_start_questions.py"
+          $<TARGET_FILE:oa-game> $<TARGET_FILE:oa-tool> ${size})
+        if(TEST native-kingdoms-start-questions-${size})
+          set_tests_properties(native-kingdoms-start-questions-${size} PROPERTIES TIMEOUT 600)
+        endif()
+      endforeach()
     endif()
     # A graphics pack from a registry on this machine: found, installed by GET,
     # turned off, updated and still off, and removed, by input events. Then a

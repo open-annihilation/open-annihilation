@@ -5,6 +5,11 @@
 // a load, its input, its drawing and what follows its answer.
 
 #include "runtime_calls.hpp"
+#include "match_setup.hpp"
+#include "package_checks.hpp"
+
+#include "oa/app/content/save_notes.hpp"
+#include "oa/ui/library/content_question.hpp"
 
 #include "oa/kingdoms/ui/frontend/player_folders.hpp"
 
@@ -40,6 +45,142 @@ void tell_in_box(Runtime& runtime, const std::string& message, bool chooser_show
     } else if (!compose_menu(runtime))
         return;
     (void)show_message(runtime, request);
+}
+
+namespace saves = oa::data::saves;
+namespace content = oa::app::content;
+namespace library = oa::ui::library;
+
+/// Lists the expansion that this installation plays.
+oa::data::content_bundles::ContentChoice playing_content(const Runtime& runtime) {
+    const auto& game = oa::platform::kingdoms();
+    oa::data::content_bundles::ContentChoice choice;
+    choice.base_game = game.id;
+    if (runtime.oa_screens->details.expansion && iron_plague_installed(runtime))
+        choice.expansions.emplace_back(game.expansions.front().id);
+    return choice;
+}
+
+/// Keeps the names of the computer players and the expansion beside the battle.
+void note_battle(const Runtime& runtime, const std::filesystem::path& path) {
+    const auto choice = playing_content(runtime);
+    auto record =
+        saves::content_record_from(choice.base_game, choice.expansions, listed_mod(runtime).name);
+    record.brains = played_brains(runtime.battle->state->brain_match.get());
+    content::write_note(content::beside(path), saves::content_record_text(record));
+}
+
+/// Finds a playable copy with the exact rules recorded in the save.
+std::filesystem::path matching_mod(const Runtime& runtime, const saves::SavedMod& saved) {
+    const auto& hooks = game_switch::switch_hooks();
+    if (!hooks.restart || !hooks.pending_load || !hooks.request.profile)
+        return {};
+    const auto values = prefs::load(*hooks.request.profile);
+    for (const auto& folder : mod_folders(runtime)) {
+        oa::app::ModChoice choice;
+        choice.folder = folder;
+        choice.preferences = &values;
+        choice.game = oa::data::mod_profile::kingdoms_base_game_id;
+        const auto resolved = oa::app::resolve_folder_profile({folder, runtime.folder}, choice);
+        if (resolved.profile && played_mod_of(resolved.profile.get()) == saved)
+            return folder;
+    }
+    return {};
+}
+
+/// Returns to the same list on Back or Cancel.
+void back_to_saves(Runtime& runtime) {
+    open_chooser(runtime, "LoadGame");
+}
+
+/// Resumes the battle or reports a problem found after the chooser closed.
+void load_after_answer(Runtime& runtime, const std::filesystem::path& path) {
+    const auto file = oa::platform::path_to_utf8(path);
+    if (runtime.story)
+        (void)start_chapter(runtime, file.c_str());
+    else
+        resume_skirmish(runtime, file.c_str());
+    if (!runtime.refused_save.empty())
+        tell_in_box(runtime, std::exchange(runtime.refused_save, {}), false);
+}
+
+/// Checks a saved game's requirements before releasing the current battle.
+bool ask_about_save(Runtime& runtime, const std::filesystem::path& path) {
+    const auto file = oa::platform::path_to_utf8(path);
+    auto bank = data::persist::save_open_kingdoms_saved_game(
+        file.c_str(), oa::data::save_bank::stdio_file_source()
+    );
+    if (!bank)
+        return false;
+    const auto mod = saves::save_read_mod(bank.get());
+    auto saved = saves::content_record_from_text(content::read_note(content::beside(path)));
+    auto now = playing_content(runtime);
+    const auto words =
+        runtime.launch ? runtime.launch->command_words : std::span<const std::string>{};
+    now.command_line = !runtime.mod_file.empty() ||
+                       std::ranges::find(words, "--mod-dir") != words.end() ||
+                       std::ranges::find(words, "--mod") != words.end();
+    std::vector<std::string_view> copied{now.base_game};
+    for (const auto& expansion : now.expansions)
+        copied.push_back(expansion);
+    auto gap = saves::content_gap(saved, now, copied);
+    std::filesystem::path folder;
+    if (gap.needed) {
+        gap.focus = library::shown_bundle_names(gap.focus_ids);
+    } else if (mod && played_mod_of(runtime.profile.get()) != mod) {
+        if (!now.command_line)
+            folder = matching_mod(runtime, *mod);
+        if (!saved.present)
+            saved = saves::content_record_from(now.base_game, now.expansions, mod->name);
+        saved.mod = mod->name.empty() ? mod->id : mod->name;
+        gap.needed = true;
+        gap.focus = saved.mod;
+        gap.can_switch = !folder.empty();
+        if (!gap.can_switch)
+            gap.block = now.command_line ? saves::ContentBlock::command_line
+                                         : saves::ContentBlock::not_copied;
+    }
+    if (gap.needed) {
+        const auto current =
+            saves::content_record_from(now.base_game, now.expansions, listed_mod(runtime).name);
+        auto question = library::content_switch_question(
+            library::column_of(saved),
+            library::column_of(current),
+            oa::platform::path_to_utf8(path.stem()),
+            gap
+        );
+        const auto turn_on = question.primary_button;
+        runtime.oa_screens->prompt(
+            std::move(question), [&runtime, path, folder, turn_on](int32_t button) {
+                if (!folder.empty() && button == turn_on)
+                    runtime.oa_screens->switch_for_load(folder, path);
+                else
+                    back_to_saves(runtime);
+            }
+        );
+        return true;
+    }
+    if (saved.brains.empty())
+        return false;
+    namespace brain = oa::data::brain_library;
+    const auto installed =
+        brain::list_installed(packages_folder(runtime) / std::string(brain::brains_folder_name));
+    std::vector<brain::Seat> seats;
+    for (const auto& item : saved.brains)
+        seats.push_back(
+            {.place = item.player, .brain = item.id, .version = item.version, .name = item.name}
+        );
+    auto question = content::missing_brain_question(seats, installed);
+    if (!question)
+        return false;
+    const auto load = question->primary_button;
+    runtime.oa_screens->prompt(std::move(*question), [&runtime, path, load](int32_t button) {
+        if (button == load)
+            load_after_answer(runtime, path);
+        else
+            back_to_saves(runtime);
+    });
+    return true;
 }
 
 /// Tells what the chooser has to say, and dismisses it once it is answered, with the
@@ -86,6 +227,35 @@ void finish_chooser(Runtime& runtime) {
 } // namespace
 
 namespace runtime_calls {
+
+void resume_switched_save(Runtime& runtime) {
+    auto* pending = game_switch::switch_hooks().pending_load;
+    if (!pending || pending->empty())
+        return;
+    const auto path = std::exchange(*pending, {});
+    const auto file = oa::platform::path_to_utf8(path);
+    auto bank = data::persist::save_open_kingdoms_saved_game(
+        file.c_str(), oa::data::save_bank::stdio_file_source()
+    );
+    if (bank && bank_open_account(bank.get(), "Summary") &&
+        bank_get_int(bank.get(), "Gametype", 0) == 1) {
+        runtime.options.set_text(
+            "GameOptions", "FavoriteUser", oa::platform::path_to_utf8(path.parent_path().filename())
+        );
+        if (!open_story(runtime, {}) || !runtime.story)
+            return;
+        auto& journal = runtime.story->journal;
+        if (journal.screen == Screen::choice) {
+            journal.click("OK");
+            bind_adventure(runtime);
+        }
+        if (journal.screen != Screen::book || !show_chapter(runtime))
+            return;
+    } else if (!open_setup(runtime, kSkirmishScreen))
+        return;
+    if (!ask_about_save(runtime, path))
+        load_after_answer(runtime, path);
+}
 
 void refuse_save(Runtime& runtime, std::string message) {
     runtime.pending.push_back(message);
@@ -190,21 +360,25 @@ void open_chooser(Runtime& runtime, std::string_view button) {
                 refuse_save(runtime, damaged_save);
                 return;
             }
+            if (request.loading && ask_about_save(runtime, request.path))
+                return;
             if (runtime.story) {
                 if (request.loading) {
                     (void)start_chapter(runtime, path.c_str());
                     return;
                 }
-                if (runtime.battle && save_chapter(*runtime.battle, path.c_str()))
+                if (runtime.battle && save_chapter(*runtime.battle, path.c_str())) {
+                    note_battle(runtime, request.path);
                     runtime.pending.emplace_back("Saved chapter to " + path);
-                else
+                } else
                     runtime.pending.emplace_back("Could not save chapter to " + path);
                 return;
             }
             if (!request.loading && runtime.battle) {
-                if (save_match(*runtime.battle, path.c_str()))
+                if (save_match(*runtime.battle, path.c_str())) {
+                    note_battle(runtime, request.path);
                     runtime.pending.emplace_back("Saved battle to " + path);
-                else
+                } else
                     runtime.pending.emplace_back("Could not save battle to " + path);
                 return;
             }

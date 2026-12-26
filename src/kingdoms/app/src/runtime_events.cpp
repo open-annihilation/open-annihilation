@@ -182,6 +182,52 @@ bool right_presses(Runtime& runtime, const MenuEvent& event) {
 
 } // namespace
 
+bool open_story(Runtime& runtime, const menu::Selection& selection) {
+    runtime.game = std::make_unique<KingdomsGame>();
+    runtime.story = std::make_unique<Campaign>(*runtime.store, *runtime.game);
+    runtime.story->moves = runtime.script.moves;
+    auto& options = runtime.options;
+    if (runtime.headless && !runtime.preferences_file) {
+        namespace prefs = oa::platform::preferences;
+        options.restore(prefs::load(prefs::default_file()));
+        // The run keeps the language it started in, which the file does not name.
+        options.set_text("InterfaceOptions", "Language", ui::language::active_word());
+    }
+    const campaign::BookOptions settings{
+        options.language(),
+        options.flag("", "PretendNoExpansion", false),
+        options.flag("GameOptions", "CrusadesBalance", false),
+        options.text("GameOptions", "FavoriteUser").value_or(""),
+        options.text("GameOptions", "FavoriteCampaign").value_or(""),
+        &runtime.progress,
+        campaign_players_folder(runtime),
+        control_text_width(runtime)
+    };
+    // A launch that isolates its players reads none of the installed game's.
+    const auto& installed = runtime.profiles.empty() ? runtime.folder : runtime.profiles;
+    if (auto error = runtime.story->open(*runtime.store, runtime.pending, installed, settings);
+        !error.empty()) {
+        runtime.story.reset();
+        runtime.game.reset();
+        return open_choice(runtime, selection);
+    }
+    // The chapter list is already recorded. The intro plays once, then the chooser.
+    if (!selection.panel.empty())
+        runtime.pending.push_back("Opened " + std::string(selection.panel));
+    if (!play_menu_film(runtime, selection))
+        return false;
+    if (runtime.story->journal.screen == Screen::choice)
+        runtime.pending.push_back(std::string("Requested ") + campaign_chooser(runtime));
+    runtime.covered_menu = std::move(runtime.menu);
+    bind_adventure(runtime);
+    // The release belongs to the button that opened the book, not the chooser.
+    if (!runtime.cinema.input.empty() &&
+        runtime.cinema.input.front().kind == MenuEvent::Kind::release)
+        runtime.cinema.input.pop_front();
+    runtime.pending.emplace_back("Opened campaign choice.");
+    return true;
+}
+
 bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     using Button = oa::app::automation::PadButton;
     auto& oa_screens = *runtime.oa_screens;
@@ -762,52 +808,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         if (!runtime.match_ticks || war_room_session_named(runtime.online_table))
             open_connection_screens(runtime);
         return true;
-    case MenuAction::story: {
-        const auto selection = runtime.menu->take_selection();
-        runtime.game = std::make_unique<KingdomsGame>();
-        runtime.story = std::make_unique<Campaign>(*runtime.store, *runtime.game);
-        runtime.story->moves = runtime.script.moves;
-        auto& options = runtime.options;
-        if (runtime.headless && !runtime.preferences_file) {
-            namespace prefs = oa::platform::preferences;
-            options.restore(prefs::load(prefs::default_file()));
-            // The run keeps the language it started in, which the file does not name.
-            options.set_text("InterfaceOptions", "Language", ui::language::active_word());
-        }
-        const campaign::BookOptions settings{
-            options.language(),
-            options.flag("", "PretendNoExpansion", false),
-            options.flag("GameOptions", "CrusadesBalance", false),
-            options.text("GameOptions", "FavoriteUser").value_or(""),
-            options.text("GameOptions", "FavoriteCampaign").value_or(""),
-            &runtime.progress,
-            campaign_players_folder(runtime),
-            control_text_width(runtime)
-        };
-        // A launch that isolates its players reads none of the installed game's.
-        const auto& installed = runtime.profiles.empty() ? runtime.folder : runtime.profiles;
-        if (auto error = runtime.story->open(*runtime.store, runtime.pending, installed, settings);
-            !error.empty()) {
-            runtime.story.reset();
-            runtime.game.reset();
-            return open_choice(runtime, selection);
-        }
-        // The chapter list is already recorded. The intro plays once, then the chooser.
-        if (!selection.panel.empty())
-            runtime.pending.push_back("Opened " + std::string(selection.panel));
-        if (!play_menu_film(runtime, selection))
-            return false;
-        if (runtime.story->journal.screen == Screen::choice)
-            runtime.pending.push_back(std::string("Requested ") + campaign_chooser(runtime));
-        runtime.covered_menu = std::move(runtime.menu);
-        bind_adventure(runtime);
-        // The release belongs to the button that opened the book, not the chooser.
-        if (!runtime.cinema.input.empty() &&
-            runtime.cinema.input.front().kind == MenuEvent::Kind::release)
-            runtime.cinema.input.pop_front();
-        runtime.pending.emplace_back("Opened campaign choice.");
-        return true;
-    }
+    case MenuAction::story:
+        return open_story(runtime, runtime.menu->take_selection());
     case MenuAction::accept:
         if (runtime.entering_address()) {
             runtime.join_target = runtime.menu->edit_text();

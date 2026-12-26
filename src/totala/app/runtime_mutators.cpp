@@ -7,6 +7,7 @@
 #include "oa/app/runtime.hpp"
 
 #include "mutator_state.hpp"
+#include "oa/app/mutators_memory/questions.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/content_bundles/content_choice.hpp"
 #include "oa/data/defs/layout.hpp"
@@ -92,64 +93,6 @@ oa::formats::oamut::ClashMode clash_default_of(const std::map<std::string, std::
                                   : mutators::clash_from_setting(stored->second);
 }
 
-const char* outcome_word(mutators::Outcome outcome);
-
-/// The mutators a stopped start asks about.
-///
-/// A refusal names no mutator. Every other mutator that did not apply is
-/// named by its manifest, or by its id, with its own reason and not the
-/// phase.
-///
-/// @param chosen the mutators, in the order they were run
-/// @param result the pipeline's result
-/// @return those stops; empty when every mutator applied
-std::vector<MutatorStartStop> stops_of(
-    const std::vector<mutators::ResolvedMutator>& chosen, const mutators::PipelineResult& result
-) {
-    std::vector<MutatorStartStop> stops;
-    if (!result.refusal.empty()) {
-        MutatorStartStop stop;
-        stop.reason = one_line(result.refusal);
-        stops.push_back(std::move(stop));
-        return stops;
-    }
-    const std::size_t count =
-        chosen.size() < result.mutators.size() ? chosen.size() : result.mutators.size();
-    for (std::size_t index = 0; index < count; ++index) {
-        const mutators::MutatorResult& one = result.mutators[index];
-        if (one.outcome == mutators::Outcome::applied)
-            continue;
-        MutatorStartStop stop;
-        stop.id = one.id;
-        if (!chosen[index].manifest.id.empty())
-            stop.id = chosen[index].manifest.id;
-        stop.name = chosen[index].manifest.name.empty() ? stop.id : chosen[index].manifest.name;
-        stop.reason = one_line(one.message);
-        if (stop.reason.empty())
-            stop.reason = outcome_word(one.outcome);
-        stops.push_back(std::move(stop));
-    }
-    return stops;
-}
-
-/// The outcome word a log line uses when a mutator left no message.
-///
-/// @param outcome the outcome
-/// @return its name
-const char* outcome_word(mutators::Outcome outcome) {
-    switch (outcome) {
-    case mutators::Outcome::applied:
-        return "applied";
-    case mutators::Outcome::failed:
-        return "failed";
-    case mutators::Outcome::incompatible:
-        return "incompatible";
-    case mutators::Outcome::excluded:
-        return "excluded";
-    }
-    return "excluded";
-}
-
 /// Logs what one run applied, each conflict and each mutator that did not.
 ///
 /// A refused list is one line and nothing about each mutator. The applied
@@ -219,7 +162,7 @@ void log_applied(
             continue;
         std::string message = one_line(one.message);
         if (message.empty())
-            message = outcome_word(one.outcome);
+            message = mutators_memory::outcome_word(one.outcome);
         std::cerr << "open-annihilation: mutator " << one.id << ": "
                   << mutators::phase_word(one.phase) << ": " << message << '\n';
     }
@@ -460,7 +403,7 @@ void Runtime::apply_match_mutators(const MatchBootstrap& bootstrap) {
         const bool release_failed = run.stop == mutators::MatchMutatorStop::release_failed;
         const std::string reason = mutators::mutator_run_refusal(run);
         if (!release_failed)
-            remember_mutator_start_stops(pending_setup, stops_of(run.judged, run.result));
+            remember_mutator_start_stops(pending_setup, mutators_memory::stops_of(run));
         release_match_mutators();
         clear_mutator_sentinel();
         throw std::runtime_error(reason);

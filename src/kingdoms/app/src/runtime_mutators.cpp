@@ -9,6 +9,7 @@
 
 #include "menu_controls.hpp"
 
+#include "oa/app/mutators_memory/questions.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/mod_profile/games.hpp"
 #include "oa/data/mutator_library/library.hpp"
@@ -70,7 +71,7 @@ std::string mount_match_mutators(
     const std::vector<oa::data::mutators::ResolvedMutator>& chosen,
     const std::filesystem::path& mutators_folder,
     std::optional<uint32_t> seed,
-    const LiveBattle* live,
+    LiveBattle* live,
     bool& mounted,
     bool no_mutators
 ) {
@@ -126,6 +127,8 @@ std::string mount_match_mutators(
     if (!run.ok) {
         if (store.mutator_layer_mounted())
             static_cast<void>(store.unmount_mutator_layer());
+        if (live && !live->resume && run.stop != mut::MatchMutatorStop::release_failed)
+            live->mutator_stops = oa::app::mutators_memory::stops_of(run);
         return mut::mutator_run_refusal(run);
     }
     setup.mutator_loadout = run.canonical;

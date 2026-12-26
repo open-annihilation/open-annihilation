@@ -153,6 +153,7 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
     // The expansion notice above owns the menu when it is already open.
     if (!runtime.oa_screens->modal())
         maybe_iron_plague_notice(runtime);
+    offer_mutator_crash(runtime);
     if (runtime.oa_screens->modal()) {
         if (!compose_menu(runtime))
             return false;

@@ -260,6 +260,7 @@ bool create_game(void* context) {
         return show_message(runtime, {script.dialog, script.message, script.language}) &&
                draw_pointer(runtime);
     }
+    resume_switched_save(runtime);
     if (runtime.campaign_walk && !walk_campaigns(runtime))
         return false;
     if (runtime.watch) {

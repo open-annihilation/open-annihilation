@@ -5,6 +5,7 @@
 // film's frames are unchanged. The note sits beside the recording, or in the
 // film's folder, so an older build still plays them.
 
+#include "oa/app/content/save_notes.hpp"
 #include "oa/app/content/updates.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/runtime.hpp"
@@ -22,19 +23,6 @@ namespace oa::app {
 namespace {
 
 namespace saves = oa::data::saves;
-
-/// Writes a note. A failure leaves no note, and the recording or film still stands.
-///
-/// @param path the note
-/// @param text the note's text
-void write_note(const fs::path& path, const std::string& text) {
-    if (text.empty())
-        return;
-    std::ofstream out(path, std::ios::binary);
-    if (!out)
-        return;
-    out.write(text.data(), static_cast<std::streamsize>(text.size()));
-}
 
 /// The note this run writes.
 ///
@@ -71,9 +59,7 @@ std::string mod_label(const oa::data::mod_profile::ModProfile* profile) {
 void Runtime::note_content_beside(const fs::path& path) const {
     if (path.empty())
         return;
-    fs::path note = path;
-    note += saves::content_note_suffix;
-    write_note(note, content_note_text());
+    content::write_note(content::beside(path), content_note_text());
 }
 
 std::string Runtime::content_note_text() const {
@@ -145,7 +131,7 @@ void Runtime::note_film_content(const fs::path& folder) {
     const std::string key = path_to_utf8(folder);
     if (film_content_noted_ == key)
         return;
-    write_note(
+    content::write_note(
         folder / std::string(saves::film_content_name),
         note_text(content_choice(), mod_label(mod_profile()), played_mutators(), played_brains())
     );

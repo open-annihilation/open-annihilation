@@ -500,10 +500,8 @@ add_subdirectory(src/app/game-files)
 # The last mutator set of each setup, and the crash record kept beside the
 # preferences file while a match with mutators runs. A set is the canonical
 # loadout text (mutators_memory.hpp). The game reads it at start.
-add_library(oa-app-mutators-memory src/totala/app/mutators_memory.cpp)
-add_library(oa::app::mutators_memory ALIAS oa-app-mutators-memory)
-target_link_libraries(oa-app-mutators-memory PUBLIC oa-app-headers oa-platform-preferences
-  oa-data-mutators PRIVATE oa-options)
+add_subdirectory(src/app/mutators-memory)
+target_link_libraries(oa-app-headers INTERFACE oa-app-mutators-memory)
 # A headless match between two brains. Its own module (src/app/brain-match)
 # so both games can link the printers.
 add_subdirectory(src/app/brain-match)

@@ -172,6 +172,8 @@ struct Runtime {
     std::filesystem::path user_folder{};
     /// True when `--no-mutators` refused the list: a saved account is not applied.
     bool no_mutators{false};
+    /// Only the first main menu checks what an interrupted game left.
+    bool mutator_crash_offered{};
 
     /// The mutators the launch named, kept once a player chooses others in a
     /// room. A campaign and a battle the War Room launches play these: a

@@ -250,6 +250,12 @@ std::string played_mod(const Runtime& runtime);
 /// folder of its own.
 std::filesystem::path packages_folder(const Runtime& runtime);
 
+/// Lists the folders a saved game or Settings may choose from.
+///
+/// @param runtime the run
+/// @return the folders, with the one in play first
+std::vector<std::filesystem::path> mod_folders(const Runtime& runtime);
+
 /// Gives Settings the mods it offers: those the Library installed, and those
 /// the player placed in the Mods folder of Kingdoms' own files.
 ///
@@ -580,11 +586,20 @@ bool room_setup_shown(Runtime& runtime, oa::app::SetupShown& shown);
 /// @return empty, or why a picture or a font could not be read
 [[nodiscard]] std::string draw_room_buttons(Runtime& runtime, Frame& frame);
 
-/// Returns the mutators of the room shown (GameSurface::chosen_mutators).
+/// Returns the mutators of the room shown, for the lamp on its button.
 ///
 /// @param runtime the running session
 /// @return the set; on a guest's machine the host's
 std::vector<oa::ui::mutator_picker::Chosen> room_mutators(const Runtime& runtime);
+
+/// The last solo choice belongs to this game even when the settings file is shared.
+inline constexpr std::string_view skirmish_mutators_key =
+    "open-annihilation.kingdoms.mutators.skirmish";
+
+/// Opens the picker on the chosen set or, in an empty setup, the last set played.
+/// @param runtime the running session
+/// @return the selection to show, without applying it
+std::vector<oa::ui::mutator_picker::Chosen> picker_mutators(const Runtime& runtime);
 
 /// Takes the set USE THESE handed (GameSurface::set_mutators).
 ///
@@ -626,6 +641,11 @@ oa::ui::oa_layer::BrainListHold& brain_list_hold(Runtime& runtime);
 
 // Defined in runtime_save_chooser.cpp.
 
+/// Takes the one load requested before restarting with another mod.
+///
+/// @param[in,out] runtime the newly opened game
+void resume_switched_save(Runtime& runtime);
+
 /// Keeps why a chosen save is not loaded, for the box shown once the chooser closes.
 ///
 /// As in the original, a file that cannot be loaded ends the battle, the room or the book
@@ -638,6 +658,13 @@ void refuse_save(Runtime& runtime, std::string message);
 
 // Defined in runtime_skirmish_start.cpp.
 
+/// Opens the campaign book from the menu or to resume a saved chapter.
+///
+/// @param[in,out] runtime the running session
+/// @param selection the menu choice, empty for a saved chapter
+/// @return whether the screen opened
+bool open_story(Runtime& runtime, const menu::Selection& selection);
+
 /// Load a skirmish bank and leave the match ready at its saved tick.
 ///
 /// A save that cannot be loaded is refused with refuse_save.
@@ -647,6 +674,10 @@ void resume_skirmish(Runtime& runtime, const char* path);
 /// @param[in,out] runtime the run with the edited room
 /// @return whether the game can continue
 bool start_skirmish(Runtime& runtime);
+
+/// Offers to forget the mutators of an interrupted game at the first menu.
+/// @param[in,out] runtime the running session
+void offer_mutator_crash(Runtime& runtime);
 
 /// Starts the current mission or skirmish again with its original mutators.
 ///

@@ -163,17 +163,7 @@ void Runtime::open_mutator_sentinel() {
         if (folder.empty())
             folder = ".";
         made->sentinel = mutators_memory::Sentinel::open_folder(folder);
-        if (const std::optional<mutators_memory::Crash>& leftover = made->sentinel.leftover()) {
-            made->crash = *leftover;
-            if (leftover->loadout.entries.empty()) {
-                std::cerr << "open-annihilation: mutators: the last game ended in a crash; its "
-                             "mutators could not be read\n";
-            } else {
-                std::cerr << "open-annihilation: mutators: the last game ended in a crash with "
-                          << mutators::mutators_in_play(leftover->loadout) << '\n';
-            }
-            made->sentinel.clear();
-        }
+        made->crash = made->sentinel.take_leftover();
         mutator_memory_ = std::move(made);
     } catch (const std::exception& error) {
         made->sentinel = mutators_memory::Sentinel::disabled();

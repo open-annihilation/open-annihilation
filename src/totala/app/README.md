@@ -4416,7 +4416,7 @@ prompts, Settings › Updates and the headers name one state with one size.
   passes the main menu, waits for it to show again; a run nobody watches
   notes the request and leaves the record untold, and
   `--check-renderer-ladder` notes it and marks it told.
-- `mutators_memory.hpp`, `mutators_memory.cpp` (`oa-app-mutators-memory`):
+- [Mutator memory](../../app/mutators-memory/README.md) (`oa-app-mutators-memory`):
   the last mutator set of each setup, and the crash record kept beside the
   preferences file while a match with mutators runs. A set is the canonical
   loadout text and nothing else. `preference_key` names the three keys

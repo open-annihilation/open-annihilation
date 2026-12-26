@@ -56,6 +56,7 @@
 #include "oa/ui/oa_layer/key_services.hpp"
 #include "oa/ui/oa_layer/key_use.hpp"
 #include "oa/ui/oa_layer/keys_overlay_screen.hpp"
+#include "oa/ui/oa_layer/language_notice.hpp"
 #include "oa/ui/oa_layer/library_screen.hpp"
 #include "oa/ui/oa_layer/picker_lists.hpp"
 #include "oa/ui/oa_layer/registry_screen.hpp"
@@ -486,6 +487,7 @@ struct OaScreens::Parts {
     /// The Iron Plague notice, until the run has reported where it stands.
     const oa_layer::LayerScreen* unreported{};
     TourAnswer tour_answer{};
+    bool language_dismissed{};      ///< the player closed the notice for this run
     prefs::Values tour_stored{};    ///< the preferences, as the tour last read or wrote them
     std::string wanted_language{};  ///< the pack the player asked for, until it can be shown
     std::string refused_language{}; ///< the pack that could not be brought
@@ -706,7 +708,9 @@ struct OaScreens::Parts {
         std::string& why
     );
 
-    // -- The welcome's language step
+    // -- The language notice and the welcome's language step
+    /// Offers English or a download once the main menu is free.
+    void tell_missing_language();
     [[nodiscard]] std::string_view check_registry() const;
     bool fill_languages(first_run::Session& session);
     void follow_wanted_language(const content::LanguageCardFacts& facts);
@@ -1553,7 +1557,7 @@ oa::app::GameSurface OaScreens::Parts::game_surface() {
     game.setup_shown = [](void* context, oa::app::SetupShown& shown) {
         return room_setup_shown(of(context).runtime, shown);
     };
-    game.chosen_mutators = [](void* context) { return room_mutators(of(context).runtime); };
+    game.chosen_mutators = [](void* context) { return picker_mutators(of(context).runtime); };
     game.set_mutators = [](void* context, std::vector<oa::ui::mutator_picker::Chosen> set) {
         set_room_mutators(of(context).runtime, set);
     };
@@ -2345,13 +2349,23 @@ void OaScreens::Parts::switch_mod(library::Action action, const library::EntryId
             oa::app::check_picked_mod_folder(entry->installed->folder, runtime.folder, choice);
         for (const auto& line : check.errors)
             std::cerr << "open-annihilation: the mod chosen: " << line << '\n';
-        if (!check.refusal.empty()) {
-            show_failure(library::switch_refused_note(interface_text(check.refusal), model.text));
+        if (!check.refusal.empty() || check.without_profile) {
+            const auto reason =
+                check.refusal.empty() ? "That folder's oamod.yaml cannot be read." : check.refusal;
+            show_failure(library::switch_refused_note(interface_text(reason), model.text));
             return;
         }
     }
-    if (!hooks.act_on_package(hooks.context, action, model, id).reload)
+    try {
+        if (!hooks.act_on_package(hooks.context, action, model, id).reload)
+            return;
+    } catch (const std::exception& failure) {
+        std::cerr << "open-annihilation: " << failure.what() << '\n';
+        show_failure(
+            library::switch_refused_note(interface_text("Settings were not saved."), model.text)
+        );
         return;
+    }
     if (hooks.restart && hooks.request.profile) {
         if (hooks.library_return && layer->find(oa_layer::library_screen_name))
             hooks.library_return->emplace().keep(model, library_host.state);
@@ -4243,6 +4257,7 @@ bool OaScreens::update() {
     parts.layer->tick();
     parts.follow_requests();
     parts.advance_entry();
+    parts.tell_missing_language();
     if (const bool shown = parts.overlay_shown(); shown != parts.overlay_noted) {
         parts.overlay_noted = shown;
         parts.runtime.pending.emplace_back(shown ? "Keys overlay open" : "Keys overlay closed");
@@ -4265,6 +4280,47 @@ bool OaScreens::wants_text() const {
 
 bool OaScreens::switching() const {
     return parts_->switching;
+}
+
+void OaScreens::prompt(kit::Question asked, std::function<void(int32_t)> answer) {
+    parts_->show(std::move(asked), "prompt", std::move(answer));
+}
+
+void OaScreens::switch_for_load(
+    const std::filesystem::path& folder, const std::filesystem::path& save
+) {
+    const auto& hooks = game_switch::switch_hooks();
+    try {
+        auto values = prefs::load(*hooks.request.profile);
+        values[std::string(data::mods::folder_preference)] = oa::platform::path_to_utf8(folder);
+        prefs::save(*hooks.request.profile, values);
+    } catch (const std::exception& failure) {
+        std::cerr << "open-annihilation: " << failure.what() << '\n';
+        parts_->show_failure(
+            library::switch_refused_note(interface_text("Settings were not saved."))
+        );
+        return;
+    }
+    *hooks.pending_load = save;
+    hooks.restart(hooks.context, parts_->runtime.folder);
+    parts_->switching = true;
+}
+
+void OaScreens::missing_mod_files(const oa::app::ModStartGaps& gaps) {
+    auto& parts = *parts_;
+    const auto& run = parts.runtime;
+    auto notice = oa::app::mod_files_missing_notice(run.profile->name, gaps, run.mod_folder);
+    oa_layer::NoticeScreen::Host host;
+    host.open = [&parts] {
+        const auto opening = parts.open_folder(parts.runtime.mod_folder);
+        return opening.opened ? std::string{} : opening.reason;
+    };
+    auto& layer = *parts.layer;
+    layer.push(
+        std::make_unique<oa_layer::NoticeScreen>(
+            layer, layer.view().game_screen, std::move(notice), std::move(host)
+        )
+    );
 }
 
 void OaScreens::notice(
@@ -4346,7 +4402,53 @@ bool OaScreens::notice_button_hovered() const {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The welcome's language step
+// The language notice and the welcome's language step
+
+void OaScreens::Parts::tell_missing_language() {
+    if (language_dismissed || !runtime.interface_language.empty() || !runtime.window || switching ||
+        !main_marks_shown() || layer->modal_shown(false) || tour || !runtime.tour.hold ||
+        *runtime.tour.hold == first_run::Hold::show)
+        return;
+    const auto catalogues = [this] {
+        return offers.running() ? offers.session().service().snapshot() : nullptr;
+    };
+    const auto wanted =
+        oa_layer::missing_language(preferences, current.language, catalogues().get());
+    if (!wanted || !layer->screen_fonts() || oa_layer::language_notice_screen(layer.get()))
+        return;
+    oa_layer::LanguageNoticeHost host;
+    host.catalogues = catalogues;
+    host.queue = [this] {
+        return offers.running() ? offers.session().downloads().view()
+                                : std::vector<content::DownloadView>{};
+    };
+    host.draws = [this](std::string_view text) {
+        const auto* fonts = layer->smooth_fonts();
+        return !fonts || fonts->draws(text, oa::platform::text_font::Weight::bold);
+    };
+    host.download = [this](const content::OfferedLanguage& pack) {
+        std::string why;
+        return queue_download(pack.registry, pack.tag, content::DownloadReason::install, why)
+            .has_value();
+    };
+    host.installed =
+        [this, tag = wanted->tag, scanned = std::optional<uint64_t>{}](uint64_t item) mutable {
+            if (scanned == item)
+                return;
+            scanned = item;
+            offer_language_packs(runtime);
+            if (!ui::language::destination_keeps(tag.c_str(), true))
+                return;
+            follow_interface_language(runtime);
+            if (const auto& hooks = game_switch::switch_hooks(); hooks.show_language)
+                hooks.show_language(hooks.context, tag);
+            marks.relabel();
+        };
+    host.use_english = [this] { apply_language(runtime, "en"); };
+    host.dismiss = [this] { language_dismissed = true; };
+    oa_layer::show_language_notice(*layer, GamePlace::main_menu, *wanted, std::move(host));
+    runtime.pending.push_back("OA screen " + runtime.oa_screens->screen_id());
+}
 
 /// Returns the registry a check adds to the language packs' own; empty for players.
 std::string_view OaScreens::Parts::check_registry() const {

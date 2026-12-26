@@ -53,7 +53,7 @@ std::filesystem::path packages_folder(const Runtime& runtime) {
     );
 }
 
-void list_mods(const Runtime& runtime) {
+std::vector<std::filesystem::path> mod_folders(const Runtime& runtime) {
     const auto packages = packages_folder(runtime);
     std::vector<std::filesystem::path> folders;
     // The Library's folder, the one Open Mods folder opens, and that of the
@@ -67,7 +67,11 @@ void list_mods(const Runtime& runtime) {
     std::ranges::stable_partition(folders, [&](const std::filesystem::path& folder) {
         return folder.lexically_normal() == runtime.mod_folder;
     });
-    const auto installed = oa::kingdoms::data::mods::publish_installed(folders);
+    return folders;
+}
+
+void list_mods(const Runtime& runtime) {
+    const auto installed = oa::kingdoms::data::mods::publish_installed(mod_folders(runtime));
     oa::ui::settings::set_kingdoms_mod_choices(
         {installed.ids, installed.names, installed.details, installed.folders}
     );

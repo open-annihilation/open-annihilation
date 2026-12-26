@@ -16,6 +16,19 @@
 #include <string>
 #include <string_view>
 
+namespace oa::app {
+
+/// One mutator that stopped a skirmish or a campaign mission from starting.
+///
+/// The start question reads it. An empty id is a refusal of the whole list.
+struct MutatorStartStop {
+    std::string id{};     ///< the mutator's id; empty when the list was refused
+    std::string name{};   ///< the name a player sees; empty when the list was refused
+    std::string reason{}; ///< why it stopped, as the player reads it
+};
+
+} // namespace oa::app
+
 namespace oa::app::mutators_memory {
 
 /// Which setup remembered a set. A match no setup started has none.
@@ -106,6 +119,10 @@ class Sentinel {
     ///
     /// @return the leftover
     [[nodiscard]] const std::optional<Crash>& leftover() const noexcept { return leftover_; }
+
+    /// Logs and consumes the crash record once, removing its file.
+    /// @return what the last match left, if anything
+    [[nodiscard]] std::optional<Crash> take_leftover();
 
     /// Replaces the file with the record through a temporary file. A failed
     /// write keeps the last complete record, and is logged once.

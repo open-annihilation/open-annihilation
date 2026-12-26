@@ -1972,6 +1972,7 @@ struct GameLibrary {
     std::optional<StartFiles> start_files{}; ///< made anew for each start of Kingdoms
 
     std::optional<library::LibraryPlace> library_return{};
+    fs::path pending_load{};
 
     /// Has the outer loop start `slot` once the game that runs has closed, in
     /// the same window.
@@ -2349,16 +2350,14 @@ struct GameLibrary {
         } else {
             namespace prefs = oa::platform::preferences;
             auto values = prefs::load(self.settings_file);
+            auto chosen = self.played_mod;
             done = content::act_on_library_package(
-                resolved_user_folder(*self.active_options),
-                self.played_mod,
-                action,
-                model,
-                entry,
-                &values
+                resolved_user_folder(*self.active_options), chosen, action, model, entry, &values
             );
-            if (done.reload)
+            if (done.reload) {
                 prefs::save(self.settings_file, values);
+                self.played_mod = std::move(chosen);
+            }
         }
         result.reload = done.reload;
         if (done.removal) {
@@ -3961,6 +3960,7 @@ void bind_kingdoms_menu(GameTurn& turn) {
         games.ask_for(games.playing);
     };
     turn.hooks.library_return = &loop.games.library_return;
+    turn.hooks.pending_load = &loop.games.pending_load;
     turn.hooks.act_on_package = GameLibrary::act_on_package;
 }
 

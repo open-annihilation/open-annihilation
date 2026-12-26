@@ -5,7 +5,7 @@
 // and TURN ON AND LOAD when the choice can change.
 
 #include "oa/data/saves/content_record.hpp"
-#include "oa/ui/frontend_dialogs/content_question.hpp"
+#include "oa/ui/library/content_question.hpp"
 #include "oa/test/check.hpp"
 
 #include <string>
@@ -14,10 +14,10 @@ namespace {
 
 using oa::data::saves::ContentBlock;
 using oa::data::saves::ContentGap;
-using oa::ui::frontend_dialogs::ContentColumn;
-using oa::ui::frontend_dialogs::content_cancel_button_id;
-using oa::ui::frontend_dialogs::content_switch_question;
-using oa::ui::frontend_dialogs::turn_on_button_id;
+using oa::ui::library::ContentColumn;
+using oa::ui::library::content_cancel_button_id;
+using oa::ui::library::content_switch_question;
+using oa::ui::library::turn_on_button_id;
 
 ContentColumn column(std::string base, std::string expansions, std::string mod) {
     return ContentColumn{std::move(base), std::move(expansions), std::move(mod)};

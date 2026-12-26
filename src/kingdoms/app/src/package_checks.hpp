@@ -5,8 +5,17 @@
 
 #include "oa/app/content/mod_checks.hpp"
 #include "oa/kingdoms/core/game.h"
+#include "oa/data/saves/content_record.hpp"
 
 namespace oa::kingdoms::app {
+
+struct BrainMatch;
+
+/// Lists the packages actually playing the computer seats.
+///
+/// @param match the brains in the battle, null when all are built in
+/// @return the seats for the saved game's content note
+[[nodiscard]] std::vector<oa::data::saves::ContentBrain> played_brains(const BrainMatch* match);
 
 /// Builds the same list for a dry run and a match.
 /// @param list the mutators to apply

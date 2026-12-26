@@ -1,58 +1,26 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "oa/ui/frontend_dialogs/content_question.hpp"
+#include "oa/ui/library/content_question.hpp"
 
 #include "oa/data/languages/interface_text.hpp"
-#include "oa/ui/frontend_dialogs/interface_words.hpp"
 #include "oa/ui/kit/layout.hpp"
+#include "oa/ui/library/text.hpp"
 
-#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <utility>
 
-namespace oa::ui::frontend_dialogs {
-namespace {
+namespace oa::ui::library {
+namespace saves = oa::data::saves;
 
-/// One place in a pattern.
-struct Place {
-    std::string_view name{};
-    std::string_view value{};
-};
-
-/// Looks a word up and fills its {places}.
-///
-/// @param english the word, in English
-/// @param places the places it names
-/// @return the line in the language shown
-std::string filled(std::string_view english, std::initializer_list<Place> places) {
-    const std::string_view source = oa::data::languages::interface_text(english);
-    std::string result;
-    std::size_t at = 0;
-    while (at < source.size()) {
-        const std::size_t open = source.find('{', at);
-        const std::size_t close = open == std::string_view::npos ? open : source.find('}', open);
-        if (close == std::string_view::npos) {
-            result.append(source.substr(at));
-            break;
-        }
-        result.append(source.substr(at, open - at));
-        const std::string_view name = source.substr(open + 1, close - open - 1);
-        bool found = false;
-        for (const Place& place : places) {
-            if (place.name == name) {
-                result.append(place.value);
-                found = true;
-                break;
-            }
-        }
-        if (!found)
-            result.append(source.substr(open, close - open + 1));
-        at = close + 1;
-    }
-    return result;
+TextHooks question_words() {
+    return {nullptr, [](void*, std::string_view english) {
+                return oa::data::languages::interface_text(english);
+            }};
 }
+
+namespace {
 
 /// One comparison line.
 ///
@@ -61,10 +29,57 @@ std::string filled(std::string_view english, std::initializer_list<Place> places
 /// @param now this run's value
 /// @return the line
 std::string row_line(std::string_view row, std::string_view saved, std::string_view now) {
-    return filled("{row}: {saved} / {now}", {{"row", row}, {"saved", saved}, {"now", now}});
+    return filled(
+        question_words(), "{row}: {saved} / {now}", {{"row", row}, {"saved", saved}, {"now", now}}
+    );
 }
 
 } // namespace
+
+/// The name a bundle shows, in the language shown.
+///
+/// @param id the bundle id
+/// @return the name; an unknown id as it was given
+std::string shown_bundle_name(std::string_view id) {
+    return std::string(oa::data::languages::interface_text(saves::bundle_english_name(id)));
+}
+
+/// Joins the names of bundles, in the language shown.
+///
+/// @param ids the bundle ids
+/// @return the names, joined with ", "
+std::string shown_bundle_names(const std::vector<std::string>& ids) {
+    std::string line;
+    for (const std::string& id : ids) {
+        if (!line.empty())
+            line += ", ";
+        line += shown_bundle_name(id);
+    }
+    return line;
+}
+
+/// Joins the names of the note's expansions, in the language shown.
+///
+/// @param record the note
+/// @return the names, or None when there are none
+std::string expansion_line(const saves::ContentRecord& record) {
+    if (!record.present || record.expansions.empty())
+        return std::string(oa::data::languages::interface_text("None"));
+    return shown_bundle_names(record.expansions);
+}
+
+/// One column of the comparison.
+///
+/// @param record the note
+/// @return the names the question shows
+ContentColumn column_of(const saves::ContentRecord& record) {
+    ContentColumn column;
+    column.base_game = record.present ? shown_bundle_name(record.base_game) : std::string{};
+    column.expansions = expansion_line(record);
+    column.mod = record.mod.empty() ? std::string(oa::data::languages::interface_text("No Mod"))
+                                    : record.mod;
+    return column;
+}
 
 kit::Question content_switch_question(
     const ContentColumn& saved,
@@ -81,10 +96,11 @@ kit::Question content_switch_question(
                                           ? "\"{title}\" was saved with {name}."
                                           : "\"{title}\" was saved with {name}, which is off.";
     question.paragraphs.push_back(
-        {filled(sentence, {{"title", title}, {"name", gap.focus}}), false}
+        {filled(question_words(), sentence, {{"title", title}, {"name", gap.focus}}), false}
     );
     question.paragraphs.push_back(
         {filled(
+             question_words(),
              "{save_heading} / {now_heading}",
              {{"save_heading", oa::data::languages::interface_text("THE SAVE")},
               {"now_heading", oa::data::languages::interface_text("NOW")}}
@@ -107,7 +123,9 @@ kit::Question content_switch_question(
     std::string footnote;
     if (gap.block == data::saves::ContentBlock::not_copied) {
         footnote = filled(
-            "{name} is not copied, so this save cannot be loaded with it.", {{"name", gap.focus}}
+            question_words(),
+            "{name} is not copied, so this save cannot be loaded with it.",
+            {{"name", gap.focus}}
         );
     } else if (gap.block == data::saves::ContentBlock::command_line) {
         footnote = std::string(
@@ -115,16 +133,19 @@ kit::Question content_switch_question(
         );
     } else if (gap.block == data::saves::ContentBlock::other_game) {
         footnote = filled(
+            question_words(),
             "This save is for {saved}, and this game is {now}, so it cannot be loaded.",
             {{"saved", gap.focus}, {"now", now.base_game}}
         );
     } else if (gap.base_differs) {
         footnote = filled(
+            question_words(),
             "Switching to {name} restarts the game's files, then loads this save.",
             {{"name", gap.focus}}
         );
     } else {
         footnote = filled(
+            question_words(),
             "Turning {name} on restarts the game's files, then loads this save. Your other "
             "expansions stay as they are.",
             {{"name", gap.focus}}
@@ -151,4 +172,4 @@ kit::Question content_switch_question(
     return question;
 }
 
-} // namespace oa::ui::frontend_dialogs
+} // namespace oa::ui::library

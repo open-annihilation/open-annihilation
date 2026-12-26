@@ -345,6 +345,8 @@ struct SwitchHooks {
     /// The player's place across a restart from the Library. The shell keeps
     /// it until the next run takes it. Null when the game handles its own restart.
     std::optional<library::LibraryPlace>* library_return{};
+    /// The saved game to resume once after a change of mod. Null without a restart.
+    std::filesystem::path* pending_load{};
     /// Handles a package action. Play now and Switch off run at once.
     /// Uninstall runs only after the question's Uninstall button: the menu
     /// asks first. `reload` asks the Library to be read again.

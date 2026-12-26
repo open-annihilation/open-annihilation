@@ -103,6 +103,19 @@ bool OaScreens::switching() const {
     return false;
 }
 
+void OaScreens::prompt(oa::ui::kit::Question asked, std::function<void(int32_t)>) {
+    notice("prompt", asked.title, asked.lead);
+}
+
+void OaScreens::switch_for_load(const std::filesystem::path&, const std::filesystem::path&) {
+}
+
+void OaScreens::missing_mod_files(const oa::app::ModStartGaps& gaps) {
+    const auto& run = parts_->runtime;
+    const auto told = oa::app::mod_files_missing_notice(run.profile->name, gaps, run.mod_folder);
+    notice("content-notice", told.title, told.paragraphs.front().text);
+}
+
 void OaScreens::notice(const char*, const std::string& title, const std::string& body, bool) {
     // No screen shows it, so the run's report does.
     parts_->runtime.pending.push_back(title + ": " + body);

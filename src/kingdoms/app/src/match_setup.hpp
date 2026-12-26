@@ -50,12 +50,15 @@
 #include "terrain.hpp"
 #include "unit_info_box.hpp"
 
+#include "oa/app/mutators_memory.hpp"
 #include "oa/app/shell/script_save.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/base/bytes.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/mission_bind.hpp"
 #include "oa/data/mutators/loadout.hpp"
 #include "oa/data/saves/save_mod.hpp"
+#include "oa/data/saves/content_record.hpp"
 #include "oa/formats/gaf.hpp"
 #include "oa/formats/gui.hpp"
 #include "oa/formats/hpi.hpp"
@@ -2840,7 +2843,7 @@ std::string mount_match_mutators(
     const std::vector<oa::data::mutators::ResolvedMutator>& chosen,
     const std::filesystem::path& mutators_folder,
     std::optional<uint32_t> seed,
-    const LiveBattle* live,
+    LiveBattle* live,
     bool& mounted,
     bool no_mutators
 );
@@ -3506,6 +3509,12 @@ struct LiveBattle {
     ~LiveBattle();
 
     bool record_skirmish{};
+    oa::app::ModStartGaps mod_gaps{};
+    std::vector<oa::data::saves::ContentBrain> saved_brains{};
+    /// The failed start hands these to the setup's question.
+    std::vector<oa::app::MutatorStartStop> mutator_stops{};
+    /// A clean end or refusal clears the record. An interruption leaves it for the next run.
+    oa::app::mutators_memory::Sentinel sentinel = oa::app::mutators_memory::Sentinel::disabled();
 
     std::optional<data::persist::SavedGame> resume{};
     bool external_saves{};

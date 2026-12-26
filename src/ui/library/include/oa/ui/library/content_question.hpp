@@ -8,11 +8,13 @@
 
 #include "oa/data/saves/content_record.hpp"
 #include "oa/ui/kit/components_more.hpp"
+#include "oa/ui/library/library.hpp"
 
 #include <string>
 #include <string_view>
+#include <vector>
 
-namespace oa::ui::frontend_dialogs {
+namespace oa::ui::library {
 
 /// TURN ON AND LOAD's name to automation.
 inline constexpr std::string_view turn_on_button_id = "turn-on";
@@ -23,6 +25,11 @@ inline constexpr std::string_view content_cancel_button_id = "cancel";
 /// The question's name to automation.
 inline constexpr std::string_view content_question_word = "load-save";
 
+/// Looks up the questions about saves, brains and mutators in the interface catalogue.
+///
+/// @return the lookup for the language shown
+[[nodiscard]] TextHooks question_words();
+
 /// One side of the comparison, in the language shown.
 struct ContentColumn {
     /// The base game's name.
@@ -32,6 +39,18 @@ struct ContentColumn {
     /// The mod's name, or No Mod.
     std::string mod{};
 };
+
+/// Joins the names of bundles in the language shown.
+///
+/// @param ids the bundle ids
+/// @return the names, separated by commas
+[[nodiscard]] std::string shown_bundle_names(const std::vector<std::string>& ids);
+
+/// Builds one side of the comparison.
+///
+/// @param record the content note
+/// @return the names to show
+[[nodiscard]] ContentColumn column_of(const data::saves::ContentRecord& record);
 
 /// Makes the question the comparison shows.
 ///
@@ -53,4 +72,4 @@ struct ContentColumn {
     const data::saves::ContentGap& gap
 );
 
-} // namespace oa::ui::frontend_dialogs
+} // namespace oa::ui::library

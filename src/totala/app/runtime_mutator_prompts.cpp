@@ -11,7 +11,7 @@
 
 #include "oa/app/mutators_memory.hpp"
 #include "oa/app/runtime.hpp"
-#include "oa/data/languages/interface_text.hpp"
+#include "oa/app/mutators_memory/questions.hpp"
 #include "oa/data/mutator_library/library.hpp"
 #include "oa/data/mutators/choice.hpp"
 #include "oa/formats/oamut/manifest.hpp"
@@ -20,8 +20,7 @@
 #include "oa/ui/frontend_multiplayer/lobby.hpp"
 #include "oa/ui/frontend_multiplayer/room_mutators.hpp"
 #include "oa/ui/frontend_multiplayer/screens.hpp"
-#include "oa/ui/library/prerequisites.hpp"
-#include "oa/ui/library/text.hpp"
+#include "oa/ui/oa_layer/picker_lists.hpp"
 #include "oa/ui/mutator_picker/prompts.hpp"
 #include "oa/ui/mutator_picker/text.hpp"
 
@@ -32,7 +31,6 @@
 #include <exception>
 #include <memory>
 #include <optional>
-#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -43,61 +41,9 @@ namespace oa::app {
 namespace {
 
 namespace picker = oa::ui::mutator_picker;
-namespace library = oa::ui::library;
 namespace mp = oa::ui::frontend_multiplayer;
 namespace kit = oa::ui::kit;
 namespace fs = std::filesystem;
-
-/// Returns one of the interface's words in the language shown.
-///
-/// @param context unused
-/// @param english the word, in English
-/// @return its translation, or the English
-std::string_view shown_word(void* /*context*/, std::string_view english) {
-    return oa::data::languages::interface_text(english);
-}
-
-/// The hooks the questions look words up through.
-///
-/// @return the hooks
-library::TextHooks text_hooks() {
-    return library::TextHooks{nullptr, shown_word};
-}
-
-/// The name a player sees for an installed mutator, or its id.
-///
-/// @param folder the Mutators folder
-/// @param id the mutator's id
-/// @return the name
-std::string display_name(const fs::path& folder, std::string_view id) {
-    oa::data::mutators::MutatorChoice choice;
-    choice.target = std::string(id);
-    const std::optional<oa::data::mutators::ResolvedMutator> resolved =
-        oa::data::mutators::resolve_choice(choice, folder, nullptr);
-    if (!resolved || resolved->manifest.name.empty())
-        return std::string(id);
-    return resolved->manifest.name;
-}
-
-/// The ids an installed mutator needs, by its manifest.
-///
-/// @param folder the Mutators folder
-/// @param id the mutator's id
-/// @return those ids
-std::vector<std::string> needs_of(const fs::path& folder, std::string_view id) {
-    std::vector<std::string> needs;
-    oa::data::mutators::MutatorChoice choice;
-    choice.target = std::string(id);
-    const std::optional<oa::data::mutators::ResolvedMutator> resolved =
-        oa::data::mutators::resolve_choice(choice, folder, nullptr);
-    if (!resolved)
-        return needs;
-    for (const oa::formats::oamut::Condition& condition : resolved->manifest.requires_mutators) {
-        if (!condition.id.empty() && condition.id != "*")
-            needs.push_back(condition.id);
-    }
-    return needs;
-}
 
 /// The room's release of one mutator, as the host's record names it.
 ///
@@ -152,14 +98,6 @@ bool Runtime::offer_mutator_start_question() {
         mutator_start_setup_.reset();
         return false;
     }
-    std::vector<picker::Failed> failures;
-    failures.reserve(mutator_start_stops_.size());
-    for (const MutatorStartStop& stop : mutator_start_stops_) {
-        picker::Failed failed;
-        failed.name = stop.name;
-        failed.reason = stop.reason;
-        failures.push_back(std::move(failed));
-    }
     const Screen over = screen_;
     Runtime* runtime = this;
     QuestionScreen::Host host;
@@ -180,10 +118,7 @@ bool Runtime::offer_mutator_start_question() {
     };
     oa_layer().push(
         std::make_unique<QuestionScreen>(
-            oa_layer(),
-            over,
-            picker::start_without_question(failures, text_hooks()),
-            std::move(host)
+            oa_layer(), over, mutators_memory::start_question(mutator_start_stops_), std::move(host)
         )
     );
     return true;
@@ -206,24 +141,10 @@ void Runtime::start_without_stopped_mutators() {
         const fs::path folder =
             user_folder_ / std::string(oa::data::mutator_library::mutators_folder_name);
         std::vector<std::string> among;
-        std::vector<library::Need> graph;
         among.reserve(chosen->size());
-        graph.reserve(chosen->size());
-        for (const picker::Chosen& one : *chosen) {
+        for (const picker::Chosen& one : *chosen)
             among.push_back(one.id);
-            library::Need need;
-            need.id = one.id;
-            need.needs = needs_of(folder, one.id);
-            graph.push_back(std::move(need));
-        }
-        std::set<std::string> drop;
-        for (const MutatorStartStop& stop : stops) {
-            if (stop.id.empty())
-                continue;
-            drop.insert(stop.id);
-            for (const std::string& dependant : library::dependants_of(graph, among, stop.id))
-                drop.insert(dependant);
-        }
+        const auto drop = mutators_memory::stopped_ids(folder, among, stops);
         std::erase_if(*chosen, [&](const picker::Chosen& one) { return drop.contains(one.id); });
     }
     try {
@@ -261,10 +182,6 @@ void Runtime::offer_mutator_crash_question() {
         return;
     const fs::path folder =
         user_folder_ / std::string(oa::data::mutator_library::mutators_folder_name);
-    std::vector<std::string> names;
-    names.reserve(crash->loadout.entries.size());
-    for (const oa::data::mutators::LoadoutEntry& entry : crash->loadout.entries)
-        names.push_back(display_name(folder, entry.id));
     const std::optional<mutators_memory::Setup> setup = crash->setup;
     Runtime* runtime = this;
     QuestionScreen::Host host;
@@ -282,7 +199,7 @@ void Runtime::offer_mutator_crash_question() {
     auto question = std::make_unique<QuestionScreen>(
         oa_layer(),
         Screen::main_menu,
-        picker::forget_set_question(names, text_hooks()),
+        mutators_memory::forget_question(folder, crash->loadout),
         std::move(host)
     );
     question->show_on_any_menu();
@@ -358,7 +275,7 @@ void Runtime::offer_differing_results_question() {
         std::make_unique<QuestionScreen>(
             oa_layer(),
             over,
-            picker::did_not_start_question(listed_differs, text_hooks()),
+            picker::did_not_start_question(listed_differs, oa::ui::oa_layer::picker_text_hooks()),
             std::move(host)
         )
     );

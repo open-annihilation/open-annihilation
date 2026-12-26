@@ -19,6 +19,7 @@ if(OA_BUILD_PLATFORM)
     src/key_services.cpp
     src/key_use.cpp
     src/keys_overlay_screen.cpp
+    src/language_notice.cpp
     src/library_screen.cpp
     src/oa_layer.cpp
     src/overlays.cpp
@@ -53,7 +54,7 @@ if(OA_BUILD_PLATFORM)
     oa-data-mutator-library oa-data-mutators oa-data-catalogue oa-formats-oamut
     oa-formats-oabrain
     PRIVATE oa-data-input-actions oa-data-key-library oa-data-languages oa-platform-shims
-    oa-present oa-present-renderer
+    oa-platform-locale oa-present oa-present-renderer
     oa-ui-key-bindings oa-ui-key-editor oa-ui-paint oa-ui-game-switch oa-formats-oamod
     oa-formats-url oa-data-registry oa-base-signing oa-options)
 

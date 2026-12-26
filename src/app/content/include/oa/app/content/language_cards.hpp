@@ -57,9 +57,13 @@ struct OfferedLanguage {
 ///
 /// @param catalogues the snapshot; null before a catalogue is open
 /// @param values the preferences, which hold the install ID
+/// @param registry the pack's registry, empty for the default registry
 /// @return false when its downloads are off
-[[nodiscard]] bool
-language_downloads_on(const Snapshot* catalogues, const platform::preferences::Values& values);
+[[nodiscard]] bool language_downloads_on(
+    const Snapshot* catalogues,
+    const platform::preferences::Values& values,
+    std::string_view registry = {}
+);
 
 /// Says what the language step tells of the catalogue its packs come from.
 ///

@@ -11,6 +11,7 @@
 
 #include "oa/app/content/library.hpp"
 #include "oa/app/content/updates.hpp"
+#include "oa/app/mutators_memory/questions.hpp"
 #include "oa/app/shell/engine_services.hpp"
 #include "oa/app/shell/game_surface.hpp"
 #include "oa/app/shell/picker_feeds.hpp"
@@ -387,6 +388,24 @@ std::vector<picker::Chosen> room_mutators(const Runtime& runtime) {
     if (runtime.no_mutators)
         return {};
     return layer::chosen_from_resolved(runtime.mutators);
+}
+
+std::vector<picker::Chosen> picker_mutators(const Runtime& runtime) {
+    auto chosen = room_mutators(runtime);
+    if (!chosen.empty() || runtime.launch_mutators || runtime.no_mutators ||
+        !runtime.preferences_file || runtime.in_room)
+        return chosen;
+    namespace memory = oa::app::mutators_memory;
+    try {
+        const auto values = prefs::load(*runtime.preferences_file);
+        const auto key = std::string(skirmish_mutators_key);
+        if (const auto it = values.find(key); it != values.end())
+            if (const auto last = oa::data::mutators::parse_loadout(it->second, nullptr))
+                return memory::chosen_from_loadout(*last);
+    } catch (const std::exception& error) {
+        write_problem(error.what());
+    }
+    return chosen;
 }
 
 void set_room_mutators(Runtime& runtime, const std::vector<picker::Chosen>& set) {

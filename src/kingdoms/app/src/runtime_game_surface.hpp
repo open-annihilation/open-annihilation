@@ -20,6 +20,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -27,7 +28,12 @@
 
 namespace oa::app {
 struct AutomationControl;
+struct ModStartGaps;
 } // namespace oa::app
+
+namespace oa::ui::kit {
+struct Question;
+} // namespace oa::ui::kit
 
 namespace oa::ui::oa_layer {
 class OaLayer;
@@ -212,6 +218,23 @@ class OaScreens {
     [[nodiscard]] bool switching() const;
 
     // -- Notices ---------------------------------------------------------------
+
+    /// Asks a question over the current menu or battle.
+    ///
+    /// @param asked the question and its buttons
+    /// @param answer what each button does
+    void prompt(oa::ui::kit::Question asked, std::function<void(int32_t)> answer);
+
+    /// Enables the mod the selected save needs and restarts to load it.
+    ///
+    /// @param folder the installed mod
+    /// @param save the chosen battle
+    void switch_for_load(const std::filesystem::path& folder, const std::filesystem::path& save);
+
+    /// Shows what the played mod lacks and offers its folder.
+    ///
+    /// @param gaps what prevented the battle from starting
+    void missing_mod_files(const oa::app::ModStartGaps& gaps);
 
     /// Shows a notice over the menu once no other screen is up.
     ///

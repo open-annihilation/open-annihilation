@@ -23,7 +23,7 @@
 #include "brain_seats_room.hpp"
 #include "oa_button_focus.hpp"
 #include "oa_layer.hpp"
-#include "oa/app/mutators_memory.hpp"
+#include "oa/app/mutators_memory/questions.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/app/shell/window_icon.hpp"
 
@@ -222,26 +222,6 @@ picker::Setup picker_setup(const Runtime& runtime) noexcept {
     if (screen == Screen::new_campaign || screen == Screen::any_mission)
         return picker::Setup::campaign;
     return picker::Setup::skirmish;
-}
-
-/// Reads a remembered loadout as the set the picker opens on.
-///
-/// Clash is left unset: the picker fills it from the manifest.
-///
-/// @param loadout the remembered set
-/// @return the picker's chosen records
-std::vector<picker::Chosen> chosen_from_loadout(const oa::data::mutators::Loadout& loadout) {
-    std::vector<picker::Chosen> chosen;
-    chosen.reserve(loadout.entries.size());
-    for (const oa::data::mutators::LoadoutEntry& entry : loadout.entries) {
-        picker::Chosen one;
-        one.id = entry.id;
-        one.options.reserve(entry.options.size());
-        for (const oa::data::mutators::LoadoutOption& option : entry.options)
-            one.options.emplace_back(option.id, oa::data::mutators::option_text(option));
-        chosen.push_back(std::move(one));
-    }
-    return chosen;
 }
 
 /// The button's word, "Mutators", in the language shown.
@@ -1572,7 +1552,7 @@ struct Runtime::MutatorButtonScreen final : LayerScreen {
             const std::optional<oa::data::mutators::Loadout> remembered =
                 runtime_.remembered_mutators(memory)
         ) {
-            request.set = chosen_from_loadout(*remembered);
+            request.set = mutators_memory::chosen_from_loadout(*remembered);
             request.remembered = !request.set.empty();
         }
         Runtime* runtime = &runtime_;
