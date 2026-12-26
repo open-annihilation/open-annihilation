@@ -2,14 +2,17 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Check seeded battle reports, workload modes, staged battles, renderer independence and refusals."""
+"""Check seeded battle reports, the opening state, workload modes, staged battles, renderer
+independence and refusals."""
 
 import argparse
 import json
 import math
 import os
 from pathlib import Path
+import re
 import shlex
+import struct
 import subprocess
 import tempfile
 import native_offline
@@ -301,6 +304,71 @@ def staged_battles(native, game_dir, workdir):
                 f"the stage scenario did not refuse: {message}", process)
 
 
+# The first tick of the frozen reference battles: 1,000 units a side at seed 7 on
+# Core Prime Industrial Area, the same without Enhanced Mode and at Revision 1.
+# Recorded with the battles, whose references never change: a difference is a
+# fault of the build, never a reason to record again.
+OPENING_MAP = "Core Prime Industrial Area"
+OPENING_SECTIONS = {
+    "group-march": {
+        "total": "8ac4cd9091e18a26/0", "units": "468ef8cc3aa0f92a/2000",
+        "weapons": "00e66dddd3175378/2000", "orders": "77836d082a9a5354/2000",
+        "projectiles": "cbf29ce484222325/0", "players": "e63bd5991f8146d5/2",
+        "random": "5d16fba2f8abc07d/0",
+    },
+    "combat": {
+        "total": "3cbb950c42d9f2c1/0", "units": "468ef8cc3aa0f92a/2000",
+        "weapons": "00e66dddd3175378/2000", "orders": "2fe4663f6e0e0dbc/2000",
+        "projectiles": "cbf29ce484222325/0", "players": "e63bd5991f8146d5/2",
+        "random": "5d16fba2f8abc07d/0",
+    },
+}
+TRACE_HEADER_SIZE = 16
+TRACE_RECORD_SIZE = 24
+TRACE_SECTION = 0x10
+UNIT_SELECTED = 0x10
+# The unit slot of the commander of the player at the machine, in those battles.
+PLAYER_COMMANDER = 1001
+
+
+def first_tick_sections(trace):
+    """The section digests of a trace's first tick, by name, each as VALUE/ITEMS."""
+    names = tuple(OPENING_SECTIONS["combat"])
+    data = trace.read_bytes()[TRACE_HEADER_SIZE:]
+    sections = {}
+    for kind, tick, section, low, high, items in struct.iter_unpack(
+            "<6I", data[:TRACE_RECORD_SIZE * (1 + len(names))]):
+        if kind == TRACE_SECTION and tick == 1:
+            sections[names[section]] = f"{(high << 32) | low:016x}/{items}"
+    return sections
+
+
+def opening_states(native, game_dir, workdir):
+    """Hold the first tick of the reference battles: the player's commander selected, and every digest."""
+    for scenario, expected in OPENING_SECTIONS.items():
+        for label, chosen in (("off", ("--enhanced-mode=off",)),
+                              ("revision-1", ("--enhanced-mode", "--enhanced-revision", "1"))):
+            name = f"opening-{scenario}-{label}"
+            trace, units = workdir / f"{name}.trace", workdir / f"{name}.units"
+            process, report = play(native, game_dir, workdir, name,
+                                   (*chosen, "--benchmark-scenario", scenario,
+                                    "--benchmark-map", OPENING_MAP, "--benchmark-units", "1000",
+                                    "--benchmark-warmup", "0", "--match-ticks", "1",
+                                    "--trace-digest", str(trace), "--trace-units", str(units)))
+            require(process.returncode == 0 and report is not None and report["completed"],
+                    f"{name} failed", process)
+            marked = [int(slot) for slot, flags in re.findall(
+                r"^tick=1 slot=(\d+) .*?\bflags=0x([0-9a-f]+)", units.read_text(encoding="ascii"),
+                re.MULTILINE) if int(flags, 16) & UNIT_SELECTED]
+            require(marked == [PLAYER_COMMANDER],
+                    f"{name}: the player's commander (slot {PLAYER_COMMANDER}) alone opens "
+                    f"selected, not {marked}")
+            sections = first_tick_sections(trace)
+            differing = [section for section in expected if sections.get(section) != expected[section]]
+            require(not differing, f"{name}: the first tick differs from the frozen reference in "
+                    f"{', '.join(differing)}: {sections}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--native", type=Path, required=True)
@@ -311,6 +379,7 @@ def main():
     native, game_dir = args.native.resolve(), args.game_dir.resolve()
     with tempfile.TemporaryDirectory(prefix="battle-benchmark-", dir=args.scratch_root) as folder:
         workdir = Path(folder)
+        opening_states(native, game_dir, workdir)
         for enabled in (False, True):
             mode = "--enhanced-mode" if enabled else "--no-enhanced-mode"
             reference = None
@@ -442,8 +511,8 @@ def main():
         print("enhanced-features %s enhanced_revision %s names %d" % (
             spec, report["enhanced_revision"], len(expected)))
         staged_battles(native, game_dir, workdir)
-    print("battle benchmark: seeded workloads, group flow, revisions and feature lists, graphics "
-          "independence, staged battles and failures checked")
+    print("battle benchmark: opening state, seeded workloads, group flow, revisions and feature "
+          "lists, graphics independence, staged battles and failures checked")
 
 
 if __name__ == "__main__":

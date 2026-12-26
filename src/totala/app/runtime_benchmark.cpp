@@ -2261,6 +2261,7 @@ void Runtime::run_battle_benchmark() {
                 enter_match_view();
             if (screen_ != Screen::match || !match_ || !selected_tnt_)
                 throw std::runtime_error("battle benchmark could not start its skirmish");
+            select_run_commander();
             // A loaded match now owns the held rules until its normal teardown.
             held_rules_for_setup = false;
             report.unit_limit = match_->state().game.units_per_player;
