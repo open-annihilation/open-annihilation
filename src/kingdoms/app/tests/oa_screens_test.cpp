@@ -1225,18 +1225,64 @@ struct PackageShell : Shell {
     }
 };
 
-/// The Library's Use puts an installed layout in effect from the key layout
-/// card, Undo takes it back, Edit keys opens the editor on it, and
-/// uninstalling it plays OA default again.
-void the_library_uses_a_layout() {
-    PackageShell shell("oa-screens-use-keys", {});
-    const auto folder = shell.files / "Keys" / "ridge-keys";
+/// Installs the layout offered in the Library and Controls.
+fs::path install_ridge_keys(const fs::path& files) {
+    const auto folder = files / "Keys" / "ridge-keys";
     fs::create_directories(folder);
     std::ofstream(folder / "oakeys.yaml", std::ios::binary)
         << "oakeys: 1\nid: ridge-keys\nname: \"Ridge keys\"\nversion: \"1.0\"\n"
            "author: {name: \"Open Annihilation\"}\ndescription: \"Stop on N.\"\n"
            "tags: [mouse]\nbase: oa-default\nhelpers:\n  sticky-modifiers: true\n"
            "bindings:\n  order.stop: [\"N\"]\n";
+    return folder;
+}
+
+/// A mod's choice follows the mod alone, including after Cancel and a restart.
+void mod_controls(int width, int height) {
+    Shell shell("oa-screens-mod-keys", {{"open-annihilation.content-updates", "never"}});
+    install_ridge_keys(shell.files);
+    app::Launch launch;
+    launch.preferences_file = shell.profile;
+    launch.user_folder = shell.files;
+    launch.mod_id = "ridge";
+    const auto open = [&](Run& run) {
+        run.runtime.launch = &launch;
+        run.runtime.preferences_file = shell.profile;
+        run.runtime.screen.width = width;
+        run.runtime.screen.height = height;
+        OA_CHECK(run.screens.open_settings());
+        OA_CHECK(run.probe.press("settings.nav.controls"));
+    };
+    constexpr auto row = "settings.key-layout-for-mod";
+    {
+        Run run;
+        open(run);
+        OA_CHECK(run.probe.choose(row, "ridge-keys"));
+        OA_CHECK(run.probe.press("settings.ok"));
+        OA_CHECK(shell.values()["open-annihilation.keys.layout.ridge"] == "ridge-keys");
+        OA_CHECK(!shell.values().contains("open-annihilation.keys.layout"));
+    }
+    shell.bind();
+    {
+        Run run;
+        open(run);
+        OA_CHECK(run.probe.shows("Ridge keys"));
+        OA_CHECK(run.probe.choose(row, "same"));
+        OA_CHECK(run.probe.key(keys::escape));
+        OA_CHECK(shell.values()["open-annihilation.keys.layout.ridge"] == "ridge-keys");
+    }
+    launch.mod_id.clear();
+    Run plain;
+    open(plain);
+    OA_CHECK(!plain.probe.control(row) && !plain.probe.shows("Ridge keys"));
+}
+
+/// The Library's Use puts an installed layout in effect from the key layout
+/// card, Undo takes it back, Edit keys opens the editor on it, and
+/// uninstalling it plays OA default again.
+void the_library_uses_a_layout() {
+    PackageShell shell("oa-screens-use-keys", {});
+    const auto folder = install_ridge_keys(shell.files);
     shell.serve_packages();
     app::Launch launch;
     launch.preferences_file = shell.profile;
@@ -1484,6 +1530,66 @@ void offer_mutators(oa::netgame::http_fixture::Server& server, const fs::path& f
         refused.status = 403;
         return refused;
     });
+}
+
+/// Only Automatically asks for the catalogue before the Library opens.
+void startup_catalogue(int width, int height) {
+    namespace fixture = oa::netgame::http_fixture;
+    fixture::Server server;
+    Shell shell(
+        "oa-screens-startup",
+        {{"open-annihilation.kingdoms.developer-mode", "1"},
+         {"open-annihilation.content-updates", "never"}}
+    );
+    offer_mutators(server, shell.files);
+    {
+        Run run;
+        run.runtime.screen.width = width;
+        run.runtime.screen.height = height;
+        OA_CHECK(run.screens.open_settings());
+        OA_CHECK(run.probe.press("settings.nav.downloads"));
+        OA_CHECK(run.probe.choose("settings.content-updates", "automatically"));
+        OA_CHECK(run.probe.press("settings.nav.accessibility"));
+        OA_CHECK(run.probe.press("settings.always-show-focus"));
+        OA_CHECK(run.probe.press("settings.ok"));
+    }
+    shell.bind();
+    OA_CHECK(shell.values()["open-annihilation.content-updates"] == "automatically");
+    app::Launch launch;
+    launch.data_folder = shell.folder / "data";
+    launch.preferences_file = shell.profile;
+    // Model an attended start in the windowless host. The only registry is local.
+    const auto saved = [](const char* key) {
+        const char* old = SDL_getenv_unsafe(key);
+        const std::string value = old ? old : "";
+        SDL_unsetenv_unsafe(key);
+        return value;
+    };
+    const auto ci = saved("CI");
+    const auto driver = saved("SDL_VIDEO_DRIVER");
+    {
+        Run run;
+        run.runtime.screen.width = width;
+        run.runtime.screen.height = height;
+        run.runtime.launch = &launch;
+        run.runtime.preferences_file = shell.profile;
+        run.screens.open_menu("mainmenu1");
+        OA_CHECK(run.probe.layer().family_ring_shown());
+        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (server.requests().empty() && std::chrono::steady_clock::now() < until) {
+            (void)run.screens.update();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        OA_CHECK(
+            std::ranges::count(
+                server.requests(), "/catalogue.json", &fixture::LoggedRequest::target
+            ) == 1
+        );
+    }
+    if (!driver.empty())
+        SDL_setenv_unsafe("SDL_VIDEO_DRIVER", driver.c_str(), 1);
+    if (!ci.empty())
+        SDL_setenv_unsafe("CI", ci.c_str(), 1);
 }
 
 /// Work each action with the package or recording that offers it. The two
@@ -2460,6 +2566,10 @@ int main() {
     games_asks_for_the_games_own_keys();
     the_library_button_counts_the_packages();
     settings_lists_the_librarys_mods();
+    mod_controls(640, 480);
+    mod_controls(1920, 1080);
+    startup_catalogue(640, 480);
+    startup_catalogue(1920, 1080);
     the_library_actions();
     the_library_plays_a_package();
     a_change_of_mod_reloads_the_game();

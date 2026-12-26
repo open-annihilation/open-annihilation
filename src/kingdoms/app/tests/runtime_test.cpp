@@ -2636,6 +2636,150 @@ void missing_options_artwork() {
 }
 
 #ifdef OA_KINGDOMS_TEST_WINDOW
+/// Closes a live battle through SDL, declines, then accepts or ends the session.
+void close_in_battle(int width, int height, bool shutdown) {
+    namespace app = oa::kingdoms::app;
+    namespace game_switch = oa::ui::game_switch;
+    namespace prefs = oa::platform::preferences;
+    using Kind = app::MenuEvent::Kind;
+    const auto corpus = oa::test::kingdoms_corpus_directory();
+    if (shutdown && corpus.empty())
+        return;
+    const TemporaryDirectory scratch("oa-kingdoms-close");
+    const auto profile = scratch.path() / "preferences.conf";
+    const auto folder = oa::test::require_kingdoms_game_directory("closing a battle");
+    prefs::save(
+        profile,
+        {{"IronPlagueNoticeFolder", oa::platform::path_to_utf8(folder)},
+         {"open-annihilation.access.always-show-focus", "1"}}
+    );
+    game_switch::SwitchHooks hooks;
+    hooks.request.playing = game_switch::GameShown::kingdoms;
+    hooks.request.profile = &profile;
+    hooks.viewport = {width, height};
+    game_switch::set_switch_hooks(hooks);
+    app::Runtime run;
+    run.folder = folder;
+    run.skip_intro = true;
+    run.cinema.muted = true;
+    run.frame_limit = 100;
+    run.seed = 7;
+    run.preferences_file = profile;
+    if (shutdown)
+        run.play_demo = corpus / "captures" / "2026-12-12-two-client-tcp" / "host.pcap";
+    auto game = run.game_hooks();
+    if (!game.create(&run)) {
+        OA_CHECK(false);
+        game_switch::set_switch_hooks({});
+        return;
+    }
+    const app::OaScreensProbe probe{*run.oa_screens};
+    oa::ui::frontend_renderer::Surface presented;
+    OA_CHECK(run.window->start_copying(&presented));
+    const auto frame = [&] {
+        OA_CHECK(game.receive_input(&run));
+        OA_CHECK(game.step(&run));
+        game.produce_frame(&run);
+    };
+    frame();
+    OA_CHECK(run.window->size().width == width && run.window->size().height == height);
+    const auto ring = [&] {
+        std::vector<oa::app::AutomationControl> controls;
+        run.oa_screens->list_controls(controls);
+        OA_CHECK(probe.layer().family_ring_shown());
+        // The bronze edge outside the button, in the Kingdoms theme. The
+        // copied picture leaves out the black bars on either side of a menu.
+        const auto focused = [](const auto& item) {
+            return item.enabled && item.focused && item.focus_shown;
+        };
+        OA_CHECK(std::ranges::count_if(controls, focused) == 1);
+        const auto button = std::ranges::find_if(controls, focused);
+        if (button == controls.end())
+            return;
+        const int left = button->window_x - (width - static_cast<int>(presented.width)) / 2;
+        const int top = button->window_y - (height - static_cast<int>(presented.height)) / 2;
+        const int right = left + button->window_width;
+        const int bottom = top + button->window_height;
+        int bronze = 0;
+        for (int y = std::max(0, top - 12);
+             y < bottom + 12 && y < static_cast<int>(presented.height);
+             ++y) {
+            for (int x = std::max(0, left - 12);
+                 x < right + 12 && x < static_cast<int>(presented.width);
+                 ++x) {
+                if (x >= left && x < right && y >= top && y < bottom)
+                    continue;
+                const auto i =
+                    (static_cast<std::size_t>(y) * presented.width + static_cast<std::size_t>(x)) *
+                    3;
+                if (presented.rgb[i] == 0x5c && presented.rgb[i + 1] == 0x37 &&
+                    presented.rgb[i + 2] == 0x13)
+                    ++bronze;
+            }
+        }
+        OA_CHECK(bronze > 40);
+    };
+    if (shutdown) {
+        OA_CHECK(run.showing_battle && run.watch);
+        push(SDL_EVENT_WINDOW_CLOSE_REQUESTED);
+        frame();
+        OA_CHECK(probe.shows("Playback will stop") && probe.shows("recording"));
+        push(SDL_EVENT_QUIT);
+        OA_CHECK(!game.receive_input(&run));
+        run.window->stop_copying(&presented);
+        game.shutdown(&run);
+        game_switch::set_switch_hooks({});
+        return;
+    }
+    ring();
+    for (const auto at : {oa::ui::kit::Point{121, 298}, oa::ui::kit::Point{563, 432}}) {
+        for (const auto kind : {Kind::move, Kind::press, Kind::release})
+            run.cinema.input.push_back({kind, at.x, at.y});
+        frame();
+    }
+    frame();
+    run.window->stop_copying(&presented);
+    const auto* battle = run.battle.get();
+    OA_CHECK(run.showing_battle && battle);
+    push(SDL_EVENT_WINDOW_CLOSE_REQUESTED);
+    frame();
+    OA_CHECK(probe.shows("skirmish") && probe.shows("unsaved"));
+    push(SDL_EVENT_WINDOW_CLOSE_REQUESTED);
+    frame();
+    run.cinema.input.push_back({Kind::key, 0, 0, app::menu_keys::escape});
+    frame();
+    OA_CHECK(!run.oa_screens->modal() && run.battle.get() == battle);
+    // Keep the live battle and vary the owner's context for each warning.
+    const auto decline = [&](const char* loss) {
+        push(SDL_EVENT_WINDOW_CLOSE_REQUESTED);
+        OA_CHECK(game.receive_input(&run));
+        OA_CHECK(probe.shows(loss));
+        run.cinema.input.push_back({Kind::key, 0, 0, app::menu_keys::escape});
+        OA_CHECK(game.receive_input(&run));
+        OA_CHECK(!run.oa_screens->modal() && run.battle.get() == battle);
+    };
+    run.story = std::make_unique<app::Campaign>(*run.store, *run.game);
+    decline("mission");
+    run.story.reset();
+    run.in_room = true;
+    decline("network battle");
+    run.in_room = false;
+    OA_CHECK(run.window->start_copying(&presented));
+    run.cinema.input.push_back({Kind::key, 0, 0, app::menu_keys::f1});
+    frame();
+    OA_CHECK(battle && app::battle_menu_open(*battle));
+    ring();
+    run.window->stop_copying(&presented);
+    push(SDL_EVENT_WINDOW_CLOSE_REQUESTED);
+    frame();
+    OA_CHECK(probe.control("close-battle.cancel") && probe.control("close-battle.quit"));
+    run.cinema.input.push_back({Kind::key, 0, 0, app::menu_keys::right});
+    run.cinema.input.push_back({Kind::key, 0, 0, app::menu_keys::enter});
+    OA_CHECK(!game.receive_input(&run));
+    game.shutdown(&run);
+    game_switch::set_switch_hooks({});
+}
+
 /// Plays the installed game in a window and changes Settings from the main
 /// menu, from a panel and from a battle. Each change shows at once
 /// and the profile keeps what another writer put there.
@@ -3811,6 +3955,10 @@ int main(int argc, char** argv) {
         recordings_of_a_mod_are_listed();
         saved_names_open_the_host_room();
 #ifdef OA_KINGDOMS_TEST_WINDOW
+        for (bool shutdown : {false, true}) {
+            close_in_battle(640, 480, shutdown);
+            close_in_battle(1920, 1080, shutdown);
+        }
         settings_reach_the_running_game();
         the_welcome_is_the_first_picture();
 #endif

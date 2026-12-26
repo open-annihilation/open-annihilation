@@ -73,6 +73,10 @@ bool OaScreens::take(const MenuEvent& event) {
     return key && marks.key(*key).taken;
 }
 
+void OaScreens::ask_close() {
+    parts_->runtime.cinema.quit = true;
+}
+
 void OaScreens::begin_online_entry() {
     parts_->enter = true;
 }

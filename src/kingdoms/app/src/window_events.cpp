@@ -117,7 +117,7 @@ bool menu_from_input(const oa::app::InputEvent& input, MenuEvent& made) {
     return false;
 }
 
-bool Window::pump(uint32_t wait_ms, std::vector<MenuEvent>& events) {
+bool Window::pump(uint32_t wait_ms, std::vector<MenuEvent>& events, bool* close) {
     if (parts_->reader_press) {
         const auto point = *parts_->reader_press;
         parts_->reader_press.reset();
@@ -139,7 +139,12 @@ bool Window::pump(uint32_t wait_ms, std::vector<MenuEvent>& events) {
     while (waiting) {
         if (oa::app::take_full_screen_event(parts_->window, parts_->full_screen, event)) {
             // Alt+Enter goes no further: neither a menu nor a battle sees it.
-        } else if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
+        } else if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
+            if (close)
+                *close = true;
+            else
+                open = false;
+        } else if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_TERMINATING) {
             open = false;
         } else if (
             event.type == SDL_EVENT_FINGER_CANCELED || event.type == SDL_EVENT_WINDOW_FOCUS_LOST

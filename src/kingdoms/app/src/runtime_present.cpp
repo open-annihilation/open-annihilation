@@ -926,6 +926,13 @@ bool step_game(void* context) {
         rest_stats(runtime.frame_stats);
         return true;
     }
+    // Keep the local picture still under the question. A network battle
+    // keeps stepping for the other players.
+    if (!runtime.in_room && runtime.oa_screens->modal() &&
+        runtime.oa_screens->screen_id() == OaScreens::close_question) {
+        rest_stats(runtime.frame_stats);
+        return cursor_picture(runtime) != nullptr;
+    }
     begin_stats_frame(runtime.frame_stats, runtime.window.get());
     // QUEUE, ADD and FORCE change the pointer for the events just handled.
     // The battle picture reads Shift while it draws, and that path still has

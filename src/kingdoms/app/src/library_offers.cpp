@@ -25,7 +25,8 @@ void LibraryOffers::start(
     const std::filesystem::path& user_folder,
     const std::optional<std::filesystem::path>& data_folder,
     const prefs::Values& values,
-    bool developer_mode
+    bool developer_mode,
+    bool attended
 ) {
     if (session_)
         return;
@@ -39,7 +40,7 @@ void LibraryOffers::start(
     options.service.player_folder = user_folder;
     options.service.builtin_folder = content::DemoSource::shipped().builtin_folder;
     options.service.developer_mode = developer_mode;
-    options.service.automatic = false;
+    options.service.automatic = attended;
     options.service.check = content::read_check_for_updates(values);
     options.service.log = [](void*, std::string_view line) {
         std::cerr << "open-annihilation: content: " << line << '\n';

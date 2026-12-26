@@ -878,6 +878,11 @@ inline constexpr std::string_view interface_words[] = {
     "You are its only member, so the house is disbanded.",
     "You have been invited to join the house {house}.",
     "Your answer:",
+    "Quit Open Annihilation?",
+    "Playback will stop. The recording will be kept.",
+    "You will leave the network battle and lose control of your army.",
+    "You will lose unsaved progress in this mission.",
+    "You will lose unsaved progress in this skirmish.",
 };
 
 } // namespace oa::app

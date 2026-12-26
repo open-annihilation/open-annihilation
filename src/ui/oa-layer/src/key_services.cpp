@@ -149,6 +149,57 @@ std::vector<KeyLatch> key_latches(const keys::KeyResolver& resolver) {
     return on;
 }
 
+void fill_mod_layouts(
+    engine_settings::Dialog& dialog,
+    engine_settings::EngineSettings& current,
+    const std::filesystem::path& keys_folder,
+    const oa::platform::preferences::Values& values
+) {
+    dialog.key_layouts.clear();
+    for (const auto& installed : library::list_installed(keys_folder).layouts) {
+        const auto& layout = installed.manifest;
+        if (installed.origin == library::Origin::own || layout.id.starts_with("own-"))
+            continue;
+        engine_settings::KeyLayoutChoice choice;
+        choice.id = layout.id;
+        choice.name = layout.name.empty() ? layout.id : layout.name;
+        choice.made_for = !dialog.played_mod_id.empty() &&
+                          std::ranges::any_of(layout.works_with, [&](const auto& condition) {
+                              return condition.id == dialog.played_mod_id;
+                          });
+        dialog.key_layouts.push_back(std::move(choice));
+    }
+    std::string chosen{"same"};
+    if (!dialog.played_mod_id.empty()) {
+        const auto key =
+            std::string(engine_settings::key::keys_layout) + "." + dialog.played_mod_id;
+        if (const auto found = values.find(key); found != values.end() && !found->second.empty())
+            chosen = found->second;
+    }
+    dialog.key_layout_for_mod = chosen;
+    dialog.opened.key_layout_for_mod = chosen;
+    dialog.chosen.key_layout_for_mod = chosen;
+    current.key_layout_for_mod = chosen;
+}
+
+bool change_mod_layout(
+    const engine_settings::Dialog& dialog, oa::platform::preferences::Values& values
+) {
+    if (dialog.played_mod_id.empty())
+        return false;
+    const auto key = std::string(engine_settings::key::keys_layout) + "." + dialog.played_mod_id;
+    const auto& id = dialog.chosen.key_layout_for_mod;
+    const std::string chosen = id.empty() ? "same" : id;
+    const auto found = values.find(key);
+    if (found == values.end() || found->second.empty()) {
+        if (chosen == "same")
+            return false;
+    } else if (found->second == chosen)
+        return false;
+    values[key] = chosen;
+    return true;
+}
+
 KeyLayoutShown
 key_layout_shown(const keys::KeyResolver& resolver, const std::filesystem::path& keys_folder) {
     KeyLayoutShown shown;

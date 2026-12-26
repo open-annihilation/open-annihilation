@@ -93,24 +93,16 @@ constexpr std::array<Setting, 4> kSoundRows{
 };
 
 /// Controls while a mod is played: Key layout with that mod under Key layout.
-constexpr std::array<Setting, 16> kControlsModRows{
-    Setting::key_layout,
-    Setting::key_layout_for_mod,
-    Setting::show_keys_on_buttons,
-    Setting::wheel_zoom,
-    Setting::max_zoom_out,
-    Setting::max_zoom_in,
-    Setting::view_past_map_edge,
-    Setting::middle_click_pan,
-    Setting::invert_3d_camera_pan,
-    Setting::invert_3d_camera_rotation,
-    Setting::invert_mouse_zoom,
-    Setting::double_click_selects,
-    Setting::window_edge,
-    Setting::window_edge_stickiness,
-    Setting::focus_lost,
-    Setting::group_keys_centre,
+constexpr auto with_mod_layout = []<std::size_t N>(const std::array<Setting, N>& controls) {
+    std::array<Setting, N + 1> rows{};
+    rows[0] = controls[0];
+    rows[1] = Setting::key_layout_for_mod;
+    std::copy(controls.begin() + 1, controls.end(), rows.begin() + 2);
+    return rows;
 };
+constexpr auto kControlsModRows = with_mod_layout(kControlsRows);
+constexpr auto kControlsModWithGameOptions = with_mod_layout(kControlsWithGameOptions);
+
 /// Engine Limits' rows: the unit limit, pathfinding, then how many player
 /// rows the skirmish setup shows, Enhanced Mode, then the heading and the
 /// two rows for the limits the mod fixes.
@@ -4359,7 +4351,8 @@ every_section_setting(Page page, const SectionHooks* section, const RowContext& 
         if (page == Page::language && context.library_link)
             return std::span<const Setting>(kLanguageLibraryRows);
         if (page == Page::controls && context.game_controls)
-            return std::span<const Setting>(kControlsWithGameOptions);
+            return context.played_mod ? std::span<const Setting>(kControlsModWithGameOptions)
+                                      : std::span<const Setting>(kControlsWithGameOptions);
         if (page == Page::controls && context.played_mod)
             return std::span<const Setting>(kControlsModRows);
         if (page == Page::graphics && context.graphics_packs > 0)

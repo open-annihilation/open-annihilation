@@ -3,9 +3,8 @@
 
 // What the registries offer Kingdoms' Library: the registries and the
 // download queue (oa::app::content::Session), made for Kingdoms, and when
-// its rows must be read again. No list is asked for before the player opens
-// the Library or the welcome's language step; a download saved by an earlier
-// run goes on at the main menu.
+// its rows must be read again. A download saved by an earlier run goes on
+// at the main menu.
 #pragma once
 
 #include "oa/app/content/session.hpp"
@@ -34,11 +33,13 @@ class LibraryOffers {
     /// @param data_folder the data folder the command line named; nothing for the player's own
     /// @param values the stored preferences
     /// @param developer_mode Developer mode is on
+    /// @param attended a player can answer the registries at startup
     void start(
         const std::filesystem::path& user_folder,
         const std::optional<std::filesystem::path>& data_folder,
         const oa::platform::preferences::Values& values,
-        bool developer_mode
+        bool developer_mode,
+        bool attended
     );
 
     /// Tells whether start has run.

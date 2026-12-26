@@ -35217,3 +35217,43 @@
 	es=será rechazado en %d segundos;
 	it=sarà rifiutato tra %d secondi;
 	}
+
+[Quit Open Annihilation?]
+	{
+	de=Open Annihilation beenden?;
+	fr=Quitter Open Annihilation ?;
+	es=¿Salir de Open Annihilation?;
+	it=Uscire da Open Annihilation?;
+	}
+
+[Playback will stop. The recording will be kept.]
+	{
+	de=Die Wiedergabe endet. Die Aufnahme bleibt erhalten.;
+	fr=La lecture s'arrêtera. L'enregistrement sera conservé.;
+	es=La reproducción se detendrá. La grabación se conservará.;
+	it=La riproduzione si fermerà. La registrazione verrà conservata.;
+	}
+
+[You will leave the network battle and lose control of your army.]
+	{
+	de=Du verlässt das Netzwerkgefecht und verlierst die Kontrolle über deine Armee.;
+	fr=Tu quitteras la bataille en réseau et perdras le contrôle de ton armée.;
+	es=Saldrás de la batalla en red y perderás el control de tu ejército.;
+	it=Lascerai la battaglia in rete e perderai il controllo del tuo esercito.;
+	}
+
+[You will lose unsaved progress in this mission.]
+	{
+	de=Nicht gespeicherter Fortschritt in dieser Mission geht verloren.;
+	fr=Tu perdras la progression non enregistrée de cette mission.;
+	es=Perderás el progreso sin guardar de esta misión.;
+	it=Perderai i progressi non salvati di questa missione.;
+	}
+
+[You will lose unsaved progress in this skirmish.]
+	{
+	de=Nicht gespeicherter Fortschritt in diesem Gefecht geht verloren.;
+	fr=Tu perdras la progression non enregistrée de cette escarmouche.;
+	es=Perderás el progreso sin guardar de esta escaramuza.;
+	it=Perderai i progressi non salvati di questa schermaglia.;
+	}

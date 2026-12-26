@@ -61,4 +61,9 @@ void choose_screen_size(oa::ui::engine_settings::ScreenSize size);
 /// @param shown true to show them
 void choose_frame_stats(bool shown);
 
+/// Stores Unlocked camera after a battle key changes it.
+///
+/// @param unlocked whether the player can turn and tilt past the usual limits
+void choose_unlocked_camera(bool unlocked);
+
 } // namespace oa::app::shell

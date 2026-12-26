@@ -20,6 +20,7 @@
 #include "oa/app/shell/frame_pacing.hpp"
 #include "oa/app/shell/middle_pan.hpp"
 #include "oa/app/shell/render_policy.hpp"
+#include "oa/app/shell/settings_store.hpp"
 #include "oa/base/geometry/camera.hpp"
 #include "oa/data/key_library/library.hpp"
 #include "oa/kingdoms/app/menu_event.hpp"
@@ -921,6 +922,11 @@ bool MatchCamera::take(const MenuEvent& event) {
         }
         const bool taken = camera_.take_action(action, &input);
         if (taken) {
+            const bool unlocked = camera_.state().settings.unlocked_camera;
+            if (unlocked != settings_.unlocked_camera) {
+                settings_.unlocked_camera = unlocked;
+                oa::app::shell::choose_unlocked_camera(unlocked);
+            }
             if (action == "camera.classic-view")
                 *state_.report << "Reset view: classic projection.\n";
             report_pose();

@@ -362,6 +362,26 @@ def drawn(run, name):
                 f"{name}: the bar changed with the zoom at column {x}")
 
 
+def unlock_again(run, name):
+    """Alt+U takes the opposite setting on the next start of the same profile."""
+    down, up = key(1073742050, 226)
+    for size in ("640x480", "1920x1080"):
+        with tempfile.TemporaryDirectory() as home:
+            for expected in ("1", "0"):
+                steps = fixed_start() + [None, [down], key(117, 24), [up], None]
+                report = check(run, f"{name} Alt+U {size}", steps, None,
+                               profile_home=home, extra=["--resolution", size])
+                require(f"unlocked {expected}" in report, f"{name} {size}: wrong pose on Alt+U", report)
+                profile = (Path(home) / "preferences.conf").read_text(encoding="utf-8")
+                if expected == "1":
+                    require('"open-annihilation.unlocked-camera" "1"' in profile,
+                            f"{name} {size}: Settings did not keep Alt+U", profile)
+                else:
+                    require('"open-annihilation.unlocked-camera" "1"' not in profile,
+                            f"{name} {size}: Settings kept the camera unlocked", profile)
+                print(f"{name} {size}: Alt+U saved unlocked {expected}")
+
+
 def main(renderer, command):
     """Runs every case of one renderer, several at once."""
     run = [*command, f"--renderer={renderer}"]
@@ -370,7 +390,7 @@ def main(renderer, command):
              (drags, zooms, switched_off, inverted, moved_layout)]
     cases += [(case, run, renderer) for case in (scrolls, distances, picked, boxed, drawn)]
     if renderer == "full-3d":
-        cases += [(case, run, renderer) for case in (zooms, turned, straightened)]
+        cases += [(case, run, renderer) for case in (zooms, turned, straightened, unlock_again)]
     with ThreadPoolExecutor(max_workers=4) as pool:
         runs = [(case.__name__, pool.submit(case, *words)) for case, *words in cases]
     failed = [f"{case}: {run.exception()}" for case, run in runs if run.exception()]

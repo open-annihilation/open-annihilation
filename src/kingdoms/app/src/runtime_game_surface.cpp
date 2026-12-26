@@ -1334,7 +1334,26 @@ oa::app::SettingsHost OaScreens::Parts::settings_host() {
         return !facts.headless_check && !facts.preferences_file && !facts.unattended;
     };
     host.fill_key_layout = [](void* context, graphics::Dialog& dialog) {
-        of(context).show_layout(dialog);
+        auto& parts = of(context);
+        const auto& runtime = parts.runtime;
+        dialog.played_mod_id = played_mod(runtime);
+        if (!dialog.played_mod_id.empty()) {
+            dialog.played_mod = runtime.profile && !runtime.profile->name.empty()
+                                    ? runtime.profile->name
+                                    : dialog.played_mod_id;
+            oa_layer::fill_mod_layouts(
+                dialog, parts.current, keys_folder(runtime), parts.preferences
+            );
+        }
+        parts.show_layout(dialog);
+    };
+    host.apply_key_layout = [](void* context, graphics::Dialog& dialog) {
+        auto& parts = of(context);
+        if (oa_layer::change_mod_layout(dialog, parts.preferences)) {
+            parts.write_preferences();
+            parts.reload_keys();
+            parts.show_layout(dialog);
+        }
     };
     host.take_request = [](void* context, graphics::Dialog& dialog, graphics::DialogAction action) {
         if (of(context).take_page_request(dialog, action))
@@ -1391,6 +1410,10 @@ oa::app::GameSurface OaScreens::Parts::game_surface() {
     game.context = this;
     game.place = [](void* context) { return of(context).place(); };
     game.screen = [](void* context) { return static_cast<oa::app::ScreenId>(of(context).place()); };
+    game.automation_controls = [](void* context,
+                                  std::vector<oa::app::AutomationControl>& controls) {
+        of(context).runtime.oa_screens->list_controls(controls);
+    };
     game.screen_name = [](void* context) { return of(context).marks.name(); };
     game.match_loaded = [](void* context) {
         const Parts& parts = of(context);
@@ -2696,11 +2719,13 @@ void OaScreens::Parts::start_offers() {
     if (offers.running() || runtime.launch == nullptr || request.profile == nullptr ||
         request.files == nullptr || request.files->empty())
         return;
+    const auto facts = tour_facts(*runtime.launch);
     offers.start(
         *request.files,
         runtime.launch->data_folder,
         prefs::load(*request.profile),
-        current.developer_mode
+        current.developer_mode,
+        !facts.unattended && !facts.headless_check
     );
     auto folder = offers.session().service().content_folder();
     if (!folder.empty())
@@ -3441,6 +3466,9 @@ void OaScreens::Parts::follow_requests() {
 }
 
 void OaScreens::Parts::mark_focus() {
+    // Use the menu's first keyboard stop until the player chooses another.
+    if (!pill_focused && marks.menu().focus < 0 && layer->always_show_focus())
+        (void)marks.key(kit::Key::right);
     auto& buttons = layer->front_buttons();
     buttons.button_hovered = marks.focused(Action::open_library);
     buttons.settings_hovered = marks.focused(Action::open_settings);
@@ -3487,7 +3515,7 @@ void OaScreens::open_menu(const char* menu, kit::Point shift) {
         parts_->read_settings();
     // The Library's button counts what the player added.
     if (marks.menu().kingdoms_main_menu && game_switch::current_request().files != nullptr) {
-        // The button's dot tells of the updates the lists of an earlier run show.
+        // The button counts cached updates while the registries check for new ones.
         if (parts_->runtime.launch != nullptr && !tour_facts(*parts_->runtime.launch).unattended)
             parts_->start_offers();
         auto* kept = game_switch::switch_hooks().library_return;
@@ -3501,6 +3529,7 @@ void OaScreens::open_menu(const char* menu, kit::Point shift) {
             parts_->read_library();
         }
     }
+    layer_->note_family_opened();
     parts_->mark_focus();
 }
 
@@ -3510,6 +3539,9 @@ void OaScreens::bind_window() {
     over.present = [](void* context, const SDL_FRect& picture) {
         const Parts& parts = Parts::of(context);
         parts.layer->present(parts.in_match() ? nullptr : &picture);
+        if ((parts.main_marks_shown() || parts.game_menu_shown()) &&
+            !parts.layer->modal_shown(parts.in_match()) && parts.layer->always_show_focus())
+            parts.layer->present_family_ring();
     };
     over.drop = [](void* context) noexcept {
         auto& layer = *Parts::of(context).layer;
@@ -3530,7 +3562,8 @@ bool OaScreens::modal() const {
 bool OaScreens::over_frame() const {
     if (!parts_->runtime.window)
         return false;
-    return parts_->covers_frame() || overlay_shown() || parts_->pill_shown();
+    return parts_->covers_frame() || overlay_shown() || parts_->pill_shown() ||
+           (parts_->main_marks_shown() && layer_->always_show_focus());
 }
 
 bool OaScreens::cursor_over_layer() const {
@@ -3561,7 +3594,7 @@ void OaScreens::list_controls(std::vector<oa::app::AutomationControl>& controls)
         if ((control.name == "oa.button" && marks.focused(library)) ||
             (control.name == oa_layer::OaLayer::settings_button_name &&
              marks.focused(Action::open_settings)))
-            control.focused = control.focus_shown = true;
+            control.holds_focus = control.focused = control.focus_shown = true;
     }
 }
 
@@ -3685,13 +3718,16 @@ std::optional<bool> OaScreens::take_first(const MenuEvent& event) {
         return std::nullopt;
     } else {
         const bool back = event.kind == MenuEvent::Kind::key && event.key == menu_keys::escape &&
-                          parts.layer->top()->name().starts_with("expansion-");
+                          (parts.layer->top()->name().starts_with("expansion-") ||
+                           screen_id() == OaScreens::close_question);
         if (!back || !parts.layer->take_pad_action(oa::ui::pad_controls::Action::back))
             (void)parts.layer->take_input(parts.input_of(event));
     }
     parts.follow_requests();
-    if (!modal() && !parts.in_match()) {
-        marks.screen_closed(parts.menu_pointer.x, parts.menu_pointer.y);
+    if (!modal()) {
+        if (!parts.in_match())
+            marks.screen_closed(parts.menu_pointer.x, parts.menu_pointer.y);
+        parts.layer->note_family_opened();
         parts.mark_focus();
     }
     return true;
@@ -3767,6 +3803,8 @@ bool OaScreens::take(const MenuEvent& event) {
         return false;
     const auto key = kit_key_of(event, event.shift);
     if (!key)
+        return false;
+    if (*key == kit::Key::escape && parts.in_match() && layer_->always_show_focus())
         return false;
     if (parts.take_pill_key(*key))
         return true;
@@ -4356,6 +4394,41 @@ void OaScreens::missing_mod_files(const oa::app::ModStartGaps& gaps) {
             layer, layer.view().game_screen, std::move(notice), std::move(host)
         )
     );
+}
+
+void OaScreens::ask_close() {
+    auto& runtime = parts_->runtime;
+    const bool network = runtime.in_room || (runtime.paused && runtime.paused->room);
+    const bool campaign = runtime.story || (runtime.paused && runtime.paused->story);
+    if (!network && runtime.showing_battle)
+        (void)battle_without_cursor(runtime);
+    kit::Question question;
+    question.word = OaScreens::close_question;
+    question.title = interface_text("Quit Open Annihilation?");
+    if (runtime.watch)
+        question.lead = interface_text("Playback will stop. The recording will be kept.");
+    else if (network)
+        question.lead =
+            interface_text("You will leave the network battle and lose control of your army.");
+    else if (campaign)
+        question.lead = interface_text("You will lose unsaved progress in this mission.");
+    else
+        question.lead = interface_text("You will lose unsaved progress in this skirmish.");
+    // Leave the keys on Cancel until the player chooses Quit.
+    question.buttons = {
+        {std::string(interface_text("Cancel")), false, "cancel"},
+        {std::string(interface_text("Quit")), true, "quit"}
+    };
+    question.primary_button = 1;
+    parts_->show(std::move(question), OaScreens::close_question, [&runtime](int32_t button) {
+        if (button == 1) {
+            runtime.cinema.quit = true;
+        } else if (runtime.battle && !runtime.in_room && runtime.showing_battle) {
+            // Do not play the time the question held the local battle.
+            auto& state = *runtime.battle->state;
+            state.game.last_clock = display_clock(state);
+        }
+    });
 }
 
 void OaScreens::notice(

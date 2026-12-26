@@ -127,6 +127,7 @@ struct Runtime {
     oa::app::RecordsPlace renderer_records{};
     bool match_completed{};
     bool showing_battle{};
+    bool close_requested{}; ///< a window close during loading waits for the battle
     /// A finger has landed during this battle, so the touch overlay stays up.
     bool touch_finger{};
     /// A gamepad button or a grip key has been used during this battle.

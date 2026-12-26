@@ -62,4 +62,8 @@ engine_settings::EngineSettings current_settings(const engine_settings::Inputs& 
     return active_settings(hooks, hooks.request.profile, inputs);
 }
 
+void choose_unlocked_camera(bool unlocked) {
+    store_choice([unlocked](auto& chosen) { chosen.unlocked_camera = unlocked; });
+}
+
 } // namespace oa::app::shell

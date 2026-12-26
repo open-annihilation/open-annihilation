@@ -173,6 +173,12 @@ class OaScreens {
     /// @return true when one took it
     bool take(const MenuEvent& event);
 
+    /// The question that holds a local battle until the player answers.
+    static constexpr auto close_question = "close-battle";
+
+    /// Asks whether to close the window and leave the current battle.
+    void ask_close();
+
     /// Starts the online checks once the connection question has passed.
     void begin_online_entry();
 

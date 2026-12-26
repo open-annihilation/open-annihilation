@@ -112,7 +112,7 @@ bool Window::pump(uint32_t) {
 void Window::read_menu(const oa::ui::kit::DisplayList&, int) {
 }
 
-bool Window::pump(uint32_t, std::vector<MenuEvent>&) {
+bool Window::pump(uint32_t, std::vector<MenuEvent>&, bool*) {
     return false;
 }
 

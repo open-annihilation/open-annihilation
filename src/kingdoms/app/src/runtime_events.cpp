@@ -276,7 +276,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         }
     }
     // A message box of the game covers everything under it.
-    if (!runtime.requester || !runtime.behind_dialog) {
+    if (!runtime.requester || !runtime.behind_dialog ||
+        oa_screens.screen_id() == OaScreens::close_question) {
         if (const auto taken = oa_screens.take_first(event)) {
             follow_pointer(runtime, event);
             if (!runtime.showing_battle && runtime.menu && !oa_screens.modal())
@@ -1072,8 +1073,22 @@ bool receive_input(void* context) {
             }
         }
     }
-    const bool open =
-        !runtime.window || runtime.window->pump(runtime.oa_screens->frame_wait_ms(), events);
+    if (runtime.window) {
+        const auto wait = runtime.oa_screens->frame_wait_ms();
+        if (!runtime.window->pump(wait, events, &runtime.close_requested))
+            return false;
+    }
+    if (std::exchange(runtime.close_requested, false)) {
+        if (!runtime.battle || (!runtime.showing_battle && !runtime.paused) ||
+            battle_result(*runtime.battle))
+            return false;
+        if (runtime.oa_screens->screen_id() != OaScreens::close_question) {
+            // A key or a click already waiting cannot answer a new question.
+            events.clear();
+            runtime.cinema.input.clear();
+            runtime.oa_screens->ask_close();
+        }
+    }
     // Before the keys typed on the new layout are taken.
     if (runtime.window && runtime.window->take_keyboard_change())
         runtime.oa_screens->keyboard_changed();
@@ -1216,7 +1231,7 @@ bool receive_input(void* context) {
     }
     if (runtime.showing_battle) {
         runtime.changed = true;
-        return open;
+        return true;
     }
     // A text field advances its blink once per menu frame, even between key presses.
     if (runtime.entering_address() || runtime.room_open() ||
@@ -1232,7 +1247,7 @@ bool receive_input(void* context) {
         runtime.failed = true;
         return false;
     }
-    return open && !finished(runtime);
+    return !finished(runtime);
 }
 
 } // namespace runtime_calls

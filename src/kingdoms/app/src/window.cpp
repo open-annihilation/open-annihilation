@@ -224,6 +224,9 @@ void Window::open(
     const WindowSettings& settings
 ) {
     Parts& parts = *parts_;
+    // A close button sends its own event. Only the system should send Quit.
+    if (!SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0"))
+        throw std::runtime_error("SDL last-window quit hint was rejected");
     if (!SDL_Init(SDL_INIT_VIDEO))
         throw std::runtime_error(std::string("SDL_Init: ") + SDL_GetError());
     parts.subsystems = SDL_INIT_VIDEO;

@@ -47,6 +47,7 @@
 #include "bench.hpp"
 #include "oa/formats/oakeys/manifest.hpp"
 #include "oa/ui/key_editor/text.hpp"
+#include "oa/ui/oa_layer/key_services.hpp"
 #include "oa/app/shell/render_host.hpp"
 #include "render_run.hpp"
 #include "screen_size.hpp"
@@ -1358,20 +1359,6 @@ int32_t actions_named(const oakeys::Manifest& manifest) {
     return static_cast<int32_t>(named.size());
 }
 
-/// True when a layout's works-with names the mod.
-///
-/// @param manifest the layout
-/// @param mod_id the mod's id
-/// @return true when one condition's id is that mod
-bool made_for_mod(const oakeys::Manifest& manifest, std::string_view mod_id) {
-    if (mod_id.empty())
-        return false;
-    for (const auto& condition : manifest.works_with)
-        if (condition.id == mod_id)
-            return true;
-    return false;
-}
-
 /// The layout in use: a per-mod choice, else the base preference, else OA default.
 struct LayoutInUse {
     std::string id{"oa-default"}; ///< the layout's id, which the own folder is named for
@@ -1431,31 +1418,12 @@ void Runtime::fill_settings_key_layout(settings::Dialog& dialog) {
         dialog.played_mod_id.clear();
     }
 
-    const fs::path keys_folder = user_folder_ / std::string(library::keys_folder_name);
-    const library::Listing listing = library::list_installed(keys_folder);
-    dialog.key_layouts.clear();
-    for (const library::Installed& installed : listing.layouts) {
-        if (installed.origin == library::Origin::own || installed.manifest.id.starts_with("own-"))
-            continue;
-        settings::KeyLayoutChoice choice;
-        choice.id = installed.manifest.id;
-        choice.name = installed.manifest.name.empty() ? choice.id : installed.manifest.name;
-        choice.made_for = made_for_mod(installed.manifest, dialog.played_mod_id);
-        dialog.key_layouts.push_back(std::move(choice));
-    }
-
-    std::string chosen{"same"};
-    if (!dialog.played_mod_id.empty()) {
-        const std::string stored = stored_text(
-            preference_values_, std::string(settings::key::keys_layout) + "." + dialog.played_mod_id
-        );
-        if (!stored.empty())
-            chosen = stored;
-    }
-    dialog.key_layout_for_mod = chosen;
-    dialog.opened.key_layout_for_mod = chosen;
-    dialog.chosen.key_layout_for_mod = chosen;
-    engine_settings_state().current.key_layout_for_mod = chosen;
+    oa::ui::oa_layer::fill_mod_layouts(
+        dialog,
+        engine_settings_state().current,
+        user_folder_ / std::string(library::keys_folder_name),
+        preference_values_
+    );
     refresh_settings_key_layout_summary(dialog);
 }
 
@@ -1492,17 +1460,9 @@ void Runtime::refresh_settings_key_layout_summary(settings::Dialog& dialog) {
 }
 
 void Runtime::apply_key_layout_preference(settings::Dialog& dialog) {
-    if (base_game_profile(dialog.played_mod_id))
+    if (base_game_profile(dialog.played_mod_id) ||
+        !oa::ui::oa_layer::change_mod_layout(dialog, preference_values_))
         return;
-    const std::string key = std::string(settings::key::keys_layout) + "." + dialog.played_mod_id;
-    std::string chosen = dialog.chosen.key_layout_for_mod;
-    if (chosen.empty())
-        chosen = "same";
-    const std::string stored_value = stored_text(preference_values_, key);
-    const std::string stored = stored_value.empty() ? std::string("same") : stored_value;
-    if (stored == chosen)
-        return;
-    preference_values_[key] = chosen;
     preferences_dirty_ = true;
     flush_preferences();
     load_key_bindings();

@@ -8,6 +8,7 @@
 
 #include "oa/app/shell/engine_services.hpp"
 #include "oa/ui/display_layout.hpp"
+#include "oa/platform/preferences.hpp"
 #include "oa/ui/key_bindings/resolver.hpp"
 #include "oa/ui/key_editor/overlay.hpp"
 #include "oa/ui/oa_layer.hpp"
@@ -66,6 +67,27 @@ struct KeyLatch {
 /// @param resolver the game's resolver
 /// @return the latches; none before its bindings are made
 [[nodiscard]] std::vector<KeyLatch> key_latches(const oa::ui::key_bindings::KeyResolver& resolver);
+
+/// Lists installed layouts and opens the played mod's choice in Controls.
+///
+/// @param[in,out] dialog the settings dialog with the played mod identified
+/// @param[in,out] current the settings in effect
+/// @param keys_folder the player's installed layouts
+/// @param values the shared and per-mod preferences
+void fill_mod_layouts(
+    engine_settings::Dialog& dialog,
+    engine_settings::EngineSettings& current,
+    const std::filesystem::path& keys_folder,
+    const oa::platform::preferences::Values& values
+);
+
+/// Stores a changed layout for the played mod alone.
+///
+/// @param dialog the settings dialog with the new or restored choice
+/// @param[in,out] values the player's preferences
+/// @return whether the game should save and reload its keys
+[[nodiscard]] bool
+change_mod_layout(const engine_settings::Dialog& dialog, oa::platform::preferences::Values& values);
 
 /// The layout in use as the player reads of it.
 struct KeyLayoutShown {

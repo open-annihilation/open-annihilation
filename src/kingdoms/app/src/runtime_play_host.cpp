@@ -20,8 +20,7 @@ void take_loading_input(Runtime& runtime) {
     if (!runtime.window)
         return;
     auto& waiting = runtime.loading_input;
-    // A closed window ends the run once the battle has opened.
-    if (!runtime.window->pump(0, waiting))
+    if (!runtime.window->pump(0, waiting, &runtime.close_requested))
         runtime.cinema.quit = true;
     std::erase_if(waiting, [](const MenuEvent& event) {
         constexpr auto start = static_cast<int32_t>(oa::app::automation::PadButton::start);
