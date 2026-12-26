@@ -20,6 +20,9 @@
 
 namespace oa::boneyards::tunnel {
 
+/// The longest a route being removed waits for the relay to take its last bytes, in milliseconds.
+inline constexpr uint32_t route_finish_ms = 1000;
+
 /// Called once when the relay cannot be reached for a route.
 ///
 /// @param context the value install was given for this callback
@@ -52,6 +55,11 @@ class TunnelRoute {
     install(const OverlayLaunch& launch, OverlayRouteNotice notice, void* notice_context = nullptr);
 
     /// Stops this route and closes its tunnel, if one is started.
+    ///
+    /// What the game sent last goes out first: a session that closes tells
+    /// the other machines that its player left, and they wait for that
+    /// player until they hear it. This waits for the relay to take it, at
+    /// most route_finish_ms.
     void remove();
 
     /// Tells whether this route is started.

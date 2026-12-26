@@ -22,6 +22,7 @@ game's log and a picture of that screen are kept in the scratch folder.
 """
 import argparse
 import base64
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -460,7 +461,7 @@ def dismiss_registration(client, *, open_browser=False):
     raise Failure("registration did not open the web page, a form, or a message box")
 
 
-def member_login(client, user_name, *, registration=False, open_browser=False):
+def member_login(client, user_name, *, password="x", registration=False, open_browser=False):
     """Logs in as a registered player.
 
     Registered User is already chosen, so the check waits for that and does
@@ -480,7 +481,7 @@ def member_login(client, user_name, *, registration=False, open_browser=False):
     wait_checked(client, "Registered User", True)
     step("typing the name and a password")
     type_into(client, "Username", user_name)
-    type_into(client, "Password", "x")
+    type_into(client, "Password", password)
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:
         login = find_leaf(tree_of(client), "LOGIN")
@@ -1324,12 +1325,15 @@ def keep_log(log_dir, kept):
     return tail
 
 
-def run_game(native, game_dir, mod_dir, replay, scratch, drive, extra_args=None):
-    """Starts one game on the dummy drivers and drives it."""
+@contextlib.contextmanager
+def running_game(native, game_dir, mod_dir, online, scratch, label, extra_args=None):
+    """Starts one game on the dummy drivers and gives its client; the game is stopped at the end.
+
+    online is the game's option for where the Boneyards answer: a replay, or a server.
+    A failure says what the game showed, and keeps its log and a picture in scratch.
+    """
     root = Path(scratch)
     root.mkdir(parents=True, exist_ok=True)
-    PROGRESS["launch"] = drive.__name__
-    step(f"starting the game on {Path(replay).name}")
     with tempfile.TemporaryDirectory(prefix="mcp-lobby-", dir=root) as work:
         workdir = Path(work)
         preferences = workdir / "automation.PREFERENCES"
@@ -1343,8 +1347,8 @@ def run_game(native, game_dir, mod_dir, replay, scratch, drive, extra_args=None)
         user_folder.mkdir()
         data_folder.mkdir()
         environment = dict(os.environ)
-        environment.pop("OA_BY_USER", None)
-        environment.pop("OA_BY_PASSWORD", None)
+        for name in ("OA_BY_USER", "OA_BY_PASSWORD", "OA_BY_JOIN_USER", "OA_BY_JOIN_PASSWORD"):
+            environment.pop(name, None)
         environment["SDL_VIDEO_DRIVER"] = "dummy"
         environment["SDL_AUDIO_DRIVER"] = "dummy"
         environment["SDL_RENDER_DRIVER"] = "software"
@@ -1359,8 +1363,7 @@ def run_game(native, game_dir, mod_dir, replay, scratch, drive, extra_args=None)
             "--skip-intro",
             "--mute",
             "-y",
-            "--boneyards-replay",
-            str(replay),
+            *online,
             "--preferences-file",
             str(preferences),
             "--log-dir",
@@ -1396,13 +1399,10 @@ def run_game(native, game_dir, mod_dir, replay, scratch, drive, extra_args=None)
         try:
             client = open_session(process, stdout_lines, stderr_lines)
             client.log_dir = log_dir
-            drive(client)
-            step("waiting for the game to end")
-            code = process.wait(timeout=END_TIMEOUT)
-            require(code == 0, f"the game exited {code}")
+            yield client
         except (Failure, subprocess.TimeoutExpired, OSError) as error:
-            report = [f"{PROGRESS['launch']}, step '{PROGRESS['step']}': {error}"]
-            outputs = root / f"mcp-lobby-{PROGRESS['launch']}"
+            report = [f"{label}, step '{PROGRESS['step']}': {error}"]
+            outputs = root / f"mcp-lobby-{label}"
             outputs.mkdir(parents=True, exist_ok=True)
             if client is not None and process.poll() is None:
                 report.extend(last_screen(client, outputs / "last-screen.png"))
@@ -1423,6 +1423,25 @@ def run_game(native, game_dir, mod_dir, replay, scratch, drive, extra_args=None)
                     pass
             if process.stdin is not None:
                 process.stdin.close()
+
+
+def run_game(native, game_dir, mod_dir, replay, scratch, drive, extra_args=None):
+    """Starts one game on a replay, drives it and waits for its end."""
+    PROGRESS["launch"] = drive.__name__
+    step(f"starting the game on {Path(replay).name}")
+    online = ("--boneyards-replay", str(replay))
+    with running_game(
+        native, game_dir, mod_dir, online, scratch, drive.__name__, extra_args
+    ) as client:
+        drive(client)
+        end_game(client)
+
+
+def end_game(client):
+    """Waits until a game that was asked to end has ended well."""
+    step("waiting for the game to end")
+    code = client.process.wait(timeout=END_TIMEOUT)
+    require(code == 0, f"the game exited {code}")
 
 
 def main():

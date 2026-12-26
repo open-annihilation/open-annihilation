@@ -335,7 +335,8 @@ struct Extension {
     ///         taken when it has opened it; refused when it could not
     OnlineEntry (*online_entry)(void* context, const char** reason){};
 
-    /// Pumps the extension's online session once per menu frame.
+    /// Pumps the extension's online session once per menu frame, and while a
+    /// battle it launched loads.
     ///
     /// Called each frame while Kingdoms is running. Every running extension is
     /// called, in list order. A null hook does nothing.

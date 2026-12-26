@@ -217,6 +217,19 @@ if(BUILD_TESTING)
           --work "${CMAKE_CURRENT_BINARY_DIR}/kingdoms-warroom-live")
       set_tests_properties(kingdoms-warroom-live-battle PROPERTIES
         TIMEOUT 600 SKIP_RETURN_CODE 77)
+      # A battle one machine loads slowly, and one the joiner leaves while it loads.
+      add_test(NAME kingdoms-warroom-live-slow
+        COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/live/live_battle.py" --slow
+          --game $<TARGET_FILE:oa-game>
+          --work "${CMAKE_CURRENT_BINARY_DIR}/kingdoms-warroom-live-slow")
+      add_test(NAME kingdoms-warroom-live-leaver
+        COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/live/live_battle.py" --leaver
+          --game $<TARGET_FILE:oa-game>
+          --work "${CMAKE_CURRENT_BINARY_DIR}/kingdoms-warroom-live-leaver")
+      set_tests_properties(kingdoms-warroom-live-slow kingdoms-warroom-live-leaver PROPERTIES
+        TIMEOUT 600 SKIP_RETURN_CODE 77)
       # One turn of the Crusades with the same accounts, so never beside the battle.
       add_test(NAME kingdoms-warroom-live-turn
         COMMAND ${Python3_EXECUTABLE}
@@ -233,12 +246,25 @@ if(BUILD_TESTING)
           --game $<TARGET_FILE:oa-game>)
       set_tests_properties(kingdoms-warroom-live-houses PROPERTIES
         TIMEOUT 300 SKIP_RETURN_CODE 77)
+      # Total Annihilation's battle with the same accounts, over the multiplayer install.
+      if(IS_DIRECTORY "${OA_LAUNCHER_GAME_DIR}")
+        add_test(NAME boneyards-live-battle
+          COMMAND ${Python3_EXECUTABLE}
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/live/live_totala.py"
+            --game $<TARGET_FILE:oa-game>
+            --game-dir "${OA_LAUNCHER_GAME_DIR}"
+            --mod-dir "${CMAKE_BINARY_DIR}/coreprime"
+            --work "${CMAKE_CURRENT_BINARY_DIR}/boneyards-live-battle")
+        set_tests_properties(boneyards-live-battle PROPERTIES
+          TIMEOUT 600 SKIP_RETURN_CODE 77 RESOURCE_LOCK kingdoms-live-accounts)
+      endif()
       set_tests_properties(kingdoms-warroom-live-login kingdoms-warroom-live-battle
         kingdoms-warroom-live-turn kingdoms-warroom-live-houses
+        kingdoms-warroom-live-slow kingdoms-warroom-live-leaver
         PROPERTIES RESOURCE_LOCK kingdoms-live-accounts)
       if(OA_KINGDOMS_GAME_DIR)
         set_property(TEST kingdoms-warroom-live-battle kingdoms-warroom-live-turn
-          kingdoms-warroom-live-houses
+          kingdoms-warroom-live-houses kingdoms-warroom-live-slow kingdoms-warroom-live-leaver
           APPEND PROPERTY ENVIRONMENT
           "OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
       endif()

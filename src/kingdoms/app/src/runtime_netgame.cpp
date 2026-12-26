@@ -714,6 +714,10 @@ bool drive_war_room_launch(Runtime& runtime) {
     for (int i = 0; i < 4; ++i)
         plan.overlay_ip[i] = handed.overlay_ip[i];
     auto room = std::make_unique<LanRoom>(plan.hosting, std::cout);
+    // The War Room is still open behind the battle and answers its service while it loads.
+    room->bind_wait_service([&runtime] {
+        pump_war_room(runtime.online_table, runtime.clock_ms());
+    });
     // The online battle room has no Mutators button, so what a player chose in
     // another room does not follow into it.
     room->set_loadout(

@@ -2477,7 +2477,7 @@ void match_game(void* /*context*/, oa::Game& /*game*/) {
 /// @param runtime The running app.
 /// @param event What happened to the match.
 void match_event(void* /*context*/, Runtime& runtime, MatchEvent event) {
-    // boneyards_match_event_leaves knows these values. A reorder has to change it.
+    // boneyards_match_event_ends knows these values. A reorder has to change it.
     static_assert(static_cast<uint8_t>(MatchEvent::finished) == 0);
     static_assert(static_cast<uint8_t>(MatchEvent::torn_down) == 1);
     static_assert(static_cast<uint8_t>(MatchEvent::left) == 2);
@@ -2493,7 +2493,7 @@ void match_event(void* /*context*/, Runtime& runtime, MatchEvent event) {
     // way out.
     if (event == MatchEvent::finished || event == MatchEvent::left)
         oa::boneyards::screens::mark_after_battle_recorded(battle_has_recording(runtime));
-    if (boneyards_match_event_leaves(static_cast<uint8_t>(event)))
+    if (boneyards_match_event_ends(static_cast<uint8_t>(event)))
         boneyards_match_ended();
 }
 

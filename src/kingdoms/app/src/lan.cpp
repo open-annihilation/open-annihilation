@@ -372,6 +372,7 @@ struct LanRoom::Room : MatchState {
     std::array<bool, seat_limit> closed{};
     std::array<std::optional<wire::PresenceRecord>, seat_limit> peer_room{};
     std::function<bool()> files_differ{};
+    std::function<void()> wait_service{}; // LanRoom::bind_wait_service
     std::array<bool, seat_limit> differing_files{};
     // Each player's agreement digests, in the order exchange_units sends them:
     // unit and weapon values, then scripts, models, features and menus.
@@ -1704,12 +1705,27 @@ struct LanRoom::Room : MatchState {
         }
     }
 
+    /// Runs what goes on beside the loading (LanRoom::bind_wait_service). An exception must
+    /// not pass through the mission's own load, so one ends this machine's loading instead.
+    /// @return false when it threw
+    bool serve_wait() {
+        if (!wait_service)
+            return true;
+        try {
+            wait_service();
+        } catch (const std::exception& error) {
+            out << "Loading: " << error.what() << '\n';
+            failed = true;
+        }
+        return !failed;
+    }
+
     /// Looks who is still there while the match loads. The others load on without a guest
     /// who has gone. Without the host nobody can finish loading, as nobody gives out the
     /// starts, but once the battle has begun another player takes the host's part over.
     /// @return false when the battle ends here: the host is needed, or nobody else is left
     bool still_together() {
-        if (failed)
+        if (failed || !serve_wait())
             return false;
         reject_silent();
         if (std::ranges::none_of(gone_loading, std::identity{}))
@@ -4302,6 +4318,10 @@ void LanRoom::bind_load_clock(
         room->load_stamp = now - load_clock_step;
         room->game.ping_stamp = room->load_stamp;
     }
+}
+
+void LanRoom::bind_wait_service(std::function<void()> service) {
+    room->wait_service = std::move(service);
 }
 
 bool LanRoom::close_load_screen() {

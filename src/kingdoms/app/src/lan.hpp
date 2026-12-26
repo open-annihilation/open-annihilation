@@ -595,6 +595,14 @@ class LanRoom {
     /// @param clock elapsed-seconds source
     void
     bind_load_clock(const media::video::DisplayTables& display, media::video::ClockHooks clock);
+    /// Names what goes on while the match loads and this machine waits for the others.
+    ///
+    /// Loading holds the game's frame loop until every player is through, which takes as long
+    /// as the slowest machine needs. The War Room's session is served from that loop, and its
+    /// service drops a player who leaves its probes unanswered. This is called at every pass
+    /// and every wait of the loading, several times a second.
+    /// @param service what to run; empty runs nothing
+    void bind_wait_service(std::function<void()> service);
     /// Finishes the load screen once the gate is open.
     /// @return false when the advertising machine has already left
     [[nodiscard]] bool close_load_screen();

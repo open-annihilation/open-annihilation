@@ -7,14 +7,15 @@
 Skips when OA_BY_LIVE_SERVER, OA_BY_USER, OA_BY_PASSWORD, OA_BY_JOIN_USER or
 OA_BY_JOIN_PASSWORD is unset. A set account and a silent service is a failure.
 Both players press through the War Room's dialogues as a person does, over the
-game's automation endpoint. Both log in, the host hosts a locked battle, and
-the joiner opens the first battle listed and gives the battle's password, so
-the service should list no other battle; a joiner launched into another one is
-stopped at once, and so is a battle room anybody else sits in. The host says a
-line in the battle room, the joiner makes ready and the host presses Play. The
-joiner leaves the battle by its menu, the host wins and hands over the score
-reports, and both leave the War Room and the game. Each side plays with the
-250 units the service allows.
+game's automation endpoint. Both log in, the host's list of people gains the
+joiner, and the joiner reads a line the host says there. The host hosts a locked
+duel, a type that is on a ladder, and the joiner opens the first battle listed
+and gives the battle's password, so the service should list no other battle; a
+joiner launched into another one is stopped at once, and so is a battle room
+anybody else sits in. The host says a line in the battle room, the joiner makes
+ready and the host presses Play. The joiner leaves the battle by its menu, the
+host wins and hands over the score reports, and both leave the War Room and the
+game. Each side plays with the 250 units the service allows.
 
 With --turn they play one turn of the Darien Crusades instead. Both enter the
 Crusades, whose map must open on a land still fought over, and go to its war
@@ -26,6 +27,16 @@ counted there as a victory of Honor's, and the land's time go on. A service that
 does not take a side, or launches no battle for the land, fails the check with a
 line that says so.
 
+With --slow the joiner's machine gets a few milliseconds in every second and a
+half while the battle loads, for longer than the half minute after which a
+waiting player once gave up. The battle must still begin on both sides, and is
+played to its end as above. With --leaver the joiner's machine is lost while the
+battle loads: the host must be told once that the other player left, and stand
+in the War Room again, still signed in.
+
+--least plays the battle for at least that many seconds. OA_LIVE_PICTURES names a
+folder that takes pictures of what the players see on the way.
+
 No account name or password is written to this process's output, and no
 password to a log, a file or a command line.
 """
@@ -36,8 +47,10 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
+import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[6]
@@ -75,8 +88,16 @@ COUNT_ANSWER = 90  # seconds it may take to count a battle that is over
 LEAST_BATTLE = 10 * 60 + 15
 CONTESTED = re.compile(r"^(\d+)d (\d+)h (\d+)m Contested$")
 MAP_WINDOW = [28, 114, 412, 262]
+CHAT_WINDOW, PEOPLE_WINDOW = [46, 141, 308, 206], [430, 141, 134, 206]  # in the War Room
+DUEL = (145, 281)  # a type of battle that is on a ladder, on the host dialogue's list
+TYPES_WINDOW = [128, 256, 60, 68]
+LOBBY_ANSWER = 20  # seconds until a player sees what another does in the War Room
 MAP_WAY = (74, 432)  # the war room's way back to the map
 SIDES = {"host": "Honor", "join": "Terror"}
+LOADING, LOADED = "Kingdoms loading mission", "Kingdoms loaded"
+LEAVER_NOTICED = 100  # seconds until a player who fell silent is given up, and some more
+SLOW_LOAD = 45  # seconds a slow machine takes to load
+AWAKE, ASLEEP = 0.01, 1.45  # how long it runs, and rests, in turns
 HANDED_COUNT = re.compile(r"^Kingdoms war room launch: handed score reports (\d+)$", re.M)
 NEEDED = (
     "OA_BY_LIVE_SERVER",
@@ -275,13 +296,37 @@ def choose_side(player, side):
     player.reach("bymetawarconsole")
 
 
+def changes(player, window, shown, words):
+    """Waits until a part of a player's screen no longer shows what it did."""
+    deadline = time.monotonic() + LOBBY_ANSWER
+    while pictured(player.client, region=window)[1] == shown:
+        if time.monotonic() > deadline:
+            raise Failure(words)
+        time.sleep(0.2)
+
+
+def meet(host, joiner, alone):
+    """Both are in the War Room: the host's list gains the joiner, who reads the host's line."""
+    changes(host, PEOPLE_WINDOW, alone, "the host's list of people did not gain the joiner")
+    quiet = pictured(joiner.client, region=CHAT_WINDOW)[1]
+    write(host, "good day")
+    host.client.ask("input", events=type_keys("\r"))
+    changes(joiner, CHAT_WINDOW, quiet, "the joiner did not read the host's line")
+    print("met in the War Room: the host sees the joiner, who read the host's line", flush=True)
+
+
 def ask_battle(host, joiner, crusades):
-    """Hosts a locked battle and joins it."""
+    """Hosts a locked battle, a duel outside the Crusades, and joins it."""
     host.click(*launch.HOST)
     host.reach("bymetabattlehostdialogue" if crusades else "bybattlehostdialogue")
     write(host, launch.BATTLE_NAME)
     host.client.ask("input", events=type_keys("\t"))
     write(host, launch.PASSWORD)
+    if not crusades:
+        shown = pictured(host.client, region=TYPES_WINDOW)[1]
+        host.click(*DUEL)
+        changes(host, TYPES_WINDOW, shown, "the host could not choose a duel")
+        keep_picture(host, "host-dialogue")
     host.click(*(launch.CRUSADES_HOST_OK if crusades else launch.OKAY))
     if not host.game.wait_for(launch.HOSTED, time.monotonic() + LAUNCH_ANSWER):
         raise Failure("the service did not launch the host's battle in %d s" % LAUNCH_ANSWER)
@@ -297,16 +342,85 @@ def ask_battle(host, joiner, crusades):
         raise Failure("the first battle listed was not the host's")
 
 
-def fight(host, joiner, least=0):
-    """Plays the battle of a full room to its end, and brings both back to the War Room.
+def keep_picture(player, name):
+    """Keeps a picture of what a player sees, when the check was asked for pictures."""
+    folder = os.environ.get("OA_LIVE_PICTURES")
+    if not folder:
+        return
+    image, pixels = pictured(player.client)
+    path = Path(folder) / f"{name}-{player.game.role}.ppm"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"P6\n%d %d\n255\n" % (image["width"], image["height"]) + pixels)
 
-    least is how many seconds the battle goes on before the joiner leaves it.
+
+def await_loading(player, seconds=90):
+    """Waits until a player's machine has begun to load the battle, looking often."""
+    deadline = time.monotonic() + seconds
+    while LOADING not in read_log(player.game):
+        if time.monotonic() > deadline or player.game.process.poll() is not None:
+            raise Failure(f"the {player.game.role} did not begin to load the battle")
+        time.sleep(0.002)
+
+
+@contextlib.contextmanager
+def while_loading(player, act):
+    """Runs act(player) as soon as a player's machine begins to load, beside the caller.
+
+    A click on Play is answered only once the host has loaded, and a small map
+    loads in a moment, so the caller that presses Play would come too late.
+    Leaving waits for act and hands on its failure.
     """
+    failures = []
+
+    def run():
+        try:
+            await_loading(player)
+            act(player)
+        except (Failure, OSError) as error:
+            failures.append(error)
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    yield
+    thread.join()
+    if failures:
+        raise failures[0]
+
+
+def load_slowly(player):
+    """Lets a machine that has begun to load run for moments only, for SLOW_LOAD seconds."""
+    begun = time.monotonic()
+    process = player.game.process
+    try:
+        while time.monotonic() < begun + SLOW_LOAD:
+            process.send_signal(signal.SIGSTOP)
+            time.sleep(ASLEEP)
+            if LOADED in read_log(player.game):
+                raise Failure("the slow machine was through its load too soon")
+            process.send_signal(signal.SIGCONT)
+            time.sleep(AWAKE)
+    finally:
+        process.send_signal(signal.SIGCONT)
+    if not player.game.wait_for(LOADED, time.monotonic() + LAUNCH_ANSWER):
+        raise Failure("the slow machine did not finish its load")
+    print("the slow load took %d s" % (time.monotonic() - begun), flush=True)
+
+
+def lose_machine(player):
+    """Ends a player's game at once, as a machine that breaks down does.
+
+    A game that is asked to close does so after its load, in the battle.
+    """
+    player.game.process.kill()
+
+
+def start_battle(host, joiner):
+    """Has the host say a line and press Play in a room of ours, until the joiner loads."""
     joiner.click(*launch.READY)
     host.click(*launch.CHAT)
     host.client.ask("input", events=type_line("live line"))
     deadline = time.monotonic() + 90
-    while host.screen()["screen"] != "battle":
+    while LOADING not in read_log(joiner.game):
         if time.monotonic() > deadline:
             raise Failure("the battle did not start")
         ours = {os.environ["OA_BY_USER"].lower(), os.environ["OA_BY_JOIN_USER"].lower()}
@@ -315,7 +429,18 @@ def fight(host, joiner, least=0):
         if host.screen()["screen"] == "bybattlemenumulti":
             host.click(*launch.PLAY)
         time.sleep(1)
-    joiner.reach("battle")
+
+
+def fight(host, joiner, least=0, slow=False):
+    """Plays the battle of a full room to its end, and brings both back to the War Room.
+
+    least is how many seconds the battle goes on before the joiner leaves it. A
+    slow joiner's machine takes SLOW_LOAD seconds to load.
+    """
+    with while_loading(joiner, load_slowly if slow else lambda player: None):
+        start_battle(host, joiner)
+    for player in (host, joiner):
+        player.reach("battle")
     begun = time.monotonic()
     joiner.until("tick 600", lambda shown: shown["tick"] >= 600)
     while time.monotonic() < begun + least:
@@ -323,6 +448,8 @@ def fight(host, joiner, least=0):
             if player.screen()["screen"] != "battle":
                 raise Failure(f"the {player.game.role}'s battle ended by itself")
         time.sleep(5)
+    for player in (host, joiner):
+        keep_picture(player, "battle")
     for _, events in sorted(launch.leave_steps(0).items()):
         joiner.client.ask("input", events=events)
         time.sleep(0.5)
@@ -331,7 +458,22 @@ def fight(host, joiner, least=0):
     if not host.game.wait_for(VICTORY, time.monotonic() + 150):
         raise Failure("the host did not win and hand over the scores")
     host.until("scores", lambda shown: shown["screen"].startswith("victory"))
+    keep_picture(host, "scores")
     host.click(*launch.SCORES_OK)
+
+
+def leave_loading(host, joiner):
+    """Loses the joiner's machine while the battle loads; the joiner's exit status.
+
+    The host must be told, and go back to the War Room.
+    """
+    with while_loading(joiner, lose_machine):
+        start_battle(host, joiner)
+    code = joiner.game.process.wait(timeout=30)
+    if not host.game.wait_for(launch.HOST_GONE, time.monotonic() + LEAVER_NOTICED):
+        raise Failure("the host was not told that the joiner left")
+    keep_picture(host, "left-alone")
+    return code
 
 
 def quit_game(player):
@@ -419,17 +561,24 @@ def to_land(host, joiner):
     return before, fought
 
 
-def play(args, server, crusades):
+def play(args, server):
     """Plays the battle or the turn to its end; the exit status of each side."""
+    crusades = args.turn
     accounts = {
         "host": (os.environ["OA_BY_USER"], os.environ["OA_BY_PASSWORD"]),
         "join": (os.environ["OA_BY_JOIN_USER"], os.environ["OA_BY_JOIN_PASSWORD"]),
     }
     players = {}
     try:
+        alone = None
         for (role, account), bind in zip(accounts.items(), addresses(0)):
+            if players:
+                time.sleep(3)  # the War Room's lists come a moment after its screen
+                alone = pictured(players["host"].client, region=PEOPLE_WINDOW)[1]
             players[role] = log_in(role, *account, args, server, bind)
         host, joiner = players.values()
+        if not crusades:
+            meet(host, joiner, alone)
         before = to_land(host, joiner) if crusades else None
         if crusades:
             for player in (host, joiner):
@@ -437,8 +586,16 @@ def play(args, server, crusades):
         for player in (host, joiner):
             player.click(*launch.BATTLES)
         time.sleep(3)  # the battles are listed before one can be hosted
+        for player in (host, joiner):
+            keep_picture(player, "war-room")
         ask_battle(host, joiner, crusades)
-        fight(host, joiner, LEAST_BATTLE if crusades else 0)
+        keep_picture(host, "battle-room")
+        if args.leaver:
+            code = leave_loading(host, joiner)
+            host.reach("bywarconsole")
+            host.game.wait_for(launch.PASSED, time.monotonic() + 30)
+            return {"join": code, "host": quit_game(host)}
+        fight(host, joiner, LEAST_BATTLE if crusades else args.least, args.slow)
         for player in (host, joiner):
             player.reach("bymetawarconsole" if crusades else "bywarconsole")
             player.game.wait_for(launch.PASSED, time.monotonic() + 30)
@@ -459,7 +616,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--game", required=True)
     parser.add_argument("--work", required=True)
-    parser.add_argument("--turn", action="store_true")
+    kind = parser.add_mutually_exclusive_group()
+    kind.add_argument("--turn", action="store_true", help="a turn of the Crusades")
+    kind.add_argument("--slow", action="store_true", help="the joiner's machine loads slowly")
+    kind.add_argument("--leaver", action="store_true", help="the joiner leaves while loading")
+    parser.add_argument("--least", type=int, default=0, help="seconds a battle goes on at least")
     args = parser.parse_args()
     if any(not os.environ.get(name) for name in NEEDED):
         print(
@@ -481,7 +642,7 @@ def main():
     codes = {}
     failure = ""
     try:
-        codes = play(args, server, args.turn)
+        codes = play(args, server)
     except (Failure, OSError) as error:
         failure = redact(str(error))
     logs = {}
@@ -508,6 +669,23 @@ def main():
     if failure:
         print("failed: %s" % failure)
         return 1
+
+    if args.leaver:
+        told = host_text.count(launch.HOST_GONE)
+        after = host_text.partition(launch.HOST_GONE)[2]
+        ok = launch.judge("leaver", "host", codes.get("host"), host_text, {
+            "exit 0": codes.get("host") == 0,
+            "told once that the joiner left": told == 1,
+            "in the War Room again": launch.WAR_CONSOLE_SCREEN in after,
+            "no final score": not above_zero(host_text),
+            "no disconnect": DISCONNECTED not in host_text,
+            "closed": CLOSED in host_text,
+        })
+        ok = launch.judge("leaver", "join", codes.get("join"), join_text, {
+            "ended by the check": codes.get("join") == -signal.SIGKILL,
+            "left while loading": LOADING in join_text and LOADED not in join_text,
+        }) and ok
+        return 0 if ok else 1
 
     def side_checks(role, text, code):
         return launch.judge(role, role, code, text, {

@@ -6,7 +6,8 @@
 // from one route to the other, and an address outside 10.66.0.0/16 is not
 // claimed. An unreachable relay gives the notice once; a relay that refuses
 // the handshake with a malformed challenge gives no notice, which is the
-// shared route's current behaviour.
+// shared route's current behaviour. A route that is removed still delivers
+// the bytes sent just before.
 #include "oa/boneyards/tunnel/hmac.hpp"
 #include "oa/boneyards/tunnel/overlay_route.hpp"
 #include "oa/boneyards/tunnel/stream.hpp"
@@ -17,6 +18,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -370,6 +372,55 @@ void malformed_challenge_gives_no_notice() {
     route.remove();
 }
 
+// The bytes sent just before a route is removed still cross: a game that
+// ends closes its session, which says that its player left, and takes the
+// route off in the same step, with no pump between.
+void removed_route_delivers_its_last_bytes() {
+    TestRelay relay;
+    OA_CHECK(relay.listen());
+    const std::array<uint8_t, 4> leaver_ip{10, 66, 3, 10};
+    const std::array<uint8_t, 4> stayer_ip{10, 66, 3, 11};
+    relay.add_key(overlay_of(leaver_ip.data()), text_bytes("leaver-key"), 31);
+    relay.add_key(overlay_of(stayer_ip.data()), text_bytes("stayer-key"), 32);
+    tunnel::TunnelRoute leaver;
+    tunnel::TunnelRoute stayer;
+    OA_CHECK(leaver.install(launch_for(leaver_ip.data(), "leaver-key", 31, relay.port()), nullptr));
+    OA_CHECK(stayer.install(launch_for(stayer_ip.data(), "stayer-key", 32, relay.port()), nullptr));
+    // Both are through the handshake once a first record has crossed.
+    OA_CHECK(leaver.send_stream(stayer_ip.data(), 2300, 2301, text_bytes("hello").data(), 5));
+    oa::netgame::sock::OverlayPacket packet{};
+    OA_CHECK(pump_until(relay, leaver, stayer, [&] { return stayer.take(packet); }));
+
+    OA_CHECK(leaver.send_stream(stayer_ip.data(), 2300, 2301, text_bytes("left").data(), 4));
+    std::atomic<bool> removed{false};
+    std::thread relaying([&] {
+        while (!removed) {
+            relay.pump();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    });
+    const auto started = std::chrono::steady_clock::now();
+    leaver.remove();
+    const auto took = std::chrono::steady_clock::now() - started;
+    removed = true;
+    relaying.join();
+    OA_CHECK(!leaver.installed());
+    // The relay's acknowledgement ends the wait, not the clock.
+    OA_CHECK(took < std::chrono::milliseconds(tunnel::route_finish_ms));
+    const bool heard = pump_until(relay, leaver, stayer, [&] { return stayer.take(packet); });
+    OA_CHECK(heard);
+    if (heard)
+        OA_CHECK(packet.size == 4 && std::memcmp(packet.bytes, "left", 4) == 0);
+
+    // A relay that never answers holds a route only for the set time.
+    OA_CHECK(stayer.send_stream(leaver_ip.data(), 2300, 2301, text_bytes("late").data(), 4));
+    const auto alone = std::chrono::steady_clock::now();
+    stayer.remove();
+    const auto waited = std::chrono::steady_clock::now() - alone;
+    OA_CHECK(waited >= std::chrono::milliseconds(tunnel::route_finish_ms / 2));
+    OA_CHECK(waited < std::chrono::milliseconds(tunnel::route_finish_ms * 5));
+}
+
 } // namespace
 
 int main() {
@@ -377,5 +428,6 @@ int main() {
     installed_route_exchanges_through_the_socket_layer();
     unreachable_relay_notices_once();
     malformed_challenge_gives_no_notice();
+    removed_route_delivers_its_last_bytes();
     return oa::test::check_exit_status();
 }

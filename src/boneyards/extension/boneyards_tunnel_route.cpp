@@ -9,6 +9,7 @@
 #include "oa/boneyards/tunnel/overlay_route.hpp"
 
 #include <cstdint>
+#include <utility>
 
 namespace oa::app {
 
@@ -19,6 +20,9 @@ namespace {
 namespace api = oa::app::netgame::extension_api;
 namespace tunnel = oa::boneyards::tunnel;
 
+/// The player has left the match, and it is not torn down yet.
+bool g_match_left = false;
+
 /// Shows the relay-failure line once the shared route asks for it.
 void show_relay_failure(void* /*context*/) {
     boneyards_console_show_notice(oa::boneyards::kRelayFailedText);
@@ -28,6 +32,7 @@ void show_relay_failure(void* /*context*/) {
 } // namespace
 
 void boneyards_install_overlay_route(const oa::boneyards::OverlayLaunch& launch) noexcept {
+    g_match_left = false;
     tunnel::install_overlay_route(launch, show_relay_failure);
 }
 
@@ -39,13 +44,15 @@ void boneyards_match_ended() noexcept {
     boneyards_remove_overlay_route();
 }
 
-bool boneyards_match_event_leaves(uint8_t event) noexcept {
-    // MatchEvent::finished is 0 and MatchEvent::left is 2. torn_down (1) also
-    // runs from bootstrap_match before the battle starts, so it is not a way
-    // out; a real leave has already sent left.
+bool boneyards_match_event_ends(uint8_t event) noexcept {
     constexpr uint8_t finished = 0;
+    constexpr uint8_t torn_down = 1;
     constexpr uint8_t left = 2;
-    return event == finished || event == left;
+    if (event == left)
+        g_match_left = true;
+    if (event == torn_down)
+        return std::exchange(g_match_left, false);
+    return event == finished;
 }
 
 void boneyards_overlay_lost(bool match_still_played) noexcept {

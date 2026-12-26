@@ -937,10 +937,16 @@ void test_tunnel_exits() {
     check(install_refused_route(), "the route installs again after the battle room");
     // MatchEvent: finished 0, torn_down 1, left 2, watching_kept 5.
     check(
-        !boneyards_match_event_leaves(1) && !boneyards_match_event_leaves(5) &&
-            boneyards_match_event_leaves(0) && boneyards_match_event_leaves(2) &&
-            oa::netgame::sock::overlay_route() != nullptr,
-        "setting the battle up keeps the route; finishing or leaving drops it"
+        !boneyards_match_event_ends(1) && !boneyards_match_event_ends(5) &&
+            boneyards_match_event_ends(0) && oa::netgame::sock::overlay_route() != nullptr,
+        "setting the battle up keeps the route; finishing drops it"
+    );
+    // The session of a match that is left closes as the match is torn down,
+    // and says over the route that this player has gone.
+    check(
+        !boneyards_match_event_ends(2) && boneyards_match_event_ends(1) &&
+            !boneyards_match_event_ends(1),
+        "leaving keeps the route until the match is torn down, once"
     );
     boneyards_match_ended();
     check(oa::netgame::sock::overlay_route() == nullptr, "the match ending drops the route");

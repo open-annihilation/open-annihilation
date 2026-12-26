@@ -336,8 +336,15 @@ void shutdown_game(void* context) {
     // below may draw. The room goes with the run then.
     if (!runtime.battle)
         leave_online(runtime);
-    else if (runtime.in_war_room)
-        leave_war_room(runtime.online_table);
+    else {
+        // The other players hear at once that this one is gone. Leaving the War
+        // Room takes away the route that a battle from there is played over, so
+        // the battle's session closes first.
+        if (runtime.lan)
+            runtime.lan->leave();
+        if (runtime.in_war_room)
+            leave_war_room(runtime.online_table);
+    }
     shutdown_extensions(runtime.online_table);
     // Exit clicked before the first frame still reports the menu it reached.
     if (!runtime.reported && runtime.menu && finished(runtime)) {

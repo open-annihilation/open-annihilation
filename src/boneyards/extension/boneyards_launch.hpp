@@ -149,15 +149,19 @@ void boneyards_remove_overlay_route() noexcept;
 /// match was there, including none, is how a new battle starts.
 void boneyards_match_ended() noexcept;
 
-/// Tells whether a match event is the player leaving the battle.
+/// Follows the match's events until the one after which the battle needs its tunnel no more.
 ///
-/// `finished` and `left` are. `torn_down` is not: a new battle's setup
-/// destroys any match already there, including none, before that battle
-/// starts, and a real leave has already sent `left`. `watching_kept` is not.
+/// That is once network play has closed the battle's session, which tells the
+/// other players that this one has gone. A match that `finished` has closed
+/// it. One that was `left` has not: it closes it as the match is torn down,
+/// the event that follows, and a tunnel dropped before that leaves the others
+/// waiting until they give this player up. `torn_down` alone does not end the
+/// battle: a new battle's setup destroys any match already there, including
+/// none, before that battle starts. `watching_kept` does not either.
 ///
 /// @param event a MatchEvent value
-/// @return true for finished and left
-[[nodiscard]] bool boneyards_match_event_leaves(uint8_t event) noexcept;
+/// @return true for finished, and for the torn_down that follows left
+[[nodiscard]] bool boneyards_match_event_ends(uint8_t event) noexcept;
 
 /// Drops the battle tunnel because the Boneyards connection was lost.
 ///

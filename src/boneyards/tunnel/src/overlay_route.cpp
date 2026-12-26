@@ -98,7 +98,7 @@ bool TunnelRoute::install(
 
 void TunnelRoute::remove() {
     if (installed_)
-        tunnel_.close();
+        tunnel_.finish(route_finish_ms);
     installed_ = false;
     failure_shown_ = false;
 }

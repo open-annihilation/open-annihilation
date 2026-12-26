@@ -1233,6 +1233,44 @@ def play_hostgone(args):
     return play_gone(args, "hostgone", leaver="host")
 
 
+# A player who hears of the closed game acts on it at once; one who does not waits out
+# the timeout, which is over a minute.
+CLOSED_WAIT = 20
+BATTLE_ON = "Match phase: 3"  # both have loaded
+
+
+def play_closed(args):
+    """The joiner's game is closed in a battle over the relay, and the host hears it at once."""
+    steps = {
+        "host": {frame: click(*PLAY) for frame in range(1500, 2000, 60)},
+        "join": {1200: click(*READY)},
+    }
+    relay = overlay_check.Relay(args.relay)
+    sides = []
+    try:
+        for role in ("host", "join"):
+            sides.append(start_side(
+                args, "closed", role, relay, frames=None, steps=steps[role], headless=False,
+            ))
+        host, joiner = sides
+        deadline = time.monotonic() + args.timeout
+        playing = all(side.wait_for(BATTLE_ON, deadline) for side in sides)
+        time.sleep(3)
+        joiner.process.terminate()
+        closed = time.monotonic()
+        code, text = joiner.wait(closed + CLOSED_WAIT)
+        heard = host.wait_for("Kingdoms dropped player", closed + CLOSED_WAIT)
+        print(f"[closed host] heard after {time.monotonic() - closed:.1f} s", flush=True)
+        host.stop()
+    finally:
+        for side in sides:
+            side.stop()
+        relay.stop()
+    ok = judge("closed", "join", code, text, {"exit 0": code == 0, "in the battle": playing})
+    told = host.log_path.read_text(errors="replace")
+    return judge("closed", "host", 0, told, {"told at once": heard}) and ok
+
+
 # The launch allows a player without a team, whose letters are pairs of a T
 # and a kingdom's, Aramon and Zhon.
 TWO_KINGDOMS = (("<I:playerlimit=2>", "<S:map_races_allowed=TATZ><I:playerlimit=2>"),)
@@ -1330,6 +1368,7 @@ PLAYS = {
     "idle": play_idle, "leave": play_leave, "wrong": play_wrong, "result": play_result,
     "gone": play_gone, "emptied": play_emptied, "rehost": play_rehost,
     "crusades": play_crusades, "locked": play_locked, "hostgone": play_hostgone,
+    "closed": play_closed,
     "gathering": play_gathering,
     "unsigned": lambda args: play_ticks(args, "unsigned", False, 1, "<U:maxunits=12c>", 300),
     "missing": lambda args: play_ticks(args, "missing", False, 1, "", 250),

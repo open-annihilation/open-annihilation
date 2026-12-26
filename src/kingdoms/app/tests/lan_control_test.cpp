@@ -74,6 +74,7 @@
 #include <random>
 #include <span>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <utility>
@@ -2119,6 +2120,34 @@ std::string wait_for_a_monarch(int ip_base) {
     return {};
 }
 
+/// What goes on beside a battle, as the War Room's session does, is served all the while a
+/// player waits for a slow one, and a failure there ends that player's loading.
+/// @return what went wrong, empty when nothing did
+std::string serve_while_waiting(int ip_base) {
+    LoadingBattle battle(2, ip_base);
+    if (!battle.opened)
+        return "the rooms did not start loading";
+    int served = 0;
+    bool broken = false;
+    battle.room(0).bind_wait_service([&] {
+        ++served;
+        if (broken)
+            throw std::runtime_error("the session broke");
+    });
+    battle.finish(0);
+    constexpr int waited = 40;
+    if (!battle.pass(waited, {0, 1}))
+        return "the wait ended";
+    if (served < waited)
+        return "the session was left alone while the player waited";
+    broken = true;
+    if (battle.pass(1, {0}))
+        return "the broken session was not noticed";
+    if (times_said(battle.said(0), "Loading: the session broke") != 1)
+        return "the failure was not told once";
+    return {};
+}
+
 /// Each battle has rooms and a clock of its own, so they all load side by side.
 void test_loading_waits() {
     std::vector<std::pair<std::string, std::future<std::string>>> battles;
@@ -2157,6 +2186,11 @@ void test_loading_waits() {
             }
     battles.emplace_back(
         "3 players, a slow monarch", std::async(std::launch::async, wait_for_a_monarch, ip_base)
+    );
+    ip_base += 3;
+    battles.emplace_back(
+        "2 players, a session beside it",
+        std::async(std::launch::async, serve_while_waiting, ip_base)
     );
     for (auto& [name, battle] : battles) {
         const auto problem = battle.get();

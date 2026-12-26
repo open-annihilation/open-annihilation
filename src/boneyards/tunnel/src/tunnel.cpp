@@ -12,6 +12,7 @@
 #include "oa/boneyards/tunnel/stream.hpp"
 #include "oa/netgame/stream_socket.hpp"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -42,6 +43,9 @@ constexpr size_t reorder_bound = 64;
 constexpr uint64_t reorder_wait_ms = 500;
 /// Bytes asked of the socket in one read.
 constexpr size_t read_chunk = 4096;
+
+/// Longest finish waits for the relay in one go, in milliseconds.
+constexpr uint64_t finish_step_ms = 20;
 
 /// What accepting one stream record did.
 enum class Intake : uint8_t {
@@ -804,6 +808,29 @@ const char* Tunnel::fault_text(Fault fault) {
         return "the relay asked for a new connection";
     }
     return "unknown";
+}
+
+void Tunnel::finish(uint32_t wait_ms) {
+    // Measured on the steady clock: a set clock may stand still here.
+    const uint64_t started = steady_now_ms();
+    while (impl_->state == State::open &&
+           (!impl_->outbound.empty() || impl_->stream.buffered() != 0)) {
+        // A full receive queue is not read, and the relay's acknowledgements
+        // arrive behind what it holds.
+        impl_->incoming.clear();
+        impl_->pump();
+        const uint64_t elapsed = steady_now_ms() - started;
+        if (impl_->state != State::open || elapsed >= wait_ms)
+            break;
+        oa::netgame::sock::StreamWaitEntry entry;
+        entry.stream = impl_->socket.handle;
+        entry.read = true;
+        entry.write = !impl_->outbound.empty();
+        const uint64_t step = std::min<uint64_t>(wait_ms - elapsed, finish_step_ms);
+        if (oa::netgame::sock::stream_wait(&entry, 1, static_cast<uint32_t>(step)) < 0)
+            break;
+    }
+    close();
 }
 
 void Tunnel::close() {
