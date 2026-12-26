@@ -477,6 +477,7 @@ struct CheckPackages {
 /// @param facts what the game in play says of itself: its base id and the mod it plays
 /// @param[out] checks receives both listings when the host checks packages, null otherwise
 /// @param catalogue_only leave desktop files for the menu's questions
+/// @param[in,out] arrived gains the kind of each package installed, null for no list
 /// @return the problems of packages that were not installed; empty when every queued file was
 [[nodiscard]] std::string fill_library_packages(
     ui::library::Inputs& inputs,
@@ -485,7 +486,8 @@ struct CheckPackages {
     const std::filesystem::path& game_folder,
     const oa::app::LibraryFacts& facts,
     CheckPackages* checks = nullptr,
-    bool catalogue_only = false
+    bool catalogue_only = false,
+    std::vector<const package_install::PackageKind*>* arrived = nullptr
 );
 
 /// What Play now, Switch off or Uninstall did.

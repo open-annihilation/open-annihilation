@@ -6,8 +6,8 @@
 
   startup   Every kind of package, a replay and broken files on the command line.
   running   The same, handed over by a second start.
-  played    Play now, then an update of the mod being played: the game starts again
-            for each. A broken replay is refused.
+  played    Play now, refused once while the mod is broken, then an update of the mod
+            being played: the game starts again for each. A broken replay is refused.
   language  The player's language arrives, then a newer version of it, and each
             shows at once. So does a newer version of the key layout in use.
 """
@@ -47,6 +47,7 @@ version: "{version}"
 CAPTION = "[Play the Machine]\n{{\nPseudo={caption};\n}}\n"
 PLAY_THE_MACHINE, NOWHERE = (121, 298), (300, 20)
 CHANGE_LAYOUT = "oa.settings.key-layout.change"
+REFUSED = "Its oamod.yaml cannot be played; the log says why."
 
 
 def write_archive(path, files):
@@ -146,9 +147,19 @@ def check_played(native, home, client, game, player):
     del native
     folder = home / "player/Mods/tak-ridge"
     resolved, waited = "mod profile tak-ridge 1.0 resolved", "update.oamod: put in place as the run ends"
+    # A mod that cannot be played any more is refused once, in the prompt, and then plays.
+    manifest = folder / "oamod.yaml"
+    hits.wait_for(client, "the mod", lambda rows: hits.named(rows, "oa.prompt.play-now"))
+    whole = manifest.read_bytes()
+    manifest.write_text("broken")
+    hits.click_named(client, "oa.prompt.play-now")
+    rows = hits.wait_for(client, "the refusal", lambda rows: any(REFUSED in c.get("text", "") for c in rows))
+    expect("Play now under the refusal", bool(hits.named(rows, "oa.prompt.play-now")), True)
+    manifest.write_bytes(whole)
     hits.click_named(client, "oa.prompt.play-now")
     wait_logged(game, resolved)
     expect("installed in the log", logged(game, f"package install: ridge.oamod: installed in {folder}"), 1)
+    expect("Play now refused in the log", logged(game, "the Library did not switch to it"), 0)
     hits.click_named(client, "oa.prompt.replace")
     wait_logged(game, waited)
     wait_logged(game, resolved, 2)

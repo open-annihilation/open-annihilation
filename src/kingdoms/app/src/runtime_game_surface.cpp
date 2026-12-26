@@ -585,6 +585,9 @@ struct OaScreens::Parts {
     };
 
     Installer installer{*this};
+    /// The kinds of the catalogue's packages installed as the Library was
+    /// read, until the run takes them in.
+    std::vector<const install::PackageKind*> arrived_kinds{};
     fs::path replay_source{};
     fs::path replay_copy{};
     std::unique_ptr<oa_layer::OaLayer> layer{};
@@ -676,11 +679,25 @@ struct OaScreens::Parts {
 
     /// Collects files from another start and advances the current install.
     void pump_files();
+    /// Shows a language pack or a key layout that was put in place.
+    ///
+    /// @param kind the package's kind
+    /// @return false for a kind that changes nothing the run shows
+    bool take_in(const install::PackageKind& kind);
     void read_library();
     LayerAnswer perform(const library::ScreenResult& result);
-    /// Changes the mod after Play now or a confirmed Switch off, and reloads
-    /// the game with it. A mod the game cannot play is refused with a notice.
-    void switch_mod(library::Action action, const library::EntryId& id);
+    /// Does what the Library's Play now or confirmed Switch off asks, and
+    /// tells in a notice why it could not.
+    ///
+    /// @param action Play now or Switch off
+    /// @param id the mod
+    void ask_switch(library::Action action, const library::EntryId& id);
+    /// Changes the mod and reloads the game with it.
+    ///
+    /// @param action Play now or Switch off
+    /// @param id the mod
+    /// @return why the mod was not changed, looked up; empty when nothing refused
+    [[nodiscard]] std::string switch_mod(library::Action action, const library::EntryId& id);
     /// Keeps the default computer player, erasing the choice for the built-in one.
     void keep_brain(std::string_view id);
     void use_layout();
@@ -1763,7 +1780,9 @@ void OaScreens::Parts::read_layout_choice() {
 
 void OaScreens::Parts::reload_keys() {
     screen_keys.reload();
-    layer->engine().apply_battle_camera(this, current);
+    // A battle that has no camera yet reads the keys when it gets one.
+    if (runtime.battle && battle_camera_ready(*runtime.battle))
+        layer->engine().apply_battle_camera(this, current);
 }
 
 void OaScreens::Parts::show_layout(graphics::Dialog& dialog) {
@@ -2157,7 +2176,8 @@ void OaScreens::Parts::read_library() {
             runtime.folder,
             facts,
             &checks.installed,
-            true
+            true,
+            &arrived_kinds
         );
         if (!problems.empty())
             std::cerr << "open-annihilation: library: " << problems << '\n';
@@ -2313,7 +2333,7 @@ LayerAnswer OaScreens::Parts::perform(const library::ScreenResult& result) {
         return LayerAnswer::redraw;
     }
     if (result.action == library::Action::play_now && !library::is_base_game(result.entry)) {
-        switch_mod(*result.action, result.entry);
+        ask_switch(*result.action, result.entry);
         return LayerAnswer::redraw;
     }
     if (result.action == library::Action::switch_off ||
@@ -2325,7 +2345,7 @@ LayerAnswer OaScreens::Parts::perform(const library::ScreenResult& result) {
             const auto confirm = asked.primary_button;
             show(std::move(asked), library_id, [this, confirm, id = mod.id](int32_t button) {
                 if (button == confirm)
-                    switch_mod(library::Action::switch_off, id);
+                    ask_switch(library::Action::switch_off, id);
             });
             break;
         }
@@ -2334,12 +2354,17 @@ LayerAnswer OaScreens::Parts::perform(const library::ScreenResult& result) {
     return result.redraw || result.game ? LayerAnswer::redraw : LayerAnswer::none;
 }
 
-void OaScreens::Parts::switch_mod(library::Action action, const library::EntryId& id) {
+void OaScreens::Parts::ask_switch(library::Action action, const library::EntryId& id) {
+    if (const auto refusal = switch_mod(action, id); !refusal.empty())
+        show_failure(library::switch_refused_note(refusal, library_host.model.text));
+}
+
+std::string OaScreens::Parts::switch_mod(library::Action action, const library::EntryId& id) {
     const auto& hooks = game_switch::switch_hooks();
     const auto& model = library_host.model;
     const auto* entry = library::find_entry(model, id);
     if (!hooks.act_on_package || !entry || !entry->installed || !library::can_switch(model))
-        return;
+        return {};
     if (action == library::Action::play_now) {
         // The start ends on a mod it cannot play, so that is found out here.
         oa::app::ModChoice choice;
@@ -2349,22 +2374,17 @@ void OaScreens::Parts::switch_mod(library::Action action, const library::EntryId
             oa::app::check_picked_mod_folder(entry->installed->folder, runtime.folder, choice);
         for (const auto& line : check.errors)
             std::cerr << "open-annihilation: the mod chosen: " << line << '\n';
-        if (!check.refusal.empty() || check.without_profile) {
-            const auto reason =
-                check.refusal.empty() ? "That folder's oamod.yaml cannot be read." : check.refusal;
-            show_failure(library::switch_refused_note(interface_text(reason), model.text));
-            return;
-        }
+        if (!check.refusal.empty())
+            return std::string(interface_text(check.refusal));
+        if (check.without_profile)
+            return std::string(interface_text("That folder's oamod.yaml cannot be read."));
     }
     try {
         if (!hooks.act_on_package(hooks.context, action, model, id).reload)
-            return;
+            return {};
     } catch (const std::exception& failure) {
         std::cerr << "open-annihilation: " << failure.what() << '\n';
-        show_failure(
-            library::switch_refused_note(interface_text("Settings were not saved."), model.text)
-        );
-        return;
+        return std::string(interface_text("Settings were not saved."));
     }
     if (hooks.restart && hooks.request.profile) {
         if (hooks.library_return && layer->find(oa_layer::library_screen_name))
@@ -2373,13 +2393,14 @@ void OaScreens::Parts::switch_mod(library::Action action, const library::EntryId
         // stored choice, and the Library then changes no folder in use.
         hooks.restart(hooks.context, runtime.folder);
         switching = true;
-        return;
+        return {};
     }
     if (action == library::Action::switch_off)
         chosen_mod.emplace();
     else
         chosen_mod = entry->installed->folder;
     read_library();
+    return {};
 }
 
 void OaScreens::Parts::keep_brain(std::string_view id) {
@@ -2599,12 +2620,19 @@ bool OaScreens::Parts::Installer::offers_play(const install::PackageKind& kind) 
 void OaScreens::Parts::Installer::changed(
     const install::PackageKind& kind, const fs::path& /*folder*/
 ) {
-    if (kind.name == "oalang")
-        follow_interface_language(parts.runtime);
-    // The layout chosen may be the one that has just arrived.
-    if (kind.name == "oakeys")
-        parts.reload_keys();
+    (void)parts.take_in(kind);
     parts.read_library();
+}
+
+bool OaScreens::Parts::take_in(const install::PackageKind& kind) {
+    if (kind.name == "oalang")
+        follow_interface_language(runtime);
+    // The layout chosen may be the one that has just arrived.
+    else if (kind.name == "oakeys")
+        reload_keys();
+    else
+        return false;
+    return true;
 }
 
 oa::app::FolderOpening OaScreens::Parts::Installer::show_folder(const fs::path& folder) {
@@ -2618,16 +2646,17 @@ std::string OaScreens::Parts::Installer::play(const fs::path& folder) {
     });
     if (found != entries.end()) {
         const auto id = found->id;
-        parts.switch_mod(library::Action::play_now, id);
+        if (auto refusal = parts.switch_mod(library::Action::play_now, id); !refusal.empty())
+            return refusal;
     }
-    if (parts.chosen_mod != folder) {
+    // The switch starts the game again by itself. A run that keeps no
+    // preferences only chooses the mod.
+    if (!parts.switching && parts.chosen_mod != folder) {
         oa::app::log_package_install(
             oa::platform::path_to_utf8(folder) + ": the Library did not switch to it"
         );
         return std::string(interface_text("That folder cannot be played; the log says why."));
     }
-    if (game_switch::switch_hooks().request.profile != nullptr)
-        (void)restart();
     return {};
 }
 
@@ -2720,9 +2749,9 @@ void OaScreens::Parts::pump_offers() {
     // A package that arrived is installed as the rows are read, and not
     // while a battle uses the player's files.
     const auto next = install::next_package_file();
-    const bool arrived = !playing && installer.stage == Installer::Stage::idle && next &&
+    const bool waiting = !playing && installer.stage == Installer::Stage::idle && next &&
                          next->origin.kind == install::OriginKind::catalogue;
-    if (arrived || (moved && (shown || main_marks_shown()))) {
+    if (waiting || (moved && (shown || main_marks_shown()))) {
         read_library();
     } else if (shown && pictures_seen != pictures->generation()) {
         // A picture changes no package facts. Keep the selection and scroll
@@ -2731,6 +2760,12 @@ void OaScreens::Parts::pump_offers() {
         pictures->apply(library_host.model.inputs);
         ++library_host.model_revision;
     }
+    // The rows name the language in use, so they are read again after it.
+    bool changed = false;
+    for (const auto* kind : std::exchange(arrived_kinds, {}))
+        changed = take_in(*kind) || changed;
+    if (changed)
+        read_library();
 }
 
 std::optional<uint64_t> OaScreens::Parts::queue_download(
@@ -4642,12 +4677,7 @@ void OaScreens::read_settings() {
 }
 
 void OaScreens::keyboard_changed() {
-    const auto& battle = parts_->runtime.battle;
-    // A battle that has no camera yet reads the keyboard when it gets one.
-    if (battle && battle_camera_ready(*battle))
-        parts_->reload_keys();
-    else
-        parts_->screen_keys.reload();
+    parts_->reload_keys();
 }
 
 oa::platform::screen_reader::Preference OaScreens::reader() const {

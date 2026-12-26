@@ -33,14 +33,17 @@ Cancel gives the package up. Once the registry has its answer the window goes
 and the download goes on, with nothing pressed. A double tap or three clicks on the
 demo's Install count as one press, and Cancel stops it.
 
+The player's language and key layout, which the player does not have yet, come
+from the registry too. Each shows in the run that got it, with no restart.
+
 An unsigned registry on this machine offers its pack only while Enable
 Developer Mode is on in Kingdoms' own Settings.
 
 The Library's header shows this build's version, and Core Prime's card the
 logo the game ships, not its letters.
 
-The six parts, the graphics pack, the battle room, the mod, the check, the
-unsigned registry and the card, run at once, each with a player and a registry
+The seven parts, the graphics pack, the battle room, the mod, the check, the
+chosen packages, the unsigned registry and the card, run at once, each with a player and a registry
 of its own.
 """
 
@@ -56,6 +59,8 @@ import time
 
 from check_native_display import BOOKS, GRAPHICS, Player, environment
 import check_native_fark as fark
+from check_native_library import KEYS
+from check_native_open_files import CAPTION, LANGUAGE, NOWHERE, PLAY_THE_MACHINE as MACHINE_AT
 from check_native_overlay import GEAR, OK
 from check_native_pickers import (
     BRAIN_BUTTON, MATCH, MUTATORS, MUTATORS_BUTTON, PLAY, PLAY_THE_MACHINE, install)
@@ -81,11 +86,15 @@ MOD_ROW = "settings.mods.profile"
 OWN_ROW, GOT_ROW = f"{MOD_ROW}.{OWN_MOD}", f"{MOD_ROW}.{MOD}"
 # The wheel over Settings' list of sections, turned past its end.
 LAST_SECTIONS = [{"kind": "pointer_move", "x": 150, "y": 240}] + [{"kind": "wheel", "dx": 0, "dy": -1}] * 40
+# The wheel over the Library's rows, turned past their end.
+LAST_ROWS = [{"kind": "pointer_move", "x": 392, "y": 260}] + [{"kind": "wheel", "dx": 0, "dy": -1}] * 20
 DEVELOPER = "settings.nav.developer"
 DEVELOPER_ROW = "settings.developer-mode"
 DEVELOPER_KEY = '"open-annihilation.kingdoms.developer-mode"'
 OTHERS_KEY = '"open-annihilation.developer-mode"'
 MAPS, MAPS_NAME = "ridge-isles", "Ridge Isles"
+TONGUE, LAYOUT, LAYOUT_NAME = "qps-ploc", "keep-keys", "Keep Keys"
+CONTROLS = "settings.nav.controls"
 # A tile with letters has its face, its ink and what lies between them.
 MOST_TILE_COLOURS = 100
 NO_MAPS = "Dialog line Map packs cannot be played in Kingdoms yet."
@@ -170,7 +179,18 @@ def room_packages(folder):
               {"id": "second", "name": "Second", "difficulty": "hard"}]
     listed = {"supportedGames": ["kingdoms"], "works_with": ["*"]}
     write_mod(folder / "Mods", MOD, MOD_NAME)
+    language, layout = folder / "Languages" / TONGUE, folder / "Keys" / LAYOUT
+    for made in (language, layout):
+        made.mkdir(parents=True)
+    # The packing tool reads a language as Total Annihilation does, so the pack names both games.
+    both = LANGUAGE.format(version="1.0").replace('["kingdoms"]', '["totala", "kingdoms"]')
+    (language / "language.yaml").write_text(both, encoding="utf-8")
+    (language / "text.tdf").write_text(CAPTION.format(caption="Pack caption"), encoding="utf-8")
+    (layout / "oakeys.yaml").write_text(
+        KEYS.format(id=LAYOUT).replace('name: "Keys"', f'name: "{LAYOUT_NAME}"'), encoding="utf-8")
     return (
+        (language, "oalang", "Pseudo", {"supportedGames": ["totala", "kingdoms"], "tag": TONGUE}),
+        (layout, "oakeys", LAYOUT_NAME, {"works_with": ["*"], "supportedGames": ["kingdoms"], "base": "oa-default"}),
         (folder / "Mods" / MOD, "oamod", MOD_NAME, {"supportedGames": ["kingdoms"], "revision": 1,
                                                  "requires": {"base": "tak-30bb"}}),
         (folder / "Mutators" / MUTATOR, "oamut", MUTATOR_TITLE, {**listed, "layers": ["units"]}),
@@ -478,6 +498,33 @@ def check_packs(shelf, registry):
     require(removed, offers(removed, GET), "the removed pack is not offered again")
 
 
+def check_chosen(shelf, _):
+    """Gets the language and the key layout the player chose, and sees each in the same run."""
+    with shelf.player.preferences.open("a", encoding="utf-8") as stored:
+        stored.write(f'"open-annihilation.language" "{TONGUE}"\n"open-annihilation.keys.layout" "{LAYOUT}"\n')
+    gear = shelf.walk("Settings", GEAR)
+    hover = [{"kind": "pointer_move", "x": x, "y": y} for x, y in (NOWHERE, MACHINE_AT)]
+    # Settings keeps the layout's name once it has shown it, so it is seen before the download too.
+    controls = [GEAR, gear.press(CONTROLS)]
+    for tab, package, before, after, told in (
+            ("languages", TONGUE, [], [hover[:1], hover[1:]], "Help line: Pack caption"),
+            ("keys", LAYOUT, [*controls, gear.press("settings.cancel")], controls, f"Dialog line {LAYOUT_NAME}")):
+        opening = [*before, BOOKS, REFRESH, f"library.tab.{tab}", LAST_ROWS,
+                   f"library.row.{packs.REGISTRY}.{package}"]
+        steps = [None]
+        for control in opening:
+            steps += [shown.press(control) if isinstance(control, str) else control, None]
+            shown = shelf.play(f"{package} offered", steps)
+        leaving = [shown.press("library.close-x"), None]
+        for events in after:
+            leaving += [events, None]
+        without = shelf.play(f"{package} not got", [*steps, *leaving])
+        require(without, told not in without.last, f"{package} shows before GET")
+        got = shelf.play(f"got {package}", [*steps, shown.press(GET), None, None, *leaving])
+        require(got, (shelf.user / tab.capitalize() / package).is_dir(), f"GET did not install {package}")
+        require(got, told in got.last, f"{package} does not show in the run that got it")
+
+
 def check_unsigned(shelf, _):
     """Turns Developer Mode on and off in Settings, and holds the Library to it each time."""
     def library(what, offered):
@@ -522,17 +569,18 @@ def main():
     if options.keep:
         options.keep.mkdir(parents=True, exist_ok=True)
     os.environ["OA_LIBRARY_DEMO_FIXTURE"] = "check"
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=7) as pool:
         parts = [pool.submit(check, part, options.game, options.tool, options.keep)
                  for part in (check_packs, check_room, check_mods, check_person,
-                              check_unsigned, check_card)]
+                              check_chosen, check_unsigned, check_card)]
     failures = [part.exception() for part in parts if part.exception()]
     if failures:
         sys.exit("\n".join(str(failure) for failure in failures))
     print("Kingdoms updated the graphics pack, mod and brain, rolled back the pack and mod, "
           "returned to the same installed mod in the Library after each switch, "
           "and offered no roll back on the brain. A battle played the mutator and brain, "
-          "Settings offered the mod, the check showed over the Library, and an unsigned "
+          "Settings offered the mod, the check showed over the Library, a language and a "
+          "key layout showed as they arrived, and an unsigned "
           "registry needed Developer Mode.")
 
 

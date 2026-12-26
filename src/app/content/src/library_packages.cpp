@@ -1059,7 +1059,8 @@ std::string fill_library_packages(
     const fs::path& game_folder,
     const oa::app::LibraryFacts& facts,
     CheckPackages* checks,
-    bool catalogue_only
+    bool catalogue_only,
+    std::vector<const install::PackageKind*>* arrived
 ) {
     if (!facts.base_game.empty())
         inputs.base_game = std::string(facts.base_game);
@@ -1087,8 +1088,11 @@ std::string fill_library_packages(
              problem.empty() ? install::OutcomeResult::installed : install::OutcomeResult::refused,
              problem}
         );
-        if (problem.empty())
+        if (problem.empty()) {
+            if (const auto* kind = install::kind_for_file(opened->file); arrived && kind)
+                arrived->push_back(kind);
             continue;
+        }
         if (!problems.empty())
             problems.push_back('\n');
         problems += problem;

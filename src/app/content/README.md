@@ -63,6 +63,9 @@ refused (`PackageOptions::refuse_to_ask`). The installer checks the folder
 it chose for the download. Only a later release of the same entry in the
 same registry may replace that copy.
 
+Kinds installed this way are added to the caller's `arrived` list. Kingdoms
+reads it to show a language pack or a key layout at once.
+
 Both games offer Roll back for graphics packs with a readable kept copy.
 Kingdoms also offers it for an inactive mod whose kept copy the game can
 play. Total Annihilation can reload a mod in use. Restoring an older
