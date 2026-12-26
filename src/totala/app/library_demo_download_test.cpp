@@ -149,9 +149,85 @@ void demo_rows() {
     OA_CHECK(site.bodies(kingdoms.path).size() == 2);
     OA_CHECK(!worker.update(games));
 }
+
+/// Presses Install on demos the registry does not offer, once and twice.
+void demo_not_offered() {
+    const Demo ta(demo_1997, nullptr);
+    const Demo kingdoms(kingdoms_demo, nullptr);
+    Registry site(ta, kingdoms);
+    // The catalogue's installers are not the published ones.
+    content::DemoSource source{site.options.builtin_folder, "ridge", now, demo_1997, kingdoms_demo};
+    Options options;
+    options.headless_check = true;
+    options.user_folder = site.player;
+    options.data_dir = site.data;
+    options.preferences_file = site.preferences;
+    for (const auto slot : {Slot::totala_demo, Slot::kingdoms_demo}) {
+        for (const int presses : {1, 2}) {
+            LibraryDemoDownload worker(options, &source);
+            oa::ui::library::Games games;
+            auto& row = games.rows[static_cast<std::size_t>(slot)];
+            for (int press = 0; press < presses; ++press)
+                worker.press(slot);
+            OA_CHECK(until([&] {
+                worker.update(games);
+                return !row.error.empty();
+            }));
+            OA_CHECK(row.error == "The demo is unavailable.");
+            OA_CHECK(!row.installing && !row.installed);
+        }
+    }
+    OA_CHECK(site.bodies("/api/v1/downloads").empty());
+}
+
+/// Takes Install back before the registry answers, then goes on with the same
+/// row or the other.
+void demo_withdrawn() {
+    const Demo ta(demo_1997, nullptr);
+    const Demo kingdoms(kingdoms_demo, nullptr);
+    Registry site(ta, kingdoms);
+    content::DemoSource source{
+        site.options.builtin_folder, "ridge", now, ta.release, kingdoms.release
+    };
+    Options options;
+    options.headless_check = true;
+    options.user_folder = site.player;
+    options.data_dir = site.data;
+    options.preferences_file = site.preferences;
+    LibraryDemoDownload worker(options, &source);
+    oa::ui::library::Games games;
+    auto& first = games.rows[1];
+    auto& second = games.rows[3];
+
+    worker.press(Slot::kingdoms_demo);
+    worker.press(Slot::kingdoms_demo);
+    OA_CHECK(worker.update(games));
+    OA_CHECK(!second.installing && second.error.empty());
+    site.issue(ta);
+    worker.press(Slot::totala_demo);
+    worker.update(games);
+    OA_CHECK(first.installing && !second.installing);
+    OA_CHECK(until([&] {
+        worker.update(games);
+        return !first.installing;
+    }));
+    OA_CHECK(first.installed && first.error.empty() && !second.installed);
+
+    site.issue(kingdoms);
+    for (int press = 0; press < 3; ++press)
+        worker.press(Slot::kingdoms_demo);
+    OA_CHECK(until([&] {
+        worker.update(games);
+        return !second.installing;
+    }));
+    OA_CHECK(second.installed && second.error.empty());
+    OA_CHECK(site.bodies("/api/v1/downloads").size() == 2);
+}
 } // namespace
 
 int main() {
     demo_rows();
+    demo_not_offered();
+    demo_withdrawn();
     return oa::test::check_exit_status();
 }

@@ -82,6 +82,9 @@ struct LibraryDemoDownload::State {
     Slot slot{};
     bool changed{};
     bool started{};
+    /// The player took Install back before the catalogue answered. Nothing is
+    /// downloaded, and the row still says why when the demo is not offered.
+    bool withdrawn{};
     std::unique_ptr<content::Service> service{};
     std::unique_ptr<content::DemoDownload> demo{};
 
@@ -95,6 +98,7 @@ struct LibraryDemoDownload::State {
         demo.reset();
         service.reset();
         started = false;
+        withdrawn = false;
         changed = true;
     }
 
@@ -199,6 +203,8 @@ struct LibraryDemoDownload::State {
                 return finish(
                     demo->status().empty() ? words::game_demo_unavailable : words::game_unavailable
                 );
+            if (withdrawn)
+                return finish();
             demo->start(data::languages::interface_language().tag);
             started = demo->downloading();
             if (!started)
@@ -221,14 +227,19 @@ void LibraryDemoDownload::press(Slot slot) {
     if (slot != Slot::totala_demo && slot != Slot::kingdoms_demo)
         return;
     auto& state = *state_;
-    if (state.demo) {
-        if (state.slot == slot) {
-            if (state.started)
-                state.demo->cancel();
-            else
-                state.finish();
+    if (state.demo && state.slot == slot) {
+        if (state.started) {
+            state.demo->cancel();
+        } else {
+            state.withdrawn = !state.withdrawn;
+            state.changed = true;
         }
         return;
+    }
+    if (state.demo) {
+        if (!state.withdrawn)
+            return;
+        state.finish();
     }
     const auto index = static_cast<std::size_t>(slot);
     if (!state.folders[index].empty())
@@ -254,7 +265,7 @@ bool LibraryDemoDownload::update(ui::library::Games& games) {
             row.installed = true;
         row.error =
             state.errors[index].empty() ? std::string_view{} : interface_text(state.errors[index]);
-        row.installing = state.demo && state.slot == slot;
+        row.installing = state.demo && state.slot == slot && !state.withdrawn;
         row.percent = -1;
         row.status.clear();
         row.verification.clear();

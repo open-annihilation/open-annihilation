@@ -31,6 +31,8 @@ class LibraryDemoDownload {
     ~LibraryDemoDownload();
 
     /// Starts the selected demo or cancels the same demo if it is running.
+    /// A demo cancelled before its registry answers, as a double click does,
+    /// still gets its reason when the registry does not offer it.
     /// @param slot the row the player pressed
     void press(ui::library::GameSlot slot);
 
