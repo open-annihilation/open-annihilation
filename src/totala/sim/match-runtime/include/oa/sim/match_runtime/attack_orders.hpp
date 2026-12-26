@@ -89,6 +89,7 @@ inline constexpr uint8_t air_to_air_kind = 3;           // AirToAir
 inline constexpr uint8_t air_to_ground_kind = 4;        // AirToGround
 inline constexpr uint8_t air_to_ground_hover_kind = 5;  // AirToGroundHover
 inline constexpr uint8_t attack_chase_kind = 6;         // Attack_Chase
+inline constexpr uint8_t attack_kamikaze_kind = 7;      // Attack_Kamikaze
 inline constexpr uint8_t attack_no_move_kind = 8;       // Attack_NoMove
 inline constexpr uint8_t attack_special_kind = 9;       // AttackSpecial
 inline constexpr uint8_t suppress_kind = 46;            // Suppress

@@ -3,7 +3,8 @@
 
 // The attack command a player or a computer player gives: it replaces the
 // orders under way, carries no leash and no way back, and a unit holding its
-// fire or its position takes it. Run with --data, the installed game's units
+// fire or its position takes it. A type that attacks by blowing itself up goes
+// after a unit on its own too. Run with --data, the installed game's units
 // commanded on the move brake where the command finds them and fire from
 // there, and commanded from rest at a unit out of reach close until it is in
 // range; gunships hover facing their target and, once it is destroyed, stay
@@ -41,6 +42,7 @@ using namespace combat_fixture;
 namespace {
 
 constexpr uint8_t move_ground_order = sim::ground_orders::move_ground_kind;
+constexpr uint8_t attack_kamikaze_order = sim::match_runtime::attack_kamikaze_kind;
 constexpr int32_t fixed_one = 1 << 16;
 
 sim::ground_orders::Point point(int32_t x, int32_t z) {
@@ -111,6 +113,25 @@ void attack_command_takes_no_way_back() {
     CHECK(back != nullptr && back->kind == move_ground_order);
     CHECK(f.match->issue_attack_command(attacker.unit_index, target.unit_index, false, nullptr));
     CHECK(head_is(attacker, attack_chase_order) && attacker.unit->primary->next == nullptr);
+}
+
+// A type without weapons that attacks by blowing itself up goes after a unit on
+// its own as an armed one does: it runs to the unit and destroys itself there.
+void kamikaze_attacks_on_its_own() {
+    Fixture f;
+    f.types[1].simulation.flags |= OA_UNIT_DEF_FLAG_KAMIKAZE;
+    constexpr uint16_t blast_distance = 80;
+    f.match->state().unit_defs[1].kamikaze_distance = blast_distance;
+    auto& bomb = f.spawn(0, 24, 128);
+    auto& target = f.spawn(1, 152, 128);
+    hold_fire(target);
+    bomb.unit->flags &= ~OA_UNIT_FLAG_HAS_WEAPONS;
+    CHECK(f.match->issue_attack(bomb.unit_index, target.unit_index, false));
+    CHECK(f.match->fault() == nullptr);
+    CHECK(head_is(bomb, attack_kamikaze_order));
+    const auto bomb_index = bomb.unit_index;
+    f.run(300);
+    CHECK(f.match->state().units[bomb_index].type_index == 0);
 }
 
 // Holding its fire and its position, a unit starts no attack of its own, but
@@ -1427,6 +1448,7 @@ int main(int argc, char** argv) {
         attack_command_replaces_the_move_under_way();
         queued_attack_command_follows_the_orders();
         attack_command_takes_no_way_back();
+        kamikaze_attacks_on_its_own();
         attack_command_overrides_standing_orders();
         attack_command_refuses_the_unit_itself();
         computer_squad_attack_replaces_the_move_under_way();

@@ -19,7 +19,6 @@ using base::game_math::truncate_low32;
 
 namespace ground {
 
-constexpr uint8_t attack_kamikaze_kind = 7;
 constexpr uint8_t attack_unit_type_kind = 10;
 constexpr uint8_t build_weapon_kind = 13;
 constexpr uint8_t guard_no_move_kind = 22;
