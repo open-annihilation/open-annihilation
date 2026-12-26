@@ -7,6 +7,7 @@
 
 #include "oa/boneyards/kingdoms_crusades_movies.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
+#include "oa/platform/files.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -211,11 +212,11 @@ void set_caption(Widget& panel, std::string_view name, const std::string& text) 
 }
 
 bool read_file(const char* path, std::vector<uint8_t>* bytes) {
-    std::ifstream file(path, std::ios::binary);
-    if (!file)
-        return false;
-    bytes->assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
-    return true;
+    std::ifstream file(oa::platform::path_from_utf8(path), std::ios::binary);
+    char byte{};
+    while (file.get(byte))
+        bytes->push_back(static_cast<uint8_t>(byte));
+    return file.eof() && !file.bad();
 }
 
 /// One of a panel's four map pieces: where it stands and its size.
@@ -904,8 +905,7 @@ void MoviePlayback::extend(MovieScript script) {
 }
 
 void MoviePlayback::play() noexcept {
-    if (script_.frame_count > 0)
-        state_ = MovieState::playing;
+    state_ = MovieState::playing;
 }
 
 void MoviePlayback::pause() noexcept {
@@ -919,27 +919,16 @@ void MoviePlayback::stop() noexcept {
 }
 
 void MoviePlayback::seek(int32_t frame) noexcept {
-    const int32_t last = script_.frame_count > 0 ? script_.frame_count - 1 : 0;
-    position_ = std::clamp(frame, 0, last);
-    if (state_ == MovieState::playing)
-        state_ = MovieState::paused;
+    position_ = std::clamp(frame, 0, std::max(0, script_.frame_count));
 }
 
 bool MoviePlayback::tick() noexcept {
-    if (state_ != MovieState::playing || script_.frame_count <= 0)
+    const double last = script_.frame_count;
+    if (state_ != MovieState::playing || position_ >= last)
         return false;
-    const double last = static_cast<double>(script_.frame_count - 1);
-    if (position_ >= last) {
-        state_ = MovieState::paused;
-        return true;
-    }
-    const double step = std::max(0.5, static_cast<double>(script_.frame_count) * 0.001);
+    const double step = std::max(0.5, last * 0.001);
     position_ = std::min(position_ + step, last);
-    if (position_ >= last) {
-        state_ = MovieState::paused;
-        return true;
-    }
-    return false;
+    return position_ >= last;
 }
 
 double MoviePlayback::position() const noexcept {
@@ -952,7 +941,9 @@ MovieState MoviePlayback::state() const noexcept {
 
 int32_t MoviePlayback::frame() const noexcept {
     // The place never passes the last frame: playing and seeking stop there.
-    return script_.first_frame + static_cast<int32_t>(position_);
+    return static_cast<int32_t>(
+        static_cast<uint32_t>(script_.first_frame) + static_cast<uint32_t>(position_)
+    );
 }
 
 int32_t MoviePlayback::frame_count() const noexcept {
@@ -1216,7 +1207,8 @@ struct MovieDialogues::State {
     bool from_end_of_war{};
     bool panel_dirty{};
     bool frame_dirty{};
-    std::vector<std::string> notices{};
+    std::vector<shown::DialogueNotice> notices{};
+    bool war_room_wanted{};
     uint64_t last_clock{};
     bool clock_started{};
 
@@ -1261,6 +1253,7 @@ struct MovieDialogues::State {
     void close() {
         // A file arriving after this is not the replay's: the mode says so.
         mode = Mode::none;
+        notices.clear();
         pictures.clear();
     }
 
@@ -1286,8 +1279,33 @@ struct MovieDialogues::State {
     void download_failed() {
         pending_url.clear();
         status = kMovieDownloadFailed;
-        notices.emplace_back(kMovieDownloadFailed);
+        notices.push_back({kMovieDownloadFailed, false, !first_file_in});
         panel_dirty = true;
+    }
+
+    /// Sets the viewer's controls when a download or a button changes playback.
+    void replay_controls(Widget& panel) const {
+        const auto face = [](bool enabled) {
+            return enabled ? ops::face::unpressed : ops::face::disabled;
+        };
+        const auto state = playback.state();
+        parts::set_face(panel, "Ok", face(first_file_in));
+        parts::set_face(panel, "Play", face(first_file_in && state != MovieState::playing));
+        parts::set_face(panel, "Pause", face(state == MovieState::playing));
+        parts::set_face(panel, "Stop", face(state != MovieState::stopped));
+        // The viewer keeps its track in sight even before there is any travel.
+        if (playback.frame_count() > 0)
+            return;
+        if (auto* track = parts::find(panel, "MovieSlider")) {
+            track->maximum = 0;
+            track->value = 0;
+            const auto index = static_cast<std::size_t>(track - panel.children.data());
+            if (auto items = parts::slider_at(panel, index); !items.empty()) {
+                parts::ScrollBar bar(items);
+                ops::slider_state(&bar.slider.window, face(first_file_in), bar.access());
+                bar.display();
+            }
+        }
     }
 
     void repaint_replay() {
@@ -1301,7 +1319,7 @@ struct MovieDialogues::State {
         viewer_map.paint(map, data.pictures, kViewerMapWidth, kViewerMapHeight);
         const int32_t now = playback.frame();
         for (const MovieEvent& event : playback.script().events)
-            if (event.frame <= now)
+            if (static_cast<uint32_t>(event.frame) < static_cast<uint32_t>(now))
                 fill_event(event);
         painted_upto = playback.position();
         replay_pictures();
@@ -1320,12 +1338,12 @@ struct MovieDialogues::State {
         const double after = playback.position();
         if (after == before)
             return;
-        const double from = playback.script().first_frame + before;
-        // At the last frame every change left is shown, the last frame's too.
-        const bool at_end = after >= playback.frame_count() - 1;
-        const double to = playback.script().first_frame + (at_end ? playback.frame_count() : after);
+        const auto start = static_cast<uint32_t>(playback.script().first_frame);
+        const double from = start + before;
+        const double to = start + after;
         for (const MovieEvent& event : playback.script().events)
-            if (event.frame >= from && event.frame < to)
+            if (static_cast<uint32_t>(event.frame) >= from &&
+                static_cast<uint32_t>(event.frame) < to)
                 fill_event(event);
         painted_upto = after;
         replay_pictures();
@@ -1670,6 +1688,7 @@ MovieDialogues::~MovieDialogues() = default;
 
 void MovieDialogues::bind(const BoneyardsService* service) {
     state_->service = service;
+    state_->war_room_wanted = false;
     state_->close();
 }
 
@@ -1719,6 +1738,7 @@ bool MovieDialogues::open_replay(const CrusadesData& data) {
     state.script = MovieScript{};
     state.playback.load(MovieScript{});
     state.first_file_in = false;
+    state.notices.clear();
     state.status.clear();
     state.pictures.clear();
     state.viewer_map = MovieMap{};
@@ -1768,7 +1788,7 @@ void MovieDialogues::pump(uint64_t clock_ms) {
             if (state.mode == State::Mode::turn_movie) {
                 dismiss();
             } else if (state.data.map.darien_id.empty()) {
-                state.notices.emplace_back(kEndOfWarNoReplay);
+                state.notices.push_back({kEndOfWarNoReplay});
             } else {
                 const CrusadesData data = state.data;
                 (void)open_replay(data);
@@ -1800,6 +1820,9 @@ void MovieDialogues::opened(Widget& panel, const oa::AssetStore&) {
     if (state.mode == State::Mode::replay) {
         if (Widget* slider = parts::find(panel, "MovieSlider"))
             slider->step = kViewerPageFrames;
+        if (!state.from_end_of_war)
+            parts::hide(panel, "Cancel");
+        state.replay_controls(panel);
         state.replay_pictures();
         set_caption(panel, "Message", state.status);
         return;
@@ -1828,6 +1851,8 @@ bool MovieDialogues::refresh(Widget& panel, const oa::AssetStore&) {
     if (state.mode == State::Mode::none)
         return false;
     const bool changed = state.panel_dirty || state.frame_dirty;
+    if (state.mode == State::Mode::replay && state.panel_dirty)
+        state.replay_controls(panel);
     state.panel_dirty = false;
     state.frame_dirty = false;
     if (state.mode == State::Mode::replay)
@@ -1837,29 +1862,37 @@ bool MovieDialogues::refresh(Widget& panel, const oa::AssetStore&) {
     return changed;
 }
 
-void MovieDialogues::press(Widget&, std::string_view control) {
+void MovieDialogues::press(Widget& panel, std::string_view control) {
     State& state = *state_;
-    if (control == "Ok" || control == "Okay" || control == "Cancel") {
+    if (state.mode != State::Mode::replay) {
+        if (control == "Ok" || control == "Okay" || control == "Cancel")
+            dismiss();
+        return;
+    }
+    const auto* button = parts::find(panel, control);
+    if (!button || button->state == ops::face::disabled)
+        return;
+    if (control == "Cancel" && state.from_end_of_war) {
+        state.war_room_wanted = true;
         dismiss();
         return;
     }
-    if (state.mode != State::Mode::replay)
+    if (!state.first_file_in)
         return;
-    if (control == "Play") {
+    if (control == "Ok") {
+        dismiss();
+        return;
+    }
+    if (control == "Play")
         state.playback.play();
-        return;
-    }
-    if (control == "Pause") {
+    else if (control == "Pause")
         state.playback.pause();
-        return;
-    }
-    if (control == "Stop") {
+    else if (control == "Stop") {
         state.playback.stop();
-        if (state.first_file_in) {
-            state.repaint_replay();
-            state.replay_pictures();
-        }
-    }
+        state.repaint_replay();
+    } else
+        return;
+    state.panel_dirty = true;
 }
 
 bool MovieDialogues::holds(std::string_view screen) const {
@@ -1875,13 +1908,20 @@ shown::DialogueNotice MovieDialogues::take_notice() {
     auto& notices = state_->notices;
     if (notices.empty())
         return {};
-    shown::DialogueNotice notice{};
-    notice.text = std::move(notices.front());
+    auto notice = std::move(notices.front());
     notices.erase(notices.begin());
     return notice;
 }
 
 void MovieDialogues::agree() {
+    if (state_->mode == State::Mode::replay && !state_->first_file_in) {
+        state_->war_room_wanted = true;
+        dismiss();
+    }
+}
+
+bool MovieDialogues::war_room_wanted() {
+    return std::exchange(state_->war_room_wanted, false);
 }
 
 std::size_t MovieDialogues::text_limit(std::string_view) const {
@@ -1897,23 +1937,18 @@ std::span<const shown::DialoguePicture> MovieDialogues::pictures() const {
 }
 
 shown::DialogueScroll MovieDialogues::scroll() const {
-    if (state_->mode != State::Mode::replay)
+    const auto& playback = state_->playback;
+    if (state_->mode != State::Mode::replay || playback.frame_count() <= 0)
         return {};
-    const int32_t count = state_->playback.frame_count();
-    const int32_t index =
-        count == 0 ? 0 : state_->playback.frame() - state_->playback.script().first_frame;
-    return {"MovieSlider", count == 0 ? 0 : count - 1, index};
+    return {"MovieSlider", playback.frame_count(), static_cast<int32_t>(playback.position())};
 }
 
 void MovieDialogues::scroll_to(int32_t position) {
     State& state = *state_;
-    if (state.mode != State::Mode::replay)
+    if (state.mode != State::Mode::replay || !state.first_file_in)
         return;
     state.playback.seek(position);
-    if (state.first_file_in) {
-        state.repaint_replay();
-        state.replay_pictures();
-    }
+    state.repaint_replay();
 }
 
 } // namespace oa::boneyards::kingdoms_crusades_movies

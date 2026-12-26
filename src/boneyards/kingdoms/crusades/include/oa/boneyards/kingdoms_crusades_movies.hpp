@@ -205,13 +205,13 @@ class MoviePlayback {
     /// Goes back to the first frame and stops.
     void stop() noexcept;
 
-    /// Shows one frame, holding there when the replay was playing.
+    /// Moves to a frame without changing whether the replay is playing.
     ///
     /// @param frame frames from the first; clamped into the replay
     void seek(int32_t frame) noexcept;
 
     /// Advances while playing, by the larger of half a frame and a
-    /// thousandth of the replay's length.
+    /// thousandth of the replay's length. At the end, waits for a later file.
     ///
     /// @return true on the call that reaches the last frame
     bool tick() noexcept;
@@ -502,8 +502,13 @@ class MovieDialogues final : public oa::kingdoms::ui::screens_multiplayer::WarRo
     /// Returns what the player is to read in a message box, once.
     [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::DialogueNotice take_notice() override;
 
-    /// Goes on after the player accepts the question shown last.
+    /// Leaves the replay when the player acknowledges a failed first download.
     void agree() override;
+
+    /// Takes the request to leave the Crusades for the public War Room.
+    ///
+    /// @return true once after Cancel or acknowledgement of a failed first download
+    [[nodiscard]] bool war_room_wanted();
 
     /// Returns the characters an entry takes; the movie screens have none.
     ///

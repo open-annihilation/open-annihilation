@@ -130,7 +130,7 @@ void check_replay(const std::filesystem::path& folder, const std::string& sessio
     check_told(viewer, kToViewer);
     // War 7's first file, whose last line ends the series.
     OA_CHECK((viewer.requests == std::vector<std::string>{"70.frd"}));
-    OA_CHECK(scroll.position == 2 && scroll.last == 2);
+    OA_CHECK(scroll.position == 3 && scroll.last == 3);
 
     // Each opaque sample of the map is the pixel the player sees.
     std::size_t shown = 0;

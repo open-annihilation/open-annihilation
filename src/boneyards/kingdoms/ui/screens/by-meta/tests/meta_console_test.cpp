@@ -361,8 +361,14 @@ void check_visits(Yard& yard, bool returning) {
                 click_on(yard, "HTML_LEFT", "Metagame");
             else if (yard.screens.current() == "byviewprofiledialogue")
                 yard.click("Okay");
-            else
+            else {
+                if (name == "Movie") {
+                    // The service completed with a readable, empty file.
+                    OA_CHECK(yard.at("Ok").state == 2 && yard.at("MovieSlider").state == 2);
+                    OA_CHECK(yard.session.movies().scroll().last == 0);
+                }
                 yard.click("Ok");
+            }
             yard.step(2);
         }
     );
@@ -747,23 +753,51 @@ void check_history(Yard& yard) {
     if (yard.screens.current() != "bymovieviewerdialogue")
         return;
     OA_CHECK(yard.text("Message") == "Downloading Darien0...");
-    yard.step(16);
+    const auto& movies = yard.session.movies();
+    const auto position = [&] { return movies.scroll().position; };
+    for (const char* button :
+         {"Ok", "Play", "Pause", "Stop", "MovieSlider", "incbutton", "decbutton", "sbutton"})
+        OA_CHECK(yard.at(button).state == 0);
+    OA_CHECK(yard.at("Cancel").width == 0);
+    OA_CHECK(yard.at("MovieSlider").width == 160 && !yard.at("sbutton").frames.empty());
+    yard.click("incbutton");
+    yard.click(Point{404, 384});
+    OA_CHECK(position() == 0 && yard.at("MovieSlider").value == 0);
+    yard.click("Ok");
+    OA_CHECK(yard.on("bymovieviewerdialogue"));
+    if (yard.screens.current() != "bymovieviewerdialogue")
+        return;
+    yard.step(14);
     OA_CHECK(yard.text("Message") == "Downloading Darien1...");
-    OA_CHECK(yard.session.movies().scroll().position > 0);
-    yard.step(16);
+    OA_CHECK(position() > 0);
+    for (const char* button : {"Ok", "Pause", "Stop", "MovieSlider"})
+        OA_CHECK(yard.at(button).state == 2);
+    OA_CHECK(yard.at("Play").state == 0);
+    const int playing = position();
+    yard.click("incbutton");
+    OA_CHECK(position() == playing + 1);
+    yard.step(4);
+    OA_CHECK(position() > playing + 1);
+    yard.step(12);
     OA_CHECK(yard.text("Message").empty());
-    OA_CHECK(yard.session.movies().pictures().size() == 4);
-    OA_CHECK(yard.session.movies().scroll().last == 79);
-    const auto position = [&] { return yard.session.movies().scroll().position; };
+    OA_CHECK(movies.pictures().size() == 4);
+    OA_CHECK(movies.scroll().last == 80 && yard.at("MovieSlider").maximum == 80);
     yard.click("Stop");
     OA_CHECK(position() == 0);
+    OA_CHECK(yard.at("Play").state == 2 && yard.at("Pause").state == 0);
+    OA_CHECK(yard.at("Stop").state == 0);
     yard.click("Play");
+    OA_CHECK(yard.at("Play").state == 0 && yard.at("Pause").state == 2);
+    OA_CHECK(yard.at("Stop").state == 2);
     yard.step(12);
     yard.click("Pause");
+    OA_CHECK(yard.at("Play").state == 2 && yard.at("Pause").state == 0);
+    OA_CHECK(yard.at("Stop").state == 2);
     const int paused = position();
     yard.step(8);
     OA_CHECK(paused > 0 && position() == paused);
     yard.click("incbutton");
+    yard.step(4);
     OA_CHECK(position() == paused + 1);
     yard.click("decbutton");
     OA_CHECK(position() == paused);
@@ -773,23 +807,82 @@ void check_history(Yard& yard) {
     yard.press(yard.centre("sbutton"));
     (void)yard.screens.hover(404, 384);
     yard.release({404, 384});
-    OA_CHECK(position() > paged && position() < 79);
+    OA_CHECK(position() > paged && position() < 80);
     yard.click("Play");
     yard.step(160);
-    OA_CHECK(position() == 79);
+    OA_CHECK(position() == 80);
+
+    // Territory 8200 is brown for Terror until the final change to Honor's green.
+    const auto& data = yard.session.territories();
+    const auto& land = data.map.territories.at(7);
+    OA_CHECK(land.terr_id == 8200);
+    const int x = land.fire_x * 367 / data.pictures.borders.width;
+    const int y = land.fire_y * 240 / data.pictures.borders.height;
+    const auto land_colour = [&] {
+        const auto pieces = movies.pictures();
+        const auto index = static_cast<std::size_t>((y / 128) * 2 + x / 256);
+        if (index >= pieces.size()) {
+            OA_CHECK(false);
+            return 0;
+        }
+        const auto& piece = pieces[index];
+        const auto at = static_cast<std::size_t>((y % 128) * piece.width + x % 256);
+        const auto pixel = piece.samples[at];
+        return ((pixel >> 5) & 31) - ((pixel >> 10) & 31);
+    };
+    OA_CHECK(land_colour() > 0);
+    yard.click("Pause");
+    yard.click("decbutton");
+    OA_CHECK(position() == 79 && land_colour() < 0);
+    yard.click("incbutton");
+    OA_CHECK(position() == 80 && land_colour() > 0);
     yard.click("Ok");
     OA_CHECK(yard.on("bymetaconsole"));
     OA_CHECK(yard.text("TName") == "Geola's Inlet");
     OA_CHECK(yard.at("House").state == 0);
-
     OA_CHECK((yard.sent(ReplayRequest::fetch) == Rows{"second0.frd", "second1.frd"}));
+}
 
-    // A late arrival after closing must neither open the viewer nor ask for another file.
-    yard.click("Movie");
+/// Answers a delayed request before the recorded file arrives.
+void check_history_failure(Yard& yard, bool later) {
     yard.click("Ok");
+    enter(yard);
     yard.step(32);
-    OA_CHECK(yard.on("bymetaconsole"));
-    OA_CHECK(yard.sent(ReplayRequest::fetch) == Rows{"second0.frd"});
+    yard.click("Movie");
+    auto& movies = yard.session.movies();
+    if (later) {
+        yard.step(16);
+        OA_CHECK(yard.text("Message") == "Downloading Darien1...");
+        movies.on_file_arrived("second1.frd", kSlowReplay, oa::boneyards::kFetchFailed);
+    } else {
+        const auto missing = yard.home / "missing.frd";
+        movies.on_file_arrived("second0.frd", oa::platform::path_to_utf8(missing).c_str(), 0);
+    }
+    yard.step(2);
+    OA_CHECK(yard.on("ok") && yard.told() == "HTTP Error: Please try again later");
+    (void)yard.sent();
+    yard.click("Ok");
+    yard.step(16);
+    if (!later) {
+        read_pages(yard);
+        OA_CHECK(yard.on("bywarconsole"));
+        OA_CHECK(movies.screen().empty());
+        const auto requests = yard.sent();
+        OA_CHECK(std::ranges::count_if(requests, [](const auto& line) {
+                     return line.find("command=leave_metagame") != std::string::npos;
+                 }) == 1);
+        return;
+    }
+    OA_CHECK(yard.on("bymovieviewerdialogue"));
+    OA_CHECK(movies.scroll().last == 40 && movies.scroll().position > 0);
+    yard.click("Stop");
+    OA_CHECK(movies.scroll().position == 0);
+    yard.click("Play");
+    yard.step(8);
+    OA_CHECK(movies.scroll().position > 0 && movies.pictures().size() == 4);
+    yard.click("Ok");
+    OA_CHECK(yard.on("bymetaconsole") && yard.text("TName") == "Geola's Inlet");
+    OA_CHECK(yard.sent().empty());
 }
 
 /// A player who was never told of the Crusades is told once, by the first
@@ -871,8 +964,14 @@ int main() {
             << "1 " << std::string(313, 'H') << "\n28 8200 Terror 1\n";
         std::ofstream(scratch / "last.frd")
             << "29 " << std::string(313, 'H') << "\n50 8200 Honor 2\n0\n";
-        Yard history(store, replay.string().c_str(), 16, install.c_str());
-        check_history(history);
+        {
+            Yard history(store, replay.string().c_str(), 16, install.c_str());
+            check_history(history);
+        }
+        for (const bool later : {false, true}) {
+            Yard failure(store, replay.string().c_str(), 16, install.c_str());
+            check_history_failure(failure, later);
+        }
         std::filesystem::remove_all(scratch);
     }
     {

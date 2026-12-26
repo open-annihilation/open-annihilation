@@ -1598,8 +1598,8 @@ void check_movies_replay() {
     run_until([&] { return shown()->screen() == "bymovieviewerdialogue"; });
 
     // Frames 1 to 3: the file's change at frame 3 runs it one frame past.
-    run_until([&] { return shown()->scroll().position == 2; });
-    OA_CHECK(shown()->scroll().last == 2);
+    run_until([&] { return shown()->scroll().position == 3; });
+    OA_CHECK(shown()->scroll().last == 3);
     std::vector<std::string> fetched;
     ReplaySent sent{};
     for (std::size_t index = 0; oa::boneyards::rover_replay_sent(index, &sent); ++index)

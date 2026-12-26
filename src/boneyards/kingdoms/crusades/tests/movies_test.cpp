@@ -2276,9 +2276,9 @@ void check_playback() {
     OA_CHECK(playback.position() == 0.5);
     while (!playback.tick()) {
     }
-    OA_CHECK(playback.frame() == 3 && playback.state() == MovieState::paused);
+    OA_CHECK(playback.frame() == 4 && playback.state() == MovieState::playing);
     playback.seek(99);
-    OA_CHECK(playback.frame() == 3);
+    OA_CHECK(playback.frame() == 4);
     playback.stop();
     OA_CHECK(playback.frame() == 0 && playback.state() == MovieState::stopped);
     // A later file's changes join without moving the place.
@@ -2294,11 +2294,11 @@ void check_playback() {
     long_playback.play();
     long_playback.tick();
     OA_CHECK(long_playback.position() == 2.0);
-    // An empty movie neither plays nor moves.
+    // An empty file leaves playback ready for a later file.
     MoviePlayback empty{};
     empty.load(MovieScript{});
     empty.play();
-    OA_CHECK(empty.state() == MovieState::stopped && !empty.tick());
+    OA_CHECK(empty.state() == MovieState::playing && !empty.tick());
     empty.seek(5);
     OA_CHECK(empty.position() == 0.0 && empty.frame() == 0);
     // A stopped movie stays stopped when paused, and neither moves.
@@ -2603,7 +2603,7 @@ void check_replay(const oa::AssetStore& files) {
         if (dialogues.scroll().position < 2)
             OA_CHECK(sample_of(*picture_at(dialogues, "LargeMap1"), 100, 37) == kHonor);
     }
-    OA_CHECK(dialogues.scroll().position == 2 && dialogues.scroll().last == 2);
+    OA_CHECK(dialogues.scroll().position == 3 && dialogues.scroll().last == 3);
     OA_CHECK(dialogues.pictures().size() == 4);
     second = picture_at(dialogues, "LargeMap1");
     OA_CHECK(second != nullptr && sample_of(*second, 100, 37) == kTerror);
@@ -2617,6 +2617,8 @@ void check_replay(const oa::AssetStore& files) {
     OA_CHECK(sample_of(*picture_at(dialogues, "LargeMap1"), 100, 37) == kHonor);
     OA_CHECK(sample_of(*picture_at(dialogues, "LargeMap0"), 37, 37) == kContested);
     dialogues.scroll_to(2);
+    OA_CHECK(sample_of(*picture_at(dialogues, "LargeMap1"), 100, 37) == kHonor);
+    dialogues.scroll_to(3);
     OA_CHECK(sample_of(*picture_at(dialogues, "LargeMap1"), 100, 37) == kTerror);
     dialogues.press(panel, "Ok");
     OA_CHECK(dialogues.screen().empty() && dialogues.pictures().empty());

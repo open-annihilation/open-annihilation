@@ -570,8 +570,12 @@ void WarRoomSession::pump(uint32_t clock_ms) {
         reopen_console(true, asked->battles);
         crusades_war_ = true;
     }
-    if (in_meta_ && meta_.war_room_wanted()) {
-        close_meta();
+    const bool leave_movie = movies_.war_room_wanted();
+    if (leave_movie)
+        (void)leave_crusades();
+    if ((in_meta_ && meta_.war_room_wanted()) || leave_movie) {
+        if (in_meta_)
+            close_meta();
         reopen_console(false);
     }
     if (std::exchange(battle_over_, false) && status_.open)
