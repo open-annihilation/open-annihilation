@@ -48,7 +48,7 @@
 /// with static_assert. Raise it when a hook here is added, removed or
 /// renamed, or its parameters, return, null meaning, call order or error
 /// behaviour change.
-#define OA_KINGDOMS_EXTENSION_API_VERSION 9
+#define OA_KINGDOMS_EXTENSION_API_VERSION 10
 
 namespace oa::kingdoms::ui::screens_multiplayer {
 class WarRoomDialogue;
@@ -255,6 +255,13 @@ struct GameReport {
     int32_t winner{};
 };
 
+/// Reads the loadout selected for a War Room battle, up to shutdown.
+struct WarRoomLoadoutHooks {
+    void* context{};
+    /// Supplies the active mod flag and mutator count. Null means a plain game.
+    void (*read)(void* context, bool& mod, uint32_t& mutators){};
+};
+
 /// Directories the Kingdoms runtime passes to its extensions at start-up
 /// (Extension::run_paths).
 struct RunPaths {
@@ -262,6 +269,7 @@ struct RunPaths {
     const char* install_dir{};
     /// UTF-8 path of the player's own folder. Null when none.
     const char* player_folder{};
+    WarRoomLoadoutHooks loadout{};
 };
 
 /// Kingdoms' extension table.

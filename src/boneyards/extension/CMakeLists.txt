@@ -6,15 +6,16 @@
 # and registered there. These three are what the tests below link. The launch
 # and options libraries' tests run without a running app.
 set(OA_BONEYARDS_EXTENSION_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}" PARENT_SCOPE)
+add_subdirectory(shared)
 if(TARGET oa-boneyards-console-app)
   add_library(oa-boneyards-extension-launch STATIC
-    boneyards_data.cpp boneyards_launch.cpp boneyards_report.cpp boneyards_exit_prompt.cpp
+    boneyards_launch.cpp boneyards_report.cpp boneyards_exit_prompt.cpp
     boneyards_tunnel_route.cpp)
   add_library(oa::boneyards::extension_launch ALIAS oa-boneyards-extension-launch)
   target_include_directories(oa-boneyards-extension-launch PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
   target_link_libraries(oa-boneyards-extension-launch
     PUBLIC oa-app-netgame-launch-binding oa-boneyards-console oa-boneyards-console-app oa-boneyards-client
-      oa-boneyards-tunnel
+      oa-boneyards-tunnel oa-boneyards-extension-shared
       oa-netgame-frontend oa-boneyards-reporter oa-ui-frontend-multiplayer oa-ui-frontend-state
       oa-ui-screen-registry oa-core-types oa-data-mod-profile
     PRIVATE oa-data-languages oa-data-replays oa-options)

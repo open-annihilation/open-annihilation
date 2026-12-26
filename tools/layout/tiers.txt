@@ -293,6 +293,7 @@ src/ui/traffic-readout shared
 src/boneyards/checks totala
 src/boneyards/console totala
 src/boneyards/extension totala
+src/boneyards/extension/shared shared
 src/boneyards/kingdoms kingdoms
 src/boneyards/reporter totala
 src/boneyards/reporter/shared shared

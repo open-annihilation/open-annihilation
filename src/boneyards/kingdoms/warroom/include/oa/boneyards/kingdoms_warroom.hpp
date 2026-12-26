@@ -44,6 +44,7 @@ struct SessionConfig {
     std::string player_folder{};
     std::string server_list{}; ///< server list path, or a host with or without ":9120"
     std::string replay_file{}; ///< UTF-8 Rover replay file for offline checks
+    oa::kingdoms::app::WarRoomLoadoutHooks loadout{};
 };
 
 /// Current state of the Kingdoms War Room session.
@@ -129,6 +130,10 @@ class WarRoomSession {
     /// The next pump builds the console again, which goes back to the gathering
     /// the battle was hosted or joined in. Without such a battle it does nothing.
     void battle_left() noexcept;
+
+    /// Rechecks the active battle and leaves it on refusal.
+    /// @return true while this battle may send settings or scores
+    [[nodiscard]] bool permit_report();
 
     /// Finishes any pending logout and uninstalls any installed replay.
     void shutdown();
@@ -383,6 +388,9 @@ class WarRoomSession {
     /// The update and login consoles, before any of the others.
     kingdoms_ui_screens_by_shell::ShellDialogue shell_{};
     FrontDialogue shell_front_{shell_, front_};
+    uint32_t battle_area_{};
+    std::string battle_id_{}; ///< kept until the service hears that the player left
+
     int32_t beta_login_ux_{};   ///< BetaLoginUX of the last login, 0 or 1
     std::string login_name_{};  ///< name of the last login; empty for none
     bool battles_open_{};       ///< the battles window has been opened this session

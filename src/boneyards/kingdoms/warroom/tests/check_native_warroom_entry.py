@@ -39,6 +39,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[5] / "src/kingdoms/app/tests"))
 from battle_steps import check, click, key, native_offline  # noqa: E402
+from check_native_switch import small_kingdoms  # noqa: E402
 
 NAME = "native-kingdoms-warroom-entry"
 WIDTH, HEIGHT = 640, 480
@@ -318,8 +319,9 @@ def check_battles(command, replay):
         # A battle of the player's own.
         click(510, 368), None, typed("dawn"), None, OKAY, *[None] * 6,
     ]
+    hosted = "Kingdoms war room launch: host session 0c0ffee0d15ea510"
     check(
-        command, NAME, steps, None,
+        command, NAME, steps, None, hosted,
         extra=["--boneyards-replay", replay],
         ordered=[
             "Multiplayer screen byloginconsole",
@@ -336,6 +338,25 @@ def check_battles(command, replay):
         ],
         timeout=90,
     )
+
+    # The quiet entry permits an external installation. A battle still
+    # checks it, names the stray archive and leaves the accepted game.
+    with tempfile.TemporaryDirectory() as folder:
+        install = small_kingdoms(Path(folder))
+        changed = list(command)
+        changed[changed.index("--game-dir") + 1] = install
+        # The same battle also opens without The Iron Plague.
+        for name in ("IPData.hpi", "IPEnglish.hpi", "IPMissions.hpi", "IPSections.hpi"):
+            (install / name).unlink(missing_ok=True)
+        # Acknowledge the missing expansion notice before entering Multiplayer.
+        plain_steps = [None, click(480, 276), *steps]
+        check(changed, NAME, plain_steps, None, hosted,
+              extra=["--boneyards-replay", replay], timeout=90)
+        (install / "Ridge.ufo").write_bytes(b"stray archive")
+        check(changed, NAME, plain_steps, None, "Ridge.ufo in ", "Kingdoms' own files",
+              "command=left_game><S:game_id=0c0ffee0d15ea510>",
+              extra=["--boneyards-replay", replay],
+              without=[hosted], timeout=90)
 
 
 def check_registration(command, replay):

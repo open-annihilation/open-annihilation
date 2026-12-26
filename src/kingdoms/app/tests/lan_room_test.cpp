@@ -359,6 +359,10 @@ void launched_room_reaches_the_start() {
     std::ostringstream guest_log;
     LanRoom host(true, host_log);
     LanRoom guest(false, guest_log);
+    bool guest_differs = true;
+    bool host_differs = true;
+    guest.set_loadout(nullptr, {}, {}, [&] { return guest_differs; });
+    host.set_loadout(nullptr, {}, {}, [&] { return host_differs; });
     OA_CHECK(prepare_launched_room(
                  guest,
                  false,
@@ -422,6 +426,28 @@ void launched_room_reaches_the_start() {
     OA_CHECK(guest_error.empty());
     if (!guest_error.empty())
         return;
+    // A ready guest can still hold back Play. The host learns the name
+    // from the roster, and a fresh Ready after repair clears the warning.
+    while (std::chrono::steady_clock::now() < deadline && host.stage() < LanStage::ready) {
+        OA_CHECK(host.poll(true).empty());
+        OA_CHECK(advance_launched_room(guest).empty());
+        OA_CHECK(guest.poll(true).empty());
+    }
+    OA_CHECK(host.stage() == LanStage::ready);
+    OA_CHECK(!host.may_start() && !host.start_host());
+    uint32_t seat{};
+    std::string line;
+    OA_CHECK(host.take_chat(seat, line) && line.starts_with("oa_joiner's game files differ"));
+    guest_differs = false;
+    OA_CHECK(guest.toggle_guest_ready().empty());
+    OA_CHECK(guest.toggle_guest_ready().empty());
+    while (std::chrono::steady_clock::now() < deadline && !host.may_start()) {
+        OA_CHECK(host.poll(true).empty());
+        OA_CHECK(guest.poll(true).empty());
+    }
+    OA_CHECK(host.may_start() && !host.start_host());
+    OA_CHECK(host.take_chat(seat, line) && line.starts_with("oa_host's game files differ"));
+    host_differs = false;
     while (std::chrono::steady_clock::now() < deadline && host.stage() < LanStage::starting) {
         (void)advance_launched_room(host);
         (void)host.poll(true);

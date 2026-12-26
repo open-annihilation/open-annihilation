@@ -222,10 +222,12 @@ class LanRoom {
     /// @param profile the mod profile this run plays; null for none
     /// @param mutators the mutators named for this run, top first
     /// @param folder the Mutators folder a guest builds the host's list from
+    /// @param files_differ rechecks the played files at Ready or Play in a launched room
     void set_loadout(
         const oa::data::mod_profile::ModProfile* profile,
         std::span<const oa::data::mutators::ResolvedMutator> mutators,
-        const std::filesystem::path& folder
+        const std::filesystem::path& folder,
+        std::function<bool()> files_differ = {}
     );
     /// Sends the list `set_loadout` holds now to the guests already seated,
     /// each of whom must build it before the host can start.

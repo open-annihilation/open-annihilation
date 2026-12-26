@@ -329,6 +329,8 @@ struct LanRoom::Room : MatchState {
     // The rows the host closed: nobody can take them until it opens them again.
     std::array<bool, seat_limit> closed{};
     std::array<std::optional<wire::PresenceRecord>, seat_limit> peer_room{};
+    std::function<bool()> files_differ{};
+    std::array<bool, seat_limit> differing_files{};
     // Each player's agreement digests, in the order exchange_units sends them:
     // unit and weapon values, then scripts, models, features and menus.
     std::array<std::array<std::optional<wire::PresenceDigest>, 5>, seat_limit> peer_data{};
@@ -1068,10 +1070,22 @@ struct LanRoom::Room : MatchState {
         return flush();
     }
 
+    /// Keeps one warning in chat until the player repairs the files or leaves.
+    void note_files(uint8_t slot, bool differ) {
+        if (std::exchange(differing_files[slot], differ) || !differ)
+            return;
+        const auto& name = game.players[slot].name;
+        std::string line(std::begin(name), std::find(std::begin(name), std::end(name), '\0'));
+        line += "'s game files differ from Kingdoms'. Repair them before this battle can start.";
+        chat_lines.push_back({seat_limit, std::move(line)});
+    }
+
     /// The engine, mod and profile fields of this machine's room record.
     wire::PresenceRecord identity_record() const {
         wire::PresenceRecord record;
         record.engine = wire::PresenceEngine{OA_ENGINE_VERSION, "", ""};
+        if (launched)
+            record.bundles = wire::PresenceBundles{"kingdoms", {}, differing_files[local]};
         if (profile) {
             // A mod the record refuses is left out; the profile's digest still compares.
             mut::presence_keep_field(
@@ -1219,6 +1233,8 @@ struct LanRoom::Room : MatchState {
             peer_data[from][count++] = record.sim_hash;
             return true;
         }
+        if (launched && other_person(from))
+            note_files(from, wire::presence_files_differ(bytes));
         // Guests answer the host alone. A guest takes the room's record only from the host.
         if (hosting)
             return take_guest_agreement(record, from);
@@ -1537,6 +1553,7 @@ struct LanRoom::Room : MatchState {
             remote_computer[slot] = false;
             setup_from[slot] = false;
             peer_room[slot].reset();
+            differing_files[slot] = false;
             std::erase_if(early, [&](const auto& item) { return item.from == id; });
             joined = true;
         } else if (recorder)
@@ -2677,8 +2694,10 @@ void LanRoom::leave() {
 void LanRoom::set_loadout(
     const oa::data::mod_profile::ModProfile* profile,
     std::span<const oa::data::mutators::ResolvedMutator> mutators,
-    const std::filesystem::path& folder
+    const std::filesystem::path& folder,
+    std::function<bool()> files_differ
 ) {
+    room->files_differ = std::move(files_differ);
     room->profile = profile;
     room->own_mutators.assign(mutators.begin(), mutators.end());
     room->mutators_folder = folder;
@@ -3172,6 +3191,10 @@ bool LanRoom::closed(uint8_t seat) const {
 bool LanRoom::may_start() const {
     if (!room->hosting || stage() != LanStage::ready)
         return false;
+    if (room->launched)
+        for (uint8_t slot = Room::remote; slot < seat_limit; ++slot)
+            if (room->other_person(slot) && room->differing_files[slot])
+                return false;
     const lobby::RosterHooks hooks{.context = room.get(), .info_for = Room::info_for};
     return lobby::net_count_battle_players(room->game, hooks) >= 2;
 }
@@ -3253,6 +3276,19 @@ std::string LanRoom::toggle_guest_ready() {
     if (room->hosting || (stage() != LanStage::seated && stage() != LanStage::ready))
         return "Only the seated guest can change readiness.";
     auto& own = room->info[room->guest_seat];
+    if (room->launched && room->files_differ && !(own.session_flags & ready)) {
+        const bool differ = room->files_differ();
+        if (differ != room->differing_files[Room::local]) {
+            room->note_files(Room::local, differ);
+            if (room->engine_seat[room->host_seat] &&
+                !room->send_agreement(
+                    room->identity_record(), room->game.players[room->host_seat].directplay_id
+                ))
+                return "Could not send the guest's game file check.";
+        }
+        if (differ && !room->engine_seat[room->host_seat])
+            return {};
+    }
     lobby::net_toggle_seat_ready(own);
     // The computer players of a machine are ready when its player is.
     room->set_own_ready(own.session_flags & ready);
@@ -3390,6 +3426,11 @@ bool LanRoom::take_scores_due() {
 bool LanRoom::start_host() {
     if (!may_start())
         return false;
+    if (room->launched && room->files_differ) {
+        room->note_files(Room::local, room->files_differ());
+        if (room->differing_files[Room::local])
+            return false;
+    }
     // Every player's battle takes the rules the host starts with.
     if (room->scripted())
         room->script_sets_rules();

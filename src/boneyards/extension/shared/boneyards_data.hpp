@@ -1,10 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Whether the data a game is playing is one the Boneyards launches and
-// reports: plain 3.1c, Core Contingency and Battle Tactics, and the
-// Boneyards' own files. Those share one simulation. Another mod, mutators,
-// or a Developer Mode change to the simulation, does not.
+// Rules for launching and reporting battles in both games.
 #pragma once
 
 #include "oa/data/mod_profile.hpp"
@@ -38,7 +35,7 @@ inline constexpr const char* kBoneyardsEnhancedRefusal =
 
 /// What a verdict is for.
 enum class DataUse {
-    /// A battle about to launch: its room opens with Enhanced Mode Off.
+    /// A battle about to launch. Total Annihilation opens its room with Enhanced Mode off.
     launch,
     /// A game being reported, on the rules it plays.
     report,
@@ -56,8 +53,8 @@ struct DataFacts {
     /// The simulation cannot be confirmed: the engine's hash could not be
     /// read, or a profile supplied here cannot be read.
     bool unreadable{};
-    /// Settings the profile binds, and Developer Mode's overrides while it is on.
-    /// Ignored when `run_sim_hash` is set.
+    /// The base game, its resolver settings and any Developer Mode overrides.
+    /// A supplied `run_sim_hash` already accounts for the overrides.
     oa::data::mod_profile::ResolveOptions options{};
     /// The simulation hash of the profile the game already resolved, before
     /// Developer Mode's overrides. Set only for that profile; a game without
@@ -84,7 +81,9 @@ struct DataFacts {
     bool mod_folder{false};
     /// Mutators the match would carry. Any number above zero is refused.
     uint32_t mutator_count{0};
-    /// A file of the played copy that is not Total Annihilation's: a stray
+    /// Enhanced Mode is in play in the battle itself.
+    bool enhanced_mode{};
+    /// A file of the played copy that is not the game's own: a stray
     /// archive in a bundle's folder, or a file that is not a known hash.
     /// Empty when every file is known. Anything here is refused, and the
     /// refusal names it.
@@ -95,8 +94,7 @@ struct DataFacts {
 
 /// Whether the Boneyards may launch and report on these facts.
 struct DataVerdict {
-    /// True for plain 3.1c data, including Core Contingency, Battle Tactics
-    /// and the Boneyards' own files.
+    /// True for the game's own files and rules, including its expansions.
     bool allowed{true};
     /// The refusal the player is shown; null when the data is allowed.
     /// Static storage when set; a refusal that names a file stays until
@@ -106,34 +104,17 @@ struct DataVerdict {
 
 /// Judges the data a game is playing.
 ///
-/// Allowed when its simulation hash is the plain 3.1c one and no foreign mod
-/// or mutator is in the match. A profile other than the Boneyards' own, a
-/// mod folder with no profile, and any mutator are refused even when the
-/// hash matches. When `run_sim_hash` is set, that is the hash the engine
-/// reports for the run, including every Developer Mode override that changes
-/// the simulation. Otherwise a game without a profile and without a
-/// Developer Mode override plays that simulation, and so do Core Contingency
-/// and Battle Tactics, which add no profile. The Boneyards' own profile is
-/// allowed while it changes no simulation data. Developer Mode's overrides
-/// count only while Developer Mode is on; a display change stays allowed.
-/// Unreadable facts are refused. A file of the played copy that is not
-/// Total Annihilation's (DataFacts::stock_file) is refused first, with a
-/// sentence that names it and its folder.
-///
-/// A launch is judged on the engine's hash with Enhanced Mode Off
-/// (DataFacts::run_sim_hash_enhanced_off), since a Boneyards battle room
-/// opens Off; a report is judged on the rules the game plays. When the
-/// engine's hash is set and neither a mod nor a mutator is refused, a hash
-/// that differs without Enhanced Mode is Developer Mode's change and is
-/// refused with kBoneyardsDeveloperRefusal, and one that differs only with
-/// it is refused with kBoneyardsEnhancedRefusal.
+/// ResolveOptions::game selects the base profile and the refusal messages.
+/// The game's own files are checked first. Mods and mutators are refused
+/// even with an unchanged simulation. Only Total Annihilation permits the
+/// Boneyards' own profile. A display change alone stays allowed.
+/// Total Annihilation supplies the simulation hash with Enhanced Mode off
+/// for launch and the actual hash for reports. Kingdoms supplies its active
+/// overrides and whether the battle plays Enhanced Mode.
 ///
 /// @param facts what is known about the data
 /// @param use a launch or a report
-/// @return the verdict; `message` is kBoneyardsMutatorRefusal for mutators,
-///         kBoneyardsDeveloperRefusal or kBoneyardsEnhancedRefusal as above,
-///         and kBoneyardsDataRefusal when refused for a mod or the simulation
-///         otherwise, each in the player's language
+/// @return whether the battle counts, with the reason when it does not
 [[nodiscard]] DataVerdict
 boneyards_data_verdict(const DataFacts& facts, DataUse use = DataUse::report);
 

@@ -10,7 +10,6 @@
 #include "oa/boneyards/kingdoms_report.hpp"
 #include "oa/boneyards/network_link.hpp"
 #include "oa/boneyards/overlay_launch.hpp"
-#include "oa/boneyards/rover_calls.hpp"
 
 #include <cstdint>
 #include <iostream>
@@ -20,7 +19,7 @@
 #include <utility>
 
 static_assert(
-    oa::kingdoms::app::kingdoms_extension_api_version == 9,
+    oa::kingdoms::app::kingdoms_extension_api_version == 10,
     "Kingdoms extension table version changed: update the War Room extension hooks"
 );
 static_assert(
@@ -100,6 +99,7 @@ void hook_run_paths(void* context, const oa::kingdoms::app::RunPaths& paths) {
         config.install_dir = paths.install_dir;
     if (paths.player_folder != nullptr)
         config.player_folder = paths.player_folder;
+    config.loadout = paths.loadout;
     config.server_list = options.server_list;
     config.replay_file = options.replay_file;
     std::string error;
@@ -163,8 +163,7 @@ void hook_shutdown(void* context) {
 }
 
 /// The texts of the launch last handed to the game, kept until the next
-/// launch is handed over or the battle ends. The battle's id and area are
-/// kept until the player has left it.
+/// launch is handed over or the battle ends.
 struct LaunchTexts {
     std::string session{};
     std::string address{};
@@ -172,7 +171,6 @@ struct LaunchTexts {
     std::string mission{};
     std::string player{};
     std::string game_id{};
-    uint32_t area_id{};
 };
 
 /// Returns the process's handed-over launch texts.
@@ -202,7 +200,6 @@ bool hook_take_war_room_launch(void* /*context*/, oa::kingdoms::app::WarRoomLaun
     texts.mission = plan->mission;
     texts.player = plan->player;
     texts.game_id = plan->game_id;
-    texts.area_id = plan->area_id;
     *launch = oa::kingdoms::app::WarRoomLaunch{};
     launch->hosting = plan->hosting;
     launch->session = texts.session.c_str();
@@ -226,36 +223,39 @@ bool hook_take_war_room_launch(void* /*context*/, oa::kingdoms::app::WarRoomLaun
 void hook_war_room_battle_started(
     void* context, const oa::kingdoms::app::WarRoomBattleStart& start
 ) {
-    (void)oa::boneyards::kingdoms_report::send_war_room_battle(start);
-    static_cast<WarRoomSession*>(context)->console().battle_started();
+    auto& session = *static_cast<WarRoomSession*>(context);
+    if (session.permit_report()) {
+        (void)oa::boneyards::kingdoms_report::send_war_room_battle(start);
+        session.console().battle_started();
+    }
 }
 
 /// Sends the host's scores of a battle still played.
 ///
+/// @param context pointer to WarRoomSession
 /// @param scores the battle so far
-void hook_war_room_battle_scores(
-    void* /*context*/, const oa::kingdoms::app::WarRoomLaunchEnd& scores
-) {
-    (void)oa::boneyards::kingdoms_report::send_war_room_scores_so_far(scores);
+void hook_war_room_battle_scores(void* context, const oa::kingdoms::app::WarRoomLaunchEnd& scores) {
+    if (static_cast<WarRoomSession*>(context)->permit_report())
+        (void)oa::boneyards::kingdoms_report::send_war_room_scores_so_far(scores);
 }
 
 /// Sends the winner's scores and removes the ended battle's overlay route.
 ///
+/// @param context pointer to WarRoomSession
 /// @param[out] end the battle's direct-packet count; may be null
-void hook_war_room_launch_ended(void* /*context*/, oa::kingdoms::app::WarRoomLaunchEnd* end) {
+void hook_war_room_launch_ended(void* context, oa::kingdoms::app::WarRoomLaunchEnd* end) {
     if (end != nullptr) {
         end->direct_packets = oa::boneyards::kingdoms_launch::direct_packets();
-        const int32_t handed = oa::boneyards::kingdoms_report::send_war_room_scores(*end);
-        if (end->game_id != nullptr && end->game_id[0] != '\0')
+        if (end->game_id != nullptr && end->game_id[0] != '\0') {
+            const int32_t handed = static_cast<WarRoomSession*>(context)->permit_report()
+                                       ? oa::boneyards::kingdoms_report::send_war_room_scores(*end)
+                                       : 0;
             std::cout << "Kingdoms war room launch: handed score reports " << handed << '\n'
                       << std::flush;
+        }
     }
     oa::boneyards::kingdoms_launch::finish_launch();
-    auto& texts = launch_texts();
-    LaunchTexts kept{};
-    kept.game_id = std::move(texts.game_id);
-    kept.area_id = texts.area_id;
-    texts = std::move(kept);
+    launch_texts() = {};
 }
 
 /// Tells the service that the player has left the launched battle, once for each
@@ -263,9 +263,6 @@ void hook_war_room_launch_ended(void* /*context*/, oa::kingdoms::app::WarRoomLau
 ///
 /// @param context pointer to WarRoomSession
 void hook_war_room_battle_left(void* context) {
-    const LaunchTexts left = std::exchange(launch_texts(), LaunchTexts{});
-    if (!left.game_id.empty())
-        (void)oa::boneyards::rover_call_send_left_game(left.area_id, left.game_id.c_str());
     static_cast<WarRoomSession*>(context)->battle_left();
 }
 

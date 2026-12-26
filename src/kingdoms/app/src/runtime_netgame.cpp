@@ -695,7 +695,13 @@ bool drive_war_room_launch(Runtime& runtime) {
     auto room = std::make_unique<LanRoom>(plan.hosting, std::cout);
     // The online battle room has no Mutators button, so what a player chose in
     // another room does not follow into it.
-    room->set_loadout(runtime.profile.get(), runtime.launched_mutators(), runtime.mutators_folder);
+    room->set_loadout(
+        runtime.profile.get(), runtime.launched_mutators(), runtime.mutators_folder, [&runtime] {
+            const auto& files = game_switch::switch_hooks().game_content;
+            return files.entry_files &&
+                   !files.entry_files(files.context, runtime.folder, false).file.empty();
+        }
+    );
     room->read_drop_rule(runtime.options);
     if (!list_room_maps(runtime))
         return launch_failed(runtime, "The installed maps could not be listed.");

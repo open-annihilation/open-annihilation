@@ -6,12 +6,14 @@
 // the session, pumps it each frame, and logs out and closes cleanly on leave.
 #include "oa/boneyards/kingdoms_warroom.hpp"
 
+#include "boneyards_data.hpp"
 #include "oa/app/shell/web_address.hpp"
 #include "oa/base/game_loop.hpp"
 #include "oa/boneyards/kingdoms_launch.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_misc.hpp"
 #include "oa/boneyards/overlay_launch.hpp"
 #include "oa/boneyards/release.hpp"
+#include "oa/boneyards/rover_calls.hpp"
 #include "oa/boneyards/rover_replay.hpp"
 #include "oa/boneyards/rover_session.hpp"
 #include "oa/boneyards/screens/login.hpp"
@@ -22,6 +24,8 @@
 #include "oa/platform/system.hpp"
 #include "oa/platform/text_font.hpp"
 #include "oa/rover/profile.hpp"
+#include "oa/ui/game_switch/game_switch.hpp"
+#include "oa/ui/settings/settings.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -590,8 +594,64 @@ void WarRoomSession::leave_gathering_for_crusades() {
 }
 
 void WarRoomSession::battle_left() noexcept {
-    if (std::exchange(in_battle_, false))
-        battle_over_ = true;
+    if (!std::exchange(in_battle_, false))
+        return;
+    if (!battle_id_.empty())
+        (void)rover_call_send_left_game(battle_area_, battle_id_.c_str());
+    battle_id_.clear();
+    battle_over_ = true;
+}
+
+namespace {
+
+/// Checks the loadout, settings and archives again for each submission.
+oa::app::DataVerdict battle_verdict(const SessionConfig& config, oa::app::DataUse use) {
+    namespace profiles = oa::data::mod_profile;
+    oa::app::DataFacts facts;
+    facts.options.game = profiles::kingdoms_base_game_id;
+    try {
+        if (config.loadout.read)
+            config.loadout.read(config.loadout.context, facts.mod_folder, facts.mutator_count);
+        const auto& hooks = oa::ui::game_switch::switch_hooks();
+        const auto* profile = oa::ui::game_switch::current_request().profile;
+        const auto settings = oa::ui::settings::active_settings(hooks, profile);
+        facts.enhanced_mode = settings.enhanced_mode;
+        facts.developer_mode = settings.developer_mode;
+        if (facts.developer_mode) {
+            facts.options.accept_unimplemented_hacks = true;
+            facts.options.overrides = settings.hack_overrides;
+            if (profile && facts.options.overrides.empty()) {
+                const auto saved = oa::platform::preferences::load(*profile);
+                const auto key = oa::platform::kingdoms().hack_overrides_key;
+                if (const auto it = saved.find(std::string(key)); it != saved.end())
+                    facts.options.overrides =
+                        profiles::read_overrides(it->second, facts.options.game);
+            }
+        }
+        const auto& files = hooks.game_content;
+        if (files.entry_files) {
+            const auto folder = oa::platform::path_from_utf8(config.install_dir);
+            const auto problem = files.entry_files(files.context, folder, false);
+            facts.stock_file = problem.file;
+            facts.stock_folder = oa::platform::path_to_utf8(problem.folder);
+        }
+    } catch (const std::exception&) {
+        facts.unreadable = true;
+    }
+    return oa::app::boneyards_data_verdict(facts, use);
+}
+
+} // namespace
+
+bool WarRoomSession::permit_report() {
+    if (!in_battle_)
+        return false;
+    const auto verdict = battle_verdict(config_, oa::app::DataUse::report);
+    if (verdict.allowed)
+        return true;
+    battles_.tell(verdict.message);
+    battle_left();
+    return false;
 }
 
 namespace {
@@ -631,6 +691,15 @@ void WarRoomSession::on_launch(const LaunchReport* launch) {
     if (launch == nullptr)
         return;
     battles_.on_launch(*launch);
+    if (launch->result != 0)
+        return;
+    const auto verdict = battle_verdict(config_, oa::app::DataUse::launch);
+    if (!verdict.allowed) {
+        battles_.tell(verdict.message);
+        if (launch->game_id && *launch->game_id)
+            (void)rover_call_send_left_game(launch->area_id, launch->game_id);
+        return;
+    }
     std::string notice;
     if (oa::boneyards::kingdoms_launch::note_launch(
             *launch,
@@ -640,6 +709,8 @@ void WarRoomSession::on_launch(const LaunchReport* launch) {
         )) {
         // The player is in the battle room now, and comes back when it closes.
         console_.leave_gathering();
+        battle_id_ = launch->game_id ? launch->game_id : "";
+        battle_area_ = launch->area_id;
         in_battle_ = true;
     } else if (!notice.empty())
         battles_.tell(std::move(notice));
@@ -653,7 +724,8 @@ void WarRoomSession::leave() {
     shell_.close();
     console_.close();
     console_.forget_gathering();
-    in_battle_ = battle_over_ = false;
+    battle_left();
+    battle_over_ = false;
     if (in_meta_)
         close_meta();
     contents_.close();

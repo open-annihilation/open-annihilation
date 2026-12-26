@@ -568,7 +568,18 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
         runtime.online_table = online.table();
         const std::string install_utf8 = oa::platform::path_to_utf8(runtime.folder);
         const std::string player_utf8 = oa::platform::path_to_utf8(folder);
-        notify_run_paths(runtime.online_table, RunPaths{install_utf8.c_str(), player_utf8.c_str()});
+        RunPaths paths{install_utf8.c_str(), player_utf8.c_str()};
+        paths.loadout.context = &runtime;
+        paths.loadout.read = [](void* context, bool& mod, uint32_t& mutators) {
+            const auto& run = *static_cast<const Runtime*>(context);
+            mod = !played_mod(run).empty() || !run.mod_folder.empty() || !run.mod_file.empty();
+            // A guest plays the host's agreed list once the room is open.
+            mutators = static_cast<uint32_t>(
+                run.war_room_launch_active && run.lan ? run.lan->match_mutators().size()
+                                                      : run.launched_mutators().size()
+            );
+        };
+        notify_run_paths(runtime.online_table, paths);
         list_mods(runtime);
         bind_played_profile(runtime);
         drive_game(runtime);

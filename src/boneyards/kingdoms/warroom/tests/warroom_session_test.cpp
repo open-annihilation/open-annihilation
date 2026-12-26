@@ -28,6 +28,9 @@
 #include "oa/rover/profile.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
+#include "oa/ui/game_switch/game_switch.hpp"
+#include "oa/ui/settings/profile.hpp"
+#include "oa/kingdoms/core/game.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -1179,6 +1182,125 @@ std::string refusal(WarRoomSession& session) {
     return session.dialogue().take_notice().text;
 }
 
+/// Each run gets the same accepted battle. A later change must stop the
+/// report even though the room opened with plain rules.
+void check_battle_guard(
+    oa::kingdoms::app::Extension& table, const std::string& install, const std::string& player
+) {
+    namespace app = oa::kingdoms::app;
+    namespace games = oa::ui::game_switch;
+    enum class Change { none, mod, mutator, developer, enhanced, archive };
+    enum class When { launch, settings, interval, result };
+    const auto saved = games::switch_hooks();
+    WarRoomSession& session = WarRoomSession::instance();
+    const auto run = [&](Change change, When when, std::string_view reason) {
+        Change current = Change::none;
+        oa::ui::settings::ProfileSettings settings{};
+        settings.current.developer_mode = true;
+        games::SwitchHooks hooks{};
+        hooks.settings = &settings;
+        hooks.game_content.context = &current;
+        hooks.game_content.entry_files =
+            [](void* context, const std::filesystem::path& folder, bool quiet) {
+                OA_CHECK(!quiet);
+                games::GameFileProblem problem;
+                if (*static_cast<Change*>(context) == Change::archive) {
+                    problem.file = "Ridge.ufo";
+                    problem.folder = folder;
+                }
+                return problem;
+            };
+        games::set_switch_hooks(hooks);
+        app::RunPaths paths{install.c_str(), player.c_str()};
+        paths.loadout.context = &current;
+        paths.loadout.read = [](void* context, bool& mod, uint32_t& mutators) {
+            mod = *static_cast<Change*>(context) == Change::mod;
+            mutators = *static_cast<Change*>(context) == Change::mutator;
+        };
+        table.run_paths(table.context, paths);
+        const char* error = nullptr;
+        OA_CHECK(table.online_entry(table.context, &error) == app::OnlineEntry::taken);
+        login_via_console(session);
+        pump_frames(session);
+        const auto apply = [&](When step) {
+            if (step == when) {
+                current = change;
+                settings.current.enhanced_mode = current == Change::enhanced;
+                if (current == Change::developer)
+                    settings.current.hack_overrides = {{"setup.unit-set", true, {}}};
+            }
+        };
+        apply(When::launch);
+        host_battle(session);
+        app::WarRoomLaunch launch{};
+        const bool accepted = table.take_war_room_launch(table.context, &launch);
+        OA_CHECK(accepted == (change == Change::none || when != When::launch));
+        if (accepted) {
+            app::WarRoomBattleStart start{};
+            start.area_id = launch.area_id;
+            start.game_id = launch.game_id;
+            start.hosting = true;
+            start.player_count = 1;
+            start.players[0].name = "oa_host";
+            start.players[0].dpid = 11;
+            apply(When::settings);
+            table.war_room_battle_started(table.context, start);
+            app::WarRoomLaunchEnd scores{};
+            scores.area_id = launch.area_id;
+            scores.game_id = launch.game_id;
+            scores.seat_count = 1;
+            scores.seats[0].occupied = 1;
+            scores.seats[0].peak_units = 1;
+            scores.seats[0].dpid = 11;
+            apply(When::interval);
+            table.war_room_battle_scores(table.context, scores);
+            // Repair after an earlier refusal cannot revive this battle.
+            current = Change::none;
+            settings.current.enhanced_mode = false;
+            settings.current.hack_overrides.clear();
+            apply(When::result);
+            scores.link_flags = OA_KINGDOMS_LINK_CLEARED;
+            scores.finish_clock = 90;
+            table.war_room_launch_ended(table.context, &scores);
+        }
+        pump_frames(session);
+        const auto notice = session.dialogue().take_notice().text;
+        if (change != Change::none) {
+            OA_CHECK(notice.find(reason) != std::string::npos);
+            OA_CHECK(battles_left().size() == 1);
+        } else {
+            OA_CHECK(notice.empty());
+            OA_CHECK(battles_left().empty());
+        }
+        int reports = 0, starts = 0;
+        ReplaySent sent{};
+        for (std::size_t i = 0; oa::boneyards::rover_replay_sent(i, &sent); ++i) {
+            reports += std::strstr(sent.text, "command=score_report>") != nullptr;
+            starts += std::strstr(sent.text, "command=game_settings>") != nullptr;
+        }
+        OA_CHECK(starts == (change == Change::none || when > When::settings));
+        OA_CHECK(reports == (change == Change::none ? 2 : when == When::result ? 1 : 0));
+        table.war_room_battle_left(table.context);
+        pump_frames(session);
+        const auto left = battles_left();
+        OA_CHECK(
+            left.size() == 1 &&
+            left.front().find("<U:area_id=b><S:command=left_game><S:game_id=c0ffee0a11b223>") !=
+                std::string::npos
+        );
+        table.shutdown(table.context);
+        games::set_switch_hooks(saved);
+    };
+    run(Change::none, When::launch, {});
+    for (const auto when : {When::launch, When::settings, When::interval, When::result}) {
+        run(Change::mod, when, "Switch your mod off");
+        run(Change::mutator, when, "Turn the mutators off");
+        run(Change::developer, when, "Turn Developer Mode off");
+        run(Change::enhanced, when, "Turn Enhanced Mode off");
+        run(Change::archive, when, "Ridge.ufo in " + install);
+    }
+}
+
 /// The launch that answers a battle hosted from the War Room's dialogue is
 /// stored for the application until leave ends it.
 void check_hosted_battle_is_launched() {
@@ -1269,6 +1391,8 @@ void check_hosted_battle_is_launched() {
     OA_CHECK(live.from_service == 0 && live.max_units == 0);
     OA_CHECK(!launch::launch_pending());
     table.shutdown(table.context);
+
+    check_battle_guard(table, install_utf8, player_utf8);
 
     // Reset the shell options so nothing leaks past this test.
     FakeCursor clear{""};
