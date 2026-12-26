@@ -35,9 +35,6 @@ namespace hud = oa::ui::touch_hud;
 
 /// Nanoseconds in a millisecond.
 constexpr uint64_t kNanosecondsPerMillisecond = 1'000'000;
-/// The build ring's slots the builder's page fills, in the page's order: N, NE, SE, S, SW and
-/// NW, leaving W and E to PREV and NEXT.
-constexpr std::array<uint8_t, 6> kBuildSlots{0, 1, 3, 4, 5, 7};
 /// The standing-orders ring's slot of the fire order (N).
 constexpr uint8_t kFireOrdersSlot = 0;
 /// The standing-orders ring's slot of the move order (NE).
@@ -818,12 +815,13 @@ PadAccess::build_ring_content(Runtime& runtime, bool& factory, bool open_page) {
         if (touch != nullptr)
             touch->hud.drawer_tab = tab;
         const auto& gadgets = runtime.match_hud_->layout.gadgets;
-        const std::size_t count = std::min<std::size_t>(sheet.button_count, kBuildSlots.size());
+        const std::size_t count =
+            std::min<std::size_t>(sheet.button_count, hud::build_ring_button_slots.size());
         for (std::size_t tile = 0; tile < count; ++tile) {
             const int16_t gadget = sheet.buttons[tile];
             if (gadget < 0 || static_cast<std::size_t>(gadget) >= gadgets.size())
                 continue;
-            const uint8_t slot = kBuildSlots[tile];
+            const uint8_t slot = hud::build_ring_button_slots[tile];
             content.kinds[slot] = hud::BuildWedgeKind::build;
             content.gadgets[slot] = gadget;
             content.available[slot] =
@@ -837,7 +835,7 @@ PadAccess::build_ring_content(Runtime& runtime, bool& factory, bool open_page) {
                 );
         }
         const bool pages = runtime.builder_gui_page_count() >= kSeveralBuildPages ||
-                           sheet.button_count > kBuildSlots.size();
+                           sheet.button_count > hud::build_ring_button_slots.size();
         content.kinds[hud::build_ring_prev_slot] = hud::BuildWedgeKind::prev;
         content.available[hud::build_ring_prev_slot] = pages;
         content.kinds[hud::build_ring_next_slot] = hud::BuildWedgeKind::next;

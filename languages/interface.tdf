@@ -277,6 +277,14 @@
 	it=Eliminare {file}? Questo sistema non ha un cestino.;
 	}
 
+[Group: tap to select it, hold to store the selection in it.]
+	{
+	de=Gruppe: tippe, um sie zu wählen, halte, um die Auswahl darin zu speichern.;
+	fr=Groupe : touche pour le sélectionner, maintiens pour y ranger la sélection.;
+	es=Grupo: toca para seleccionarlo, mantén para guardar la selección en él.;
+	it=Gruppo: tocca per selezionarlo, tieni premuto per memorizzare la selezione.;
+	}
+
 [Its champion becomes its leader.]
 	{
 	de=Sein Champion führt es dann an.;
@@ -299,6 +307,22 @@
 	fr=Quitter la maison {house} ?;
 	es=¿Abandonar la casa {house}?;
 	it=Lasciare la casa {house}?;
+	}
+
+[MONARCH: selects your monarch.]
+	{
+	de=MONARCH: wählt deinen Monarchen.;
+	fr=MONARQUE : sélectionne ton monarque.;
+	es=MONARCA: selecciona a tu monarca.;
+	it=MONARCA: seleziona il tuo monarca.;
+	}
+
+[MORE: opens the ring of orders.]
+	{
+	de=MEHR: öffnet den Befehlsring.;
+	fr=PLUS : ouvre l'anneau d'ordres.;
+	es=MÁS: abre el anillo de órdenes.;
+	it=ALTRO: apre l'anello degli ordini.;
 	}
 
 [Make {player} the leader of your house? You stay in it as a member.]
@@ -515,6 +539,14 @@
 	fr=Piste suivante;
 	es=Pista siguiente;
 	it=Brano successivo;
+	}
+
+[Order: tap to arm it, then tap where it goes.]
+	{
+	de=Befehl: tippe, um ihn zu wählen, dann tippe, wohin er geht.;
+	fr=Ordre : touche pour l'armer, puis touche où il va.;
+	es=Orden: toca para armarla, luego toca adónde va.;
+	it=Ordine: tocca per armarlo, poi tocca dove va.;
 	}
 
 [Play mode]

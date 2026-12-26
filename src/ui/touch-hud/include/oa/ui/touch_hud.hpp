@@ -440,7 +440,8 @@ enum class RingArea : uint8_t {
 /// A label a profile draws on a control in place of the usual one.
 struct LabelOverride {
     Control control{Control::none}; ///< the control, whatever its index
-    std::string_view label{};       ///< its text, untranslated
+    std::string_view label{};       ///< its text, untranslated; empty for the usual one
+    std::string_view help{};        ///< its help line, untranslated; empty for the usual one
 };
 
 /// One control of a design screen.
@@ -448,6 +449,16 @@ struct DesignPlace {
     Control control{Control::none}; ///< the control
     uint8_t index{};                ///< as ControlRect::index
     Rect at{};                      ///< design pixels
+};
+
+/// Where a design screen has the stored groups' chips, in design pixels: a row from the first
+/// chip, narrowed before any is left out, with STORE after the last.
+struct DesignGroups {
+    Rect chip{};       ///< the first chip; empty for no chips
+    int gap{};         ///< between two of them
+    int least_width{}; ///< the narrowest a chip gets
+    int right{};       ///< the column the row ends before
+    int store_width{}; ///< STORE's width; 0 for none
 };
 
 /// One screen of a design table. A left hand mirrors the controls and leaves the regions.
@@ -460,6 +471,7 @@ struct DesignScreen {
     /// The controls placed at this design row or lower move up together, as far as the lowest
     /// needs to stay above Viewport::design_floor; 0 moves none.
     int lifted_row{};
+    DesignGroups groups{}; ///< laid out after the controls
 };
 
 /// Fixed places for the controls, measured on a design canvas, in place of the computed
@@ -558,6 +570,8 @@ struct Placement {
 /// The build ring's wedges, clockwise from the top: six build buttons at N, NE, SE, S, SW, NW,
 /// PREV at W and NEXT at E.
 inline constexpr std::size_t build_ring_slot_count = 8;
+/// The slots of the six build buttons, in the order the build page has them.
+inline constexpr std::array<uint8_t, 6> build_ring_button_slots{0, 1, 3, 4, 5, 7};
 /// The build ring's NEXT wedge (E).
 inline constexpr uint8_t build_ring_next_slot = 2;
 /// The build ring's PREV wedge (W).
@@ -690,6 +704,30 @@ struct HudState {
     const HudProfile* profile{&default_profile};
 };
 
+/// Counts the player's units for the group chips.
+struct GroupTally {
+    std::array<uint16_t, 10> counts{};   ///< units by group 1..9
+    std::array<uint16_t, 10> selected{}; ///< the selected ones among them
+    uint32_t selection{};                ///< every selected unit, in a group or not
+
+    /// Counts one unit.
+    ///
+    /// @param group its group, 1..9; any other number is none
+    /// @param chosen whether it is selected
+    void add(std::size_t group, bool chosen) noexcept;
+    /// Writes HudState's has_selection, group_counts and selected_group: the group whose units
+    /// are the selection.
+    ///
+    /// @param[in,out] state what the controls show
+    void put(HudState& state) const noexcept;
+};
+
+/// Returns the group STORE stores the selection in.
+///
+/// @param state what the controls show
+/// @return the lowest free group, 1..9; 0 with no selection or no free group
+[[nodiscard]] uint8_t group_to_store(const HudState& state) noexcept;
+
 /// What the controls cover, and where the placed regions go on a phone.
 struct Frame {
     std::array<ControlRect, max_controls> controls{}; ///< the first control_count are used
@@ -768,8 +806,10 @@ nearest_rect(const Rect* rects, std::size_t count, Point point, int radius_px) n
 ///
 /// @param control the control
 /// @param index as ControlRect::index
+/// @param profile whose LabelOverride may give the line
 /// @return the help line, untranslated
-[[nodiscard]] std::string_view control_help(Control control, uint8_t index) noexcept;
+[[nodiscard]] std::string_view
+control_help(Control control, uint8_t index, const HudProfile& profile = default_profile) noexcept;
 /// Returns the help line a long press on a 3.1c order panel gadget shows when the gadget
 /// carries no help text of its own (the game's GUI files give the in-game panels none): the
 /// order buttons, the standing-order toggles, ORDERS and BUILD, and PREV and NEXT. The name
@@ -950,12 +990,14 @@ control_badge(Control control, uint8_t index, const oa::ui::pad_controls::MapCon
 /// @param index as ControlRect::index
 /// @param map which buttons give which roles
 /// @param glyphs the glyph set the words name the buttons by
+/// @param profile whose LabelOverride may give the line
 /// @return the help line, untranslated
 [[nodiscard]] std::string control_help_with_pad(
     Control control,
     uint8_t index,
     const oa::ui::pad_controls::MapContext& map,
-    oa::ui::pad_controls::GlyphStyle glyphs
+    oa::ui::pad_controls::GlyphStyle glyphs,
+    const HudProfile& profile = default_profile
 );
 /// Returns the words a button is called by in a glyph set, for help lines and for hints shown
 /// without glyphs: "R4", "View", "LB", "Cross", "ZR", "D-pad left", "right trackpad".

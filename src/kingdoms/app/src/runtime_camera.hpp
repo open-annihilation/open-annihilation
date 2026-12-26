@@ -109,6 +109,20 @@ class MatchCamera {
     /// Pans and eases the zoom by one display frame.
     void step();
 
+    /// Moves the map with a finger, or with two. Nothing moves it behind a box over the battle
+    /// or while a mission holds the view.
+    ///
+    /// @param dx frame pixels the fingers moved to the right
+    /// @param dy frame pixels they moved down
+    void drag_by(float dx, float dy);
+
+    /// Zooms at once about a frame point, as two fingers do, a turned view too.
+    ///
+    /// @param factor how much the fingers spread, above 0
+    /// @param x the frame column that stays where it is
+    /// @param y the frame row that stays where it is
+    void pinch(float factor, float x, float y);
+
     /// @return true while the playfield does not show one pixel for each map pixel
     [[nodiscard]] bool zoomed() const;
 
@@ -295,6 +309,9 @@ class MatchCamera {
 
     /// Matches the playfield's map spans to the zoom.
     void fit();
+
+    /// Tells whether a box over the battle, the typed line too, holds the view still.
+    [[nodiscard]] bool covered() const;
 
     /// Prints the shared camera's pose line to the match report.
     void report_pose();

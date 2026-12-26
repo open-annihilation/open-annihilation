@@ -794,12 +794,12 @@ void MatchCamera::step() {
     }
     // The view stands still behind every box over the battle, the typed line too: it has the
     // arrow keys.
-    const bool covered = state_.pause_covered || front_battle_box(state_) != BattleBox::none;
-    if (covered)
+    const bool still = covered();
+    if (still)
         camera_.end_middle_pan();
     camera_.ease_zoom(frame);
     fit();
-    const bool may_scroll = state_.battle_controls && !covered && scroll_allowed(state_);
+    const bool may_scroll = state_.battle_controls && !still && scroll_allowed(state_);
     if (may_scroll) {
         std::ignore = camera_.scroll(frame);
     } else {
@@ -823,6 +823,32 @@ void MatchCamera::step() {
         *state_.report << "Camera view " << game.view_x << ',' << game.view_y << " zoom "
                        << shown_zoom_ << " at tick " << game.sim_tick << ".\n";
     told_zoom_ = shown_zoom_;
+}
+
+bool MatchCamera::covered() const {
+    return state_.pause_covered || front_battle_box(state_) != BattleBox::none;
+}
+
+void MatchCamera::drag_by(float dx, float dy) {
+    if (!state_.battle_controls || covered() || !scroll_allowed(state_))
+        return;
+    const auto& game = state_.game;
+    const int32_t view_x = game.view_x;
+    const int32_t view_y = game.view_y;
+    clear_chase();
+    // The ground goes with the fingers, so the view goes the other way.
+    camera_.scroll_by(-static_cast<double>(dx), -static_cast<double>(dy));
+    fit();
+    if (view_x != game.view_x || view_y != game.view_y)
+        *state_.report << "Fingers moved the view to " << game.view_x << ',' << game.view_y
+                       << ".\n";
+}
+
+void MatchCamera::pinch(float factor, float x, float y) {
+    if (!state_.battle_controls || covered() || !scroll_allowed(state_))
+        return;
+    camera_.zoom_about(factor, x, y);
+    fit();
 }
 
 bool MatchCamera::take(const MenuEvent& event) {

@@ -19,6 +19,10 @@ constexpr uint64_t ns_per_ms = 1'000'000;
 constexpr double ns_per_second = 1'000'000'000.0;
 /// How far back a pan's lift velocity looks, in milliseconds.
 constexpr uint64_t pan_velocity_window_ms = 100;
+/// The time constant a coast slows down with, in seconds.
+constexpr double coast_decay_seconds = 0.25;
+/// The speed under which a coast stops, in points per second.
+constexpr float coast_stop_points = 20.0F;
 /// The smallest spread a pinch scale divides by, in canvas pixels.
 constexpr float min_spread_px = 1.0f;
 /// Pi, for wrapping a turn into half a circle either way.
@@ -518,6 +522,19 @@ bool Recogniser::dragging(DragRole* role) const noexcept {
     if (role != nullptr)
         *role = drag_role_;
     return true;
+}
+
+std::array<float, 2> Coast::step(double seconds, float px_per_point) noexcept {
+    const std::array<float, 2> moved{
+        static_cast<float>(static_cast<double>(x) * seconds),
+        static_cast<float>(static_cast<double>(y) * seconds)
+    };
+    const auto decay = static_cast<float>(std::exp(-seconds / coast_decay_seconds));
+    x *= decay;
+    y *= decay;
+    if (std::hypot(x, y) < coast_stop_points * px_per_point)
+        *this = {};
+    return moved;
 }
 
 } // namespace oa::ui::touch_gestures

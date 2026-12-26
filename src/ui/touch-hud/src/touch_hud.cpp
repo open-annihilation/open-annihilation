@@ -452,6 +452,34 @@ std::optional<ControlRect> hit(const Frame& frame, Point point, int radius_px) n
     return std::nullopt;
 }
 
+void GroupTally::add(std::size_t group, bool chosen) noexcept {
+    if (chosen)
+        ++selection;
+    if (group == 0 || group >= counts.size())
+        return;
+    ++counts[group];
+    if (chosen)
+        ++selected[group];
+}
+
+void GroupTally::put(HudState& state) const noexcept {
+    state.has_selection = selection != 0;
+    state.group_counts = counts;
+    state.selected_group = 0;
+    for (std::size_t group = 1; group < counts.size(); ++group)
+        if (selection != 0 && counts[group] == selection && selected[group] == selection)
+            state.selected_group = static_cast<uint8_t>(group);
+}
+
+uint8_t group_to_store(const HudState& state) noexcept {
+    if (!state.has_selection)
+        return 0;
+    for (std::size_t group = 1; group < state.group_counts.size(); ++group)
+        if (state.group_counts[group] == 0)
+            return static_cast<uint8_t>(group);
+    return 0;
+}
+
 int nearest_rect(const Rect* rects_in, std::size_t count, Point point, int radius_px) noexcept {
     if (rects_in == nullptr || radius_px < 0)
         return -1;
@@ -489,7 +517,10 @@ bool covers(const Frame& frame, Point point) noexcept {
     return false;
 }
 
-std::string_view control_help(Control control, uint8_t index) noexcept {
+std::string_view control_help(Control control, uint8_t index, const HudProfile& profile) noexcept {
+    for (const LabelOverride& changed : profile.labels)
+        if (changed.control == control && !changed.help.empty())
+            return changed.help;
     switch (control) {
     case Control::none:
         return {};
@@ -586,7 +617,7 @@ std::string_view gadget_help(std::string_view name) noexcept {
 
 std::string_view control_label(Control control, uint8_t index, const HudState& state) noexcept {
     for (const LabelOverride& changed : state.profile->labels)
-        if (changed.control == control)
+        if (changed.control == control && !changed.label.empty())
             return changed.label;
     switch (control) {
     case Control::none:
@@ -924,9 +955,13 @@ control_badge(Control control, uint8_t index, const pad::MapContext& map) noexce
 }
 
 std::string control_help_with_pad(
-    Control control, uint8_t index, const pad::MapContext& map, pad::GlyphStyle glyphs
+    Control control,
+    uint8_t index,
+    const pad::MapContext& map,
+    pad::GlyphStyle glyphs,
+    const HudProfile& profile
 ) {
-    std::string help(control_help(control, index));
+    std::string help(control_help(control, index, profile));
     const auto chord = control_badge(control, index, map);
     if (!chord || help.empty())
         return help;

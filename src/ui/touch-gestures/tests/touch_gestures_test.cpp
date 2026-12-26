@@ -634,6 +634,24 @@ void a_finger_put_back_resumes_the_pair() {
     OA_CHECK(line.count(GestureKind::two_finger_tap) == 0);
 }
 
+/// A map let go at a speed goes on, slows down to about a third in a quarter of a second, and
+/// stops under 20 points a second.
+void a_map_let_go_coasts_to_a_stop() {
+    gestures::Coast coast{800.0F, -400.0F};
+    OA_CHECK(coast.moving());
+    const auto first = coast.step(0.01, 1.0F);
+    OA_CHECK(near(first[0], 8.0F) && near(first[1], -4.0F));
+    coast = {800.0F, -400.0F};
+    (void)coast.step(0.25, 1.0F);
+    OA_CHECK(near(coast.x, 294.304F, 0.01F) && near(coast.y, -147.152F, 0.01F));
+    coast = {21.0F, 0.0F};
+    (void)coast.step(0.001, 1.0F);
+    OA_CHECK(coast.moving());
+    // On a screen of two pixels to the point the same speed is too slow.
+    (void)coast.step(0.001, 2.0F);
+    OA_CHECK(!coast.moving());
+}
+
 } // namespace
 
 int main() {
@@ -654,5 +672,6 @@ int main() {
     a_cancelled_finger_drops_the_sequence();
     reset_is_silent();
     a_finger_put_back_resumes_the_pair();
+    a_map_let_go_coasts_to_a_stop();
     return oa::test::check_exit_status();
 }

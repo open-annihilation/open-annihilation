@@ -1288,6 +1288,12 @@ bool route_battle_touch(Runtime& runtime, MenuEvent& event);
 /// @param[in,out] runtime the run, in a battle whose overlay shows
 void lay_out_battle_touch(Runtime& runtime);
 
+/// Does what the overlay has come due with no event: a held button's help, a held group, and the
+/// map's motion after two fingers let it go. Call it once a frame, before the battle's step.
+///
+/// @param[in,out] runtime the run, in a battle
+void step_battle_touch(Runtime& runtime);
+
 // Defined in runtime_pad.cpp.
 
 /// The panels of the screen that takes input now, outside play.

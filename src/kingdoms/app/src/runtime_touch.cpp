@@ -24,6 +24,7 @@ void read_touch_hands(Runtime& runtime) {
     runtime.touch_left = chosen.touch_left_handed;
     runtime.pad_left = chosen.pad_left_handed;
     runtime.touch_hold_ms = chosen.touch_hold_ms;
+    runtime.touch_drag = chosen.touch_drag;
 }
 
 /// Says what the overlay is laid out on and what is under a point of it.
@@ -40,6 +41,8 @@ ui::touch::View touch_view(const Runtime& runtime, int x, int y) {
         runtime.window
             ? runtime.window->size()
             : oa::platform::display_modes::Size{runtime.frame->width(), runtime.frame->height()};
+    const bool phone = hud::classify_device(shown.width, shown.height) == hud::DeviceClass::phone;
+    using Drag = oa::ui::engine_settings::TouchDrag;
     return {
         .width = runtime.frame->width(),
         .height = runtime.frame->height(),
@@ -48,13 +51,25 @@ ui::touch::View touch_view(const Runtime& runtime, int x, int y) {
         .finger = runtime.touch_finger,
         .pad = runtime.touch_pad,
         .faction = battle_faction_screen(*runtime.battle),
-        .phone = hud::classify_device(shown.width, shown.height) == hud::DeviceClass::phone,
+        .phone = phone,
         .floor = under.floor,
         .now_ms = runtime.now,
         .hold_ms = runtime.touch_hold_ms,
         .on_panel = under.on_panel,
-        .placing = under.placing
+        .placing = under.placing,
+        .drag_scrolls =
+            runtime.touch_drag == Drag::scroll || (runtime.touch_drag == Drag::automatic && phone)
     };
+}
+
+/// Shows the overlay the battle as it is now.
+///
+/// @param[in,out] runtime the run, in a battle with a frame
+void show_battle(Runtime& runtime) {
+    namespace touch = ui::touch;
+    touch::set_orders(runtime.touch, battle_order_availability(*runtime.battle));
+    touch::set_groups(runtime.touch, battle_groups(*runtime.battle));
+    touch::set_build(runtime.touch, battle_build_menu(*runtime.battle));
 }
 
 /// Holds Shift and Ctrl in the battle for the event or the step that follows.
@@ -70,7 +85,7 @@ void hold_touch_modifiers(Runtime& runtime, const ui::touch::Decision& decision,
     const bool queued = decision.queue || latches.active(hud::Latch::queue) ||
                         latches.active(hud::Latch::times_five);
     const bool order_shift = pass && queued;
-    const bool select_shift = pass && latches.active(hud::Latch::add);
+    const bool select_shift = pass && (latches.active(hud::Latch::add) || decision.five);
     const bool control = pass && decision.control;
     if (order_shift || select_shift || control || runtime.touch_modifiers_held) {
         set_battle_modifiers(*runtime.battle, order_shift, select_shift, control);
@@ -92,6 +107,16 @@ void take_touch_steps(
         const ui::touch::Step& step = decision.steps[index];
         MenuEvent made;
         made.focused = event.focused;
+        if (step.kind == Kind::pan) {
+            drag_battle_view(*runtime.battle, step.dx, step.dy);
+            continue;
+        }
+        if (step.kind == Kind::zoom) {
+            pinch_battle_view(
+                *runtime.battle, step.factor, static_cast<float>(step.x), static_cast<float>(step.y)
+            );
+            continue;
+        }
         if (step.kind == Kind::command) {
             if (runtime_calls::issue_command(runtime, made, step.command))
                 return;
@@ -102,6 +127,7 @@ void take_touch_steps(
             made.x = runtime.battle_x = step.x;
             made.y = runtime.battle_y = step.y;
             made.double_click = step.double_click;
+            made.right = step.right;
         }
         // An order armed by one step takes QUEUE's Shift on the next.
         hold_touch_modifiers(runtime, decision, step.kind == Kind::command);
@@ -149,7 +175,7 @@ bool route_battle_touch(Runtime& runtime, MenuEvent& event) {
     const int y = event.kind == MenuEvent::Kind::pad ? runtime.battle_y : event.y;
     const touch::View view = touch_view(runtime, x, y);
     touch::refresh(runtime.touch, view);
-    touch::set_orders(runtime.touch, battle_order_availability(*runtime.battle));
+    show_battle(runtime);
     if (pad) {
         // A screen over the battle has the button first. Its release is still the overlay's.
         const bool taken = runtime.oa_screens->take_pad_action(
@@ -184,10 +210,9 @@ bool route_battle_touch(Runtime& runtime, MenuEvent& event) {
             std::string("OA screen ") + runtime.touch.screen + " scale " +
             std::to_string(runtime.touch.scale_milli)
         );
-        runtime.pending.push_back(
-            touch::pinch_zooms() ? "Touch pinch zoom on" : "Touch pinch zoom off"
-        );
     }
+    if (decision.sound && runtime.sound)
+        runtime.sound->button("menubutton.wav");
     hold_touch_modifiers(runtime, decision, decision.effect == touch::Effect::key);
     if (decision.effect == touch::Effect::consume)
         return true;
@@ -217,6 +242,16 @@ bool route_battle_touch(Runtime& runtime, MenuEvent& event) {
 
 void lay_out_battle_touch(Runtime& runtime) {
     ui::touch::refresh(runtime.touch, touch_view(runtime, runtime.battle_x, runtime.battle_y));
+    show_battle(runtime);
+    // The rows of groups and the rings are laid out for what the battle has now.
+    ui::touch::refresh(runtime.touch, touch_view(runtime, runtime.battle_x, runtime.battle_y));
+}
+
+void step_battle_touch(Runtime& runtime) {
+    lay_out_battle_touch(runtime);
+    const ui::touch::Decision decision = ui::touch::tick(runtime.touch);
+    if (decision.step_count != 0)
+        take_touch_steps(runtime, decision, MenuEvent{.focused = true});
 }
 
 } // namespace runtime_calls

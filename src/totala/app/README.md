@@ -5014,7 +5014,9 @@ saves, recordings and network games are unaffected.
   (selection text, the tap's action, the rail, the lit and paused looks) and
   lays out the controls' frame with `oa::ui::touch_hud::lay_out`.
 - `runtime_touch_actions.cpp` holds what each control, sheet item and
-  wheel item does. On the open megamap a battlefield finger's tap, wheel
+  wheel item does. A control pressed by a finger or the mouse plays the sound
+  of every other button of the engine's own (`control_press`), unless its work
+  asked for a sound itself, as a group and a build page do. On the open megamap a battlefield finger's tap, wheel
   order and drag go to the megamap as the mouse's clicks (a right press
   where the right-click interface gives one), never to the battlefield
   under it. `runtime_touch_camera.cpp` holds the camera a finger moves:

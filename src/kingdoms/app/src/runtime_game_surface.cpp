@@ -1025,6 +1025,7 @@ void OaScreens::Parts::apply_rows(
         runtime.touch_left = chosen.touch_left_handed;
         runtime.pad_left = chosen.pad_left_handed;
         runtime.touch_hold_ms = chosen.touch_hold_ms;
+        runtime.touch_drag = chosen.touch_drag;
         kept = true;
     }
     if (step == SettingsStep::kept || step == SettingsStep::put_back)

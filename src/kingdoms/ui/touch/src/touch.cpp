@@ -20,6 +20,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace oa::kingdoms::ui::touch {
 namespace {
@@ -35,7 +37,7 @@ namespace output = oa::present::output;
 /// The tablet screen's controls on the flow map's 640 by 480 canvas, in its order. The build
 /// buttons are one row of 48 over the bottom bar, from row 383, so everything beside it ends
 /// above that.
-constexpr std::array<hud::DesignPlace, 15> tablet_places{{
+constexpr std::array<hud::DesignPlace, 11> tablet_places{{
     {hud::Control::menu, 0, {8, 8, 56, 28}},
     {hud::Control::pause, 0, {8, 40, 56, 28}},
     {hud::Control::speed, 0, {8, 72, 56, 28}},
@@ -47,10 +49,6 @@ constexpr std::array<hud::DesignPlace, 15> tablet_places{{
     {hud::Control::clear, 0, {448, 287, 56, 28}},
     {hud::Control::add, 0, {448, 319, 56, 28}},
     {hud::Control::queue, 0, {448, 351, 56, 28}},
-    {hud::Control::group_chip, 1, {72, 351, 48, 28}},
-    {hud::Control::group_chip, 2, {124, 351, 48, 28}},
-    {hud::Control::group_chip, 3, {176, 351, 48, 28}},
-    {hud::Control::group_store, 0, {228, 351, 56, 28}},
 }};
 
 /// The phone screen's controls: the order rail on the left, and beside the match's side panel
@@ -79,6 +77,12 @@ constexpr std::array<hud::DesignPlace, 3> pad_places{{
     {hud::Control::force, 0, {148, 351, 72, 28}},
 }};
 
+/// The stored groups: between the left buttons and the thumb column, all nine with STORE after
+/// them, on a phone between its rail and its right column, and over the pad HUD's chips.
+constexpr hud::DesignGroups tablet_groups{{72, 351, 48, 28}, 4, 28, 444, 56};
+constexpr hud::DesignGroups phone_groups{{80, 290, 48, 42}, 4, 28, 416, 84};
+constexpr hud::DesignGroups pad_groups{{8, 319, 48, 28}, 4, 28, 504, 0};
+
 /// The first row whose controls make way for more rows of build buttons.
 constexpr int lifted_row = 250;
 
@@ -95,16 +99,64 @@ constexpr hud::DesignTable design_table{
     400,  // the first column that stays against the right edge
     2000, // the largest scale, in thousandths
     // Each screen: its controls, then the minimap, the status pill, the side panel and the
-    // bottom bar, empty where the screen has none, and the first row that is lifted.
-    {tablet_places, {}, {}, side_panel_place, bottom_bar_place, lifted_row},
-    {phone_places, {}, {}, side_panel_place, bottom_bar_place, 0},
-    {pad_places, {}, {140, 8, 232, 18}, side_panel_place, bottom_bar_place, lifted_row},
+    // bottom bar, empty where the screen has none, the first row that is lifted and the groups.
+    {tablet_places, {}, {}, side_panel_place, bottom_bar_place, lifted_row, tablet_groups},
+    {phone_places, {}, {}, side_panel_place, bottom_bar_place, 0, phone_groups},
+    {pad_places, {}, {140, 8, 232, 18}, side_panel_place, bottom_bar_place, lifted_row, pad_groups},
 };
 
-/// CENTRE selects the Monarch here, and says so.
-constexpr std::array<hud::LabelOverride, 1> label_overrides{{
-    {hud::Control::centre, "MONARCH"},
+/// CENTRE selects the Monarch here, and says so. The others do less or more than their usual
+/// help says.
+constexpr std::array<hud::LabelOverride, 4> label_overrides{{
+    {hud::Control::centre, "MONARCH", "MONARCH: selects your monarch."},
+    {hud::Control::group_chip, {}, "Group: tap to select it, hold to store the selection in it."},
+    {hud::Control::order_slot, {}, "Order: tap to arm it, then tap where it goes."},
+    {hud::Control::more, {}, "MORE: opens the ring of orders."},
 }};
+
+/// The commands that store the selection in a group, by group from 1.
+constexpr std::array<const char*, 9> store_commands{
+    "CreateSquad 1",
+    "CreateSquad 2",
+    "CreateSquad 3",
+    "CreateSquad 4",
+    "CreateSquad 5",
+    "CreateSquad 6",
+    "CreateSquad 7",
+    "CreateSquad 8",
+    "CreateSquad 9",
+};
+
+/// The commands that select a group, by group from 1.
+constexpr std::array<const char*, 9> select_commands{
+    "RetrieveSquad 1",
+    "RetrieveSquad 2",
+    "RetrieveSquad 3",
+    "RetrieveSquad 4",
+    "RetrieveSquad 5",
+    "RetrieveSquad 6",
+    "RetrieveSquad 7",
+    "RetrieveSquad 8",
+    "RetrieveSquad 9",
+};
+
+/// The commands that add a group to the selection, by group from 1.
+constexpr std::array<const char*, 9> add_commands{
+    "RetrieveSquadAdd 1",
+    "RetrieveSquadAdd 2",
+    "RetrieveSquadAdd 3",
+    "RetrieveSquadAdd 4",
+    "RetrieveSquadAdd 5",
+    "RetrieveSquadAdd 6",
+    "RetrieveSquadAdd 7",
+    "RetrieveSquadAdd 8",
+    "RetrieveSquadAdd 9",
+};
+
+/// How long a held button's help shows, in milliseconds.
+constexpr uint64_t tip_ms = 2500;
+/// The longest step of the map's coast, in milliseconds, for a frame that came late.
+constexpr uint64_t longest_coast_ms = 100;
 
 /// The orders the phone's rail shows, by slot. command_for gives their commands.
 constexpr std::array<hud::Order, 6> phone_orders{
@@ -233,6 +285,25 @@ pad::Layer layer_now(const Overlay& overlay) noexcept {
     return pad::layer_for(held);
 }
 
+/// Returns the command a table has for a group, or null for no group.
+const char* group_command(const std::array<const char*, 9>& commands, uint8_t group) noexcept {
+    return group == 0 || group > commands.size() ? nullptr : commands[group - 1U];
+}
+
+/// Selects a group, or adds it to the selection with ADD. An empty group selects nothing.
+Decision select_group(Overlay& overlay, uint8_t group) noexcept {
+    Decision decision{};
+    decision.effect = Effect::consume;
+    auto& look = overlay.hud;
+    if (group >= look.group_counts.size() || look.group_counts[group] == 0)
+        return decision;
+    const bool adds = look.latches.active(hud::Latch::add);
+    decision.effect = Effect::key;
+    decision.command = group_command(adds ? add_commands : select_commands, group);
+    look.latches.used(hud::ActionClass::selection, look.latch_mode);
+    return decision;
+}
+
 /// Ends the layer a button holds. A grip's groups layer stays while View held the game layer.
 void end_layer(Overlay& overlay) noexcept {
     if (overlay.game_held)
@@ -240,6 +311,12 @@ void end_layer(Overlay& overlay) noexcept {
     else
         overlay.groups_held = false;
     overlay.layer_button = -1;
+}
+
+/// Ends the groups layer and selects the group the ring was aimed at.
+Decision end_groups(Overlay& overlay) noexcept {
+    overlay.groups_held = false;
+    return select_group(overlay, std::exchange(overlay.group_aim, uint8_t{0}));
 }
 
 void aim_order(Overlay& overlay, int x, int y) noexcept {
@@ -274,27 +351,139 @@ void open_order(Overlay& overlay, int x, int y, bool at_point) noexcept {
 /// Tells whether a ring or a sheet waits for a press: one no held pad button keeps open.
 bool overlay_waits(const Overlay& overlay) noexcept {
     return overlay.hud.sheet != hud::Sheet::none ||
-           (overlay.hud.radial.has_value() && overlay.order_button < 0);
+           (overlay.hud.radial.has_value() && overlay.order_button < 0) ||
+           (overlay.hud.build_ring.has_value() && overlay.build_button < 0);
+}
+
+/// Closes the build ring.
+void shut_build(Overlay& overlay) noexcept {
+    overlay.hud.build_ring.reset();
+    overlay.hud.pad.build_aim.reset();
+    overlay.build_button = -1;
 }
 
 /// Closes the ring and the sheet that wait for a press.
 void close_waiting(Overlay& overlay) noexcept {
     overlay.hud.sheet = hud::Sheet::none;
+    if (overlay.build_button < 0)
+        shut_build(overlay);
     if (overlay.order_button >= 0)
         return;
     overlay.hud.radial.reset();
     overlay.hud.pad.radial_aim.reset();
 }
 
-void open_build(Overlay& overlay, int x, int y) noexcept {
+/// Returns how many pages the build ring turns through.
+std::size_t build_pages(const Overlay& overlay) noexcept {
+    constexpr std::size_t each = hud::build_ring_button_slots.size();
+    return (std::size_t{overlay.build.count} + each - 1) / each;
+}
+
+/// Lays the build ring out at a point with its page of the builder's buttons.
+void lay_out_build(Overlay& overlay, const hud::Point& at) noexcept {
+    const std::size_t pages = build_pages(overlay);
+    if (overlay.build_page >= pages)
+        overlay.build_page = 0;
     hud::BuildRingContent content{};
-    for (std::size_t slot = 0; slot < hud::build_ring_slot_count; ++slot) {
+    content.gadgets.fill(-1);
+    std::size_t button = overlay.build_page * hud::build_ring_button_slots.size();
+    for (const uint8_t slot : hud::build_ring_button_slots) {
+        if (button >= overlay.build.count)
+            break;
         content.kinds[slot] = hud::BuildWedgeKind::build;
-        content.gadgets[slot] = -1;
-        content.available[slot] = true;
+        content.gadgets[slot] = static_cast<int16_t>(button);
+        content.available[slot] = overlay.build.buttons[button].available;
+        ++button;
     }
-    overlay.hud.build_ring = hud::make_build_ring(hud::Point{x, y}, content, overlay.viewport);
+    content.kinds[hud::build_ring_prev_slot] = hud::BuildWedgeKind::prev;
+    content.kinds[hud::build_ring_next_slot] = hud::BuildWedgeKind::next;
+    content.available[hud::build_ring_prev_slot] = pages > 1;
+    content.available[hud::build_ring_next_slot] = pages > 1;
+    overlay.hud.build_ring = hud::make_build_ring(at, content, overlay.viewport);
+}
+
+/// Opens the build ring at the pointer. Without a builder there is none.
+void open_build(Overlay& overlay, int x, int y) noexcept {
     overlay.hud.pad.build_aim.reset();
+    overlay.build_page = 0;
+    if (overlay.build.count != 0)
+        lay_out_build(overlay, {x, y});
+}
+
+/// Clicks a build button where the match shows it, and brings the pointer back.
+void click_build(
+    Overlay& overlay, Decision& decision, const hud::BuildWedge& wedge, hud::Point back, bool right
+) noexcept {
+    const auto index = static_cast<std::size_t>(wedge.gadget);
+    if (wedge.gadget < 0 || index >= overlay.build.count)
+        return;
+    auto& latches = overlay.hud.latches;
+    decision.five = latches.active(hud::Latch::queue) || latches.active(hud::Latch::times_five);
+    const hud::Rect& at = overlay.build.buttons[index].at;
+    const int x = at.x + at.width / 2;
+    const int y = at.y + at.height / 2;
+    add_step(decision, {.kind = Step::Kind::move, .x = x, .y = y});
+    add_step(decision, {.kind = Step::Kind::press, .x = x, .y = y, .right = right});
+    add_step(decision, {.kind = Step::Kind::release, .x = x, .y = y, .right = right});
+    add_step(decision, {.kind = Step::Kind::move, .x = back.x, .y = back.y});
+    latches.used(hud::ActionClass::build_button, overlay.hud.latch_mode);
+}
+
+/// Gives a wedge of the build ring, as Total Annihilation does: PREV and NEXT turn the page, a
+/// builder's building is carried to its site and closes the ring, and a factory's joins its
+/// queue. The release of the ring's own button closes a factory's ring and adds nothing.
+///
+/// @param[in,out] overlay the battle's overlay
+/// @param slot the wedge, or none
+/// @param pointer where the pointer is
+/// @param released the ring's own button came up
+Decision give_build(
+    Overlay& overlay, std::optional<uint8_t> slot, hud::Point pointer, bool released
+) noexcept {
+    Decision decision{};
+    decision.effect = Effect::consume;
+    modifiers(overlay, decision);
+    if (!overlay.hud.build_ring.has_value() || !slot || *slot >= hud::build_ring_slot_count) {
+        if (released)
+            shut_build(overlay);
+        return decision;
+    }
+    const hud::BuildRing ring = *overlay.hud.build_ring;
+    const hud::BuildWedge& wedge = ring.wedges[*slot];
+    // A grey wedge, and a turned page, leave the ring open for the next press.
+    const bool page =
+        wedge.kind == hud::BuildWedgeKind::prev || wedge.kind == hud::BuildWedgeKind::next;
+    if (released && (page || !wedge.available))
+        overlay.build_button = -1;
+    if (!wedge.available)
+        return decision;
+    if (page) {
+        const std::size_t pages = build_pages(overlay);
+        const std::size_t step = wedge.kind == hud::BuildWedgeKind::next ? 1 : pages - 1;
+        overlay.build_page = static_cast<uint8_t>((overlay.build_page + step) % pages);
+        lay_out_build(overlay, ring.anchor);
+        decision.sound = true;
+        return decision;
+    }
+    if (!overlay.build.factory || released)
+        shut_build(overlay);
+    if (!overlay.build.factory || !released)
+        click_build(overlay, decision, wedge, pointer, false);
+    return decision;
+}
+
+/// Takes one off a factory's queue, for the wedge the build ring is aimed at or held on.
+Decision reduce_build(Overlay& overlay, std::optional<uint8_t> slot, hud::Point pointer) noexcept {
+    Decision decision{};
+    decision.effect = Effect::consume;
+    modifiers(overlay, decision);
+    if (!overlay.hud.build_ring.has_value() || !slot || *slot >= hud::build_ring_slot_count ||
+        !overlay.build.factory)
+        return decision;
+    const hud::BuildWedge wedge = overlay.hud.build_ring->wedges[*slot];
+    if (wedge.available)
+        click_build(overlay, decision, wedge, pointer, true);
+    return decision;
 }
 
 Decision give_order(Overlay& overlay) noexcept {
@@ -327,16 +516,6 @@ Decision give_order(Overlay& overlay) noexcept {
     }
     decision.effect = Effect::key;
     decision.command = command;
-    return decision;
-}
-
-Decision close_build(Overlay& overlay) noexcept {
-    overlay.hud.build_ring.reset();
-    overlay.hud.pad.build_aim.reset();
-    overlay.build_button = -1;
-    Decision decision{};
-    decision.effect = Effect::consume;
-    modifiers(overlay, decision);
     return decision;
 }
 
@@ -379,7 +558,31 @@ Decision from_action(Overlay& overlay, pad::Action action, bool down, int x, int
         modifiers(overlay, decision);
         return decision;
     case pad::Action::groups_layer:
-        overlay.groups_held = down;
+        if (!down)
+            return end_groups(overlay);
+        overlay.groups_held = true;
+        overlay.group_aim = 0;
+        decision.effect = Effect::consume;
+        return decision;
+    case pad::Action::ring_arm:
+    case pad::Action::ring_give:
+        if (down && overlay.hud.build_ring.has_value())
+            return give_build(overlay, overlay.hud.pad.build_aim, {x, y}, false);
+        if (down)
+            return give_order(overlay);
+        decision.effect = Effect::consume;
+        return decision;
+    case pad::Action::ring_reduce:
+        if (down)
+            return reduce_build(overlay, overlay.hud.pad.build_aim, {x, y});
+        decision.effect = Effect::consume;
+        return decision;
+    case pad::Action::ring_close:
+        if (down) {
+            overlay.order_button = -1;
+            overlay.build_button = -1;
+            close_waiting(overlay);
+        }
         decision.effect = Effect::consume;
         return decision;
     case pad::Action::game_layer:
@@ -528,8 +731,59 @@ Decision pick_menu_item(Overlay& overlay, uint8_t index) noexcept {
     return decision;
 }
 
-/// Presses one of the overlay's buttons, with a finger or the mouse.
-Decision press_control(Overlay& overlay, const hud::ControlRect& pressed) noexcept {
+/// Tells whether a point lies on a button or within a finger's reach of it.
+bool reaches(const Overlay& overlay, const hud::Rect& rect, int x, int y) noexcept {
+    const int reach =
+        static_cast<int>(std::lround(hud::gadget_pick_points * overlay.viewport.px_per_point));
+    return x >= rect.x - reach && x < rect.x + rect.width + reach && y >= rect.y - reach &&
+           y < rect.y + rect.height + reach;
+}
+
+/// Lands a finger or the mouse on a button. A latch and FORCE are down at once, and a press
+/// outside what is open closes it. Every other button waits for the lift.
+Decision land_control(Overlay& overlay, Hold& hold, const hud::ControlRect& pressed) noexcept {
+    hold.on = Landed::control;
+    hold.control = pressed;
+    hold.landed_ms = overlay.clock_ms;
+    if (pressed.control == hud::Control::sheet_outside) {
+        close_waiting(overlay);
+        hold.slid = true;
+    } else if (pressed.control == hud::Control::none) {
+        hold.slid = true;
+    } else if (pressed.control == hud::Control::force) {
+        overlay.force_held = true;
+    } else if (pressed.control == hud::Control::radial_hub && !overlay.ring_at_point) {
+        // A pad's ring only arms the order, so its hub is the latch the next press reads.
+        press_latch(overlay, hud::Latch::queue);
+    } else if (const auto latch = hud::control_latch(pressed.control)) {
+        press_latch(overlay, *latch);
+    }
+    Decision decision{};
+    decision.effect = Effect::consume;
+    modifiers(overlay, decision);
+    return decision;
+}
+
+/// Lets go of what a press on a button holds down, without its lift's meaning.
+void let_go(Overlay& overlay, const hud::ControlRect& pressed) noexcept {
+    if (pressed.control == hud::Control::force)
+        overlay.force_held = false;
+    else if (pressed.control == hud::Control::radial_hub)
+        overlay.hud.latches.cancel(hud::Latch::queue);
+    else if (const auto latch = hud::control_latch(pressed.control))
+        overlay.hud.latches.cancel(*latch);
+}
+
+/// Follows a press that moves. Off the button and its reach it is taken back.
+void slide_control(Overlay& overlay, Hold& hold, int x, int y) noexcept {
+    if (hold.slid || reaches(overlay, hold.control.rect, x, y))
+        return;
+    hold.slid = true;
+    let_go(overlay, hold.control);
+}
+
+/// Does what one of the overlay's buttons does, for a finger or the mouse that lifted on it.
+Decision press_control(Overlay& overlay, const hud::ControlRect& pressed, hud::Point at) noexcept {
     Decision decision{};
     decision.effect = Effect::consume;
     const auto toggle = [&](hud::Sheet sheet) {
@@ -540,29 +794,47 @@ Decision press_control(Overlay& overlay, const hud::ControlRect& pressed) noexce
     };
     switch (pressed.control) {
     case hud::Control::none:
-        break;
     case hud::Control::sheet_outside:
-        close_waiting(overlay);
         break;
     case hud::Control::force:
-        overlay.force_held = true;
+        overlay.force_held = false;
         break;
     case hud::Control::queue:
     case hud::Control::add:
     case hud::Control::times_five:
-        press_latch(overlay, *hud::control_latch(pressed.control));
+        release_latch(overlay, *hud::control_latch(pressed.control));
         break;
     case hud::Control::radial_hub:
-        // A pad's ring only arms the order, so its hub is the latch the next press reads.
         if (overlay.ring_at_point && overlay.hud.radial.has_value())
             overlay.hud.radial->queue_hub = !overlay.hud.radial->queue_hub;
         else
-            press_latch(overlay, hud::Latch::queue);
+            release_latch(overlay, hud::Latch::queue);
         break;
+    case hud::Control::group_chip:
+    case hud::Control::group_wedge:
+        // The groups' commands and the build buttons have sounds of their own.
+        overlay.group_aim = 0;
+        decision = select_group(overlay, pressed.index);
+        modifiers(overlay, decision);
+        return decision;
+    case hud::Control::group_store:
+        if (const uint8_t group = hud::group_to_store(overlay.hud)) {
+            decision.effect = Effect::key;
+            decision.command = command_for(pressed.control, group);
+            modifiers(overlay, decision);
+            return decision;
+        }
+        break;
+    case hud::Control::build_wedge:
+        return give_build(overlay, pressed.index, at, false);
     case hud::Control::radial_item:
-        return pick_wedge(overlay, static_cast<hud::RadialItem>(pressed.index));
+        decision = pick_wedge(overlay, static_cast<hud::RadialItem>(pressed.index));
+        decision.sound = true;
+        return decision;
     case hud::Control::menu_item:
-        return pick_menu_item(overlay, pressed.index);
+        decision = pick_menu_item(overlay, pressed.index);
+        decision.sound = true;
+        return decision;
     case hud::Control::speed:
         toggle(hud::Sheet::speed);
         break;
@@ -586,22 +858,84 @@ Decision press_control(Overlay& overlay, const hud::ControlRect& pressed) noexce
         }
         break;
     }
+    decision.sound = true;
     modifiers(overlay, decision);
     return decision;
 }
 
-/// Lifts what pressed a button, wherever it is now.
-Decision release_control(Overlay& overlay, const hud::ControlRect& pressed) noexcept {
-    if (pressed.control == hud::Control::force)
-        overlay.force_held = false;
-    else if (pressed.control == hud::Control::radial_hub)
-        release_latch(overlay, hud::Latch::queue);
-    else if (const auto latch = hud::control_latch(pressed.control))
-        release_latch(overlay, *latch);
+/// Lifts what pressed a button, at a point. A press that left it, or was held for its help or
+/// its group, does nothing more.
+Decision lift_control(Overlay& overlay, Hold hold, int x, int y) noexcept {
+    slide_control(overlay, hold, x, y);
+    if (!hold.slid && !hold.held)
+        return press_control(overlay, hold.control, {x, y});
+    let_go(overlay, hold.control);
     Decision decision{};
     decision.effect = Effect::consume;
     modifiers(overlay, decision);
     return decision;
+}
+
+/// Stores the selection in a group a chip, a wedge or a pad's button was held for.
+void hold_group(const Overlay& overlay, Decision& decision, uint8_t group) noexcept {
+    const char* command = group_command(store_commands, group);
+    if (command != nullptr && overlay.hud.has_selection)
+        add_step(decision, {.kind = Step::Kind::command, .command = command});
+}
+
+/// Shows a held button's help over it. Once a pad was used, the help names its button too.
+void show_help(Overlay& overlay, const hud::ControlRect& control) noexcept {
+    auto& look = overlay.hud;
+    look.tip.text =
+        look.pad.badges
+            ? hud::control_help_with_pad(
+                  control.control, control.index, map_context(overlay), look.pad.glyphs, hud_profile
+              )
+            : std::string(hud::control_help(control.control, control.index, hud_profile));
+    look.tip.anchor = {control.rect.x + control.rect.width / 2, control.rect.y};
+    look.tip.until_ms = overlay.clock_ms + tip_ms;
+}
+
+/// Does what a button does that is held for the delay, once, as Total Annihilation's do.
+void hold_control(Overlay& overlay, Hold& hold, Decision& decision) noexcept {
+    if (hold.on != Landed::control || hold.slid || hold.held ||
+        overlay.clock_ms < hold.landed_ms + overlay.hold_ms)
+        return;
+    const hud::ControlRect& control = hold.control;
+    switch (control.control) {
+    case hud::Control::group_chip:
+    case hud::Control::group_wedge:
+        hold_group(overlay, decision, control.index);
+        overlay.group_aim = 0;
+        break;
+    case hud::Control::build_wedge: {
+        const Decision reduced = reduce_build(
+            overlay, control.index, {control.rect.x + control.rect.width / 2, control.rect.y}
+        );
+        if (reduced.step_count == 0)
+            return;
+        decision = reduced;
+        break;
+    }
+    case hud::Control::clear:
+    case hud::Control::group_store:
+    case hud::Control::pause:
+    case hud::Control::speed:
+    case hud::Control::chat:
+    case hud::Control::centre:
+    case hud::Control::follow:
+    case hud::Control::next_unit:
+    case hud::Control::menu:
+    case hud::Control::order_slot:
+    case hud::Control::more:
+        show_help(overlay, control);
+        break;
+    default:
+        // A latch and FORCE are held for as long as the finger rests, and the items of a sheet
+        // and of the order ring have no hold.
+        return;
+    }
+    hold.held = true;
 }
 
 /// Finds the button at a point. On an open sheet away from its items it is none, which takes
@@ -623,14 +957,25 @@ Decision take_gestures(Overlay& overlay, const gestures::GestureBatch& batch) no
     decision.effect = Effect::consume;
     modifiers(overlay, decision);
     const auto point = [](float at) { return static_cast<int>(std::lround(at)); };
+    const auto pan = [&](const gestures::Gesture& moved) {
+        add_step(decision, {.kind = Step::Kind::pan, .dx = moved.dx, .dy = moved.dy});
+    };
+    // The map moves first and then grows about the fingers' new middle, so the ground under
+    // them stays there.
+    Step zoom{.kind = Step::Kind::zoom};
     for (uint8_t index = 0; index < batch.count; ++index) {
         const gestures::Gesture& gesture = batch.items[index];
         const int x = point(gesture.x);
         const int y = point(gesture.y);
         switch (gesture.kind) {
+        case Kind::drag_moved:
+            if (overlay.scrolling) {
+                pan(gesture);
+                break;
+            }
+            [[fallthrough]];
         case Kind::press:
         case Kind::rest_moved:
-        case Kind::drag_moved:
             add_step(decision, {.kind = Step::Kind::move, .x = x, .y = y});
             break;
         case Kind::tap:
@@ -646,6 +991,10 @@ Decision take_gestures(Overlay& overlay, const gestures::GestureBatch& batch) no
             // While a building waits for its site the finger only carries its outline.
             if (overlay.placing)
                 break;
+            if (gesture.role == gestures::DragRole::scroll) {
+                overlay.scrolling = true;
+                break;
+            }
             overlay.dragging = true;
             add_step(
                 decision,
@@ -659,23 +1008,37 @@ Decision take_gestures(Overlay& overlay, const gestures::GestureBatch& batch) no
             if (overlay.dragging)
                 add_step(decision, {.kind = Step::Kind::release, .x = x, .y = y});
             overlay.dragging = false;
+            overlay.scrolling = false;
             break;
-        case Kind::pinch_began:
+        case Kind::pan_moved:
+            pan(gesture);
+            break;
+        case Kind::pan_ended:
+            overlay.coast = {gesture.velocity_x, gesture.velocity_y};
+            break;
         case Kind::pinch_moved:
-        case Kind::pinch_ended:
-            overlay.saw_pinch = true;
+            zoom.x = x;
+            zoom.y = y;
+            zoom.factor *= gesture.scale;
+            break;
+        case Kind::two_finger_tap:
+            add_step(
+                decision,
+                {.kind = Step::Kind::command, .command = command_for(hud::Control::clear, 0)}
+            );
             break;
         case Kind::hold_started:
         case Kind::pan_began:
-        case Kind::pan_moved:
-        case Kind::pan_ended:
+        case Kind::pinch_began:
+        case Kind::pinch_ended:
         case Kind::twist_began:
         case Kind::twist_moved:
         case Kind::twist_ended:
-        case Kind::two_finger_tap:
             break;
         }
     }
+    if (zoom.factor != 1.0F && zoom.factor > 0.0F)
+        add_step(decision, zoom);
     return decision;
 }
 
@@ -691,6 +1054,74 @@ Decision field_finger(
     return take_gestures(overlay, overlay.gestures.finger(phase, sample));
 }
 
+/// The build ring's portraits, copied from the battle's frame before the ring is painted over it.
+struct RingPortraits {
+    std::vector<uint8_t> rgb{}; ///< the portraits one under another
+    int width{};
+    int height{};
+    std::array<hud::WedgeArt, hud::build_ring_slot_count> wedges{};
+};
+
+/// Copies the portraits of the wedges the open build ring shows.
+///
+/// @param overlay the battle's overlay
+/// @param pixels the battle's 5-5-5 frame
+/// @param width its columns
+/// @param height its rows
+/// @param stride samples from one row to the next
+/// @return the portraits, none without a ring
+RingPortraits
+ring_portraits(const Overlay& overlay, const uint16_t* pixels, int width, int height, int stride) {
+    RingPortraits made;
+    if (!overlay.hud.build_ring.has_value())
+        return made;
+    const auto button_of = [&](const hud::BuildWedge& wedge) -> const hud::Rect* {
+        const auto index = static_cast<std::size_t>(wedge.gadget);
+        if (wedge.kind != hud::BuildWedgeKind::build || wedge.gadget < 0 ||
+            index >= overlay.build.count)
+            return nullptr;
+        const hud::Rect& at = overlay.build.buttons[index].at;
+        const bool inside = at.width > 0 && at.height > 0 && at.x >= 0 && at.y >= 0 &&
+                            at.x + at.width <= width && at.y + at.height <= height;
+        return inside ? &at : nullptr;
+    };
+    for (const hud::BuildWedge& wedge : overlay.hud.build_ring->wedges)
+        if (const hud::Rect* at = button_of(wedge)) {
+            made.width = std::max(made.width, at->width);
+            made.height += at->height;
+        }
+    made.rgb.resize(
+        static_cast<std::size_t>(made.width) * static_cast<std::size_t>(made.height) * 3
+    );
+    int top = 0;
+    for (std::size_t slot = 0; slot < made.wedges.size(); ++slot) {
+        const hud::BuildWedge& wedge = overlay.hud.build_ring->wedges[slot];
+        const hud::Rect* at = button_of(wedge);
+        if (at == nullptr)
+            continue;
+        for (int y = 0; y < at->height; ++y) {
+            const uint16_t* row = pixels + static_cast<std::ptrdiff_t>(at->y + y) * stride + at->x;
+            uint8_t* to = made.rgb.data() + static_cast<std::ptrdiff_t>(top + y) * made.width * 3;
+            for (int x = 0; x < at->width; ++x)
+                for (const unsigned shift : {10U, 5U, 0U})
+                    *to++ = static_cast<uint8_t>(
+                        output::widen_five_bits((static_cast<uint32_t>(row[x]) >> shift) & 31U)
+                    );
+        }
+        // As large as the wedge's square lets it be, in the portrait's own shape.
+        const hud::Rect& room = wedge.picture;
+        const int longer = std::max(at->width, at->height);
+        const int across = room.width * at->width / longer;
+        const int down = room.height * at->height / longer;
+        made.wedges[slot] = {
+            {0, top, at->width, at->height},
+            {room.x + (room.width - across) / 2, room.y + (room.height - down) / 2, across, down}
+        };
+        top += at->height;
+    }
+    return made;
+}
+
 /// The key that closes what waits for a press, as SDL numbers it.
 constexpr int32_t escape_key = 27;
 
@@ -698,6 +1129,51 @@ constexpr int32_t escape_key = 27;
 
 void set_orders(Overlay& overlay, const hud::RadialAvailability& orders) noexcept {
     overlay.orders = orders;
+}
+
+void set_groups(Overlay& overlay, const hud::GroupTally& groups) noexcept {
+    groups.put(overlay.hud);
+}
+
+void set_build(Overlay& overlay, const BuildMenu& menu) noexcept {
+    overlay.build = menu;
+    if (!overlay.hud.build_ring.has_value())
+        return;
+    if (menu.count == 0)
+        shut_build(overlay);
+    else
+        lay_out_build(overlay, hud::Point{overlay.hud.build_ring->anchor});
+}
+
+Decision tick(Overlay& overlay) noexcept {
+    Decision decision{};
+    const uint64_t passed = overlay.clock_ms - std::min(overlay.clock_ms, overlay.ticked_ms);
+    overlay.ticked_ms = overlay.clock_ms;
+    for (Hold& finger : overlay.fingers)
+        hold_control(overlay, finger, decision);
+    // The pad's pointer holds the ring's ninth group, which no button is.
+    hold_control(overlay, overlay.mouse, decision);
+    if (overlay.group_press.advance(overlay.clock_ms, overlay.hold_ms) ==
+        pad::HoldEvent::hold_started)
+        hold_group(overlay, decision, overlay.group_number);
+    if (overlay.gestures.fingers_down() != 0)
+        overlay.coast = {};
+    if (overlay.coast.moving() && passed != 0) {
+        const auto moved = overlay.coast.step(
+            static_cast<double>(std::min(passed, longest_coast_ms)) / 1000.0,
+            overlay.viewport.px_per_point
+        );
+        add_step(decision, {.kind = Step::Kind::pan, .dx = moved[0], .dy = moved[1]});
+    }
+    return decision;
+}
+
+bool hides_pointer(const Overlay& overlay) noexcept {
+    if (!overlay.finger_last)
+        return false;
+    // The box, the moving map and a building's outline show themselves.
+    return overlay.dragging || overlay.placing || overlay.scrolling ||
+           overlay.gestures.fingers_down() != 1;
 }
 
 void refresh(Overlay& overlay, const View& view) noexcept {
@@ -715,6 +1191,8 @@ void refresh(Overlay& overlay, const View& view) noexcept {
     gestures::Thresholds thresholds{};
     thresholds.px_per_point = overlay.viewport.px_per_point;
     thresholds.hold_ms = view.hold_ms;
+    if (view.drag_scrolls)
+        thresholds.one_finger_drag = gestures::OneFingerDrag::scroll;
     overlay.gestures.set_thresholds(thresholds);
     if (view.pad)
         overlay.pad_open = true;
@@ -727,10 +1205,24 @@ void refresh(Overlay& overlay, const View& view) noexcept {
     overlay.hud.pad.force_shown = view.pad;
     overlay.hud.pad.force_active = overlay.force_held;
     overlay.hud.pad.groups_layer = overlay.groups_held;
-    if (overlay.groups_held)
+    overlay.hud.pad.group_ring.reset();
+    if (overlay.groups_held) {
         overlay.hud.pad.group_ring = hud::make_group_ring(overlay.viewport);
-    else
-        overlay.hud.pad.group_ring.reset();
+        if (overlay.group_aim != 0)
+            overlay.hud.pad.group_ring->aim = overlay.group_aim;
+    }
+    // What the fingers and the mouse rest on is drawn pressed.
+    overlay.hud.pressed = {};
+    std::size_t resting = 0;
+    const auto press_look = [&](const Hold& hold) {
+        if (hold.on == Landed::control && !hold.slid && resting < overlay.hud.pressed.size())
+            overlay.hud.pressed[resting++] = {hold.control.control, hold.control.index};
+    };
+    for (const Hold& hold : overlay.fingers)
+        press_look(hold);
+    press_look(overlay.mouse);
+    if (overlay.hud.tip.until_ms != 0 && overlay.clock_ms >= overlay.hud.tip.until_ms)
+        overlay.hud.tip = {};
     overlay.frame = hud::lay_out(overlay.viewport, overlay.hud);
     overlay.active = view.finger || view.pad;
     if (!overlay.active)
@@ -758,15 +1250,10 @@ const char* command_for(hud::Control control, uint8_t index) noexcept {
     case hud::Control::clear:
         return "UnitCommand Clear";
     case hud::Control::group_store:
-        return "CreateSquad 1";
+        return group_command(store_commands, index);
     case hud::Control::group_chip:
-        if (index == 1)
-            return "RetrieveSquad 1";
-        if (index == 2)
-            return "RetrieveSquad 2";
-        if (index == 3)
-            return "RetrieveSquad 3";
-        return nullptr;
+    case hud::Control::group_wedge:
+        return group_command(select_commands, index);
     case hud::Control::order_slot:
         switch (index) {
         case 0:
@@ -798,11 +1285,13 @@ bool grip_key(int32_t keycode) noexcept {
 void drop_fingers(Overlay& overlay) noexcept {
     for (Hold& held : overlay.fingers) {
         if (held.on == Landed::control)
-            (void)release_control(overlay, held.control);
+            let_go(overlay, held.control);
         held = {};
     }
     overlay.gestures.reset();
+    overlay.coast = {};
     overlay.dragging = false;
+    overlay.scrolling = false;
 }
 
 Decision on_finger(Overlay& overlay, int phase, uint64_t finger, int x, int y) noexcept {
@@ -820,21 +1309,21 @@ Decision on_finger(Overlay& overlay, int phase, uint64_t finger, int x, int y) n
     modifiers(overlay, taken);
     if (held == overlay.fingers.end())
         return taken;
+    overlay.finger_last = true;
     if (phase == 1) {
         *held = {.on = Landed::field, .finger = finger};
-        if (const auto found = control_at(overlay, x, y)) {
-            held->on = Landed::control;
-            held->control = *found;
-            return press_control(overlay, *found);
-        }
+        if (const auto found = control_at(overlay, x, y))
+            return land_control(overlay, *held, *found);
         if (overlay.on_panel)
             held->on = Landed::panel;
     }
+    if (phase == 0 && held->on == Landed::control)
+        slide_control(overlay, *held, x, y);
     const Hold now = *held;
     if (phase == 2)
         *held = {};
     if (now.on == Landed::control)
-        return phase == 2 ? release_control(overlay, now.control) : taken;
+        return phase == 2 ? lift_control(overlay, now, x, y) : taken;
     if (now.on == Landed::field) {
         const auto reported = phase == 1   ? gestures::FingerPhase::down
                               : phase == 2 ? gestures::FingerPhase::up
@@ -848,6 +1337,17 @@ Decision on_finger(Overlay& overlay, int phase, uint64_t finger, int x, int y) n
 Decision on_pointer(Overlay& overlay, int phase, int x, int y, bool secondary) noexcept {
     Decision decision{};
     modifiers(overlay, decision);
+    overlay.finger_last = false;
+    if (overlay.mouse.on == Landed::control && !secondary)
+        slide_control(overlay, overlay.mouse, x, y);
+    if (overlay.groups_held && phase != 2) {
+        const auto under = hud::hit(overlay.frame, hud::Point{x, y}, 0);
+        const bool wedge = under && under->control == hud::Control::group_wedge;
+        overlay.group_aim = wedge ? under->index : uint8_t{0};
+        // The button that holds the ring gives it on its release, which is then no tap.
+        if (wedge)
+            overlay.layer_press.use();
+    }
     if (overlay.order_button >= 0 || overlay.build_button >= 0) {
         if (overlay.order_button >= 0)
             aim_order(overlay, x, y);
@@ -861,9 +1361,17 @@ Decision on_pointer(Overlay& overlay, int phase, int x, int y, bool secondary) n
     if (phase == 0) {
         if (overlay.hud.radial.has_value())
             aim_order(overlay, x, y);
+        if (overlay.hud.build_ring.has_value())
+            aim_build(overlay, x, y);
         return decision;
     }
     if (secondary) {
+        if (phase == 1 && overlay.build.factory && overlay.hud.build_ring.has_value()) {
+            // As on the factory's own buttons, it takes one off the queue.
+            aim_build(overlay, x, y);
+            if (overlay.hud.pad.build_aim)
+                return reduce_build(overlay, overlay.hud.pad.build_aim, {x, y});
+        }
         if (phase == 1 && overlay_waits(overlay)) {
             close_waiting(overlay);
             decision.effect = Effect::consume;
@@ -873,15 +1381,13 @@ Decision on_pointer(Overlay& overlay, int phase, int x, int y, bool secondary) n
     if (phase == 2) {
         if (overlay.mouse.on != Landed::control)
             return decision;
-        const Hold lifted = overlay.mouse;
-        overlay.mouse = {};
-        return release_control(overlay, lifted.control);
+        return lift_control(overlay, std::exchange(overlay.mouse, {}), x, y);
     }
     const auto found = control_at(overlay, x, y);
     if (!found)
         return decision;
-    overlay.mouse = {.on = Landed::control, .control = *found};
-    return press_control(overlay, *found);
+    overlay.mouse = {};
+    return land_control(overlay, overlay.mouse, *found);
 }
 
 pad::Action pad_action(
@@ -916,12 +1422,24 @@ Decision on_pad(Overlay& overlay, int sdl_button, bool down, int x, int y) noexc
     modifiers(overlay, decision);
     if (!down && sdl_button == overlay.order_button)
         return give_order(overlay);
+    if (down)
+        overlay.finger_last = false;
     if (!down && sdl_button == overlay.build_button)
-        return close_build(overlay);
+        return give_build(overlay, overlay.hud.pad.build_aim, {x, y}, true);
+    if (!down && sdl_button == overlay.group_button) {
+        overlay.group_button = -1;
+        decision.effect = Effect::consume;
+        if (overlay.group_press.release(overlay.clock_ms, overlay.hold_ms) != pad::HoldEvent::tap)
+            return decision;
+        return select_group(overlay, overlay.group_number);
+    }
     // The held layer has no meaning for the button that holds it, so its release is known by
     // the button.
     if (!down && sdl_button == overlay.layer_button) {
+        const bool groups = !overlay.game_held;
         end_layer(overlay);
+        if (groups)
+            return end_groups(overlay);
         decision.effect = Effect::consume;
         return decision;
     }
@@ -934,11 +1452,22 @@ Decision on_pad(Overlay& overlay, int sdl_button, bool down, int x, int y) noexc
         decision.effect = Effect::consume;
         return decision;
     }
-    // Else B and Start keep the meanings the battle already has.
-    if (*button == pad::PadButton::b || *button == pad::PadButton::menu)
-        return decision;
+    // Else B and Start keep the meanings the battle already has, but for B in an open ring and
+    // as a group's button.
     const pad::Binding binding =
         pad::binding_for(map_context(overlay), layer_now(overlay), *button);
+    if (*button == pad::PadButton::menu ||
+        (*button == pad::PadButton::b && binding.action != pad::Action::ring_close &&
+         binding.action != pad::Action::group))
+        return decision;
+    if (binding.action == pad::Action::group && binding.index != 0 && down) {
+        overlay.group_button = sdl_button;
+        overlay.group_number = binding.index;
+        overlay.group_press.press(overlay.clock_ms);
+        overlay.group_aim = 0;
+        decision.effect = Effect::consume;
+        return decision;
+    }
     if (binding.action == pad::Action::order_ring && down)
         overlay.order_button = sdl_button;
     if (binding.action == pad::Action::build_ring && down)
@@ -1025,6 +1554,8 @@ void paint_frame(
     std::optional<std::size_t> aim{};
     if (overlay.hud.pad.radial_aim.has_value())
         aim = *overlay.hud.pad.radial_aim;
+    const RingPortraits portraits = ring_portraits(overlay, pixels, width, height, stride);
+    const hud::RgbLayer portrait_layer{portraits.rgb, portraits.width, portraits.height};
     const hud::PaintContext context{
         painter,
         label_fonts(),
@@ -1035,8 +1566,8 @@ void paint_frame(
         overlay.hud,
         overlay.frame,
         kingdoms_tones(),
-        nullptr,
-        nullptr,
+        &portrait_layer,
+        &portraits.wedges,
         aim
     };
     hud::paint_controls(context);
@@ -1064,10 +1595,6 @@ void paint_frame(
                 picture[at] = output::rgb1555_display(row[x]);
         }
     }
-}
-
-bool pinch_zooms() noexcept {
-    return false;
 }
 
 } // namespace oa::kingdoms::ui::touch

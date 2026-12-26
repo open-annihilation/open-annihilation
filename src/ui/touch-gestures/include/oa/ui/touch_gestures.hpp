@@ -307,4 +307,22 @@ class Recogniser {
     uint8_t pan_sample_next_{};                        ///< the ring slot written next
 };
 
+/// The map's own motion after two fingers dragged it: it goes on at their speed and slows down.
+struct Coast {
+    float x{}; ///< canvas pixels per second, as Gesture::velocity_x
+    float y{}; ///< canvas pixels per second
+
+    /// Moves time on and slows the motion, which stops once it is slow.
+    ///
+    /// @param seconds the time since the last call
+    /// @param px_per_point canvas pixels per point
+    /// @return the canvas pixels moved on each axis, as Gesture::dx and dy
+    std::array<float, 2> step(double seconds, float px_per_point) noexcept;
+
+    /// Tells whether it still moves.
+    ///
+    /// @return true until it stops
+    [[nodiscard]] bool moving() const noexcept { return x != 0.0F || y != 0.0F; }
+};
+
 } // namespace oa::ui::touch_gestures

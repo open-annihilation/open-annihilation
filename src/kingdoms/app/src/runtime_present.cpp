@@ -688,6 +688,14 @@ bool pointer_hidden(const Runtime& runtime) {
            runtime.opponents->pointer_hidden();
 }
 
+/// Whether a finger has the battle, whose pointer is then drawn only under one on the field.
+bool finger_hides_pointer(const Runtime& runtime) {
+    return runtime.showing_battle && runtime.battle && runtime.touch_finger &&
+           !battle_menu_open(*runtime.battle) && !battle_aims_open(*runtime.battle) &&
+           !battle_question_open(*runtime.battle) &&
+           oa::kingdoms::ui::touch::hides_pointer(runtime.touch);
+}
+
 } // namespace
 
 namespace runtime_calls {
@@ -796,7 +804,7 @@ bool present_pointer_cursor(Runtime& runtime, std::string_view sequence, int32_t
         report_system_pointer(runtime);
         return !runtime.system_pointer;
     }
-    const bool system = !pointer_hidden(runtime) &&
+    const bool system = !pointer_hidden(runtime) && !finger_hides_pointer(runtime) &&
                         (runtime.options_dialog ? runtime.options_dialog->hardware_cursor()
                                                 : runtime.hardware_cursor);
     if (!system) {
@@ -934,6 +942,10 @@ bool step_game(void* context) {
         return cursor_picture(runtime) != nullptr;
     }
     begin_stats_frame(runtime.frame_stats, runtime.window.get());
+    if ((runtime.touch_finger || runtime.touch_pad) && runtime.frame &&
+        !battle_menu_open(*runtime.battle) && !battle_aims_open(*runtime.battle) &&
+        !battle_question_open(*runtime.battle))
+        step_battle_touch(runtime);
     // QUEUE, ADD and FORCE change the pointer for the events just handled.
     // The battle picture reads Shift while it draws, and that path still has
     // no order-mark hook, so the latch must be up before the picture runs.
@@ -1019,7 +1031,7 @@ bool step_game(void* context) {
             // The system pointer takes the cursor on every one of these
             // frames, those with the window's layer included.
             const bool drawn = present_pointer_cursor(runtime, sequence, index);
-            if (drawn && !over) {
+            if (drawn && !over && !finger_hides_pointer(runtime)) {
                 runtime.under_cursor.keep(*runtime.frame, runtime.battle_x, runtime.battle_y);
                 problem = draw_cursor(
                     *runtime.store,

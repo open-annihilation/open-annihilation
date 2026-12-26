@@ -13,6 +13,7 @@
 #include "oa/kingdoms/sim/scenario/mission_state.hpp"
 #include "oa/kingdoms/platform/options.hpp"
 #include "oa/kingdoms/ui/screens_options.hpp"
+#include "oa/kingdoms/ui/touch.hpp"
 #include "oa/ui/touch_hud.hpp"
 
 #include <cstddef>
@@ -288,6 +289,30 @@ struct BattleTouch {
 /// @param y its row
 /// @return what is there, as the battle was last drawn
 [[nodiscard]] BattleTouch battle_touch_at(const LiveBattle& battle, int32_t x, int32_t y);
+
+/// Moves the battle's map with the fingers that drag it.
+/// @param[in,out] battle active battle
+/// @param dx the frame's pixels they moved to the right
+/// @param dy the frame's pixels they moved down
+void drag_battle_view(LiveBattle& battle, float dx, float dy);
+
+/// Zooms the battle's map as two fingers spread or close, where the wheel zooms it.
+/// @param[in,out] battle active battle
+/// @param factor how much they spread, above 0
+/// @param x the frame column of their middle
+/// @param y its row
+void pinch_battle_view(LiveBattle& battle, float factor, float x, float y);
+
+/// Counts the local player's units by the group they are in.
+/// @param battle active battle
+/// @return the counts, all 0 before the battle has loaded
+[[nodiscard]] oa::ui::touch_hud::GroupTally battle_groups(const LiveBattle& battle);
+
+/// Returns the build buttons a press would work on now.
+/// @param battle active battle
+/// @return the selected builder's buttons as last drawn; none without one, and none while a
+///     building waits for its site
+[[nodiscard]] ui::touch::BuildMenu battle_build_menu(const LiveBattle& battle);
 
 /// @param battle active match
 /// @return whether a chapter's battle still waits under its aims

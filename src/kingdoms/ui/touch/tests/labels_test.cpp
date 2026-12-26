@@ -151,6 +151,10 @@ void words_show_whole(
         .faction = "veringame",
         .phone = window.phone
     };
+    hud::GroupTally groups{};
+    for (std::size_t group = 1; group <= 9; ++group)
+        groups.add(group, false);
+    touch::set_groups(overlay, groups);
     touch::refresh(overlay, view);
     const auto press = [&](int phase, int x, int y) {
         (void)touch::on_finger(overlay, phase, 0, x, y);
@@ -162,7 +166,9 @@ void words_show_whole(
             const auto& control = overlay.frame.controls[at];
             if (control.control != button)
                 continue;
-            press(1, control.rect.x + 4, control.rect.y + 4);
+            const hud::Rect button_at = control.rect;
+            press(1, button_at.x + 4, button_at.y + 4);
+            press(2, button_at.x + 4, button_at.y + 4);
             break;
         }
         OA_CHECK(overlay.frame.sheet.width > 0);

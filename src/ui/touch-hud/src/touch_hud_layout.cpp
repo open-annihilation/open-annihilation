@@ -556,23 +556,23 @@ void add_placement(
 
 /// Returns the group chips that fit a row and their width.
 ///
-/// @param builder the units
 /// @param state the stored groups
 /// @param row_left where the chips start
 /// @param row_right where the row ends
 /// @param chip_width the chips' width before shrinking, canvas pixels
 /// @param gap between chips, canvas pixels
 /// @param after_chips the width of what follows the chips (STORE, SELECT), gaps included
+/// @param least the narrowest a chip gets, canvas pixels
 /// @param[out] width the chips' width
 /// @return how many of the stored groups get a chip, lowest numbers first
 int fitting_chips(
-    const Builder& builder,
     const HudState& state,
     int row_left,
     int row_right,
     int chip_width,
     int gap,
     int after_chips,
+    int least,
     int& width
 ) noexcept {
     int stored = 0;
@@ -585,7 +585,7 @@ int fitting_chips(
         return 0;
     const int room = row_right - row_left - after_chips;
     if (stored * (chip_width + gap) > room)
-        width = std::max(builder.px(min_chip_width), room / stored - gap);
+        width = std::max(least, room / stored - gap);
     return std::clamp(room / (width + gap), 0, stored);
 }
 
@@ -789,13 +789,13 @@ void lay_out_tablet(
     const int after_chips = builder.px(store_width) + gap + builder.px(select_width);
     int chip_width = 0;
     const int shown = fitting_chips(
-        builder,
         state,
         bar_x,
         rail_x - builder.px(edge_points),
         builder.px(tablet_chip_width),
         gap,
         after_chips,
+        builder.px(min_chip_width),
         chip_width
     );
     int x = add_chips(
@@ -1143,13 +1143,13 @@ void lay_out_phone(
     const int chip_gap = builder.px(phone_gap);
     int chip_width = 0;
     const int shown = fitting_chips(
-        builder,
         state,
         row_left,
         geometry.rail_x - builder.px(strip_inset),
         builder.px(phone_chip_width),
         chip_gap,
         builder.px(phone_chip_width),
+        builder.px(min_chip_width),
         chip_width
     );
     const int store_x = add_chips(
@@ -1327,13 +1327,13 @@ void lay_out_pad(
     const int group_y = bottom_line - builder.px(pad_group_height);
     int group_width = 0;
     const int shown = fitting_chips(
-        builder,
         state,
         field_left + builder.px(pad_inset),
         field_right - builder.px(pad_inset),
         builder.px(pad_group_width),
         builder.px(pad_group_gap),
         0,
+        builder.px(min_chip_width),
         group_width
     );
     std::ignore = add_chips(
@@ -1537,6 +1537,66 @@ void add_design_sheet(Builder& builder, Sheet sheet) noexcept {
     add_menu_items(builder, panel, items, 1);
 }
 
+/// Returns how far a design screen's lower controls move up (DesignScreen::lifted_row).
+///
+/// @param screen the screen
+/// @param table its design table
+/// @param viewport the window
+/// @param scale design_scale's thousandths
+/// @return canvas pixels, 0 for none
+int design_lift(
+    const DesignScreen& screen, const DesignTable& table, const Viewport& viewport, int scale
+) noexcept {
+    if (viewport.design_floor <= 0 || screen.lifted_row <= 0)
+        return 0;
+    int lift = 0;
+    const auto reach = [&](const Rect& at) {
+        if (!rects::empty(at) && at.y >= screen.lifted_row)
+            lift = std::max(
+                lift, bottom_of(design_place(at, table, viewport, scale)) - viewport.design_floor
+            );
+    };
+    for (const DesignPlace& place : screen.controls)
+        reach(place.at);
+    reach(screen.groups.chip);
+    return lift;
+}
+
+/// Lays out a design screen's row of stored groups, with STORE after them.
+///
+/// @param[in,out] builder receives the chips
+/// @param state the stored groups
+/// @param screen the screen
+/// @param table its design table
+/// @param scale design_scale's thousandths
+/// @param lift design_lift's canvas pixels
+void add_design_groups(
+    Builder& builder,
+    const HudState& state,
+    const DesignScreen& screen,
+    const DesignTable& table,
+    int scale,
+    int lift
+) noexcept {
+    const DesignGroups& groups = screen.groups;
+    if (rects::empty(groups.chip))
+        return;
+    const auto grown = [scale](int length) { return length * scale / 1000; };
+    Rect chip = design_place(groups.chip, table, builder.viewport, scale);
+    if (screen.lifted_row > 0 && groups.chip.y >= screen.lifted_row)
+        chip.y -= lift;
+    const int gap = grown(groups.gap);
+    const int store = grown(groups.store_width);
+    const int right = design_place({groups.right, 0, 0, 0}, table, builder.viewport, scale).x;
+    int width = 0;
+    const int shown = fitting_chips(
+        state, chip.x, right, chip.width, gap, store, grown(groups.least_width), width
+    );
+    const int after = add_chips(builder, state, chip.x, chip.y, width, chip.height, gap, shown);
+    if (store > 0)
+        builder.add(Control::group_store, 0, {after, chip.y, store, chip.height}, Layer::base);
+}
+
 /// Lays out a design table's screen: the pad HUD's, else the phone's or the tablet's.
 ///
 /// @param viewport the window
@@ -1560,19 +1620,14 @@ Frame lay_out_design(
         return viewport.design_floor > 0 && screen.lifted_row > 0 &&
                place.at.y >= screen.lifted_row;
     };
-    int lift = 0;
-    for (const DesignPlace& place : screen.controls)
-        if (lifts(place))
-            lift = std::max(
-                lift,
-                bottom_of(design_place(place.at, table, viewport, scale)) - viewport.design_floor
-            );
+    const int lift = design_lift(screen, table, viewport, scale);
     for (const DesignPlace& place : screen.controls) {
         Rect rect = design_place(place.at, table, viewport, scale);
         if (lifts(place))
             rect.y -= lift;
         builder.add(place.control, place.index, rect, Layer::base);
     }
+    add_design_groups(builder, state, screen, table, scale, lift);
     add_design_sheet(builder, state.sheet);
     add_radial(builder, state);
     add_build_ring(builder, state);
@@ -1671,7 +1726,24 @@ GroupRing make_group_ring(const Viewport& viewport) noexcept {
     Point centre{};
     int mirror_left = 0;
     int mirror_right = 0;
-    if (viewport.device == DeviceClass::phone) {
+    if (const DesignTable* table = viewport.profile->design) {
+        // At the window's left, above the pad screen's lower controls and the build buttons.
+        const int scale = design_scale(viewport);
+        const DesignScreen& screen = table->pad;
+        int bottom_line = bottom_of(safe);
+        for (const DesignPlace& place : screen.controls)
+            bottom_line = std::min(bottom_line, design_place(place.at, *table, viewport, scale).y);
+        if (!rects::empty(screen.groups.chip))
+            bottom_line =
+                std::min(bottom_line, design_place(screen.groups.chip, *table, viewport, scale).y);
+        bottom_line -= design_lift(screen, *table, viewport, scale);
+        centre = {
+            safe.x + builder.px(edge_points) + ring.outer_radius,
+            bottom_line - builder.px(edge_points) - ring.outer_radius
+        };
+        mirror_left = safe.x;
+        mirror_right = right_of(safe);
+    } else if (viewport.device == DeviceClass::phone) {
         // Right of the left column, above the group chips.
         const PhoneGeometry geometry = phone_geometry(builder, false);
         centre = {

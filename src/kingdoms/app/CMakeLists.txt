@@ -1978,6 +1978,13 @@ Ticks run: 3000 of 3000.
     if(TEST native-kingdoms-touch-overlays)
       set_tests_properties(native-kingdoms-touch-overlays PROPERTIES TIMEOUT 600 PROCESSORS 4)
     endif()
+    # Fingers and a pad on a battle of both sizes and views: the map, nine groups, the build ring.
+    oa_add_kingdoms_native_check(native-kingdoms-touch-map ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_touch_map.py"
+      $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    if(TEST native-kingdoms-touch-map)
+      set_tests_properties(native-kingdoms-touch-map PROPERTIES TIMEOUT 600 PROCESSORS 8)
+    endif()
     # Play the Machine's room: colours, teams, sides, the unit limit, maps and Play.
     oa_add_kingdoms_native_check(native-kingdoms-battle-room ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_battle_room.py"

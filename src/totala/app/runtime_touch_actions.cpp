@@ -6,6 +6,7 @@
 // does, each through the engine's own functions, so replays, saves and
 // shared games see the orders a mouse would give (docs/touch-controls.md).
 #include "oa/app/runtime.hpp"
+#include "oa_layer.hpp"
 #include "touch_state.hpp"
 #include "oa/app/extension.hpp"
 #include "oa/app/shell/platform_hooks.hpp"
@@ -904,17 +905,19 @@ void TouchDispatchAccess::finger_lifted(
             finger.control.index == static_cast<uint8_t>(hud::MoreItem::self_destruct))
             state.hud.self_destruct_progress = 0.0F;
         if (const auto latch = hud::control_latch(finger.control.control)) {
-            if (!finger.slid_off && !cancelled)
+            if (!finger.slid_off && !cancelled) {
                 state.hud.latches.release(
                     *latch, now / kNanosecondsPerMillisecond, state.dispatch.settings.hold_ms
                 );
-            else
+                runtime.oa_layer().play_sound(LayerSound::press);
+            } else {
                 state.hud.latches.cancel(*latch);
+            }
             runtime.refresh_pointer_modifiers();
             return;
         }
         if (!cancelled && !finger.slid_off && !finger.held)
-            control_tap(runtime, finger.control, now);
+            control_press(runtime, finger.control, now);
         return;
     }
     case TouchTarget::hud_gadget:
@@ -1162,6 +1165,16 @@ void TouchDispatchAccess::show_unit_info(Runtime& runtime) {
     std::ignore = runtime.open_unit_info();
 }
 
+void TouchDispatchAccess::control_press(
+    Runtime& runtime, const hud::ControlRect& control, uint64_t now
+) {
+    const auto before = runtime.interface_sounds_asked_;
+    control_tap(runtime, control, now);
+    // A group, a page and a menu have a sound of their own.
+    if (runtime.interface_sounds_asked_ == before)
+        runtime.oa_layer().play_sound(LayerSound::press);
+}
+
 void TouchDispatchAccess::control_tap(
     Runtime& runtime, const hud::ControlRect& control, uint64_t now
 ) {
@@ -1207,17 +1220,11 @@ void TouchDispatchAccess::control_tap(
     case hud::Control::select_menu:
         toggle(hud::Sheet::select_menu);
         return;
-    case hud::Control::group_store: {
-        if (!runtime.has_local_selection())
-            return;
-        const auto& counts = state.hud.group_counts;
-        for (std::size_t group = 1; group < counts.size(); ++group)
-            if (counts[group] == 0) {
-                runtime.assign_squad(static_cast<int>(group));
-                return;
-            }
+    case hud::Control::group_store:
+        if (runtime.has_local_selection())
+            if (const auto group = hud::group_to_store(state.hud))
+                runtime.assign_squad(group);
         return;
-    }
     case hud::Control::group_chip: {
         runtime.select_squad(control.index, state.hud.latches.active(hud::Latch::add));
         auto& look = runtime.touch_state().hud;

@@ -1327,6 +1327,82 @@ void a_design_screen_lifts_its_lower_controls() {
     OA_CHECK(rows() == designed);
 }
 
+/// Checks a design screen's groups: the stored ones in a row from the first chip, STORE after
+/// the last, narrower where they would not fit, lifted with the lower controls; and the pad's
+/// ring of groups above them.
+void a_design_screen_has_its_groups() {
+    hud::DesignTable table = own_table;
+    // A chip of 20 by 10 from 10,70, 5 apart, down to 11 wide, as far as column 150.
+    const hud::DesignGroups row{{10, 70, 20, 10}, 5, 11, 150, 30};
+    table.tablet = {{}, {}, {}, {}, {}, 50, row};
+    table.pad = {{}, {}, {}, {}, {}, 50, row};
+    hud::HudProfile profile = own_profile;
+    profile.design = &table;
+    hud::HudState state = match_state();
+    state.profile = &profile;
+    hud::Viewport viewport = own_viewport(400, 200, hud::DeviceClass::tablet);
+    viewport.profile = &profile;
+
+    hud::GroupTally groups{};
+    groups.put(state);
+    hud::Frame frame = hud::lay_out(viewport, state);
+    OA_CHECK(frame.control_count == 1);
+    OA_CHECK(frame.controls[0].control == Control::group_store);
+    OA_CHECK(same(frame.controls[0].rect, {20, 140, 60, 20}));
+
+    groups.add(2, true);
+    groups.add(2, true);
+    groups.add(7, false);
+    groups.add(0, false);
+    groups.put(state);
+    OA_CHECK(state.has_selection && state.group_counts[2] == 2 && state.group_counts[7] == 1);
+    OA_CHECK(state.selected_group == 2);
+    OA_CHECK(hud::group_to_store(state) == 1);
+    frame = hud::lay_out(viewport, state);
+    OA_CHECK(frame.control_count == 3);
+    OA_CHECK(frame.controls[0].control == Control::group_chip && frame.controls[0].index == 2);
+    OA_CHECK(same(frame.controls[0].rect, {20, 140, 40, 20}));
+    OA_CHECK(frame.controls[1].control == Control::group_chip && frame.controls[1].index == 7);
+    OA_CHECK(same(frame.controls[1].rect, {70, 140, 40, 20}));
+    OA_CHECK(frame.controls[2].control == Control::group_store);
+    OA_CHECK(same(frame.controls[2].rect, {120, 140, 60, 20}));
+
+    // One unit more in the selection, and it is no group's.
+    groups.add(0, true);
+    groups.put(state);
+    OA_CHECK(state.selected_group == 0);
+
+    // Six in 220 pixels less STORE's 60: 26 to each, 10 of them the gap; and what the match draws
+    // at the bottom lifts them.
+    for (const std::size_t group : {1U, 3U, 4U, 5U})
+        groups.add(group, false);
+    groups.put(state);
+    viewport.design_floor = 150;
+    frame = hud::lay_out(viewport, state);
+    OA_CHECK(count_of(frame, Control::group_chip) == 6);
+    for (uint8_t at = 0; at < frame.control_count; ++at) {
+        const Rect& rect = frame.controls[at].rect;
+        OA_CHECK(rect.y == 130 && rect.x + rect.width <= 300);
+        if (frame.controls[at].control == Control::group_chip)
+            OA_CHECK(rect.width == 26);
+    }
+    OA_CHECK(no_overlaps(frame));
+    for (std::size_t group = 1; group <= 9; ++group)
+        groups.add(group, false);
+    groups.put(state);
+    OA_CHECK(hud::group_to_store(state) == 0);
+
+    // The ring lies at the left above the pad screen's groups, which are at row 210 of this
+    // window, and goes up with them.
+    viewport = own_viewport(800, 600, hud::DeviceClass::tablet);
+    viewport.profile = &profile;
+    const hud::GroupRing ring = hud::make_group_ring(viewport);
+    OA_CHECK(ring.centre.x == 8 + 84);
+    OA_CHECK(ring.centre.y == 210 - 8 - 84);
+    viewport.design_floor = 230;
+    OA_CHECK(hud::make_group_ring(viewport).centre.y == 200 - 8 - 84);
+}
+
 /// Checks the sheets of a design screen: beside the button that opens each, on the side with
 /// room, above the match's own controls, with the items the profile has.
 void a_design_screen_opens_its_sheets() {
@@ -2527,6 +2603,7 @@ int main() {
     a_design_table_grows_with_the_window();
     a_design_table_gives_the_places();
     a_design_screen_lifts_its_lower_controls();
+    a_design_screen_has_its_groups();
     a_design_screen_opens_its_sheets();
     a_profile_changes_the_ring_and_the_labels();
     radial_orders_come_from_the_selection();

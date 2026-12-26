@@ -33,7 +33,24 @@ struct View {
     /// The event's point is on the match's own panels, or a dialog holds the battle: a finger
     /// there presses as a mouse does, with no gesture.
     bool on_panel{};
-    bool placing{}; ///< a building waits for its site
+    bool placing{};      ///< a building waits for its site
+    bool drag_scrolls{}; ///< one finger's drag moves the map, and draws the box only after a hold
+};
+
+/// A build button the match shows.
+struct BuildButton {
+    oa::ui::touch_hud::Rect at{}; ///< its portrait, in the frame's pixels
+    bool available{};             ///< it can be pressed
+};
+
+/// The most build buttons the ring turns its pages through.
+inline constexpr std::size_t max_build_buttons = 48;
+
+/// The build buttons of the selected builder, in the match's order. None without one.
+struct BuildMenu {
+    std::array<BuildButton, max_build_buttons> buttons{}; ///< the first count are used
+    uint8_t count{};
+    bool factory{}; ///< a press adds to a queue, rather than carrying a building to its site
 };
 
 /// What one event asks the battle to do.
@@ -46,7 +63,7 @@ enum class Effect : uint8_t {
     steps,   ///< do Decision::steps in place of the event
 };
 
-/// One thing the battle does for a finger's gesture or a wedge of the order ring.
+/// One thing the battle does for a finger's gesture, a held button or a wedge of a ring.
 struct Step {
     /// What it is.
     enum class Kind : uint8_t {
@@ -54,12 +71,18 @@ struct Step {
         press,   ///< the main button goes down there
         release, ///< the main button comes up there
         command, ///< an installed command
+        pan,     ///< the map moves with the fingers, by dx and dy
+        zoom,    ///< the map grows by the factor about the point
     };
     Kind kind{Kind::move};
     int x{};               ///< the point's column
     int y{};               ///< the point's row
     const char* command{}; ///< the command's text
     bool double_click{};   ///< the press is a double tap's second
+    bool right{};          ///< the press and the release are the second button's
+    float dx{};            ///< the frame's pixels the fingers moved across
+    float dy{};            ///< the frame's pixels they moved down
+    float factor{1.0F};    ///< how much the fingers spread, above 0
 };
 
 /// The most steps one event gives.
@@ -76,6 +99,8 @@ struct Decision {
     std::array<Step, max_steps> steps{}; ///< the first step_count are used, in order
     uint8_t step_count{};
     bool queue{}; ///< the steps' order is queued, by the ring's QUEUE hub
+    bool five{};  ///< the steps press a build button for five, by QUEUE or x5
+    bool sound{}; ///< a button was pressed that has no sound of its own
 };
 
 /// One painted rectangle. Tone 0 is a control, 1 the aimed wedge, 2 the chrome.
@@ -100,6 +125,9 @@ struct Hold {
     Landed on{Landed::nowhere};
     uint64_t finger{};                        ///< which finger
     oa::ui::touch_hud::ControlRect control{}; ///< the button it landed on
+    uint64_t landed_ms{};                     ///< when it landed there
+    bool slid{}; ///< it left the button, or closed what was open, so its lift presses nothing
+    bool held{}; ///< it was held for the delay, which showed the help or stored a group
 };
 
 /// The most fingers followed at once.
@@ -118,20 +146,30 @@ struct Overlay {
     bool groups_held{};
     bool game_held{}; ///< View is held on a pad with grips: the shared map's game layer
     bool force_held{};
-    bool saw_pinch{};
     bool pad_open{}; ///< a gamepad button has been used; grip keys count only then
     oa::ui::touch_hud::RadialAvailability orders{}; ///< which order wedges the selection can use
     int order_button{-1};
     int build_button{-1};
     int layer_button{-1};                          ///< the button that holds a layer, or -1
     oa::ui::pad_controls::HoldTimer layer_press{}; ///< tells that button's tap from its hold
-    uint64_t clock_ms{};                           ///< View::now_ms of the last refresh
-    uint32_t hold_ms{};                            ///< View::hold_ms
-    bool on_panel{};                               ///< View::on_panel
-    bool placing{};                                ///< View::placing
-    std::array<Hold, max_fingers> fingers{};       ///< the fingers that are down
-    Hold mouse{};                                  ///< the mouse's main button, on a button
-    bool dragging{}; ///< a finger's drag holds the battle's main button down
+    int group_button{-1};                          ///< the button that is a group's, or -1
+    uint8_t group_number{};                        ///< that group, 1..9
+    oa::ui::pad_controls::HoldTimer group_press{}; ///< a tap selects the group, a hold stores it
+    uint8_t group_aim{};  ///< the group ring's wedge under the pointer, 0 for none
+    BuildMenu build{};    ///< the build buttons the ring gives
+    uint8_t build_page{}; ///< which six of them it shows, from 0
+    uint64_t clock_ms{};  ///< View::now_ms of the last refresh
+    uint32_t hold_ms{};   ///< View::hold_ms
+    bool on_panel{};      ///< View::on_panel
+    bool placing{};       ///< View::placing
+    std::array<Hold, max_fingers> fingers{}; ///< the fingers that are down
+    Hold mouse{};                            ///< the mouse's main button, on a button
+    bool dragging{};                       ///< a finger's drag holds the battle's main button down
+    bool scrolling{};                      ///< a finger's drag moves the map
+    oa::ui::touch_gestures::Coast coast{}; ///< the map's motion after two fingers let it go
+    uint64_t ticked_ms{};                  ///< the clock at the last tick
+    /// The last pointer was a finger, so the battle's is not drawn but under one on the field.
+    bool finger_last{};
     /// The open ring came from a held finger, so a wedge gives its order at the held point. Any
     /// other ring's wedge only arms it.
     bool ring_at_point{};
@@ -147,7 +185,8 @@ void refresh(Overlay& overlay, const View& view) noexcept;
 /// overlay's own (SPEED, CHAT, MORE) or is left out.
 ///
 /// @param control the shared control
-/// @param index the control's index (a group, a phone order, a radial item)
+/// @param index the control's index (a group, which STORE takes too, a phone order, a radial
+///     item)
 /// @return the command text, or null
 [[nodiscard]] const char* command_for(oa::ui::touch_hud::Control control, uint8_t index) noexcept;
 
@@ -165,13 +204,41 @@ void refresh(Overlay& overlay, const View& view) noexcept;
 /// @param orders the selection's orders
 void set_orders(Overlay& overlay, const oa::ui::touch_hud::RadialAvailability& orders) noexcept;
 
+/// Records the player's groups, which the chips and the group ring show.
+///
+/// @param[in,out] overlay the battle's overlay
+/// @param groups the player's units, counted
+void set_groups(Overlay& overlay, const oa::ui::touch_hud::GroupTally& groups) noexcept;
+
+/// Records the selected builder's buttons. An open build ring shows them at once, and closes
+/// when there are none.
+///
+/// @param[in,out] overlay the battle's overlay
+/// @param menu the buttons, as the match shows them
+void set_build(Overlay& overlay, const BuildMenu& menu) noexcept;
+
+/// Does what comes due with no event: the help of a held button, a held group's chip, and the
+/// map's motion after two fingers let it go. Call it once a frame, after refresh.
+///
+/// @param[in,out] overlay the battle's overlay
+/// @return the steps for the battle, or no effect
+[[nodiscard]] Decision tick(Overlay& overlay) noexcept;
+
+/// Tells whether the battle's pointer is left out: a finger was used last, and none rests on
+/// the battlefield, as in Total Annihilation.
+///
+/// @param overlay the battle's overlay
+/// @return true where no pointer is drawn
+[[nodiscard]] bool hides_pointer(const Overlay& overlay) noexcept;
+
 /// A finger. `phase` is 0 for a move, 1 for a press and 2 for a release.
 ///
-/// On a button it presses it. On the match's own panels it is the battle's, as a mouse is. On the
-/// battlefield it makes gestures, as in Total Annihilation: a tap clicks, a drag draws the
-/// selection box, and a finger held for the delay opens the order ring when it lifts, so the
-/// selection stays. While a building waits for its site a hold sets it down, and a drag moves
-/// its outline.
+/// A button is pressed by a finger that lifts on it. On the match's own panels a finger is the
+/// battle's, as a mouse is. On the battlefield it makes gestures, as in Total Annihilation: a tap
+/// clicks, a drag draws the selection box or moves the map (View::drag_scrolls), and a finger
+/// held for the delay opens the order ring when it lifts, so the selection stays. Two fingers
+/// move and zoom the map, and a tap of both is CLEAR. While a building waits for its site a hold
+/// sets it down, and a drag moves its outline.
 ///
 /// @param[in,out] overlay the battle's overlay
 /// @param phase 0 move, 1 down, 2 up
@@ -188,7 +255,8 @@ on_finger(Overlay& overlay, int phase, uint64_t finger, int x, int y) noexcept;
 /// @param[in,out] overlay the battle's overlay
 void drop_fingers(Overlay& overlay) noexcept;
 
-/// A pointer that is not a finger. Moves aim an open ring. The main button presses the overlay's
+/// A pointer that is not a finger. Moves aim an open ring, and the group ring while its layer is
+/// held. The main button presses the overlay's
 /// buttons as a finger does, and the second one closes an open ring or sheet.
 ///
 /// @param[in,out] overlay the battle's overlay
@@ -244,7 +312,8 @@ pad_action(Overlay& overlay, int sdl_button, bool down, uint64_t now_ms, uint32_
 [[nodiscard]] int marks(const Overlay& overlay, Mark* out, int cap) noexcept;
 
 /// Paints the controls with the shared painter into a 5-5-5 frame, and into the
-/// snapshot picture when that picture is the same size. A pinch does not change the scale.
+/// snapshot picture when that picture is the same size. The build ring's portraits are copied
+/// from the frame, where the match drew them. A pinch does not change the scale.
 ///
 /// @param overlay the battle's overlay
 /// @param pixels the frame samples, bit 15 clear
@@ -262,10 +331,5 @@ void paint_frame(
     uint32_t* picture,
     int picture_count
 ) noexcept;
-
-/// A pinch never changes the battlefield's zoom.
-///
-/// @return false
-[[nodiscard]] bool pinch_zooms() noexcept;
 
 } // namespace oa::kingdoms::ui::touch

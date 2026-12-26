@@ -670,13 +670,15 @@ bool TouchDispatchAccess::take_pointer(Runtime& runtime, const SDL_Event& event)
     const bool same =
         released && released->control == pressed.control && released->index == pressed.index;
     if (const auto latch = hud::control_latch(pressed.control)) {
-        if (same)
+        if (same) {
             state.hud.latches.release(*latch, now_ms, dispatch.settings.hold_ms);
-        else
+            runtime.oa_layer().play_sound(LayerSound::press);
+        } else {
             state.hud.latches.cancel(*latch);
+        }
         runtime.refresh_pointer_modifiers();
     } else if (same) {
-        control_tap(runtime, pressed, now);
+        control_press(runtime, pressed, now);
     }
     return true;
 }
@@ -1215,30 +1217,18 @@ void TouchDispatchAccess::refresh_hud(Runtime& runtime, uint64_t now) {
     look.latch_mode =
         dispatch.settings.one_action ? hud::LatchMode::one_action : hud::LatchMode::stay_on;
     // The selection and the stored groups.
-    std::array<uint16_t, 10> group_counts{};
-    std::array<uint16_t, 10> selected_in_group{};
-    uint32_t selected = 0;
+    hud::GroupTally groups{};
     for (const auto& slot : runtime.match_->world().slots) {
         if (slot.unit_index == 0 || slot.unit == nullptr ||
             slot.owner_index != runtime.match_local_player_)
             continue;
-        const bool chosen = (slot.unit->flags & OA_UNIT_FLAG_SELECTED) != 0;
-        const auto squad = static_cast<std::size_t>(slot.unit->squad);
-        if (squad >= 1 && squad < group_counts.size()) {
-            ++group_counts[squad];
-            if (chosen)
-                ++selected_in_group[squad];
-        }
-        if (chosen)
-            ++selected;
+        groups.add(
+            static_cast<std::size_t>(slot.unit->squad),
+            (slot.unit->flags & OA_UNIT_FLAG_SELECTED) != 0
+        );
     }
-    look.has_selection = selected != 0;
-    look.group_counts = group_counts;
-    look.selected_group = 0;
-    for (std::size_t group = 1; group < group_counts.size(); ++group)
-        if (selected != 0 && group_counts[group] == selected &&
-            selected_in_group[group] == selected)
-            look.selected_group = static_cast<uint8_t>(group);
+    groups.put(look);
+    const uint32_t selected = groups.selection;
     look.selection_text.clear();
     if (selected != 0 && runtime.selected_match_unit_ != 0) {
         look.selection_text = runtime.unit_info_name(runtime.selected_match_unit_);

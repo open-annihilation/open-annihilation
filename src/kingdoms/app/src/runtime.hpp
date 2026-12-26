@@ -146,6 +146,8 @@ struct Runtime {
     bool pad_left{};
     /// How long a gamepad button with a tap is held before it has none, in milliseconds.
     uint32_t touch_hold_ms{oa::ui::pad_controls::default_hold_ms};
+    /// What one finger's drag over the battlefield does.
+    oa::ui::engine_settings::TouchDrag touch_drag{};
     /// The language changed in this run, so the help line is reported.
     bool note_help{};
     /// Recording this run is watching. Empty while the player is in the battle.

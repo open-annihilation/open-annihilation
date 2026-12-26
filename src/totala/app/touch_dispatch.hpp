@@ -305,6 +305,14 @@ struct TouchDispatchAccess {
         const oa::ui::touch_gestures::GestureBatch& batch,
         uint64_t now
     );
+    /// Runs a touch control's tap action and plays the sound every button of the engine's own
+    /// windows has, unless the action has one of its own.
+    ///
+    /// @param runtime the runtime
+    /// @param control the control
+    /// @param now nanoseconds
+    static void
+    control_press(Runtime& runtime, const oa::ui::touch_hud::ControlRect& control, uint64_t now);
     /// Runs a touch control's tap action (SPEC 7.3).
     ///
     /// @param runtime the runtime

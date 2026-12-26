@@ -34,7 +34,7 @@ against it; the drawing reads both. The gamepad dispatcher writes
 - A `HudProfile` is what one game changes, given by the caller through
   `Viewport::profile` and `HudState::profile` and never null: the item each
   of the ring's twelve slots holds (`ring_slots`), labels that replace the
-  usual ones (`labels`, the first row naming a control), the orders the
+  usual ones and help lines of its own (`labels`), the orders the
   first rail slots are labelled with (`phone_orders`), whether the ring may
   open anywhere inside the safe area or only on the battlefield
   (`ring_area`), how many of the phone menu's items the game has
@@ -52,11 +52,18 @@ against it; the drawing reads both. The gamepad dispatcher writes
   table's anchored column or more keeps its distance from the right edge.
   A screen's `lifted_row` names its lower controls: those that start at
   that design row or below it move up together, as far as the lowest needs
-  to stay above `Viewport::design_floor`. SPEED's sheet and the phone
+  to stay above `Viewport::design_floor`. Its `groups` place the stored
+  groups' chips in a row, narrower where they would not fit, with STORE after
+  the last (`DesignGroups`), and the pad's ring of groups opens above the pad
+  screen's lower controls. SPEED's sheet and the phone
   menu's open beside their buttons, on the side with room.
   A left hand mirrors the controls across the window and leaves the
   regions. The rings, the leave-out of covered controls and the tip are
   the computed layouts' own.
+- `GroupTally` counts the player's units by group and by selection and writes
+  `HudState::group_counts`, `selected_group` and `has_selection`;
+  `group_to_store` is the lowest free group, which STORE takes. Both games
+  count and store with them.
 - `rail_capacity` gives how many phone rail slots fit, MORE included; the
   app fills `HudState::rail` and `rail_count` from it.
 - `Latches` keeps QUEUE, ADD and x5: a press is active at once; a lift

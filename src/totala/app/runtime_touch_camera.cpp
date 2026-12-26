@@ -16,15 +16,6 @@
 #include <optional>
 
 namespace oa::app {
-namespace {
-
-/// The time constant a pan's inertia decays with, seconds.
-constexpr double kInertiaDecaySeconds = 0.25;
-/// The speed under which a pan's inertia stops, points a second.
-constexpr float kInertiaStopPointsPerSecond = 20.0F;
-
-} // namespace
-
 void Runtime::pan_match_camera_by(float dx, float dy) {
     if (screen_ != Screen::match || !selected_tnt_ || director_mode() || photo_camera_locked())
         return;
@@ -68,18 +59,11 @@ void TouchDispatchAccess::step_inertia(Runtime& runtime, uint64_t elapsed_ns) {
         return;
     const double seconds = static_cast<double>(elapsed_ns) / 1e9;
     // The map keeps following the fingers' last motion.
-    runtime.pan_match_camera_by(
-        static_cast<float>(-static_cast<double>(dispatch.inertia_x) * seconds),
-        static_cast<float>(-static_cast<double>(dispatch.inertia_y) * seconds)
-    );
-    const auto decay = static_cast<float>(std::exp(-seconds / kInertiaDecaySeconds));
-    dispatch.inertia_x *= decay;
-    dispatch.inertia_y *= decay;
-    const float stop = points_to_pixels(runtime, kInertiaStopPointsPerSecond);
-    if (std::hypot(dispatch.inertia_x, dispatch.inertia_y) < stop) {
-        dispatch.inertia_x = 0.0F;
-        dispatch.inertia_y = 0.0F;
-    }
+    oa::ui::touch_gestures::Coast coast{dispatch.inertia_x, dispatch.inertia_y};
+    const auto moved = coast.step(seconds, points_to_pixels(runtime, 1.0F));
+    dispatch.inertia_x = coast.x;
+    dispatch.inertia_y = coast.y;
+    runtime.pan_match_camera_by(-moved[0], -moved[1]);
 }
 
 void TouchDispatchAccess::step_auto_scroll(Runtime& runtime, uint64_t elapsed_ns) {

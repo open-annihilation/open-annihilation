@@ -433,6 +433,7 @@ void Runtime::finish_issued_command() {
 }
 
 void Runtime::play_match_interface_sound(std::string_view name) {
+    ++interface_sounds_asked_;
     if (heard_interface_sounds_ != nullptr)
         heard_interface_sounds_->emplace_back(name);
     if (options_.mute)

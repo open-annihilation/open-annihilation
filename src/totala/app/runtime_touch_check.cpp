@@ -1756,6 +1756,43 @@ struct TouchCheckAccess {
         );
     }
 
+    /// 23. A button makes the sound of the engine's other buttons, and one whose work has a
+    /// sound of its own makes that alone.
+    static void case_button_sounds(Runtime& runtime, TouchRun& run) {
+        std::vector<std::string> pressed;
+        std::vector<std::string> own;
+
+        struct StopListening {
+            Runtime& runtime;
+
+            ~StopListening() {
+                runtime.heard_ui_sounds_ = nullptr;
+                runtime.heard_interface_sounds_ = nullptr;
+            }
+        } const stop{runtime};
+
+        runtime.heard_ui_sounds_ = &pressed;
+        runtime.heard_interface_sounds_ = &own;
+        const std::vector<std::string> button{"smlbutton"};
+        select_only(runtime, run.peewees[0]);
+        steps(runtime, run, 2 * kFrameMs, kFrameMs);
+        pressed.clear();
+        own.clear();
+        tap_control(runtime, run, hud::Control::queue, -1, "QUEUE");
+        require(pressed == button, Lane::dispatch, "a tap on QUEUE was silent");
+        tap_control(runtime, run, hud::Control::queue, -1, "QUEUE");
+        pressed.clear();
+        own.clear();
+        tap_control(runtime, run, hud::Control::group_store, -1, run.phone ? "+" : "STORE");
+        require(
+            pressed.empty() && own == std::vector<std::string>{"CreateSquad"},
+            Lane::dispatch,
+            "a tap on STORE did not make the group's sound alone"
+        );
+        tap_control(runtime, run, hud::Control::clear, -1, "CLEAR");
+        require(pressed == button, Lane::dispatch, "a tap on CLEAR was silent");
+    }
+
     /// 21. SELECT's menu: All selects every unit of the player's and closes the menu.
     static void case_select_menu(Runtime& runtime, TouchRun& run) {
         tap_control(runtime, run, hud::Control::select_menu, -1, "SELECT");
@@ -3906,6 +3943,7 @@ void Runtime::check_touch_controls() {
         run_case("20 groups", Access::case_groups);
         run_case("21 SELECT menu", Access::case_select_menu);
         run_case("22 banner languages", Access::case_banner_languages);
+        run_case("23 button sounds", Access::case_button_sounds);
     } else {
         run_case("0 tablet layout", Access::case_tablet_layout);
         run_case("1 tap selects", Access::case_tap_selects);
@@ -3935,6 +3973,7 @@ void Runtime::check_touch_controls() {
         run_case("20 groups", Access::case_groups);
         run_case("21 SELECT menu", Access::case_select_menu);
         run_case("22 banner languages", Access::case_banner_languages);
+        run_case("23 button sounds", Access::case_button_sounds);
     }
     for (const auto& note : run.notes)
         std::cout << "touch note: " << note << '\n';

@@ -17,7 +17,7 @@ from battle_steps import check, click, key, without_seed
 # Gilt 206, 173, 107, the colour the shared painter fills a Kingdoms control with.
 GILT = (206, 173, 107)
 # Whole pictures. Replaced from the first product run when the line says they differ.
-TABLET = "79cffae43f5d6b75f11a5b1c83360ad0b6414a7c792de86a9af6b513d1ed09ad"
+TABLET = "af88697991172c788a06dd0ea13268603e2c96f91f52c01111e19c273ef7d514"
 PAD = "9360a975af4dc640b3e99b6c0d69213d895a8ff447c45f3c689d8f8bb5688d0e"
 
 # Steam Input reports the grips as F13..F16.
@@ -73,7 +73,7 @@ def overlay_cases(command, wait):
     # MENU is 8,8 size 56 by 28: the scan wants gilt and a darker label pixel.
     yield lambda: check(
         command, "tablet finger", fixed_start() + wait + [finger(36, 150), None], TABLET,
-        "OA screen oa_touch_tablet scale 1000", "Touch pinch zoom off", "Selected local units:",
+        "OA screen oa_touch_tablet scale 1000", "Selected local units:",
         timeout=180, label_box=(8, 8, 56, 28, GILT),
     )
     # MENU opens the installed menu. Pad B is not rewritten, so the menu stays

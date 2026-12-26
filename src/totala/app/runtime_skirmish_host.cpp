@@ -404,6 +404,7 @@ void Runtime::capture_input() {
 }
 
 void Runtime::play_ui_sound(std::string_view name, uint32_t) {
+    ++interface_sounds_asked_;
     const auto selection =
         oa::audio::game_audio::select(audio_registry_, name, false, sound_playback_state());
     if (heard_ui_sounds_ != nullptr &&

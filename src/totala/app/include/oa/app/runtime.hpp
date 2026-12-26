@@ -28265,6 +28265,9 @@ class Runtime final : public menu::Host,
     std::vector<std::string>* heard_interface_sounds_ = nullptr;
     // Names play_ui_sound was given while a check listens, with Sound Mode on.
     std::vector<std::string>* heard_ui_sounds_ = nullptr;
+    // How many names the two were given, so that a touch button with a sound of
+    // its own is not given the usual one too.
+    uint32_t interface_sounds_asked_ = 0;
     // Shift and Space held by a check for control_key_down: SDL's dummy
     // devices hold no key.
     bool shift_held_by_check_ = false;

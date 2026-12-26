@@ -216,6 +216,52 @@ BattleTouch battle_touch_at(const LiveBattle& battle, int32_t x, int32_t y) {
     return found;
 }
 
+void drag_battle_view(LiveBattle& battle, float dx, float dy) {
+    if (battle.state && battle.state->camera)
+        battle.state->camera->drag_by(dx, dy);
+}
+
+void pinch_battle_view(LiveBattle& battle, float factor, float x, float y) {
+    if (battle.state && battle.state->camera)
+        battle.state->camera->pinch(factor, x, y);
+}
+
+oa::ui::touch_hud::GroupTally battle_groups(const LiveBattle& battle) {
+    oa::ui::touch_hud::GroupTally groups{};
+    if (!battle.state)
+        return groups;
+    const auto& state = *battle.state;
+    const auto& local = state.game.players[state.game.local_seat];
+    const auto units =
+        std::span(state.slots).subspan(local.units_begin, local.units_end - local.units_begin + 1);
+    for (const auto& unit : units)
+        if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0)
+            groups.add(unit.squad_index, unit_chosen(unit));
+    return groups;
+}
+
+ui::touch::BuildMenu battle_build_menu(const LiveBattle& battle) {
+    ui::touch::BuildMenu menu{};
+    if (!battle.state)
+        return menu;
+    const auto& state = *battle.state;
+    constexpr uint8_t normal_order = 1;
+    if (!state.build_buttons || state.game.order_mode != normal_order ||
+        state.panel_selection.count != 1 || state.panel_selection.last_slot != state.build_owner)
+        return menu;
+    menu.factory = (state.slots.at(state.build_owner).flags & OA_KINGDOMS_UNIT_STRUCTURE) != 0;
+    for (const auto& panel : state.drawn_panels) {
+        if (!panel.enabled || !same_name(panel.name.text, "BuildMenu"))
+            continue;
+        for (const auto& button : panel.children)
+            if (menu.count < menu.buttons.size() && !button.name.text.empty())
+                menu.buttons[menu.count++] = {
+                    .at = {button.x, button.y, button.width, button.height}, .available = true
+                };
+    }
+    return menu;
+}
+
 BattleInformation battle_information(const LiveBattle& battle) {
     const auto& state = *battle.state;
     // The players of a network game read the map's text only when its script runs.
