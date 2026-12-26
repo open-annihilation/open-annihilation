@@ -126,14 +126,18 @@ PlacedPackage install_package_file(
         // chose Update. Check the origin of the actual target the plan chose.
         const PlannedChange chosen = change_from_plan(plan);
         const auto& held = plan.installed.origin;
-        const bool update =
+        const bool same_source =
             origin.kind == OriginKind::catalogue && held && held->kind == OriginKind::catalogue &&
-            held->registry == origin.registry && held->catalogue_id == origin.catalogue_id &&
-            held->release < origin.release;
+            held->registry == origin.registry && held->catalogue_id == origin.catalogue_id;
+        const bool update = same_source && held->release < origin.release;
         if (options.refuse_to_ask &&
             (chosen.change == Change::install ? plan.kind != PlanKind::install : !update)) {
-            PlacedPackage kept = not_placed("a copy from somewhere else is kept", {});
+            const bool no_older = same_source && !update;
+            PlacedPackage kept = not_placed(
+                no_older ? "the copy held is no older" : "a copy from somewhere else is kept", {}
+            );
             kept.would_ask = true;
+            kept.same_source = no_older;
             return kept;
         }
         if (chosen.folder.empty())

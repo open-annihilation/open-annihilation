@@ -806,6 +806,7 @@ struct StagedCommit {
 struct PlacedPackage {
     bool placed{};                    ///< the files are in the folder
     bool would_ask{};                 ///< PackageOptions::refuse_to_ask kept the held copy
+    bool same_source{};               ///< the copy kept is the same registry's, and no older
     std::string detail{};             ///< English, for the log, when they are not
     std::vector<std::string> lines{}; ///< the manifest's lines
     std::filesystem::path folder{};   ///< the folder the files were put in

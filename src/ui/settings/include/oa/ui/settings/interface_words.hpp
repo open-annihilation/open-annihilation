@@ -74,6 +74,7 @@ inline constexpr std::string_view interface_words[] = {
     "Total Annihilation folder",
     "Total Annihilation: Kingdoms",
     "Total Annihilation's Library adds registries and mirrors. Both games use the same ones.",
+    "You already have this version or a later one.",
     "You are playing {name}. Switch it off first with Switch off, then update it.",
     "You have a copy from somewhere else. Uninstall it, then try again.",
     "v4.0BB · GOG 30BB, the reference build",

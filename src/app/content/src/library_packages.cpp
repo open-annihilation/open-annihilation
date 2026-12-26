@@ -278,7 +278,8 @@ void discard(const std::vector<fs::path>& folders) {
 }
 
 /// Installs one package file into the player's folder. A download that would
-/// replace a copy from somewhere else is refused: nothing here can ask.
+/// replace a copy from somewhere else, or one no older, is refused:
+/// nothing here can ask.
 ///
 /// @param file the package
 /// @param origin where it came from
@@ -316,7 +317,11 @@ std::string install_one_package(
     if (placed.placed)
         return {};
     if (placed.would_ask)
-        return std::string(oa::data::languages::interface_text(held_copy_words));
+        return std::string(
+            oa::data::languages::interface_text(
+                placed.same_source ? held_release_words : held_copy_words
+            )
+        );
     return problem_text(file, placed.detail, placed.lines);
 }
 

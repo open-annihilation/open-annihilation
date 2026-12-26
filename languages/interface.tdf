@@ -34466,6 +34466,14 @@
 	it=Stai giocando {name}. Disattivalo prima con Disattiva, poi aggiornalo.;
 	}
 
+[You already have this version or a later one.]
+	{
+	de=Du hast diese oder eine neuere Version bereits.;
+	fr=Tu as déjà cette version ou une plus récente.;
+	es=Ya tienes esta versión o una posterior.;
+	it=Hai già questa versione o una più recente.;
+	}
+
 [You have a copy from somewhere else. Uninstall it, then try again.]
 	{
 	de=Diese Kopie stammt aus einer anderen Quelle. Deinstalliere sie und versuche es erneut.;

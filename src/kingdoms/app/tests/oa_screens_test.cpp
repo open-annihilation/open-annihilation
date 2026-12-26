@@ -1330,6 +1330,7 @@ struct Shelf {
     fs::path files{oa::test::make_scratch_directory("oa-screens-shelf")};
     bool refuse{};
     int calls{};
+    int restarts{};
     library::Action action{library::Action::play_now};
 
     Shelf() { install("ridge"); }
@@ -1793,6 +1794,7 @@ void the_library_plays_a_package() {
     Shelf shelf;
     game_switch::set_switch_hooks(shelf.hooks());
     Run run;
+    run.runtime.folder = shelf.files;
     run.probe.click(544, 36);
     OA_CHECK(run.probe.press("library.tab.mods"));
     OA_CHECK(run.probe.press("library.row.ridge"));
@@ -1813,6 +1815,55 @@ void the_library_plays_a_package() {
     OA_CHECK(shelf.calls == 2 && shelf.action == library::Action::switch_off);
     (void)run.screens.update();
     OA_CHECK(run.probe.control("library.action.play-now").has_value());
+    game_switch::set_switch_hooks({});
+}
+
+/// Where the choice is stored, Play now and a confirmed Switch off reload the
+/// game, and a mod the game cannot play changes nothing.
+void a_change_of_mod_reloads_the_game() {
+    Shelf shelf;
+    const fs::path profile = shelf.files / "preferences.conf";
+    prefs::save(profile, {});
+    auto hooks = shelf.hooks();
+    hooks.request.profile = &profile;
+    hooks.restart = [](void* context, const fs::path&) {
+        ++static_cast<Shelf*>(context)->restarts;
+    };
+    game_switch::set_switch_hooks(hooks);
+    const auto open = [](Run& run) {
+        run.probe.click(544, 36);
+        OA_CHECK(run.probe.press("library.tab.mods"));
+        OA_CHECK(run.probe.press("library.row.ridge"));
+    };
+    {
+        // A copied install of another mod carries no mod folder.
+        Run refused;
+        refused.runtime.folder = shelf.files / "Mods" / "ridge";
+        open(refused);
+        OA_CHECK(refused.probe.press("library.action.play-now"));
+        OA_CHECK(refused.probe.control("prompt.ok").has_value());
+        OA_CHECK(shelf.calls == 0 && shelf.restarts == 0 && !refused.screens.switching());
+    }
+    {
+        Run run;
+        run.runtime.folder = shelf.files;
+        open(run);
+        OA_CHECK(run.probe.press("library.action.play-now"));
+        OA_CHECK(shelf.calls == 1 && shelf.restarts == 1 && run.screens.switching());
+    }
+    {
+        Run run;
+        run.runtime.folder = shelf.files;
+        run.runtime.mod_folder = shelf.files / "Mods" / "ridge";
+        open(run);
+        OA_CHECK(run.probe.press("library.action.switch-off"));
+        OA_CHECK(run.probe.press("prompt.cancel"));
+        OA_CHECK(shelf.restarts == 1 && !run.screens.switching());
+        OA_CHECK(run.probe.press("library.action.switch-off"));
+        OA_CHECK(run.probe.press("prompt.switch"));
+        OA_CHECK(shelf.calls == 2 && shelf.action == library::Action::switch_off);
+        OA_CHECK(shelf.restarts == 2 && run.screens.switching());
+    }
     game_switch::set_switch_hooks({});
 }
 
@@ -2385,6 +2436,7 @@ int main() {
     settings_lists_the_librarys_mods();
     the_library_actions();
     the_library_plays_a_package();
+    a_change_of_mod_reloads_the_game();
     a_battles_library();
     uninstall_asks_first();
     a_language_changes_the_menus_words();

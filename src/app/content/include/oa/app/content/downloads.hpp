@@ -123,6 +123,11 @@ inline constexpr std::string_view server_check_words =
 inline constexpr std::string_view held_copy_words =
     "You have a copy from somewhere else. Uninstall it, then try again.";
 
+/// What the player is told when a download is no later than the copy already
+/// installed from the same registry.
+inline constexpr std::string_view held_release_words =
+    "You already have this version or a later one.";
+
 /// The word the download API uses for a reason.
 ///
 /// @param reason why the player asked

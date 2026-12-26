@@ -1521,6 +1521,8 @@ A few things differ:
 - a download never takes the place of a copy that came from a file or from
   another registry. Its row says so; uninstall that copy, then try again;
 - the mod you are playing is not updated. Switch it off first;
+- **Play now** and **Switch off** reload the game with the mod you chose or
+  with none, and leave you at the main menu with the Library closed;
 - **Add registry** and **Add mirror** are in Total Annihilation's Library.
   What you add there shows in both games;
 - rows show the packages' initials, not their pictures;
@@ -1629,22 +1631,24 @@ do not ask start whatever the answer.
 
 ## Rolling back
 
-Updating or replacing a mod keeps the copy it replaced, one copy back.
-**Roll back**, in the Library's details, brings it back. It shows on a mod
-only while the copy kept is one the game can play. It asks first, **ROLL
-BACK MOD**: "Roll back Ridge to 4.8 revision 3? 4.8 revision 4 is kept in
-its place, and Roll back again brings it back.", with **Cancel** and **Roll back**. The two copies swap, so a second Roll back undoes the first. The
-record of where the mod came from goes back with it, so the update you
-rolled back is offered again, and nothing installs it until you press
-Update. A roll back that cannot be made, as when the copy kept can no
+Updating or replacing a mod or a graphics pack keeps the copy it replaced, one
+copy back. **Roll back**, in the Library's details, brings it back. It shows
+only while the copy kept can be read and is for the game you are playing; on a
+mod, it must also be one the game can play. No other package has Roll back.
+For a mod it asks first, **ROLL BACK MOD**: "Roll back Ridge to 4.8 revision
+3? 4.8 revision 4 is kept in its place, and Roll back again brings it back.",
+with **Cancel** and **Roll back**. The two copies swap, so a second Roll back
+undoes the first. The record of where the mod came from goes back with it, so
+the update you rolled back is offered again, and nothing installs it until you
+press Update. A roll back that cannot be made, as when the copy kept can no
 longer be played, changes nothing, and **MOD NOT ROLLED BACK** over the
-Library says why.
+Library says why. A graphics pack asks the same question under the title
+**Roll back**.
 
 Rolling back the mod being played reloads the game's data at once and
 returns to the main menu ("The game reloads its data for the mod and
-returns to the main menu."). In 0.8 only mods roll back: the button also
-shows on a map or language pack that keeps an earlier copy, but does
-nothing there.
+returns to the main menu."). In Kingdoms the mod being played has no Roll
+back: switch it off first.
 
 ## Uninstalling
 

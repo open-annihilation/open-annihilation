@@ -610,8 +610,13 @@ void test_catalogue_mod() {
         const auto& row = inputs.installed.front();
         OA_CHECK(row.version == "2.0" && row.kept && row.kept->version == "1.0");
     }
-    source.release = 1;
-    OA_CHECK(!offer("1.0").empty());
+    // Its own registry's copy is no copy from somewhere else.
+    for (const int64_t release : {1, 2}) {
+        source.release = release;
+        OA_CHECK(offer("1.0") == "You already have this version or a later one.");
+    }
+    source.registry = "elsewhere";
+    OA_CHECK(offer("1.0") == "You have a copy from somewhere else. Uninstall it, then try again.");
     std::ofstream(mod / ".backup/oamod.yaml") << ta_text();
     OA_CHECK(
         content::fill_library_packages(inputs, user, {}, scratch.path(), game_facts(true)).empty()

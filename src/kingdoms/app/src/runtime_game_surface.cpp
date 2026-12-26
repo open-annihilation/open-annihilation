@@ -452,7 +452,8 @@ struct OaScreens::Parts {
     LibraryOffers offers{};
     oa_layer::ChallengeWatch challenges{}; ///< the checks downloads wait for
     /// The mod folder the Library's last Play now chose, empty after Switch
-    /// off. None until either is pressed: the run's own mod is the one in use.
+    /// off, in a run that keeps no preferences and so cannot reload with it.
+    /// None until either is pressed: the run's own mod is the one in use.
     std::optional<std::filesystem::path> chosen_mod{};
     layout::MatchLayout match_layout{};
     kit::Viewport laid_out_for{};
@@ -657,7 +658,8 @@ struct OaScreens::Parts {
     void close_package();
     void read_library();
     LayerAnswer perform(const library::ScreenResult& result);
-    /// Changes the mod after Play now or a confirmed Switch off.
+    /// Changes the mod after Play now or a confirmed Switch off, and reloads
+    /// the game with it. A mod the game cannot play is refused with a notice.
     void switch_mod(library::Action action, const library::EntryId& id);
     /// Keeps the default computer player, erasing the choice for the built-in one.
     void keep_brain(std::string_view id);
@@ -2284,8 +2286,29 @@ void OaScreens::Parts::switch_mod(library::Action action, const library::EntryId
     const auto* entry = library::find_entry(model, id);
     if (!hooks.act_on_package || !entry || !entry->installed || !library::can_switch(model))
         return;
+    if (action == library::Action::play_now) {
+        // The start ends on a mod it cannot play, so that is found out here.
+        oa::app::ModChoice choice;
+        choice.preferences = &preferences;
+        choice.game = oa::data::mod_profile::kingdoms_base_game_id;
+        const auto check =
+            oa::app::check_picked_mod_folder(entry->installed->folder, runtime.folder, choice);
+        for (const auto& line : check.errors)
+            std::cerr << "open-annihilation: the mod chosen: " << line << '\n';
+        if (!check.refusal.empty()) {
+            show_failure(library::switch_refused_note(interface_text(check.refusal), model.text));
+            return;
+        }
+    }
     if (!hooks.act_on_package(hooks.context, action, model, id).reload)
         return;
+    if (hooks.restart && hooks.request.profile) {
+        // This run keeps the old mod's files open. The next start reads the
+        // stored choice, and the Library then changes no folder in use.
+        hooks.restart(hooks.context, runtime.folder);
+        switching = true;
+        return;
+    }
     if (action == library::Action::switch_off)
         chosen_mod.emplace();
     else
