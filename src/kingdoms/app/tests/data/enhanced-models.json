@@ -1,7 +1,7 @@
 {
   "pack": {
     "id": "kingdoms-enhanced-models",
-    "sha256": "e48c5fbb336d1d838920186a22d70af7f4dd76ba06d0454dcb96fa1949c8ae04"
+    "sha256": "f217b973bf2eb5385ea0f6d838296359d7dbf7c5fb673bb7fd850f2748f507dd"
   },
   "owner_colour_hidden": {},
   "outside_the_limit": {},
@@ -20,7 +20,7 @@
       "turned": {
         "drawn_by": "CPU depth fallback",
         "sha256": "67a03451117d354f6dc989719dcc13646a846264a6944ae08eace013ad1d1861",
-        "approved": false
+        "approved": true
       }
     },
     "taros-lodestone": {
@@ -37,7 +37,7 @@
       "turned": {
         "drawn_by": "CPU depth fallback",
         "sha256": "ce04f13c3d1b0a0d55bee66116763337c6772a9c60b1b95dd5a4e43f7cb9aad1",
-        "approved": false
+        "approved": true
       }
     },
     "veruna-lodestone": {
@@ -54,7 +54,7 @@
       "turned": {
         "drawn_by": "CPU depth fallback",
         "sha256": "700f49d4efbfba49f8967259903f33499b579a46c4063a40844ca3caf990cc05",
-        "approved": false
+        "approved": true
       }
     },
     "zhon-lodestone": {
@@ -71,7 +71,7 @@
       "turned": {
         "drawn_by": "CPU depth fallback",
         "sha256": "0b8f89eb469e4cdf3f279b052022dcd98151f236c4a4b56a9be9507c33e06f23",
-        "approved": false
+        "approved": true
       }
     },
     "aramon-divine-lodestone": {
@@ -88,7 +88,7 @@
       "turned": {
         "drawn_by": "CPU depth fallback",
         "sha256": "4e01c1253873b1ba8a8dd904f620f5a1d82170d1b7c9424b52140c76622721bb",
-        "approved": false
+        "approved": true
       }
     },
     "taros-divine-lodestone": {
@@ -105,7 +105,7 @@
       "turned": {
         "drawn_by": "CPU depth fallback",
         "sha256": "e827bf959c6020831fde04981d2401251b19ecfc2d7e2a50c30e2b9247ba4272",
-        "approved": false
+        "approved": true
       }
     },
     "veruna-divine-lodestone": {
@@ -122,7 +122,7 @@
       "turned": {
         "drawn_by": "CPU depth fallback",
         "sha256": "afe3fb51c40793f51e3a97f9c4582863a110bde6b3ec4088d7c8127de98656c5",
-        "approved": false
+        "approved": true
       }
     },
     "zhon-divine-lodestone": {
@@ -139,7 +139,7 @@
       "turned": {
         "drawn_by": "CPU depth fallback",
         "sha256": "eab6c65f4cd7d85c3cd91ea12f0cd959d1b9e2ad1fd022162cf1c382f0e39010",
-        "approved": false
+        "approved": true
       }
     },
     "sacred-fire": {
@@ -156,7 +156,7 @@
       "turned": {
         "drawn_by": "CPU depth fallback",
         "sha256": "48fbf58d26bbe1349d78863abc29c0619929f2ab2ba2c6bf450b6718df8f313f",
-        "approved": false
+        "approved": true
       }
     },
     "death-totem": {
@@ -173,7 +173,7 @@
       "turned": {
         "drawn_by": "CPU depth fallback",
         "sha256": "a778647c3f85c72197009ab7486c57bf28f73e19b3b80d8a0ec0a83e96cb4bf5",
-        "approved": false
+        "approved": true
       }
     },
     "heart-of-thesh": {

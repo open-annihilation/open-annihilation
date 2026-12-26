@@ -5,9 +5,11 @@
 """The enhanced Kingdoms models in a running battle.
 
 OA_KINGDOMS_ENHANCED_MODELS names the graphics pack file. The pack is not in
-this repository, and without it every part skips and says so. Each run has a
-player's folder of its own, with the pack unpacked into its Graphics folder as
-installing it does, with the pack there and switched off, or without it.
+this repository, and without it every part skips and says so. If a shared
+installation names 0.1.0, the checks use the published 1.0.0 beside it.
+--record always uses the file named. Each run has a player's folder of its
+own, with the pack installed in its Graphics folder, with the pack there and
+switched off, or without it.
 
 - pictures: each unit of the pack stands in a seeded battle, drawn by
   Software, Hardware 2D and Full 3D in the default view and by Full 3D in one
@@ -648,24 +650,28 @@ def main(argv=None):
     if not pack:
         print(f"skipped the enhanced Kingdoms models: {VARIABLE} names no graphics pack")
         return SKIPPED
-    if not Path(pack).is_file():
+    args.pack = Path(pack)
+    if not args.record and args.pack.name == f"{PACK}-0.1.0.oagfx":
+        published = args.pack.with_name(f"{PACK}-1.0.0.oagfx")
+        if published.is_file():
+            args.pack = published
+    if not args.pack.is_file():
         sys.exit(f"{VARIABLE} names {pack}, which is not a file")
-    args.pack = pack
     if args.part == "pictures" and not args.chapters and any(
             "chapter" in SCENES[title] for title in args.scene or SCENES):
         parser.error("a scene set in a campaign chapter needs --chapters")
     record = json.loads(RECORD.read_text(encoding="utf-8"))
-    digest = hashlib.sha256(Path(pack).read_bytes()).hexdigest()
-    print(f"pack {pack}: SHA-256 {digest}")
-    with Homes(pack) as homes:
+    digest = hashlib.sha256(args.pack.read_bytes()).hexdigest()
+    print(f"pack {args.pack}: SHA-256 {digest}")
+    if not (args.record and args.part == "pictures") and digest != record["pack"]["sha256"]:
+        sys.exit(f"expected the pack with SHA-256 {record['pack']['sha256']}")
+    with Homes(args.pack) as homes:
         failures, drawn = PARTS[args.part](args, homes, record)
     if args.record and drawn is not None and not failures:
         record["pack"]["sha256"] = digest
         record["frames"].update(drawn)
         RECORD.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
         print(f"recorded {sum(map(len, drawn.values()))} frames in {RECORD}")
-    elif drawn is not None and digest != record["pack"]["sha256"]:
-        failures.append(f"the frames were recorded for the pack with SHA-256 {record['pack']['sha256']}")
     for failure in failures:
         print(f"FAILED: {failure}")
     if failures:
