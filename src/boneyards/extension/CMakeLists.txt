@@ -413,7 +413,8 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${oa_boneyards_game_dir}")
       # a click. JOIN is focused and not pressed. Right on the host form's
       # skill row chooses Seasoned, and Down from that row reaches the players
       # row. FIND BATTLE is run and its offer is not accepted, and Return in
-      # the Locator's name searches.
+      # the Locator's name searches. A second launch accepts the offer, is
+      # refused, closes the notice and quits.
       add_test(NAME native-boneyards-keys-battle COMMAND ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_boneyards_keys_battle.py"
         --native "$<TARGET_FILE:oa-game>" --game-dir "${oa_launcher_game_dir}"

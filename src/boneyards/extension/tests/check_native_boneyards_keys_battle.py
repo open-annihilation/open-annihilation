@@ -4,7 +4,11 @@
 
 """Reach JOIN, choose a host skill, run FIND BATTLE and search the Locator.
 
-One launch. alpha_features_beta.replay has the dossier, the war map, the
+Then quit just after a refused join: a second launch accepts the offer, closes
+the notice that the battle has filled and quits while the search goes on. The
+game must end cleanly.
+
+alpha_features_beta.replay has the dossier, the war map, the
 battles and the locate answers. quickplay.replay has the search replies.
 The scratch replay is named for this check and removed when the launch ends.
 
@@ -14,7 +18,7 @@ keyboard stays in that form. FIND BATTLE is pressed, and the offer is not
 accepted, so the replay's launch line is never taken. The Locator's name
 is the replay's player, and Return there runs the search. The login name
 and the password are made up; those replays do not check them, and neither
-is a real account.
+is a real account. In the second launch the launch line refuses the join.
 """
 import argparse
 from pathlib import Path
@@ -226,8 +230,35 @@ def drive(client):
     client.call("game.quit")
 
 
+def refused_replay(beta, quickplay, dest):
+    """Writes the same replies, with the join that Yes sends answered by "has filled"."""
+    join_replay(beta, quickplay, dest)
+    text = script_text(dest)
+    joined = "<I:creator=0><I:result=0>"
+    lobby.require(joined in text, "quickplay.replay has no join to refuse")
+    dest.write_text(text.replace(joined, "<I:creator=0><I:result=5>"), encoding="utf-8")
+
+
+def drive_refused_join(client):
+    """Accepts an offer, closes the refusal's notice and quits at once."""
+    lobby.member_login(client, "oa_check", registration=True)
+    lobby.step("waiting for the war map")
+    lobby.wait_for_war_map(client)
+    lobby.choose_planet(client, lobby.SLAG)
+    lobby.step("finding a battle")
+    lobby.click_named(client, "MF_Quickplay_Button", "BYMainFrame")
+    lobby.click_named(client, "FIND BATTLE", "QuickPlay")
+    lobby.step("accepting the offer")
+    lobby.click_named(client, "Yes", "QuickPlayFound")
+    lobby.step("closing the refusal's notice")
+    lobby.poll_leaf(client, "Text", "BYMessageBox")
+    lobby.click_named(client, "Ok", "BYMessageBox")
+    lobby.step("quitting just after the notice")
+    client.call("game.quit")
+
+
 def main():
-    """Runs the one launch."""
+    """Runs the two launches."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--native", required=True)
     parser.add_argument("--game-dir", required=True)
@@ -238,15 +269,16 @@ def main():
     args = parser.parse_args()
     scratch = Path(args.scratch_root) / "boneyards-keys-battle.replay"
     try:
-        join_replay(args.beta_replay, args.quickplay_replay, scratch)
-        lobby.run_game(
-            args.native,
-            args.game_dir,
-            args.mod_dir,
-            scratch,
-            args.scratch_root,
-            drive,
-        )
+        for write, steps in ((join_replay, drive), (refused_replay, drive_refused_join)):
+            write(args.beta_replay, args.quickplay_replay, scratch)
+            lobby.run_game(
+                args.native,
+                args.game_dir,
+                args.mod_dir,
+                scratch,
+                args.scratch_root,
+                steps,
+            )
     finally:
         scratch.unlink(missing_ok=True)
     lobby.PROGRESS["launch"] = "all"

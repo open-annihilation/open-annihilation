@@ -3,18 +3,21 @@
 
 // QuickPlay: which game types can be chosen, the search (scanner frames, scan
 // lines in order, the offer, CANCEL SEARCH, and the five-second timeout), and
-// the idle and searching faces against the QuickPlay design. The console is
-// opened as on a profile that does not mount the mod. With --frames DIR
-// after the mod folder, the idle face and the searching face at 0:07 are
-// written there as quickplay-idle.png and quickplay-searching.png.
+// the idle and searching faces against the QuickPlay design, and quitting the
+// game at every step of a search. The console is opened as on a profile that
+// does not mount the mod. With --frames DIR after the mod folder, the idle face
+// and the searching face at 0:07 are written there as quickplay-idle.png and
+// quickplay-searching.png.
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include "console_layer.hpp"
@@ -1580,7 +1583,9 @@ void check_keyboard(MainFrame* frame, Window* console) {
     g_log.calls.clear();
 }
 
-void test_console(Data* data) {
+// Signs in to a two-planet map and opens the QuickPlay console on it. Null when
+// the overlay or the Main Frame did not come up.
+MainFrame* open_quickplay(Data* data) {
     g_log = Log{};
     StatusWidgetConfig config{};
     config.files = FileReader{data, read_asset};
@@ -1606,12 +1611,12 @@ void test_console(Data* data) {
     g_widget = boneyards_status_widget_create(config);
     CHECK(g_widget != nullptr);
     if (g_widget == nullptr)
-        return;
+        return nullptr;
     click_window(boneyards_status_widget_part(g_widget, OverlayPart::enter));
     MainFrame* frame = g_widget->system.main_frame;
     CHECK(frame != nullptr);
     if (frame == nullptr)
-        return;
+        return nullptr;
     for (int32_t i = 0; frame->console_screen != console_screen::login && i < 160; ++i)
         tick(1);
     CHECK(test::load_two_planet_galaxy(&g_widget->navigation->galaxy));
@@ -1630,6 +1635,159 @@ void test_console(Data* data) {
     main_frame_enable_buttons(frame);
     click_window(frame->quickplay_button);
     finish_slide(frame);
+    return frame;
+}
+
+// A control that stays in memory after it is destroyed. A use of it afterwards
+// is then seen every time, not only when its memory has been taken again.
+struct HeldControl {
+    Window* window{};
+    WindowOps was{};
+    WindowOps ops{};
+    bool gone{};
+    std::vector<uint8_t> left{}; // its record as it was destroyed
+};
+
+std::vector<std::unique_ptr<HeldControl>> g_held;
+WindowOps g_console_was{};
+WindowOps g_console_ops{};
+int32_t g_used_after_gone = 0;
+bool g_console_gone = false;
+
+HeldControl* held_control(const Window* window) {
+    for (const std::unique_ptr<HeldControl>& held : g_held)
+        if (held->window == window)
+            return held.get();
+    return nullptr;
+}
+
+std::vector<uint8_t> record_of(const Window* window) {
+    const auto* bytes = reinterpret_cast<const uint8_t*>(window);
+    return {bytes, bytes + sizeof(Window)};
+}
+
+void hold_destroyed(Window* self) {
+    HeldControl* held = held_control(self);
+    held->gone = true;
+    // Neither shown nor hidden, so that either being set shows.
+    self->visible = 0x55;
+    held->left = record_of(self);
+}
+
+void hold_caption(Window* self, const char* text, int32_t style) {
+    const HeldControl* held = held_control(self);
+    if (held->gone)
+        ++g_used_after_gone;
+    else
+        held->was.set_caption(self, text, style);
+}
+
+void hold_controls(Window* parent) {
+    for (int32_t i = 0; i < parent->children.count; ++i) {
+        Window* child = parent->children.items[i];
+        if (child == nullptr)
+            continue;
+        auto held = std::make_unique<HeldControl>();
+        held->window = child;
+        held->was = *child->ops;
+        held->ops = *child->ops;
+        held->ops.destroy = hold_destroyed;
+        held->ops.set_caption = hold_caption;
+        child->ops = &held->ops;
+        g_held.push_back(std::move(held));
+        hold_controls(child);
+    }
+}
+
+// The console goes last. Its controls are looked at, then really destroyed.
+void hold_console_destroyed(Window* self) {
+    g_console_was.destroy(self);
+    g_console_gone = true;
+    for (const std::unique_ptr<HeldControl>& held : g_held) {
+        CHECK(held->gone);
+        if (record_of(held->window) != held->left)
+            ++g_used_after_gone;
+        held->was.destroy(held->window);
+    }
+}
+
+enum class QuitAt : uint8_t { idle, search, offer, join, refusal, refusal_closed, cancelled };
+
+// Quits the game with the QuickPlay console at one step of a search. The
+// console's controls are destroyed before the console, so ending the search
+// must not use them, and the service must still hear that it ended.
+void check_quit(Data* data, QuitAt at, const char* what) {
+    MainFrame* frame = open_quickplay(data);
+    if (frame == nullptr)
+        return;
+    Window* console = frame->active_screen;
+    install_quickplay_recorders();
+    g_qp.clear();
+    if (at != QuitAt::idle) {
+        click_window(named(console, "FIND BATTLE"));
+        push_status(0, 1, 1, 25);
+        advance(console, 0);
+    }
+    const bool offered = at == QuitAt::offer || at == QuitAt::join || at == QuitAt::refusal ||
+                         at == QuitAt::refusal_closed;
+    if (offered) {
+        push_found(join_offer());
+        advance(console, 0);
+    }
+    if (offered && at != QuitAt::offer)
+        click_window(named(console, "Yes"));
+    if (at == QuitAt::refusal || at == QuitAt::refusal_closed) {
+        push_status(5, 1, 1, 25);
+        advance(console, 0);
+        EXPECT_TEXT(box_text().c_str(), "That battle has filled.");
+    }
+    if (at == QuitAt::refusal_closed) {
+        dismiss_ok();
+        CHECK(box_text().empty());
+    }
+    if (at == QuitAt::cancelled)
+        click_window(named(console, "CANCEL SEARCH"));
+    const screens::QuickPlay* model = quickplay_console_model(console);
+    const bool searching = at != QuitAt::idle && at != QuitAt::join && at != QuitAt::cancelled;
+    CHECK(model->searching == searching && model->offer_open == (at == QuitAt::offer));
+    CHECK(model->launch_pending == (at == QuitAt::join));
+
+    g_used_after_gone = 0;
+    g_console_gone = false;
+    hold_controls(console);
+    g_console_was = *console->ops;
+    g_console_ops = *console->ops;
+    g_console_ops.destroy = hold_console_destroyed;
+    console->ops = &g_console_ops;
+    g_log.calls.clear();
+    boneyards_status_widget_destroy(g_widget);
+    g_widget = nullptr;
+    CHECK(g_console_gone && !g_held.empty());
+    g_held.clear();
+    if (g_used_after_gone != 0) {
+        std::fprintf(
+            stderr, "FAIL quitting %s: %d uses of destroyed controls\n", what, g_used_after_gone
+        );
+        ++g_failures;
+    }
+    CHECK(call_count("cancel") == (searching ? 1 : 0));
+    CHECK(call_count("answer accept=0 id=a1b2c3d4e5f607") == (at == QuitAt::offer ? 1 : 0));
+}
+
+void test_quit(Data* data) {
+    check_quit(data, QuitAt::idle, "before a search");
+    check_quit(data, QuitAt::search, "during a search");
+    check_quit(data, QuitAt::offer, "at an offer");
+    check_quit(data, QuitAt::join, "while a battle is joined");
+    check_quit(data, QuitAt::refusal, "at a refusal's notice");
+    check_quit(data, QuitAt::refusal_closed, "just after a refusal's notice");
+    check_quit(data, QuitAt::cancelled, "after CANCEL SEARCH");
+}
+
+void test_console(Data* data) {
+    MainFrame* frame = open_quickplay(data);
+    if (frame == nullptr)
+        return;
     Window* console = frame->active_screen;
     CHECK(console != nullptr && window_is_named(console, k_quickplay_console_name));
     CHECK(window_is_shown(console));
@@ -2324,6 +2482,7 @@ void test_from_archive(Data* data, oa::HpiArchive* archive) {
     rover_session_set_virtual_files(read_archive, &source);
     test_gui_file(data);
     test_console(data);
+    test_quit(data);
     check_replay();
     check_withdrawn_replay();
     rover_session_set_virtual_files(nullptr, nullptr);

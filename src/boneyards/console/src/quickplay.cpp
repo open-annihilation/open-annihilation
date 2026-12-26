@@ -630,14 +630,15 @@ void give_up(QuickPlayView* view) {
     show_words(screens::quickplay_unavailable_text());
 }
 
-// The player has left this console, or the Boneyards session is ending. A running search stops
-// the way CANCEL SEARCH stops it. An offer still on screen is declined first, so that battle's
-// seat is free at once. A Yes that is already launching a battle is left to launch.
-void end_running_search(QuickPlayView* view) {
+// Stops a running search the way CANCEL SEARCH stops it. An offer still on screen is declined
+// first, so that battle's seat is free at once. A Yes that is already launching a battle is left
+// to launch. Only the model and the service are touched, never a control, so a console whose
+// controls are already gone can call this. Returns whether there was a search or an offer to end.
+bool stop_running_search(QuickPlayView* view) {
     if (view == nullptr || view->model.launch_pending)
-        return;
+        return false;
     if (!view->model.searching && !view->model.offer_open)
-        return;
+        return false;
     if (view->model.offer_open) {
         screens::quickplay_decide(&view->model, 0);
         send_answer(view, 0);
@@ -647,7 +648,14 @@ void end_running_search(QuickPlayView* view) {
         send_cancel(view);
         view->have_tick = false;
     }
-    refresh_chrome(view);
+    return true;
+}
+
+// The player has left this console, or the Boneyards session is ending, and the console stays:
+// its idle face shows again.
+void end_running_search(QuickPlayView* view) {
+    if (stop_running_search(view))
+        refresh_chrome(view);
 }
 
 void drive(QuickPlayView* view, int32_t ms) {
@@ -771,7 +779,8 @@ void on_destroy(Window* self) {
     QuickPlayView* view = view_of(self);
     if (view == nullptr)
         return;
-    end_running_search(view);
+    // A window's controls are destroyed before the window itself, so nothing is drawn here.
+    stop_running_search(view);
     forget(view);
     release_art(view);
     void (*release)(Window*) = view->release;
