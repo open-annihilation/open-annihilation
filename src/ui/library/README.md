@@ -409,8 +409,10 @@ so the screens and the tests share its words.
 about the game and the mod it plays, as kit questions. Those about the mod
 have the kit's default word (`oa.prompt.<id>` to automation):
 
-- `switch_game_question(target, from_kingdoms)`: what Play on Games and in
-  Kingdoms' Settings asks before it leaves the game (`oa.game-switch.<id>`),
+- `switch_game_question(library, target)`: what Play on Games asks before it
+  leaves the game whose row is marked as playing (`oa.game-switch.<id>`).
+  Kingdoms' Settings has no row to read and calls
+  `switch_game_question(target, from_kingdoms, text)`. Both ask
   with Cancel (`cancel`), marked at first, and Play (`play`), primary. A full
   game reached from the other game names the game that closes. A demo says
   the current game will close and names the demo that will start. Play on

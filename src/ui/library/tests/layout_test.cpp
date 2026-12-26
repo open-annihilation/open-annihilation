@@ -1895,20 +1895,26 @@ void games_are_the_first_section() {
             lib::GameSlot::totala_demo
         );
         // From a demo to its own full game, the other game is not what closes.
-        const auto lead = [](lib::GameSlot target, bool from_kingdoms) {
-            return lib::switch_game_question(target, from_kingdoms, {}).lead;
+        using Slot = lib::GameSlot;
+        const auto lead = [](Slot target, Slot from) {
+            lib::Library played;
+            played.inputs.games.rows[static_cast<std::size_t>(from)].playing = true;
+            return lib::switch_game_question(played, target).lead;
         };
-        OA_CHECK(lead(lib::GameSlot::totala, true).starts_with("Kingdoms closes."));
-        OA_CHECK(lead(lib::GameSlot::totala, false) == "Total Annihilation");
-        OA_CHECK(lead(lib::GameSlot::kingdoms, false).starts_with("Total Annihilation closes."));
-        OA_CHECK(lead(lib::GameSlot::kingdoms, true) == "Total Annihilation: Kingdoms");
-        for (bool from_kingdoms : {false, true}) {
+        for (const auto from : {Slot::kingdoms, Slot::kingdoms_demo})
+            OA_CHECK(lead(Slot::totala, from).starts_with("Kingdoms closes."));
+        for (const auto from : {Slot::totala, Slot::totala_demo})
+            OA_CHECK(lead(Slot::kingdoms, from).starts_with("Total Annihilation closes."));
+        OA_CHECK(lead(Slot::totala, Slot::totala_demo) == "Total Annihilation");
+        OA_CHECK(lead(Slot::kingdoms, Slot::kingdoms_demo) == "Total Annihilation: Kingdoms");
+        for (const auto from :
+             {Slot::totala, Slot::totala_demo, Slot::kingdoms, Slot::kingdoms_demo}) {
             OA_CHECK(
-                lead(lib::GameSlot::totala_demo, from_kingdoms) ==
+                lead(Slot::totala_demo, from) ==
                 "The current game will close and Total Annihilation Demo will start."
             );
             OA_CHECK(
-                lead(lib::GameSlot::kingdoms_demo, from_kingdoms) ==
+                lead(Slot::kingdoms_demo, from) ==
                 "The current game will close and Total Annihilation: Kingdoms Demo will start."
             );
         }
