@@ -489,7 +489,8 @@ void game_list_prepare(Lobby& lobby, ConnectState& state, Panel& panel) noexcept
     state.host_waiting = false;
     state.host_not_found_exiting = false;
     panel_set_text(panel, "PASSWORD", bounded(lobby_password(game), kShortEntryBytes));
-    panel_set_text(panel, "NICKNAME", bounded(lobby_nickname(game), kShortEntryBytes));
+    // Keep the name an extension supplied. The shorter limit applies to typing below.
+    panel_set_text(panel, "NICKNAME", bounded(lobby_nickname(game), kLaunchNicknameLimit));
     for (const char* name : {"PASSWORD", "NICKNAME"})
         if (auto* entry = panel_control(panel, name))
             entry->value = static_cast<int16_t>(kShortEntryBytes);

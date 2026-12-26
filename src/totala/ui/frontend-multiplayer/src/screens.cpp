@@ -3240,7 +3240,7 @@ void take_fitting(
     }
 }
 
-/// Clears a named text box and types text into it, as a player does.
+/// Fills a text box from the direct game, keeping printable characters.
 ///
 /// @param[in,out] panel the screen's panel
 /// @param name the box's name
@@ -3250,7 +3250,10 @@ void retype(Panel& panel, const char* name, std::string_view text) {
     if (text.empty() || control == nullptr || control->type != ControlType::text_box)
         return;
     std::string value;
-    take_printable(value, text, text_box_limit(*control));
+    // The game list limits typing to ten letters. A supplied name can fill the nickname.
+    const auto limit = control_name(*control) == "NICKNAME" ? sizeof(Game::nickname) - 1
+                                                            : text_box_limit(*control);
+    take_printable(value, text, limit);
     set_control_text(*control, value);
     panel.dirty = true;
 }

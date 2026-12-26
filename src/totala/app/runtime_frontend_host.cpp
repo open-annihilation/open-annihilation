@@ -7,6 +7,7 @@
 #include "map_packs.hpp"
 #include "oa/app/mod_profile_loader.hpp"
 #include "oa/app/hook_call.hpp"
+#include "oa/base/text.hpp"
 #include "oa/ui/decoded.hpp"
 #include "oa/ui/map_browser/model.hpp"
 #include "oa/app/game_directory.hpp"
@@ -372,7 +373,11 @@ uint32_t Runtime::nickname_override_enabled() {
     call_hook_or_raise<&Extension::frontend_entry>(extension_, entry);
     entry_nickname_ = entry.nickname != nullptr ? entry.nickname : "";
     entry_game_name_ = entry.game_name != nullptr ? entry.game_name : "";
-    return entry_nickname_.empty() ? 0 : 1;
+    if (entry_nickname_.empty())
+        return 0;
+    // The connection screens read their game block, separately from the preferences.
+    oa::base::text::copy_terminated(frontend_game().nickname, entry_nickname_);
+    return 1;
 }
 
 std::string Runtime::nickname_override() {

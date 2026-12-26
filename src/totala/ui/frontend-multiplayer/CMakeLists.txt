@@ -33,6 +33,18 @@ target_link_libraries(oa-ui-frontend-multiplayer
 
 if(BUILD_TESTING)
   if(TARGET oa-game AND IS_DIRECTORY "${OA_GAME_DIR}" AND Python3_Interpreter_FOUND)
+    if(IS_DIRECTORY "${OA_KINGDOMS_GAME_DIR}")
+      set(launch_names_args --kingdoms "$<TARGET_EXISTS:oa-boneyards-kingdoms-launch>")
+    endif()
+    add_test(NAME native-games-launch-names COMMAND ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_launch_names.py"
+      $<TARGET_FILE:oa-game> "${OA_GAME_DIR}" ${launch_names_args})
+    set_tests_properties(native-games-launch-names PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+    if(IS_DIRECTORY "${OA_KINGDOMS_GAME_DIR}")
+      set_tests_properties(native-games-launch-names PROPERTIES ENVIRONMENT
+        "OA_GAME_DIR=${OA_GAME_DIR};OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
+      oa_kingdoms_hosting_checks(native-games-launch-names)
+    endif()
     add_test(NAME native-room-levels COMMAND ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_room_levels.py"
       $<TARGET_FILE:oa-game> "${OA_GAME_DIR}")
