@@ -389,7 +389,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             const bool menu = runtime.match->finished();
             const bool replay = runtime.match->replaying_chapter();
             runtime.match.reset();
-            runtime.battle.reset();
+            drop_battle(runtime);
             runtime.frozen.reset();
             runtime.showing_battle = false;
             runtime.sound->menu();
@@ -430,7 +430,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 leave_online(runtime);
         }
         runtime.match.reset();
-        runtime.battle.reset();
+        drop_battle(runtime);
         runtime.finished_room.reset();
         runtime.position.reset();
         runtime.frozen.reset();

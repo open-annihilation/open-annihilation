@@ -18,7 +18,8 @@ folder, and the pack is offered again.
 
 The registry also lists a mutator and a brain. GET installs both, a battle
 room offers them, and the match plays them. No run names a user folder, so
-Kingdoms' saves are in another folder than its packages.
+Kingdoms' saves are in another folder than its packages. In one run the mutator,
+which has an archive of its own, is played, closed with its battle and updated.
 
 GET installs a mod too, and Settings offers it beside one the player placed in
 Kingdoms' own Mods folder. The registry updates both the mod and the brain.
@@ -69,6 +70,9 @@ from check_native_settings import KEY, ROW, TO_THE_END
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
 import native_pack_registry as packs
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "data" / "mods" / "tests"))
+from check_native_mod_archives import write_v2
+
 PACK, NAME = packs.PACKS["kingdoms"]
 OTHER = packs.PACKS["totala"]
 REFRESH = "library.refresh"
@@ -80,6 +84,8 @@ ROLL_BACK = "library.action.roll-back"
 UNINSTALL = "library.action.uninstall"
 MUTATOR, BRAIN = "keep-range", "ridge-walker"
 MUTATOR_TITLE, MUTATOR_RANGE = MUTATORS[MUTATOR]
+# The archive of files the mutator adds, which stays open while a battle plays it.
+ARCHIVE = "keep.ufo"
 MOD, MOD_NAME = "keep-rules", "Keep Rules"
 OWN_MOD, OWN_NAME = "own-rules", "Own Rules"
 MOD_ROW = "settings.mods.profile"
@@ -175,6 +181,13 @@ def offers(shown, control):
 def room_packages(folder):
     """Writes the mutator and the brain of the battle rooms' check for the registry to pack."""
     install(folder, brain=True)
+    mutator = folder / "Mutators" / MUTATOR
+    for name, old, new in (("oamut.yaml", 'layers: ["units"]', 'layers: ["files", "units"]'),
+                           ("mutator.lua", "return {", 'return {\n    files = { add = { "files" } },')):
+        text = (mutator / name).read_text(encoding="utf-8")
+        (mutator / name).write_text(text.replace(old, new), encoding="utf-8")
+    (mutator / "files").mkdir()
+    (mutator / "files" / ARCHIVE).write_bytes(write_v2("units/keep.txt", b"Keep", 0xFFFFFFFF))
     levels = [{"id": "patrol", "name": "Patrol", "difficulty": "easy"},
               {"id": "second", "name": "Second", "difficulty": "hard"}]
     listed = {"supportedGames": ["kingdoms"], "works_with": ["*"]}
@@ -193,7 +206,7 @@ def room_packages(folder):
         (layout, "oakeys", LAYOUT_NAME, {"works_with": ["*"], "supportedGames": ["kingdoms"], "base": "oa-default"}),
         (folder / "Mods" / MOD, "oamod", MOD_NAME, {"supportedGames": ["kingdoms"], "revision": 1,
                                                  "requires": {"base": "tak-30bb"}}),
-        (folder / "Mutators" / MUTATOR, "oamut", MUTATOR_TITLE, {**listed, "layers": ["units"]}),
+        (mutator, "oamut", MUTATOR_TITLE, {**listed, "layers": ["files", "units"]}),
         (folder / "Brains" / BRAIN, "oabrain", "Ridge Walker", {**listed, "levels": levels}),
     )
 
@@ -224,6 +237,79 @@ def publish_update(registry, package):
     registry.publish(2)
 
 
+class OneRun:
+    """The game running once with a shelf's player, whose Library is worked as a player would."""
+
+    def __init__(self, shelf):
+        work = shelf.player.home / "one-run"
+        work.mkdir()
+        homes = {name: value for name, value in environment(shelf.player.home).items()
+                 if name in ("HOME", "CFFIXED_USER_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME")}
+        self.user = shelf.user
+        self.game = fark.automation.Game(
+            shelf.player.game, os.environ["OA_KINGDOMS_GAME_DIR"], work,
+            ["--game", "kingdoms", "--resolution", "1280x960", "--preferences-file", str(shelf.player.preferences)],
+            profile=False, variables=homes)
+        self.client = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, kind, failure, _):
+        self.game.take_output()
+        if self.client is not None:
+            self.client.close()
+        self.game.stop()
+        if isinstance(failure, Exception):
+            lines = "\n".join(self.game.lines[-40:])
+            raise fark.Failure(f"library registry, one run: {failure}\n{lines}") from failure
+
+    def connect(self):
+        """Waits for the main menu."""
+        self.client = fark.connect(self.game)
+        self.player = fark.Player(self.client, self.game)
+        self.player.reach("mainmenu1", [])
+
+    def ready(self, control):
+        name = f"oa.{control}"
+
+        def enabled(_):
+            found = fark.listed(self.client).get(name)
+            return found and found["visible"] and found["enabled"]
+
+        self.player.until(name, enabled)
+
+    def press(self, *controls):
+        for control in controls:
+            self.ready(control)
+            self.player.press(f"oa.{control}")
+
+    def installs(self, manifest, version):
+        """Waits until a package's manifest names a version."""
+        deadline = time.monotonic() + fark.TIMEOUT
+        while f'version: "{version}"' not in manifest.read_text(encoding="utf-8"):
+            if time.monotonic() > deadline:
+                shown = [control["text"] for control in fark.listed(self.client).values() if control.get("text")]
+                raise fark.Failure(f"{version} was not installed: {shown}")
+            time.sleep(0.05)
+
+    def open_files(self, folder):
+        """The files of a folder that the game holds open, on a system that lists them."""
+        found = set()
+        for opened in Path(f"/proc/{self.game.process.pid}/fd").glob("*"):
+            try:
+                held = opened.resolve()
+            except OSError:
+                continue
+            if held.is_relative_to(folder.resolve()):
+                found.add(held.name)
+        return sorted(found)
+
+    def quit(self):
+        self.client.send_raw(fark.automation.encode({"id": self.client.next_id + 1, "op": "quit"}))
+        self.game.wait_end()
+
+
 def play_and_change(shelf, manifest):
     """Plays the mod, switches it off, updates it, plays it, switches it off and rolls it back.
 
@@ -232,78 +318,80 @@ def play_and_change(shelf, manifest):
     chosen = '"open-annihilation.kingdoms.mod-directory"'
     with shelf.player.preferences.open("a", encoding="utf-8") as stored:
         stored.write(f"{chosen} {json.dumps(manifest.parent.as_posix())}\n")
-    work = shelf.player.home / "one-run"
-    work.mkdir()
-    homes = {name: value for name, value in environment(shelf.player.home).items()
-             if name in ("HOME", "CFFIXED_USER_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME")}
-    run = fark.automation.Game(
-        shelf.player.game, os.environ["OA_KINGDOMS_GAME_DIR"], work,
-        ["--game", "kingdoms", "--resolution", "1280x960", "--preferences-file", str(shelf.player.preferences)],
-        profile=False, variables=homes)
-    client = None
-    try:
-        client = fark.connect(run)
-        player = fark.Player(client, run)
-
-        row = f"library.row.{packs.REGISTRY}.{MOD}"
-
-        def ready(control):
-            name = f"oa.{control}"
-
-            def enabled(_):
-                found = fark.listed(client).get(name)
-                return found and found["visible"] and found["enabled"]
-
-            player.until(name, enabled)
-
-        def press(*controls):
-            for control in controls:
-                ready(control)
-                player.press(f"oa.{control}")
-
+    row = f"library.row.{packs.REGISTRY}.{MOD}"
+    with OneRun(shelf) as run:
         def on_mod(action, *versions):
             """Wait for the new action, then check the same page without navigating to it."""
-            ready(action)
-            player.reach("mainmenu1", ["oa.library"])
-            controls = fark.listed(client)
+            run.ready(action)
+            run.player.reach("mainmenu1", ["oa.library"])
+            controls = fark.listed(run.client)
             for name in ("library.tab.mods", "library.filter.installed", row):
                 fark.expect(name, controls[f"oa.{name}"]["checked"], True)
-            run.take_output()
-            found = re.findall(rf"mod profile {MOD} (\S+) resolved", "\n".join(run.lines))
+            run.game.take_output()
+            found = re.findall(rf"mod profile {MOD} (\S+) resolved", "\n".join(run.game.lines))
             fark.expect("the versions loaded", found, list(versions))
 
-        def installs(version):
-            deadline = time.monotonic() + fark.TIMEOUT
-            while f'version: "{version}"' not in manifest.read_text(encoding="utf-8"):
-                if time.monotonic() > deadline:
-                    raise fark.Failure(f"{version} was not installed: {manifest.read_text(encoding='utf-8')}")
-                time.sleep(0.05)
-
-        player.reach("mainmenu1", [])
-        press("button", REFRESH, "library.tab.mods", "library.filter.installed", row)
+        run.connect()
+        run.press("button", REFRESH, "library.tab.mods", "library.filter.installed", row)
         on_mod("library.action.switch-off", "1.0")
-        press("library.action.switch-off", "prompt.switch")
+        run.press("library.action.switch-off", "prompt.switch")
         on_mod(UPDATE, "1.0")
         fark.expect("the stored mod", shelf.player.stored(chosen), None)
-        press(UPDATE, "prompt.update")
-        installs("2.0")
-        press("library.action.play-now")
+        run.press(UPDATE, "prompt.update")
+        run.installs(manifest, "2.0")
+        run.press("library.action.play-now")
         on_mod("library.action.switch-off", "1.0", "2.0")
-        press("library.action.switch-off", "prompt.switch")
+        run.press("library.action.switch-off", "prompt.switch")
         on_mod(ROLL_BACK, "1.0", "2.0")
-        press(ROLL_BACK, "prompt.roll-back")
-        installs("1.0")
+        run.press(ROLL_BACK, "prompt.roll-back")
+        run.installs(manifest, "1.0")
         on_mod(UPDATE, "1.0", "2.0")
-        client.send_raw(fark.automation.encode({"id": client.next_id + 1, "op": "quit"}))
-        run.wait_end()
-    except Exception as failure:
-        run.take_output()
-        lines = "\n".join(run.lines[-40:])
-        raise fark.Failure(f"library registry, one run: {failure}\n{lines}") from failure
-    finally:
-        if client is not None:
-            client.close()
-        run.stop()
+        run.quit()
+
+
+def play_and_update(shelf):
+    """Plays a battle with the mutator, leaves it, and updates the mutator in the same run.
+
+    Windows moves no folder while a file in it is open, so the game must have closed
+    the mutator's archive when the battle ended.
+    """
+    folder = shelf.user / "Mutators" / MUTATOR
+    with OneRun(shelf) as run:
+        run.connect()
+        run.player.press("PlayComputer")
+        room = "battlemenusingle", ["oa.setup-buttons"]
+        run.player.reach(*room)
+        # The picker starts with the mutator the last battle played.
+        run.press("mutators", "mutators.use")
+        run.player.reach(*room)
+        run.player.press("Play")
+        run.player.reach("battle")
+        run.player.until("a first tick", lambda shown: shown["tick"] > 0)
+        if Path("/proc/self/fd").is_dir():
+            fark.expect("the mutator's open files in its battle", run.open_files(folder), [ARCHIVE])
+        run.player.key(fark.CTRL, fark.A)
+        run.player.key(fark.CTRL, fark.D)
+        run.player.reach("defeat")
+        run.player.press("Proceed")
+        run.player.reach("battlemenusingle")
+        run.player.press("Previous")
+        run.player.reach("mainmenu1", [])
+        fark.expect("the mutator's open files after its battle", run.open_files(folder), [])
+        run.press("button", REFRESH, "library.tab.mutators", f"library.row.{packs.REGISTRY}.{MUTATOR}", UPDATE)
+        run.installs(folder / "oamut.yaml", "2.0")
+        # The room still has the mutator chosen, and the next battle records the release it plays.
+        run.ready(UNINSTALL)
+        run.press("library.close")
+        run.player.reach("mainmenu1", [])
+        run.player.press("PlayComputer")
+        run.player.reach(*room)
+        run.player.press("Play")
+        run.player.reach("battle")
+        run.game.take_output()
+        played = [json.loads(found[1])["mutators"][0]["version"]
+                  for found in MATCH.findall("\n".join(run.game.lines))]
+        fark.expect("the versions the battles name", played, ["1.0", "2.0"])
+        run.quit()
 
 
 def check_mods(shelf, registry):
@@ -347,6 +435,8 @@ def check_room(shelf, registry):
     found = MATCH.findall(played.report)
     require(played, len(found) == 1 and int(found[0][0]) == MUTATOR_RANGE and MUTATOR in found[0][1],
             f"the match played {found}, not {MUTATOR}")
+    publish_update(registry, MUTATOR)
+    play_and_update(shelf)
 
     publish_update(registry, BRAIN)
     changed = shelf.walk("updated brain", BOOKS, REFRESH, "library.tab.brains",

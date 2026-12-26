@@ -72,7 +72,7 @@ void open_darien_atlas(Runtime& runtime) {
 
 bool open_main_menu(Runtime& runtime, bool earlier) {
     runtime.story.reset();
-    runtime.battle.reset();
+    drop_battle(runtime);
     runtime.covered_menu.reset();
     runtime.script.earlier_menu = earlier;
     runtime.destination = menu::Destination::none;

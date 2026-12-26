@@ -2714,6 +2714,9 @@ bool OaScreens::Parts::take_in(const install::PackageKind& kind) {
             runtime.room_stale = true;
         }
     }
+    // The room's mutators name a version and a digest, which the package that arrived may change.
+    if (kind.name == "oamut" && runtime.launch_mutators && !runtime.mutators.empty())
+        set_room_mutators(runtime, picker_mutators(runtime));
     if (kind.name == "oalang")
         follow_interface_language(runtime);
     // The layout chosen may be the one that has just arrived.

@@ -39,13 +39,21 @@ void enter_battle(Runtime& runtime, std::shared_ptr<LiveBattle> battle) {
     runtime.showing_battle = true;
 }
 
+void drop_battle(Runtime& runtime) {
+    runtime.battle.reset();
+    if (!runtime.store)
+        return;
+    if (runtime.store->pack_layer_mounted())
+        std::ignore = runtime.store->unmount_pack_layer();
+    if (runtime.store->mutator_layer_mounted())
+        std::ignore = runtime.store->unmount_mutator_layer();
+}
+
 void release_battle(Runtime& runtime) {
     runtime.showing_battle = false;
     if (runtime.story && runtime.battle)
         runtime.story->victory = battle_result(*runtime.battle);
-    runtime.battle.reset();
-    if (runtime.store && runtime.store->pack_layer_mounted())
-        std::ignore = runtime.store->unmount_pack_layer();
+    drop_battle(runtime);
     runtime.options_dialog.reset();
     runtime.information = false;
     runtime.sound->prepare_menu();

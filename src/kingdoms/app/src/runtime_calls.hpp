@@ -1269,6 +1269,14 @@ void take_loading_input(Runtime& runtime);
 /// Keep the loaded match and its input coordinates until the player leaves the field.
 void enter_battle(Runtime& runtime, std::shared_ptr<LiveBattle> battle);
 
+/// Ends the battle's match, and closes the map pack and the mutators it was played with.
+///
+/// Every way out of a battle ends here. Windows does not let the Library update or remove a
+/// package while one of its archives is open.
+///
+/// @param[in,out] runtime the run, whose battle may have gone already
+void drop_battle(Runtime& runtime);
+
 /// Release the battle before its room, which owns the active match records.
 void release_battle(Runtime& runtime);
 
