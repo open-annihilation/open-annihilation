@@ -19,6 +19,11 @@ human and one computer. The computers have other names in every room that opens.
 `Battle::seed` starts their shuffle, and the application sets it from the clock
 when someone plays in a window.
 
+`Setup::set_pack_maps` supplies both lists with installed pack names and
+captions. The room sends the qualified name and shows the map title, size
+and player count. The normal preview reader draws the selected pack map
+while the application mounts it.
+
 The local list combines maps from the installation and separate packages
 by internal name. It lists each name once, in case-insensitive order,
 when both the map description and terrain are present. The packages that

@@ -5,7 +5,7 @@
 add_library(oa-kingdoms-ui-screens-loadsave src/loadsave.cpp src/chooser.cpp)
 add_library(oa::kingdoms::ui::screens_loadsave ALIAS oa-kingdoms-ui-screens-loadsave)
 target_include_directories(oa-kingdoms-ui-screens-loadsave PUBLIC include)
-target_link_libraries(oa-kingdoms-ui-screens-loadsave PUBLIC oa-kingdoms-ui-ingame-menus oa-formats-gui oa-formats-hpi PRIVATE oa-options oa-base-text oa-kingdoms-ui-frontend-players oa-kingdoms-ui-language oa-platform-shims)
+target_link_libraries(oa-kingdoms-ui-screens-loadsave PUBLIC oa-kingdoms-ui-ingame-menus oa-formats-gui oa-formats-hpi PRIVATE oa-options oa-data-map-pack oa-base-text oa-kingdoms-ui-frontend-players oa-kingdoms-ui-language oa-platform-shims)
 target_compile_features(oa-kingdoms-ui-screens-loadsave PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

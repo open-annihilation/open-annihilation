@@ -5,6 +5,10 @@ the catalogue cached for each one. A worker thread fetches a catalogue and
 its signature, checks them, and tries the next mirror when a source cannot
 be used. The main thread reads an immutable snapshot. The service runs without a window.
 
+Both games read installed map packs with `MapPacks` in
+`oa/app/content/map_packs.hpp`. `mount_pack_map` exposes one map's files
+and checks them with the game's terrain reader before play.
+
 Both games use `oa/app/content/expansion.hpp` to refresh the catalogues,
 compare the offered package with the installed record and follow the
 Library download through installation. An expansion must extend the game
@@ -84,8 +88,7 @@ downloaded files, and keeps the packages' badge pictures the Library shows.
 - `make_snapshot` merges registry views into that snapshot without a network.
   Its entries are the packages listed for one game. An entry that omits
   `supportedGames` is listed for Total Annihilation. `package_listed_for`
-  is that rule on one package; it leaves map packs out for a game that does
-  not play them (`oa::ui::library::plays_map_packs`). `listed_package_count` is how many a
+  applies that rule to every kind, including map packs. `listed_package_count` is how many a
   catalogue lists for the game; the registry card uses it with an empty
   game id, which is the game being played.
 - `reference_urls` resolves a catalogue reference against the host that

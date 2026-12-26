@@ -1,6 +1,15 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
+# The installed map index and the checked layer shared by both games.
+add_library(oa-app-content-maps src/map_packs.cpp)
+add_library(oa::app::content_maps ALIAS oa-app-content-maps)
+target_include_directories(oa-app-content-maps PUBLIC include)
+target_compile_features(oa-app-content-maps PUBLIC cxx_std_20)
+target_link_libraries(oa-app-content-maps PUBLIC oa-data-map-pack oa-data-map-fit oa-formats-hpi
+  PRIVATE oa-app-package-install oa-platform-preferences oa-app-shell-user-folder oa-base-sha256
+    oa-data-content-bundles oa-formats-ota oa-platform-shims oa-options)
+
 # Registries in effect, their cached catalogues and the worker that refreshes
 # them, which installed packages a catalogue has a newer release of, the
 # player's edits to the registries, the download settings kept in

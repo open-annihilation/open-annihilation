@@ -167,9 +167,14 @@ input events. The game finds its own pack and never the other's, installs it
 with Get, turns it off in Settings, updates it to a second release, finds it
 still off, and uninstalls it. Kingdoms' check then gets a mutator and a brain,
 and chooses and plays both in a battle room. It gets a mod and finds it in
-Settings, beside one placed in Kingdoms' own Mods folder, and no run names the
-map pack the registry also lists. They and the replay checks share
-the registry in `tools/native_registry.py`.
+Settings, beside one placed in Kingdoms' own Mods folder. Maps shows the
+registry's Kingdoms pack. They and the replay checks share the registry in
+`tools/native_registry.py`.
+
+`native-kingdoms-map-packs` installs and updates a map from a signed local
+catalogue, compares 3,000 updates with the same map in the game's own file,
+and plays the map in a room. It checks the previews, a save, both recordings,
+a guest without the pack and what removing the pack does to loading.
 
 `native-kingdoms-library-expansions`
 (`src/kingdoms/app/tests/check_native_library_expansions.py`) reads the

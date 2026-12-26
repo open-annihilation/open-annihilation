@@ -5752,7 +5752,7 @@ holds anything else is refused as before, and the plan's refusal is logged
 hold this map pack. It is left as it is.`).
 
 The runtime keeps one index of the installed packs (`MapPacks`,
-`src/totala/app/map_packs.cpp`) over that Maps folder, made when the packs are
+`src/app/content/src/map_packs.cpp`) over that Maps folder, made when the packs are
 first needed and refreshed after each install. It lists each pack's maps
 from the manifest. A manifest is read once, and again only when the pack's
 key changes. The key is the SHA-256 in the pack's origin record, or the

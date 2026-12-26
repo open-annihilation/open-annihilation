@@ -36,7 +36,6 @@
 #include <exception>
 #include <filesystem>
 #include <functional>
-#include <initializer_list>
 #include <iostream>
 #include <limits>
 #include <map>
@@ -114,35 +113,6 @@ constexpr std::string_view kUnkeyedMod = "the mod being played";
 
 /// Why a held pack's map is not mounted: its download is being installed.
 constexpr std::string_view kHeldReason = "its pack is being downloaded";
-
-/// The number of hex digits of a pack's SHA-256 in its layer's label.
-constexpr std::size_t kLabelDigestDigits = 8;
-
-/// Returns the manifest entry of an installed pack map.
-///
-/// @param map the map, as the installed packs list it
-/// @return the entry its fit check and its layer read
-pack::MapEntry entry_of(const PackMap& map) {
-    pack::MapEntry entry{};
-    entry.stem = map.stem;
-    entry.title = map.title;
-    entry.description = map.description;
-    entry.size = map.size;
-    entry.players = map.players;
-    entry.files = map.files;
-    return entry;
-}
-
-/// A fit with one failure: the map could not be checked or mounted.
-///
-/// @param subject the map's name
-/// @param detail what went wrong
-/// @return the fit
-fit::Fit unreadable_fit(const std::string& subject, std::string detail) {
-    fit::Fit unfit;
-    unfit.failures.push_back({fit::Rule::complete, subject, std::move(detail)});
-    return unfit;
-}
 
 /// Tells whether two names are the same, ignoring ASCII case.
 ///
@@ -234,23 +204,6 @@ std::string settings_stamp(const std::shared_ptr<const std::vector<uint8_t>>& se
     return "\nsettings " + std::string(hex.data(), hex.size());
 }
 
-/// Fills each "{name}" of a text with its value.
-///
-/// @param text the text
-/// @param fields each field's name and value
-/// @return the text with its fields filled
-std::string filled(
-    std::string text, std::initializer_list<std::pair<std::string_view, std::string_view>> fields
-) {
-    for (const auto& [name, value] : fields) {
-        const std::string field = "{" + std::string(name) + "}";
-        for (std::size_t at = text.find(field); at != std::string::npos;
-             at = text.find(field, at + value.size()))
-            text.replace(at, field.size(), value);
-    }
-    return text;
-}
-
 /// The game a kept fit belongs to, without the runtime's private target type.
 struct FitStamp {
     std::string_view base_game{};
@@ -299,7 +252,7 @@ std::string ready_sentence(std::string_view reason) {
         reason.size() > for_head.size() + 1) {
         const std::string_view name =
             reason.substr(for_head.size(), reason.size() - for_head.size() - 1);
-        return filled(
+        return fill_map_message(
             std::string(oa::data::languages::interface_text("This map is for {name}.")),
             {{"name", oa::data::languages::interface_text(name)}}
         );
@@ -310,7 +263,7 @@ std::string ready_sentence(std::string_view reason) {
         const std::size_t mid = reason.find(needs_mid);
         if (mid != std::string_view::npos && mid >= needs_head.size()) {
             const std::string_view name = reason.substr(needs_head.size(), mid - needs_head.size());
-            std::string first = filled(
+            std::string first = fill_map_message(
                 std::string(oa::data::languages::interface_text("Needs {name}, which is off.")),
                 {{"name", oa::data::languages::interface_text(name)}}
             );
@@ -332,7 +285,7 @@ std::string refused_words(std::string_view reason, std::string_view game) {
     std::string ready = ready_sentence(reason);
     if (!ready.empty())
         return ready;
-    return filled(
+    return fill_map_message(
         std::string(oa::data::languages::interface_text(kRefusedText)),
         {{"game", game}, {"reason", reason}}
     );
@@ -371,7 +324,7 @@ StoredDecision store_decision(const MapListVerdict& verdict, std::string_view ga
     std::string detail = verdict.detail.empty() ? std::string("it does not fit") : verdict.detail;
     if (detail == catalogue) {
         detail = std::string(oa::data::languages::interface_text(catalogue));
-        detail = filled(std::move(detail), {{"game", game_name}});
+        detail = fill_map_message(std::move(detail), {{"game", game_name}});
     }
     decision.refusal = std::move(detail);
     return decision;
@@ -608,62 +561,24 @@ bool Runtime::prepare_pack_map(std::string_view name, std::string* reason) {
     if (!kept.fits())
         return refuse(kept);
 
-    const pack::MapEntry entry = entry_of(*map);
-    oa::PackLayerSpec spec{};
-    spec.kind = oa::PackLayerKind::folder;
-    spec.location = map->folder;
-    spec.files = fit::layer_files(entry, map->id);
-    spec.label = map->id + " " + map->sha256.substr(0, kLabelDigestDigits);
-    // The played mod's own settings for the map are shown in place of its
-    // pack's OTA, as the mod's OTA took the place of the map's own when the
-    // game had the map's files.
-    bool settled = false;
-    if (const std::shared_ptr<const std::vector<uint8_t>> settings = mod_map_settings(map->stem)) {
-        const std::string ota = shown_ota_path(*map);
-        for (oa::PackLayerFile& file : spec.files)
-            if (same_without_case(file.path, ota)) {
-                file.contents = settings;
-                settled = true;
-            }
-    }
-    const std::size_t file_count = spec.files.size();
-    std::string error;
-    if (!assets_.mount_pack_layer(std::move(spec), &error))
-        return refuse(unreadable_fit(
-            map->name, "could not be mounted: " + (error.empty() ? std::string("no reason") : error)
-        ));
-    // The pack's folder may have changed since the kept check, so the files
-    // as the store now shows them are checked whatever that check found.
-    fit::Fit mounted;
-    try {
-        if (!state.game_names)
-            state.game_names = fit::collect_game_names(assets_, oa::data::defs::data_layout());
-        const std::unique_ptr<fit::MapFiles> files = fit::mounted_map_files(assets_);
-        const fit::TerrainVersions versions = fit::versions_for(map->supported_games);
-        mounted = files ? fit::check_map(
-                              assets_,
-                              *state.game_names,
-                              *files,
-                              entry,
-                              map->id,
-                              oa::data::defs::data_layout(),
-                              versions
-                          )
-                        : unreadable_fit(map->name, "could not be read as mounted");
-    } catch (const std::exception& caught) {
-        mounted = unreadable_fit(map->name, std::string("could not be checked: ") + caught.what());
-    }
-    if (!mounted.fits()) {
-        std::ignore = assets_.unmount_pack_layer();
+    const auto settings = mod_map_settings(map->stem);
+    const auto mounted = mount_pack_map(
+        assets_,
+        *map,
+        state.game_names,
+        oa::data::defs::data_layout(),
+        fit::versions_for(map->supported_games),
+        settings
+    );
+    if (!mounted.fits())
         return refuse(mounted);
-    }
     state.mounted_name = map->name;
     state.mounted_id = map->id;
     if (const auto refused = state.refusals.find(name); refused != state.refusals.end())
         state.refusals.erase(refused);
     std::cerr << "open-annihilation: map pack " << map->id << ": mounted " << map->name << " ("
-              << file_count << " files)";
-    if (settled)
+              << map->files.size() << " files)";
+    if (settings)
         std::cerr << ", with the mod's settings from maps/" << map->stem << ".ota";
     std::cerr << '\n';
     return true;

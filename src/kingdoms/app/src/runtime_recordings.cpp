@@ -107,7 +107,9 @@ std::string start_watch(
         watch->map,
         {},
         watch.get(),
-        options::battle_visuals(runtime.options)
+        options::battle_visuals(runtime.options),
+        nullptr,
+        packages_folder(runtime)
     );
     if (!report.empty())
         runtime.pending.push_back(std::move(report));

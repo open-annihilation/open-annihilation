@@ -2897,9 +2897,6 @@ std::pair<kit::Rect, kit::Rect> section_columns(const Window& window, const kit:
 /// @param library the model
 /// @return the words, looked up
 std::string empty_words(const Library& library) {
-    if (library.tab == Tab::maps && !controls::has_search(library) &&
-        !plays_map_packs(library_game_id(library)))
-        return std::string(shown(library.text, words::empty_maps_unplayed));
     if (library.inputs.registries.empty())
         return std::string(shown(library.text, words::empty_no_registries));
     if (!library.query.empty() && controls::has_search(library))

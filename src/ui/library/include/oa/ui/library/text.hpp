@@ -835,9 +835,7 @@ inline constexpr std::string_view empty_graphics =
     "No graphics packs are installed or offered for this game.";
 inline constexpr std::string_view empty_mutators =
     "No mutators are installed or offered for this game.";
-/// The Maps tab of a game that does not play map packs.
-inline constexpr std::string_view empty_maps_unplayed =
-    "Map packs cannot be played in Kingdoms yet.";
+inline constexpr std::string_view more_maps = "More maps…";
 inline constexpr std::string_view offline_list =
     "Showing the list from {age}. OA couldn't reach the registries.";
 /// Over a tab no registry fills, when the last refresh failed. `{names}` is

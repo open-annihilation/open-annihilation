@@ -8,6 +8,7 @@
 #include "oa/kingdoms/netgame/launch.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "runtime_calls.hpp"
+#include "oa/data/map_pack/map_name.hpp"
 
 namespace oa::kingdoms::app {
 
@@ -773,7 +774,7 @@ bool report_missing_map(Runtime& runtime) {
         return true;
     runtime.room_map = map;
     // Nobody answers a message in a scripted match.
-    if (runtime.match_ticks || setup::network_map_present(*runtime.store, map, runtime.user_folder))
+    if (runtime.match_ticks || room_map_present(runtime, map))
         return true;
     data::languages::TranslationTable words{};
     if (!data::languages::load_translation_table(
@@ -785,6 +786,8 @@ bool report_missing_map(Runtime& runtime) {
     std::string text = data::languages::translate(&words, "MAP_DOESNT_EXIST");
     if (const auto at = text.find("%s"); at != std::string::npos)
         text.replace(at, 2, map);
+    if (const auto packed = oa::data::map_pack::split_pack_map_name(map))
+        text = missing_pack_message(packed->id, packed->stem);
     runtime.pending.push_back("Kingdoms room message: " + text);
     return compose_menu(runtime) &&
            show_message(runtime, {"ok", std::move(text), runtime.options.language()});

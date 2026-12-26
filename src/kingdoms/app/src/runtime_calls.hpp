@@ -500,6 +500,16 @@ bool open_room_map(Runtime& runtime);
 /// name, then the packages by file name, with those other players have sent.
 bool list_room_maps(Runtime& runtime);
 
+/// Re-reads the installed maps on returning from the Library to a room.
+/// @param[in,out] runtime the running session
+void refresh_room_maps(Runtime& runtime);
+
+/// Checks the room's installed pack list or the game's own map files.
+/// @param runtime the session
+/// @param name the map the host advertised
+/// @return whether the player can view this map
+bool room_map_present(const Runtime& runtime, std::string_view name);
+
 /// Lets a room ask which of those maps have a script.
 void bind_map_scripts(Runtime& runtime, LanRoom& room);
 

@@ -10,10 +10,11 @@ A Kingdoms pack is the same kind of file. It may also carry a map's
 scenario, its description, a per-map override, and terrain pictures the
 game does not already have. It does not carry sounds, unit or weapon files,
 model textures, the game's own terrain pictures, DDS pictures, a `.kmp`
-wrapper or a mission script. Kingdoms cannot play a pack yet, so its Library
-offers none ([in Kingdoms](../library.md#downloads-in-kingdoms)). While you are playing Total Annihilation the
-map stays in the list and is greyed, and the other way around. GET MAP
-offers a pack the local player does not have. It does not filter that
+wrapper or a mission script. Kingdoms gets, updates and plays its packs from
+its own Library ([in Kingdoms](../library.md#downloads-in-kingdoms)). While
+you are playing Total Annihilation the map stays in the list and is greyed.
+Kingdoms' map lists leave out the packs it cannot play. GET MAP, in Total
+Annihilation's battle room, offers a pack the local player does not have. It does not filter that
 offer by which game the pack is for. An original Kingdoms client in
 the same game is unaffected: it never sends a pack record, so nobody is
 offered GET MAP for it, and the battle room still shows the joined name.
@@ -340,5 +341,6 @@ Nothing new. A pack's map is a map a 3.1c player does not have: their
 battle room says so with the missing-map line, naming the map as
 `isle_of_ashes@archipelago`, and they cannot ready up, as for any map they
 lack. Packs change nothing that 3.1c sends or expects. An original Kingdoms
-client is the same: the joined name is only a map it does not have, and it
-neither sends nor sees GET MAP.
+client never sends or sees GET MAP. It would ask the host for the map's file,
+which a pack does not have, so a Kingdoms host closes the room and says why
+when that player is ready.

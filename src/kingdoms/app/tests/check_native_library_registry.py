@@ -24,9 +24,8 @@ GET installs a mod too, and Settings offers it beside one the player placed in
 Kingdoms' own Mods folder. The registry updates both the mod and the brain.
 Only the mod offers ROLL BACK. In one run the mod is then played, switched off,
 updated, played again, switched off and rolled back. Each switch reloads the
-game and returns to the same installed mod in the Library. The map pack the
-registry lists is for Kingdoms, which cannot play it, so no run names it and
-the Maps tab says why.
+game and returns to the same installed mod in the Library. The Maps tab offers
+the Kingdoms map pack.
 
 A registry that asks for the check that the player is a person has it shown
 over the Library, for a package and for the Total Annihilation demo in Games.
@@ -141,9 +140,6 @@ class Shelf:
         for word in OTHER:
             if word in shown.report:
                 shown.fail(f"the other game's pack is named: {word}")
-        for word in (MAPS, MAPS_NAME):
-            if word in shown.report:
-                shown.fail(f"the map pack is named: {word}")
         shown.last = shown.report.rsplit("Dialog oa_", 1)[-1]
         return shown
 
@@ -291,7 +287,7 @@ def play_and_change(shelf, manifest):
 
 
 def check_mods(shelf, registry):
-    """Gets the mod and finds it in Settings, beside the player's own; then reads the empty Maps tab."""
+    """Gets the mod and finds it in Settings, beside the player's own; then reads the Maps tab."""
     write_mod(shelf.user / "Kingdoms" / "Mods", OWN_MOD, OWN_NAME)
     before = shelf.walk("mods before", GEAR, LAST_SECTIONS, "settings.nav.mods", MOD_ROW)
     require(before, offers(before, OWN_ROW) and not offers(before, GOT_ROW),
@@ -313,7 +309,7 @@ def check_mods(shelf, registry):
             and offers(restored, UPDATE), "the mod or its update did not return")
     play_and_change(shelf, manifest)
     maps = shelf.walk("maps", BOOKS, REFRESH, "library.tab.maps")
-    require(maps, NO_MAPS in maps.last, "the Maps tab does not say why it is empty")
+    require(maps, NO_MAPS not in maps.last and MAPS in maps.last, "the Maps tab omitted the pack")
 
 
 def check_room(shelf, registry):

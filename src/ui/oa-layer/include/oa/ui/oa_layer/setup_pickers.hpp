@@ -24,6 +24,9 @@ namespace oa::ui::oa_layer {
 /// the layer's prefix.
 inline constexpr std::string_view setup_mutators_control = "mutators";
 
+/// The optional shortcut from setup to the Library's Maps tab.
+inline constexpr std::string_view setup_maps_control = "more-maps";
+
 /// What the control of a seat's brain button starts with; the seat's number
 /// follows.
 inline constexpr std::string_view setup_brain_control = "brain.";

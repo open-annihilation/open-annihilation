@@ -45,6 +45,8 @@ struct SetupPickers {
 
 namespace {
 
+/// The Library shortcut on the other side of the room's title.
+constexpr oa::ui::kit::Rect kMapsButton{56, 2, 140, 18};
 /// The Mutators button of a battle room, on the frame over the room's settings, in the
 /// room's pixels.
 constexpr oa::ui::kit::Rect kMutatorsButton{444, 2, 140, 18};
@@ -155,19 +157,16 @@ void fill_seats(
 }
 
 /// Lists a room's buttons for the pad and Tab, by the names automation gives
-/// them: Mutators, then the computer players' in row order.
+/// them: More maps, Mutators, then the computer players' in row order.
 ///
 /// @param shown the room's setup
 /// @param[out] stops the buttons
 void list_stops(const oa::app::SetupShown& shown, std::vector<pad_menus::Stop>& stops) {
-    const auto& place = shown.mutators_button;
-    stops.push_back(
-        {"oa." + std::string(layer::setup_mutators_control),
-         place.x,
-         place.y,
-         place.width,
-         place.height}
-    );
+    const auto add = [&stops](std::string_view name, const oa::ui::kit::Rect& place) {
+        stops.push_back({"oa." + std::string(name), place.x, place.y, place.width, place.height});
+    };
+    add(layer::setup_maps_control, shown.maps_button);
+    add(layer::setup_mutators_control, shown.mutators_button);
     for (const auto& seat : shown.seats)
         stops.push_back(seat_button(seat.slot));
 }
@@ -239,6 +238,7 @@ bool room_setup_shown(Runtime& runtime, oa::app::SetupShown& shown) {
     }
     shown.kind = room == BattleRoom::network ? picker::Setup::multiplayer : picker::Setup::skirmish;
     shown.host = room != BattleRoom::network || hosts(*runtime.lan);
+    shown.maps_button = kMapsButton;
     shown.mutators_button = kMutatorsButton;
     shown.buttons_drawn = true;
     // The computer player's level is the room's, not the seat's. The picker
@@ -269,7 +269,7 @@ std::string draw_room_buttons(Runtime& runtime, Frame& frame) {
         return {};
     const auto draw = [&](const pad_menus::Stop& place, const oa::netgame::PresenceBrain* brain) {
         Widget buttons;
-        const bool mutators = !brain;
+        const bool maps = place.name == "oa." + std::string(layer::setup_maps_control);
         if (runtime.pad_focus && runtime.pad_focus->name == place.name &&
             shown_room(runtime) != BattleRoom::none && !runtime.oa_screens->modal()) {
             const oa::ui::kit::Colour ink = oa::ui::kit::colour::focus;
@@ -279,7 +279,7 @@ std::string draw_room_buttons(Runtime& runtime, Frame& frame) {
                 fill_brush(frame, pixel.x, pixel.y, 1, 1, {ink.r, ink.g, ink.b, opacity});
             }
         }
-        const int32_t inset = mutators ? margin : brain_margin;
+        const int32_t inset = brain ? brain_margin : margin;
         Widget ground;
         ground.kind = Kind::framed_window;
         ground.fill_client = 1;
@@ -338,11 +338,17 @@ std::string draw_room_buttons(Runtime& runtime, Frame& frame) {
             present::output::draw_picture(frame, button, place.x, place.y);
             return drawn.problem;
         }
-        label.width -= margin + lamp_size;
+        if (!maps)
+            label.width -= margin + lamp_size;
         ui::gui::panel::caption(
-            label, oa::data::languages::interface_text(words::tab_mutators), alignment
+            label,
+            oa::data::languages::interface_text(maps ? words::more_maps : words::tab_mutators),
+            alignment
         );
         buttons.children.push_back(std::move(label));
+        if (maps)
+            return draw_controls(*runtime.store, buttons, frame, runtime.pictures, runtime.version)
+                .problem;
         // Lit while the room has a mutator, as a setting's lamp is.
         Widget lamp;
         lamp.kind = Kind::check_box;
@@ -361,8 +367,10 @@ std::string draw_room_buttons(Runtime& runtime, Frame& frame) {
         return draw_controls(*runtime.store, buttons, frame, runtime.pictures, runtime.version)
             .problem;
     };
-    if (auto problem = draw(runtime.setup_stops.front(), nullptr); !problem.empty())
-        return problem;
+    // More maps and Mutators come first in the list. The seats' buttons follow.
+    for (const auto& place : std::span(runtime.setup_stops).first(2))
+        if (auto problem = draw(place, nullptr); !problem.empty())
+            return problem;
     const auto& labels = pickers_of(runtime).labels;
     for (uint8_t slot = 0; slot < kRows; ++slot) {
         if (labels[slot]) {

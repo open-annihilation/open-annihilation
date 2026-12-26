@@ -89,9 +89,8 @@ In Total Annihilation you can open the Library from
   campaign's setup, which goes back to the main menu and opens it on
   Brains ([Playing with brains](playing-with-brains.md)).
 
-The
-skirmish and battle room map lists have **More maps…** instead, which opens
-the map browser, and the battle room has **GET MAP**, which downloads the
+In Total Annihilation, **More maps…** in the skirmish and battle room
+map lists opens the map browser. The battle room has **GET MAP** to download the
 host's map without a detour ([map packs](maps/README.md)).
 
 The first time the main menu is reached, a welcome points out these two
@@ -1543,10 +1542,18 @@ A few things differ:
 - **Add registry** and **Add mirror** are in Total Annihilation's Library.
   Kingdoms has both commands too, and both games use the addresses you add.
   In Kingdoms each mirror you added also has its own **Remove** beside its
-  address. That button leaves the registry and its other mirrors in place;
-- map packs are not offered, updated or counted, because Kingdoms cannot
-  play them yet. The **Maps** tab lists only the Kingdoms packs you already
-  have, so that you can uninstall them.
+  address. That button leaves the registry and its other mirrors in place.
+
+Choose **More maps…** in a skirmish or network room to open **Maps**.
+Use **Get**, **Update** or **Uninstall** there. The full game reads packs
+from **Maps** in your Open Annihilation folder. Choose a map in the room
+to see its picture, size and player count.
+
+Everyone in a network game needs the pack installed. A player without it is
+told which pack to install, and cannot be ready until it is. Players using the
+original game cannot join a battle on a pack map. Keep the pack to load
+saved games and watch recordings on its maps. If you remove it, install
+it again before playing them.
 
 A download that finishes during a game is installed when you are back at
 the menus.

@@ -200,6 +200,31 @@ struct MapMeasure {
     std::size_t starts{}; ///< players it has a start for, zero for a chapter's map
 };
 
+/// Lists the names and captions of installed packs made for the active game.
+///
+/// @param packages the player's package folder
+/// @param expansion whether Iron Plague is available
+/// @return each map's room name and its title, size and player count
+[[nodiscard]] std::vector<std::pair<std::string, std::string>>
+pack_maps(const std::filesystem::path& packages, bool expansion);
+
+/// What the room, save loader and recording player say for a missing map.
+/// @param id the pack's id
+/// @param stem the map in that pack
+/// @return the installation hint
+[[nodiscard]] std::string missing_pack_message(std::string_view id, std::string_view stem);
+
+/// Selects the pack layer for a map, clearing the previous selection.
+///
+/// @param[in,out] store the running game's files
+/// @param packages the player's package folder
+/// @param name the map name, empty to release the layer
+/// @param expansion whether Iron Plague is available
+/// @return the problem with a pack, empty for an ordinary map or a successful mount
+[[nodiscard]] std::string select_pack_map(
+    AssetStore& store, const std::filesystem::path& packages, std::string_view name, bool expansion
+);
+
 /// Tells whether a map a network room can play has a script of its own.
 ///
 /// @param store the installation with its archives mounted

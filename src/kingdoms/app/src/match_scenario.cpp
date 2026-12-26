@@ -4,6 +4,7 @@
 // A map's scenario in a network match: its file, its stores and its rules.
 
 #include "match_setup.hpp"
+#include "oa/data/map_pack/map_name.hpp"
 
 #include "oa/formats/crt.hpp"
 #include "oa/kingdoms/netgame/records.hpp"
@@ -203,6 +204,10 @@ std::string bind_scenario(Setup& setup, std::ostream& out) {
     std::string path = setup.selected.strings[1];
     if (const auto dot = path.rfind('.'); dot != std::string::npos)
         path.resize(dot);
+    if (const auto packed = oa::data::map_pack::split_pack_map_name(
+            std::string_view(path).substr(path.find_last_of("/\\") + 1)
+        ))
+        path.resize(path.size() - packed->id.size() - 1);
     path += ".crt";
     if (path.size() >= sizeof schema.crt)
         return "The map name is too long for its script.";

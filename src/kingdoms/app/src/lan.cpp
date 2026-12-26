@@ -26,6 +26,7 @@
 #include "oa/data/mod_profile.hpp"
 #include "oa/data/mutator_library/library.hpp"
 #include "oa/data/mutators/loadout.hpp"
+#include "oa/data/map_pack/map_name.hpp"
 #include "oa/netgame/room_loadout/room_loadout.hpp"
 #include "oa/data/mission_bind.hpp"
 #include "oa/kingdoms/data/languages.hpp"
@@ -303,6 +304,22 @@ struct LanRoom::Room : MatchState {
     bool installed(std::string_view name) const {
         return same_name(name, map) ||
                std::ranges::any_of(maps, [&](const auto& item) { return same_name(name, item); });
+    }
+
+    /// Takes back the ready mark of a guest without the map pack the host chose.
+    /// No player sends a pack, so the battle could not start on this machine.
+    /// @return true when the guest was ready
+    bool unready_without_pack() {
+        if (hosting || !(info[local].session_flags & ready) ||
+            !oa::data::map_pack::split_pack_map_name(info[host_seat].map_name) ||
+            std::ranges::any_of(maps, [&](const auto& item) {
+                return same_name(info[host_seat].map_name, item);
+            }))
+            return false;
+        set_own_ready(false);
+        if (stage == LanStage::ready)
+            stage = LanStage::seated;
+        return true;
     }
 
     bool connected{};
@@ -1324,7 +1341,9 @@ struct LanRoom::Room : MatchState {
                 arrived = arrived && peer_room[slot].has_value();
                 continue;
             }
-            if (!own_mutators.empty())
+            if (oa::data::map_pack::split_pack_map_name(info[local].map_name))
+                problem = "The other player plays the original game, which cannot play map packs.";
+            else if (!own_mutators.empty())
                 problem =
                     "The other player plays the original game, which cannot play with mutators.";
             else if (profile)
@@ -2680,6 +2699,7 @@ struct LanRoom::Room : MatchState {
         }
         if (!hosting && stage >= LanStage::groups && stage < LanStage::starting &&
             lobby::net_take_host_map(own, host)) {
+            (void)unready_without_pack();
             records::net_send_player_setup(match);
             if (!flush())
                 return false;
@@ -3098,8 +3118,15 @@ void LanRoom::bind_map_scripts(std::function<bool(std::string_view)> has_script)
     room->has_script = std::move(has_script);
 }
 
-std::string LanRoom::connect(std::span<const std::string> maps) {
+void LanRoom::set_maps(std::span<const std::string> maps) {
     room->maps = maps;
+    // The next poll tells the others.
+    if (room->unready_without_pack())
+        room->recoloured = true;
+}
+
+std::string LanRoom::connect(std::span<const std::string> maps) {
+    set_maps(maps);
     if (room->hosting) {
         // A launch can ask for a script the map does not have.
         if (!room->has_script || !room->has_script(room->info[Room::local].map_name))

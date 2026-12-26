@@ -115,7 +115,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-platform-screen-reader oa-app-sh
   oa-data-limits
   oa-app-brain-match oa-app-brain-package oa-sim-brains oa-data-brain-library
   oa-formats-oamut
-  oa-ui-first-run oa-app-content oa-app-update)
+  oa-ui-first-run oa-app-content oa-app-content-maps oa-data-map-pack oa-app-update)
 if(OA_BUILD_PLATFORM)
   target_sources(oa-kingdoms-app PRIVATE src/score.cpp src/runtime_setup_pickers.cpp)
   target_compile_definitions(oa-kingdoms-app PRIVATE OA_KINGDOMS_AUDIO)
@@ -1236,6 +1236,13 @@ if(BUILD_TESTING)
     # turned off, updated and still off, and removed, by input events. Then a
     # mutator and a brain from it are chosen in a battle room and played.
     if(TARGET oa-tool)
+      oa_add_kingdoms_native_check(native-kingdoms-map-packs ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_map_packs.py"
+        $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>)
+      if(TEST native-kingdoms-map-packs)
+        set_tests_properties(native-kingdoms-map-packs PROPERTIES TIMEOUT 600 PROCESSORS 2)
+        oa_kingdoms_hosting_checks(native-kingdoms-map-packs)
+      endif()
       oa_add_kingdoms_native_check(native-kingdoms-library-registry ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_library_registry.py"
         --tool $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>)

@@ -59,15 +59,4 @@ namespace oa::ui::library {
     return library_game_id(library.inputs);
 }
 
-/// Tells whether a game plays the maps of installed map packs.
-///
-/// Kingdoms' battle rooms do not read them, so its Library offers none.
-///
-/// @param game a bundle id, a demo id or a profile id
-/// @return true for Total Annihilation, and for an id that names no known game
-[[nodiscard]] inline bool plays_map_packs(std::string_view game) {
-    const std::string players[]{std::string(oa::platform::total_annihilation().id)};
-    return oa::formats::content_needs::package_game_refusal(players, game).empty();
-}
-
 } // namespace oa::ui::library

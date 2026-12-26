@@ -13,6 +13,7 @@
 #include "oa/ui/key_bindings/chord.hpp"
 
 #include "oa/app/shell/graphics_packs.hpp"
+#include "oa/data/map_pack/map_name.hpp"
 
 #include <algorithm>
 
@@ -897,6 +898,13 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     case MenuAction::toggle_ready:
         if (runtime.in_room && !runtime.lan->info(runtime.lan->game().local_seat).host &&
             (runtime.lan->stage() == LanStage::seated || runtime.lan->stage() == LanStage::ready)) {
+            const std::string map = runtime.lan->host_info().map_name;
+            // No player sends a map pack. A guest installs it before the battle.
+            if (!runtime.match_ticks && oa::data::map_pack::split_pack_map_name(map) &&
+                !room_map_present(runtime, map)) {
+                runtime.room_map.clear();
+                return report_missing_map(runtime);
+            }
             if (auto error = runtime.lan->toggle_guest_ready(); !error.empty())
                 return connection_error(runtime, std::move(error));
             if (runtime.war_room_launch_active)

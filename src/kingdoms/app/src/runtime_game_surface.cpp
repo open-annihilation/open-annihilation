@@ -1546,8 +1546,9 @@ oa::app::GameSurface OaScreens::Parts::game_surface() {
     // The connection screen has the Recordings button.
     game.library_allowed_here = [](void* context) {
         const Parts& parts = of(context);
-        return !parts.in_match() && parts.runtime.opponents &&
-               parts.runtime.opponents->current() == "selectgame";
+        return !parts.in_match() &&
+               (shown_room(parts.runtime) != BattleRoom::none ||
+                (parts.runtime.opponents && parts.runtime.opponents->current() == "selectgame"));
     };
     game.setup_shown = [](void* context, oa::app::SetupShown& shown) {
         return room_setup_shown(of(context).runtime, shown);
@@ -1993,6 +1994,7 @@ void OaScreens::Parts::host_library() {
                 return parts.perform(*result);
             if (parts.pictures)
                 parts.pictures->drop_all();
+            refresh_room_maps(parts.runtime);
             return LayerAnswer::none;
         };
 }

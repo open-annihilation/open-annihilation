@@ -2171,6 +2171,12 @@ class SetupButtonsScreen final : public LayerScreen {
         if (id == kit::no_control || static_cast<std::size_t>(id) > buttons_.size())
             return;
         const SetupButton button = buttons_[static_cast<std::size_t>(id) - 1];
+        if (button.control == setup_maps_control) {
+            const auto& engine = layer_.engine();
+            if (engine.open_library)
+                engine.open_library(engine.library_host, library::Tab::maps);
+            return;
+        }
         const GameSurface game = layer_.game();
         if (button.brain) {
             BrainPickerRequest request;
@@ -2280,6 +2286,15 @@ void keep_setup_pickers(OaLayer& layer) {
     std::vector<SetupButton> buttons;
     if (game.setup_shown != nullptr && !match_shown(layer) &&
         game.setup_shown(game.context, shown)) {
+        if (shown.maps_button.width > 0 && shown.maps_button.height > 0) {
+            SetupButton button;
+            button.place = shown.maps_button;
+            button.drawn = shown.buttons_drawn;
+            button.control = std::string(setup_maps_control);
+            button.caption =
+                std::string(oa::data::languages::interface_text(library::words::more_maps));
+            buttons.push_back(std::move(button));
+        }
         if (shown.mutators_button.width > 0 && shown.mutators_button.height > 0) {
             SetupButton button;
             button.place = shown.mutators_button;

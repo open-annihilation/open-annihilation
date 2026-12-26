@@ -295,6 +295,9 @@ class LanRoom {
     /// Without this no map has one.
     /// @param has_script answers for a map's name as the room writes it
     void bind_map_scripts(std::function<bool(std::string_view)> has_script);
+    /// Rebinds the room's list after an install or removal in the Library.
+    /// @param maps installed names until the next change or the end of the room
+    void set_maps(std::span<const std::string> maps);
     /// Opens the advertised game or joins the instance selected by search.
     /// @param maps installed names for the life of the room, empty for the opening exchange
     /// @return empty on success, otherwise a description of the problem

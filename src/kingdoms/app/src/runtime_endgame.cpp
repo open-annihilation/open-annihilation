@@ -89,7 +89,15 @@ void resume_finish(Runtime& runtime, const SkirmishFinish& position) {
         runtime.profile.get(),
         runtime.mutators,
         runtime.mutators_folder,
-        runtime.no_mutators
+        runtime.no_mutators,
+        {},
+        {},
+        {},
+        {},
+        nullptr,
+        {},
+        nullptr,
+        packages_folder(runtime)
     );
     if (!problem.empty())
         throw std::runtime_error(problem);

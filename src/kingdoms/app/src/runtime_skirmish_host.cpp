@@ -19,6 +19,7 @@
 #include "unit_ceiling.hpp"
 
 #include "oa/app/brain_match.hpp"
+#include "oa/data/map_pack/map_name.hpp"
 #include "oa/boneyards/controls.hpp"
 #include "oa/formats/gui.hpp"
 #include "oa/formats/hpi.hpp"
@@ -87,6 +88,13 @@ void make_setup(Runtime& runtime) {
         },
         runtime.played_side(),
         runtime.user_folder
+    );
+    const auto packages = packages_folder(runtime);
+    const bool expansion = iron_plague_installed(runtime);
+    runtime.skirmish->set_pack_maps(
+        pack_maps(packages, expansion), [&runtime, packages, expansion](std::string_view name) {
+            return select_pack_map(*runtime.store, packages, name, expansion);
+        }
     );
 }
 
@@ -284,19 +292,59 @@ bool open_room_map(Runtime& runtime) {
     return true;
 }
 
+bool room_map_present(const Runtime& runtime, std::string_view name) {
+    if (!oa::data::map_pack::split_pack_map_name(name))
+        return setup::network_map_present(*runtime.store, name, runtime.user_folder);
+    return std::ranges::any_of(runtime.room_maps, [&](const auto& item) {
+        return same_archive_file_name(item, name);
+    });
+}
+
 bool list_room_maps(Runtime& runtime) {
-    auto& maps = runtime.room_maps;
-    maps = setup::map_names(*runtime.store, false, runtime.played_side(), runtime.user_folder);
+    auto maps = setup::map_names(
+        *runtime.store,
+        false,
+        runtime.played_side(),
+        runtime.user_folder,
+        pack_maps(packages_folder(runtime), iron_plague_installed(runtime))
+    );
     if (maps.empty() || maps.size() > INT32_MAX) {
         fail(runtime, "Could not list the installed maps.");
         return false;
     }
+    runtime.room_maps = std::move(maps);
     return true;
+}
+
+void refresh_room_maps(Runtime& runtime) {
+    const auto room = shown_room(runtime);
+    if (room == BattleRoom::network) {
+        if (list_room_maps(runtime)) {
+            runtime.lan->set_maps(runtime.room_maps);
+            runtime.room_map.clear();
+        }
+    } else if (room == BattleRoom::skirmish) {
+        make_setup(runtime);
+        if (!runtime.skirmish->open(setup::Page::room, runtime.setup_battle->map)) {
+            fail(runtime, "Could not refresh the skirmish maps.");
+            return;
+        }
+        bind_setup(runtime);
+    }
 }
 
 void bind_map_scripts(Runtime& runtime, LanRoom& room) {
     room.bind_map_scripts([&runtime](std::string_view map) {
-        return map_has_script(*runtime.store, map, runtime.user_folder);
+        if (!oa::data::map_pack::split_pack_map_name(map))
+            return map_has_script(*runtime.store, map, runtime.user_folder);
+        if (!select_pack_map(
+                 *runtime.store, packages_folder(runtime), map, iron_plague_installed(runtime)
+            )
+                 .empty())
+            return false;
+        const bool script = map_has_script(*runtime.store, map, runtime.user_folder);
+        std::ignore = runtime.store->unmount_pack_layer();
+        return script;
     });
 }
 
@@ -399,9 +447,7 @@ void prepare_room(Runtime& runtime, const LanRoom& room, const data::defs_sides:
             );
         else if (same_name(name, "ViewMap")) {
             const auto* map = room.host_info().map_name;
-            control.state = setup::network_map_present(*runtime.store, map, runtime.user_folder)
-                                ? face::unpressed
-                                : face::disabled;
+            control.state = room_map_present(runtime, map) ? face::unpressed : face::disabled;
         } else if (same_name(name, "Play"))
             control.state = room.may_start() ? face::unpressed : face::disabled;
         if (same_name(name, "UserChat")) {

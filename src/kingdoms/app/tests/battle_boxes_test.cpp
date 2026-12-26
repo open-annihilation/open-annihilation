@@ -698,10 +698,13 @@ void boxes_dim_the_room_and_its_buttons() {
     OA_CHECK(play.open_room());
     play.steps(2);
     const auto buttons = runtime_calls::setup_buttons(play.run);
-    OA_CHECK(buttons.size() == 1 && buttons.front().name == "oa.mutators");
-    if (buttons.size() != 1)
+    OA_CHECK(
+        buttons.size() == 2 && buttons.front().name == "oa.more-maps" &&
+        buttons.back().name == "oa.mutators"
+    );
+    if (buttons.size() != 2)
         return;
-    const auto& place = buttons.front();
+    const auto& place = buttons.back();
     const Area mutators{place.x, place.y, place.width, place.height};
     OA_CHECK(runtime_calls::compose_menu(play.run));
     const Frame room = *play.run.composed;
@@ -734,7 +737,7 @@ void boxes_dim_the_room_and_its_buttons() {
         play.key(menu_keys::escape);
         play.steps(2);
         OA_CHECK(!play.run.chooser && !play.run.options_dialog);
-        OA_CHECK(runtime_calls::setup_buttons(play.run).size() == 1);
+        OA_CHECK(runtime_calls::setup_buttons(play.run).size() == 2);
     }
     prefs::use_location_roots(prefs::LocationLayout::host);
 }

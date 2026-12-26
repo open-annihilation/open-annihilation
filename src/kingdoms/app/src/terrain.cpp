@@ -23,6 +23,10 @@
 #include "oa/kingdoms/present/terrain.hpp"
 #include "oa/kingdoms/present/terrain_cache.hpp"
 #include "oa/app/brain_match.hpp"
+#include "oa/app/content/map_packs.hpp"
+#include "oa/app/package_install/oamap.hpp"
+#include "oa/data/map_pack/map_name.hpp"
+#include "oa/kingdoms/ui/screens_campaign.hpp"
 #include "oa/app/shell/graphics_packs.hpp"
 #include "oa/platform/preferences/identity.hpp"
 #include "oa/present/materials/installed_pack.hpp"
@@ -155,7 +159,7 @@ struct MapFiles {
         const std::string base = "maps/" + name;
         file = story ? story->mission_path : base + ".ota";
         ground = story ? story->mission.strings[1] : base + ".tnt";
-        if (network)
+        if (network && !store.pack_layer_mounted())
             if (auto error = open_package(store, name, downloads); !error.empty())
                 return error;
         if (!description)
@@ -229,6 +233,78 @@ std::string map_stem(std::string_view path) {
             name.remove_suffix(4);
     }
     return std::string(name);
+}
+
+namespace {
+
+/// Opens the same Maps directory used by the Library.
+oa::app::MapPacks installed_packs(const std::filesystem::path& packages) {
+    return oa::app::MapPacks(
+        packages / std::string(oa::app::package_install::oamap::maps_folder_name)
+    );
+}
+
+/// Checks the game and required expansions before opening any map file.
+oa::app::MapListVerdict pack_requirements(const oa::app::PackMap& map, bool expansion) {
+    const auto& game = oa::platform::kingdoms();
+    std::vector<std::string> enabled;
+    if (expansion)
+        enabled.emplace_back(game.expansions.front().id);
+    return oa::app::map_list_verdict(
+        map.supported_games,
+        map.required_expansions,
+        game.id,
+        enabled,
+        {},
+        oa::app::ListedFit::unlisted,
+        {},
+        {}
+    );
+}
+
+} // namespace
+
+std::vector<std::pair<std::string, std::string>>
+pack_maps(const std::filesystem::path& packages, bool expansion) {
+    std::vector<std::pair<std::string, std::string>> result;
+    if (packages.empty())
+        return result;
+    const auto packs = installed_packs(packages);
+    for (const auto& map : packs.maps()) {
+        if (pack_requirements(map, expansion).block == oa::app::MapListBlock::ask_files)
+            result.emplace_back(
+                map.name,
+                map.title + " (" + map.size + ", " + std::to_string(map.players) + " players)"
+            );
+    }
+    return result;
+}
+
+std::string missing_pack_message(std::string_view id, std::string_view stem) {
+    return "Install map pack " + std::string(id) + " to play " + std::string(stem) + ".";
+}
+
+std::string select_pack_map(
+    AssetStore& store, const std::filesystem::path& packages, std::string_view name, bool expansion
+) {
+    if (store.pack_layer_mounted())
+        std::ignore = store.unmount_pack_layer();
+    const auto split = oa::data::map_pack::split_pack_map_name(name);
+    if (!split)
+        return {};
+    const auto packs = installed_packs(packages);
+    const auto* map = packages.empty() ? nullptr : packs.find(name, true);
+    if (!map)
+        return missing_pack_message(split->id, split->stem);
+    const auto verdict = pack_requirements(*map, expansion);
+    if (verdict.block != oa::app::MapListBlock::ask_files)
+        return oa::app::map_list_explanation(verdict, "Kingdoms");
+    namespace fit = oa::data::map_fit;
+    std::optional<fit::GameNames> names;
+    const auto result =
+        oa::app::mount_pack_map(store, *map, names, {}, fit::TerrainVersions::kingdoms);
+    return result.fits() ? std::string{}
+                         : map->name + ": " + fit::describe(result.failures.front());
 }
 
 bool map_has_script(
@@ -329,13 +405,26 @@ std::string check_terrain(
     const oa::data::limits::MapSide* map_side = played_side_of(profile);
     const std::string shown(map_name.empty() ? std::string_view(name) : map_name);
     const auto unplayable = [&](std::string problem) {
+        if (store.pack_layer_mounted())
+            std::ignore = store.unmount_pack_layer();
         if (!brain_match.empty()) {
             oa::app::write_brain_match_unplayable(std::cout, shown);
             std::cout.flush();
         }
         return problem;
     };
-    if (lan && !ui::screens_skirmish::network_map_present(store, name, user_folder)) {
+    const bool packed = !story && oa::data::map_pack::split_pack_map_name(name).has_value();
+    if (packed) {
+        if (auto error = select_pack_map(
+                store,
+                packages_folder,
+                name,
+                ui::screens_campaign::expansion_installed(store, false)
+            );
+            !error.empty())
+            return unplayable(std::move(error));
+    }
+    if (lan && !packed && !ui::screens_skirmish::network_map_present(store, name, user_folder)) {
         if (auto error = fetch_network_map(
                 store,
                 *lan,
@@ -443,6 +532,8 @@ std::string check_terrain(
             // The caller prints this report when the match is refused. Leaving
             // it untouched kept the previous match's roster on the failure.
             report = out.str();
+            if (store.pack_layer_mounted())
+                std::ignore = store.unmount_pack_layer();
             return problem;
         }
         if (!snapshot || match_completed) {

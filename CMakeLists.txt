@@ -1012,7 +1012,7 @@ add_library(oa-app-map-packs src/totala/app/map_packs.cpp)
 add_library(oa::app::map_packs ALIAS oa-app-map-packs)
 target_include_directories(oa-app-map-packs PUBLIC src/totala/app)
 target_compile_features(oa-app-map-packs PUBLIC cxx_std_20)
-target_link_libraries(oa-app-map-packs PUBLIC oa-app-game-directory oa-app-package-install
+target_link_libraries(oa-app-map-packs PUBLIC oa-app-content-maps oa-app-game-directory oa-app-package-install
   oa-data-map-pack oa-data-map-fit oa-formats-hpi oa-formats-ota oa-app-shell-user-folder oa-base-sha256)
 if(BUILD_TESTING)
   add_executable(oa-game-options-test src/totala/app/startup_test.cpp)

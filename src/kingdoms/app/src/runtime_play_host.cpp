@@ -45,6 +45,8 @@ void release_battle(Runtime& runtime) {
     if (runtime.story && runtime.battle)
         runtime.story->victory = battle_result(*runtime.battle);
     runtime.battle.reset();
+    if (runtime.store && runtime.store->pack_layer_mounted())
+        std::ignore = runtime.store->unmount_pack_layer();
     runtime.options_dialog.reset();
     runtime.information = false;
     runtime.sound->prepare_menu();

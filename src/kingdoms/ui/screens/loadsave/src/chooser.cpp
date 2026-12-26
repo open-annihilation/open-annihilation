@@ -5,6 +5,7 @@
 #include "oa/kingdoms/ui/screens_loadsave/save_chooser.hpp"
 
 #include "oa/base/text.hpp"
+#include "oa/data/map_pack/map_name.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/data/persist/save-02.hpp"
 #include "oa/kingdoms/ui/frontend/player_folders.hpp"
@@ -46,6 +47,10 @@ bool installed_skirmish_map(const AssetStore& assets, std::string map) {
     if (dot == std::string::npos ||
         !oa::same_archive_file_name(std::string_view(map).substr(dot), ".ota"))
         map += ".ota";
+    // A pack is mounted only when loading. Let the session check its files
+    // and name a missing pack instead of reporting a corrupt save here.
+    if (oa::data::map_pack::split_pack_map_name(std::string_view(map).substr(0, map.size() - 4)))
+        return true;
     if (assets.read_if_present("maps/" + map))
         return true;
     const std::string interior = "kmap/" + map;

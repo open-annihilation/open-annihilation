@@ -406,8 +406,7 @@ bool says(const kit::DisplayList& list, std::string_view words) {
     });
 }
 
-/// An empty Maps tab says that Kingdoms does not play map packs. Total
-/// Annihilation's says what every empty tab does.
+/// Both games show the ordinary empty list when no pack is offered.
 void test_empty_maps() {
     lib::Inputs inputs;
     inputs.registries.emplace_back().id = "local";
@@ -422,8 +421,8 @@ void test_empty_maps() {
     const kit::Frame frame = kit::frame_of(viewport);
     const kit::Fonts fonts = block_fonts();
     const kit::DisplayList kingdoms = lib::library_layout(library, {}, frame, fonts);
-    OA_CHECK(says(kingdoms, "Map packs cannot be played in Kingdoms yet."));
-    OA_CHECK(!says(kingdoms, "Nothing to show."));
+    OA_CHECK(!says(kingdoms, "Map packs cannot be played in Kingdoms yet."));
+    OA_CHECK(says(kingdoms, "Nothing to show."));
     lib::set_tab(library, lib::Tab::mutators);
     OA_CHECK(says(
         lib::library_layout(library, {}, frame, fonts),

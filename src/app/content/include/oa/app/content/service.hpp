@@ -178,9 +178,7 @@ struct Snapshot {
 ///
 /// An entry that omits `supportedGames` is for Total Annihilation, for every
 /// kind, a language pack included. The demo and the full game of one title
-/// are listed together. An empty `game_id` is the game being played. A map
-/// pack is listed only for a game that plays them
-/// (`oa::ui::library::plays_map_packs`).
+/// are listed together. An empty `game_id` is the game being played.
 ///
 /// @param package the catalogue entry
 /// @param game_id a bundle id, a demo id or a profile id; empty for the game being played

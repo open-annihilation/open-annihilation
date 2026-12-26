@@ -158,6 +158,8 @@ struct SetupShown {
     /// Where the Mutators button stands, in the front end's picture's
     /// pixels. Without a positive width and height the layer draws none.
     oa::ui::kit::Rect mutators_button{};
+    /// Optional shortcut to the Library's Maps tab, in the same pixels.
+    oa::ui::kit::Rect maps_button{};
     /// The game draws the Mutators button and the seats' brain buttons itself, in its own
     /// screen's look. The layer still takes their presses.
     bool buttons_drawn{};

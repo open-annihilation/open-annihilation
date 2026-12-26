@@ -162,7 +162,7 @@ void finish_start(
         nullptr,
         options::battle_visuals(runtime.options),
         nullptr,
-        resume ? std::filesystem::path{} : packages_folder(runtime)
+        packages_folder(runtime)
     );
     if (resume) {
         if (runtime.match_completed && battle->state)
@@ -227,8 +227,16 @@ void resume_skirmish(Runtime& runtime, const char* path) {
         return;
     }
     const auto map = map_stem(*ground);
-    if (auto reason = saved_battle_problem(path, *runtime.store, map, false, runtime.profile.get());
-        !reason.empty()) {
+    const auto previous = runtime.battle && runtime.battle->state
+                              ? map_stem(runtime.battle->state->selected.strings[1])
+                              : std::string{};
+    const auto packages = packages_folder(runtime);
+    const bool expansion = iron_plague_installed(runtime);
+    auto reason = select_pack_map(*runtime.store, packages, map, expansion);
+    if (reason.empty())
+        reason = saved_battle_problem(path, *runtime.store, map, false, runtime.profile.get());
+    if (!reason.empty()) {
+        std::ignore = select_pack_map(*runtime.store, packages, previous, expansion);
         refuse_save(runtime, std::move(reason));
         return;
     }

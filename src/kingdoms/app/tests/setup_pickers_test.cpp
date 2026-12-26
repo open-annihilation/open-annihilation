@@ -470,7 +470,8 @@ void keys_reach_the_buttons(World& world) {
     OA_CHECK(runtime.setup_stops.empty());
     runtime.in_setup = true;
     world.layer->tick();
-    OA_CHECK(runtime.setup_stops.size() == 2);
+    OA_CHECK(runtime.setup_stops.size() == 3);
+    OA_CHECK(world.find("oa.more-maps"));
 }
 
 /// Play starts a match with what the two pickers left in the room: its

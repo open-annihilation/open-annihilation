@@ -17,6 +17,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace oa::data::limits {
@@ -45,12 +46,14 @@ struct PlayerProfiles;
 /// @param map_side the played profile's side, or null for the side the original game ships
 /// @param downloads folder that keeps the maps other players sent, or empty; read for a
 ///        network game only
+/// @param packs installed pack names paired with their captions
 /// @return map names in list order
 [[nodiscard]] std::vector<std::string> map_names(
     const AssetStore& store,
     bool local,
     const oa::data::limits::MapSide* map_side = nullptr,
-    const std::filesystem::path& downloads = {}
+    const std::filesystem::path& downloads = {},
+    const std::vector<std::pair<std::string, std::string>>& packs = {}
 );
 
 /// Lists the map packages as a network game names them: by the package's file name.
@@ -197,6 +200,14 @@ class Setup {
     );
     /// Releases the open screen and its pictures.
     ~Setup();
+
+    /// Supplies the installed pack maps before opening a map list.
+    /// @param entries map names paired with their captions
+    /// @param select mounts the named map for its preview, or releases it for an empty name
+    void set_pack_maps(
+        std::vector<std::pair<std::string, std::string>> entries,
+        std::function<std::string(std::string_view)> select
+    );
 
     /// Opens the requested screen with the current map or player selected.
     /// @param page screen to load

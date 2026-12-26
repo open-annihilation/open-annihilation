@@ -344,9 +344,12 @@ std::vector<std::string> map_names(
     const AssetStore& store,
     bool local,
     const oa::data::limits::MapSide* map_side,
-    const std::filesystem::path& downloads
+    const std::filesystem::path& downloads,
+    const std::vector<std::pair<std::string, std::string>>& packs
 ) {
     std::vector<std::string> result;
+    for (const auto& entry : packs)
+        result.push_back(entry.first);
     for (const auto& file : store.find("maps\\*.ota")) {
         auto name = file.name.substr(0, file.name.rfind('.'));
         if (local && store.provider("maps/" + name + ".tnt").kind == ProviderKind::none)
@@ -441,6 +444,17 @@ struct Setup::State {
     Room room{};
     Dialogs dialogs;
     std::vector<std::string> maps{};
+    std::vector<std::pair<std::string, std::string>> packs{};
+    std::function<std::string(std::string_view)> select_pack{};
+
+    /// Keeps the room's map key separate from the title and dimensions shown.
+    std::string caption(std::string_view name) const {
+        for (const auto& [key, label] : packs)
+            if (same_archive_file_name(key, name))
+                return label;
+        return map_caption(store, words, name);
+    }
+
     const oa::data::limits::MapSide* map_side{};
     std::filesystem::path downloads{};
     int32_t selected{};
@@ -494,7 +508,17 @@ struct Setup::State {
 
     void select(int32_t index) {
         selected = index;
-        preview.read(store, maps[index], map_side, downloads);
+        const auto pack = std::ranges::find_if(packs, [&](const auto& entry) {
+            return same_archive_file_name(entry.first, maps[index]);
+        });
+        const bool packed = pack != packs.end() && select_pack;
+        const auto problem = packed ? select_pack(maps[index]) : std::string{};
+        if (problem.empty())
+            preview.read(store, maps[index], map_side, downloads);
+        else {
+            preview = {};
+            preview.description = problem;
+        }
         if (auto* list = find_deep(root(), "MapList"))
             list->selection = selected;
         if (auto* label = find_deep(root(), "MapDescription"))
@@ -504,7 +528,8 @@ struct Setup::State {
             match.capacity = preview.capacity;
         }
         if (auto* label = find_deep(root(), "TextLine")) {
-            auto text = map_briefing(store, maps[index], downloads);
+            auto text = packed ? pack->second + "\n" + preview.description
+                               : map_briefing(store, maps[index], downloads);
             if (wrap)
                 wrap(*label, text);
             lines.clear();
@@ -516,11 +541,13 @@ struct Setup::State {
             }
             find_deep(root(), "MapInfo")->first_row = 0;
         }
+        if (packed)
+            select_pack({});
         if (page == Page::choose_map)
             dialogs.select_map(maps[index]);
         if (page == Page::view_map)
             if (auto* label = find_deep(root(), "MapName"))
-                gui::panel::caption(*label, map_caption(store, words, maps[index]));
+                gui::panel::caption(*label, caption(maps[index]));
     }
 
     /// Finds the caption that each row of a list repeats.
@@ -555,9 +582,7 @@ struct Setup::State {
                 continue;
             auto line = *label;
             line.y = row.top;
-            gui::panel::caption(
-                line, &names == &maps ? map_caption(store, words, names[i]) : names[i]
-            );
+            gui::panel::caption(line, &names == &maps ? caption(names[i]) : names[i]);
             if (info && line.state >= 0 && static_cast<size_t>(line.state) < line.texts.size()) {
                 constexpr int32_t align_left = 1;
                 line.texts[static_cast<size_t>(line.state)].alignment = align_left;
@@ -751,6 +776,14 @@ void Setup::start_battle() {
         s.match.played_row = list->first_row;
 }
 
+void Setup::set_pack_maps(
+    std::vector<std::pair<std::string, std::string>> entries,
+    std::function<std::string(std::string_view)> select
+) {
+    state_->packs = std::move(entries);
+    state_->select_pack = std::move(select);
+}
+
 bool Setup::open(Page page, std::string_view current) {
     auto& s = *state_;
     s.page = page;
@@ -795,7 +828,7 @@ bool Setup::open(Page page, std::string_view current) {
         if (!s.dialogs.open_players(s.dialog, current))
             return false;
     } else if (page == Page::room || page == Page::choose_map || page == Page::view_map) {
-        s.maps = map_names(s.store, page == Page::room, s.map_side, s.downloads);
+        s.maps = map_names(s.store, page == Page::room, s.map_side, s.downloads, s.packs);
         if (s.maps.empty() || s.maps.size() > INT32_MAX)
             return false;
         auto selected = std::ranges::find_if(s.maps, [&](const auto& name) {
