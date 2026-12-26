@@ -799,6 +799,22 @@ void unfinished_copy(const fs::path& player) {
             oa::app::CopyStatus::failed
         );
         OA_CHECK(copied.empty() && fs::exists(staging / "data.hpi"));
+        // A repair does the same, and tells the player to try again.
+        std::string error;
+        const auto place = open_kingdoms_place(player / "source", KingdomsPlace::folder, error);
+        OA_CHECK(place != nullptr);
+        if (place) {
+            oa::app::CopyRequest request;
+            request.user_folder = player;
+            oa::app::ContentCheck checked;
+            const auto repair = repair_kingdoms_copy(*place, request, nullptr, checked);
+            OA_CHECK(repair.status == oa::app::CopyStatus::failed);
+            OA_CHECK(
+                repair.error == "Open Annihilation, or another copy of it, is still changing its "
+                                "folder. Try again in a moment."
+            );
+            OA_CHECK(fs::exists(staging / "data.hpi"));
+        }
     }
     drop_unfinished_kingdoms_copy(player);
     OA_CHECK(!fs::exists(staging) && !fs::exists(lock));
