@@ -2282,6 +2282,16 @@ void Runtime::advance_input_actions(bool& running) {
         }
         match_key_already_fed_ = false;
     }
+    // A slow key can be admitted in the same frame as a repeat. Give the
+    // press its turn first, then answer every repeat due in this frame.
+    if (!fed.events.empty() && screen_ == Screen::match && match_ && !match_finished_ &&
+        (contexts.active & context_bit("match")) != 0 && !contexts.text_entry &&
+        (!match_paused_ || photo_mode())) {
+        for (const keys::ActionEvent& action : fed.events) {
+            if (action.phase == keys::Phase::repeated)
+                std::ignore = handle_match_action(action);
+        }
+    }
     advance_order_wheel();
 }
 

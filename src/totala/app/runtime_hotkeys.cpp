@@ -509,6 +509,9 @@ bool Runtime::answer_hud_button_focus_key(const SDL_KeyboardEvent& key) {
 bool Runtime::handle_match_action(const keys::ActionEvent& action) {
     // Action ids are strings, so this is a chain of comparisons.
     const std::string_view id = action.action;
+    // System repeats and repeats due on a frame use the same commands.
+    if (action.phase == keys::Phase::repeated && !answers_repeat(id))
+        return false;
     // Brain Lab's own keys answer only while a Brain Lab match plays, and
     // photo mode, which has its own step, leaves them be. Any other phase
     // is swallowed.
@@ -1013,6 +1016,7 @@ bool Runtime::handle_match_hotkey(const SDL_KeyboardEvent& key) {
     // into its turn as a press does; held zoom-in or zoom-out takes another
     // wheel step about the battlefield's centre.
     const auto events = match_action_events();
+    const auto phase = key.repeat ? keys::Phase::repeated : keys::Phase::pressed;
     // Another key's press ends a run of presses of one group's key. A
     // modifier's own key does not: Alt may go down again between the two.
     if (!key.repeat && !modifier_key(key.scancode) && !group_key_pressed(events))
@@ -1026,17 +1030,13 @@ bool Runtime::handle_match_hotkey(const SDL_KeyboardEvent& key) {
         for (const keys::ActionEvent& fed : events) {
             if (!fed.action.starts_with("photo."))
                 continue;
-            const bool answers = fed.phase == keys::Phase::pressed ||
-                                 (fed.phase == keys::Phase::repeated && answers_repeat(fed.action));
-            if (answers && handle_match_action(fed))
+            if (fed.phase == phase && handle_match_action(fed))
                 return true;
         }
         for (const keys::ActionEvent& fed : events) {
             if (fed.action.starts_with("photo."))
                 continue;
-            const bool answers = fed.phase == keys::Phase::pressed ||
-                                 (fed.phase == keys::Phase::repeated && answers_repeat(fed.action));
-            if (answers && handle_match_action(fed))
+            if (fed.phase == phase && handle_match_action(fed))
                 return true;
         }
         return true;
@@ -1149,11 +1149,7 @@ bool Runtime::handle_match_hotkey(const SDL_KeyboardEvent& key) {
         }
     }
     for (const keys::ActionEvent& fed : events) {
-        const bool answers = fed.phase == keys::Phase::pressed ||
-                             (fed.phase == keys::Phase::repeated && answers_repeat(fed.action));
-        if (!answers)
-            continue;
-        if (handle_match_action(fed))
+        if (fed.phase == phase && handle_match_action(fed))
             return true;
     }
     return false;

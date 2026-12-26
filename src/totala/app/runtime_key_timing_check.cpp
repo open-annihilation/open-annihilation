@@ -128,14 +128,14 @@ void Runtime::check_key_timing() {
         event.button.y = window_y;
         dispatch_event(event, running);
     };
-    const auto key_event = [&](SDL_Scancode scancode, SDL_Keycode code, bool down) {
+    const auto key_event = [&](SDL_Scancode scan, SDL_Keycode key, bool down, bool repeat = false) {
         SDL_Event event{};
         event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
         event.key.windowID = window_id;
-        event.key.scancode = scancode;
-        event.key.key = code;
+        event.key.scancode = scan;
+        event.key.key = key;
         event.key.down = down;
-        event.key.repeat = false;
+        event.key.repeat = repeat;
         event.key.mod = SDL_KMOD_NONE;
         dispatch_event(event, running);
     };
@@ -421,6 +421,41 @@ void Runtime::check_key_timing() {
         const int repeats = count_phase("camera.pan-right", keys::Phase::repeated);
         require(repeats == 9, "Right held 1050 ms fired " + std::to_string(repeats) + " repeats");
         key_event(SDL_SCANCODE_RIGHT, SDLK_RIGHT, false);
+    }
+
+    report_step("held speed key in battle");
+    {
+        const auto speed = [&] { return match_->state().game.requested_speed; };
+        const int32_t before = speed();
+        key_event(SDL_SCANCODE_EQUALS, SDLK_EQUALS, true);
+        const uint64_t down = SDL_GetTicks();
+        const auto advance_to = [&](uint64_t ms) {
+            while (SDL_GetTicks() - down < ms)
+                SDL_Delay(1);
+            advance_input_actions(running);
+        };
+        key_event(SDL_SCANCODE_EQUALS, SDLK_EQUALS, true, true);
+        advance_to(185);
+        require(speed() == before + 1, "speed repeated before the 200 ms delay");
+        advance_to(215);
+        require(speed() == before + 2, "speed did not repeat at 200 ms");
+        advance_to(285);
+        require(speed() == before + 2, "speed repeated before the 100 ms interval");
+        advance_to(415);
+        require(speed() == before + 4, "speed missed a repeat at 300 or 400 ms");
+        key_event(SDL_SCANCODE_EQUALS, SDLK_EQUALS, false);
+        advance_to(515);
+        require(speed() == before + 4, "speed repeated after release");
+
+        settings::EngineSettings chosen = engine_settings_state().current;
+        chosen.repeat_delay_ms = 0;
+        chosen.repeat_rate = 0;
+        apply_access(chosen);
+        key_event(SDL_SCANCODE_MINUS, SDLK_MINUS, true);
+        for (int step = 0; step < 3; ++step)
+            key_event(SDL_SCANCODE_MINUS, SDLK_MINUS, true, true);
+        key_event(SDL_SCANCODE_MINUS, SDLK_MINUS, false);
+        require(speed() == before, "system speed repeats did not step back down");
     }
 
     report_step("double press 600");
