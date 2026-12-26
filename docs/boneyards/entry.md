@@ -10,7 +10,8 @@ Choose multiplayer, then the War Room. The connection question still
 comes first. Cancel a check or decline a question to stay at the connection
 list. **Turn on** enables the disabled update and content checks. Kingdoms
 then checks the archives in the selected game folder against the known
-game files. The Iron Plague counts when present. Music does not. A missing,
+game files. The game goes on while it reads them, and **Cancel** stops the
+check. The Iron Plague counts when present. Music does not. A missing,
 changed or extra archive stops entry before the release check. The message
 names the file and folder. **Repair…** opens Settings at Game Content.
 Copy the game again from your installation or CD to replace changed files.

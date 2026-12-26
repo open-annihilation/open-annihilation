@@ -167,6 +167,15 @@ struct GameFileProblem {
     std::string sentence{};         ///< the reason in the player's language
 };
 
+/// What an expansion asks of a check on the way in: of the game's files, or
+/// of the game's update centre.
+enum class EntryAction : uint8_t {
+    check,  ///< start the check, including on Try again
+    poll,   ///< read the answer or follow a download
+    update, ///< take the update centre's offer
+    cancel, ///< stop waiting or discard the download
+};
+
 /// Settings' Game Content, for a game that leaves its copied files to the
 /// shell. Every function takes `context` back first. They are set together.
 struct GameContentHooks {
@@ -196,6 +205,11 @@ struct GameContentHooks {
     GameFileProblem (*entry_files)(
         void* context, const std::filesystem::path& folder, bool quiet
     ){};
+    /// The same check on a thread of its own, for a player who can cancel it.
+    /// Returns nothing until the answer is there.
+    std::optional<GameFileProblem> (*follow_entry_files)(
+        void* context, const std::filesystem::path& folder, EntryAction action
+    ){};
 };
 
 /// Where a game stands this frame, for the shell's windows about a new
@@ -212,14 +226,6 @@ struct UpdateScene {
     void (*open_page)(void* game, const std::string& address){};
     /// Shows a folder in the system's file manager.
     void (*open_folder)(void* game, const std::filesystem::path& folder){};
-};
-
-/// What an expansion asks of the game's update centre.
-enum class EntryAction : uint8_t {
-    check,  ///< ask the feed, including on Try again
-    poll,   ///< read the answer or follow a download
-    update, ///< take the offer
-    cancel, ///< stop waiting or discard the download
 };
 
 /// How far the update has taken the entry.

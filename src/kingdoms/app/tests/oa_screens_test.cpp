@@ -2131,7 +2131,30 @@ void online_mod_and_return() {
     shell.hooks.updates.entry = [](void*, EntryAction action) -> EntryUpdate {
         return {action == EntryAction::check ? EntryResult::waiting : EntryResult::current};
     };
+    // The files are read beside the game, so the answer comes a frame later.
+    std::vector<EntryAction> asked;
+    shell.hooks.game_content.context = &asked;
+    shell.hooks.game_content.follow_entry_files =
+        [](void* context,
+           const std::filesystem::path&,
+           EntryAction action) -> std::optional<game_switch::GameFileProblem> {
+        static_cast<std::vector<EntryAction>*>(context)->push_back(action);
+        if (action != EntryAction::poll)
+            return std::nullopt;
+        return game_switch::GameFileProblem{};
+    };
     shell.bind();
+    {
+        // Cancel ends the check, and nothing goes on without a new press.
+        Run stopped;
+        stopped.runtime.headless = false;
+        stopped.screens.begin_online_entry();
+        OA_CHECK(stopped.shows("expansion-check-files"));
+        OA_CHECK(stopped.probe.pad(PadButton::b));
+        (void)stopped.screens.update();
+        OA_CHECK(!stopped.screens.modal() && !stopped.screens.take_online_entry());
+        OA_CHECK((asked == std::vector{EntryAction::check, EntryAction::cancel}));
+    }
     {
         Run run;
         run.runtime.headless = false;

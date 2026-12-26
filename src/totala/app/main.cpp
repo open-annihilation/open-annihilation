@@ -1881,6 +1881,59 @@ void move_old_settings(const fs::path& file) {
     }
 }
 
+/// The check of Kingdoms' files on the way into the War Room. It reads every
+/// archive on a thread of its own, so the game goes on and Cancel works.
+struct EntryFileCheck {
+    std::atomic<bool> stop{false};
+    std::atomic<bool> finished{false};
+    ContentCheck result{};
+    std::exception_ptr failure{}; ///< raised again on the game's thread
+    std::thread worker{};
+
+    EntryFileCheck() = default;
+    EntryFileCheck(const EntryFileCheck&) = delete;
+    EntryFileCheck& operator=(const EntryFileCheck&) = delete;
+
+    ~EntryFileCheck() { leave(); }
+
+    /// Asks the check to end, without waiting for a read that is under way.
+    void cancel() { stop.store(true); }
+
+    /// Ends the check and waits for its thread.
+    void leave() {
+        cancel();
+        if (worker.joinable())
+            worker.join();
+    }
+
+    /// Starts a check, once one that was cancelled has left.
+    void start(const fs::path& folder) {
+        leave();
+        stop.store(false);
+        finished.store(false);
+        result = {};
+        failure = nullptr;
+        worker = std::thread([this, folder] {
+            try {
+                result = game_files::check_kingdoms_folder(folder, nullptr, nullptr, &stop, true);
+            } catch (...) {
+                failure = std::current_exception();
+            }
+            finished.store(true);
+        });
+    }
+
+    /// Returns the check once, when it has finished.
+    std::optional<ContentCheck> take() {
+        if (!worker.joinable() || !finished.load())
+            return std::nullopt;
+        worker.join();
+        if (failure)
+            std::rethrow_exception(failure);
+        return std::move(result);
+    }
+};
+
 /// Holds the four destinations across teardown and startup, including a switch
 /// from one edition to another of the same game.
 struct GameLibrary {
@@ -1891,6 +1944,7 @@ struct GameLibrary {
     const Options& launch;
     bool attended{};                  ///< someone is there to use the setup's window
     const SetupScript* setup_input{}; ///< a script's presses for the setup; null without them
+    EntryFileCheck entry_check{};     ///< Kingdoms' files, on the way into the War Room
 
     /// Has the outer loop start `slot` once the game that runs has closed, in
     /// the same window.
@@ -2031,6 +2085,22 @@ struct GameLibrary {
         );
     }
 
+    /// Tells whether a folder is Open Annihilation's own copy of Kingdoms.
+    static bool managed_kingdoms(const fs::path& user, const fs::path& folder) {
+        const auto copy = game_files::kingdoms_copy_folder(user);
+        std::error_code error;
+        return !user.empty() && (folder == copy || fs::equivalent(folder, copy, error));
+    }
+
+    /// Returns what a check of Kingdoms' files found against online play.
+    static oa::ui::game_switch::GameFileProblem
+    entry_problem(void* context, const fs::path& folder, const ContentCheck& checked) {
+        const auto user = kingdoms_content(context).folder;
+        const bool managed = managed_kingdoms(user, folder);
+        const auto refusal = stock_files_refusal(checked, user, {}, managed ? fs::path{} : folder);
+        return {refusal.file, refusal.folder, refusal.stray, !managed, refusal.sentence};
+    }
+
     /// Returns Game Content's functions for Kingdoms' Settings.
     oa::ui::game_switch::GameContentHooks kingdoms_content_hooks() {
         namespace engine = oa::ui::engine_settings;
@@ -2062,18 +2132,29 @@ struct GameLibrary {
             .entry_files = [](void* context,
                               const fs::path& folder,
                               bool quiet) -> oa::ui::game_switch::GameFileProblem {
-                const auto user = kingdoms_content(context).folder;
-                const auto copy = game_files::kingdoms_copy_folder(user);
-                std::error_code error;
-                const bool managed =
-                    !user.empty() && (folder == copy || fs::equivalent(folder, copy, error));
-                if (quiet && !managed)
+                if (quiet && !managed_kingdoms(kingdoms_content(context).folder, folder))
                     return {};
-                const auto checked =
-                    game_files::check_kingdoms_folder(folder, nullptr, nullptr, nullptr, true);
-                const auto refusal =
-                    stock_files_refusal(checked, user, {}, managed ? fs::path{} : folder);
-                return {refusal.file, refusal.folder, refusal.stray, !managed, refusal.sentence};
+                return entry_problem(
+                    context,
+                    folder,
+                    game_files::check_kingdoms_folder(folder, nullptr, nullptr, nullptr, true)
+                );
+            },
+            .follow_entry_files =
+                [](void* context, const fs::path& folder, oa::ui::game_switch::EntryAction action)
+                -> std::optional<oa::ui::game_switch::GameFileProblem> {
+                using oa::ui::game_switch::EntryAction;
+                auto& check = static_cast<GameLibrary*>(context)->entry_check;
+                if (action == EntryAction::cancel) {
+                    check.cancel();
+                    return std::nullopt;
+                }
+                if (action == EntryAction::check)
+                    check.start(folder);
+                const auto checked = check.take();
+                if (!checked)
+                    return std::nullopt;
+                return entry_problem(context, folder, *checked);
             }
         };
     }

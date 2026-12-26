@@ -71,6 +71,19 @@ def repair(player, preferences, server):
     player.until("Game Content", lambda _: "oa.settings.content-check.check-again" in listed(player.client))
 
 
+def cancel_files(player, server):
+    """Cancel and Escape act while the files are read, and the next press checks them afresh."""
+    cancel = "oa.expansion-check-files.cancel"
+    for leave in (lambda: player.press(cancel), lambda: player.key(ESCAPE)):
+        wait_button(player, cancel)
+        leave()
+        back_at_list(player, cancel)
+        expect("feed requests after a cancelled file check", server.asked, [])
+        player.press("Boneyards")
+    wait_button(player, "oa.expansion-retry.try-again")
+    expect("feed requests after the whole file check", server.asked, [(FILE, 0)])
+
+
 def offer(player, server):
     """The retry must ask again and present the new release without entering."""
     retry = "oa.expansion-retry.try-again"
@@ -135,7 +148,7 @@ def check(game, server, folder, size, case, language):
     preferences = folder / "preferences.conf"
     preferences.write_text(
         'open-annihilation-preferences 1\n'
-        '"open-annihilation.first-run" "done"\n'
+        + ('' if case == "unrecorded" else '"open-annihilation.first-run" "done"\n') +
         f'"open-annihilation.language" "{language}"\n'
         f'"open-annihilation.update-check" "{mode}"\n'
         '"open-annihilation.content-updates" "library"\n' + stored, encoding="utf-8")
@@ -165,11 +178,17 @@ def check(game, server, folder, size, case, language):
             repair(player, preferences, server)
         elif case == "mod":
             switch_mod(player, preferences, server, size == "1280x960")
+        elif case == "cancel":
+            cancel_files(player, server)
+        elif case == "unrecorded":
+            # No check ever starts before the welcome is recorded, so Try again could never help.
+            player.reach("byloginconsole")
+            expect("feed requests before the welcome", server.asked, [])
         else:
             offer(player, server)
         client.send_raw(automation.encode({"id": client.next_id + 1, "op": "quit"}))
         run.wait_end()
-        if case != "mod" and any("War Room: session opened" in line for line in run.lines):
+        if case not in ("mod", "unrecorded") and any("War Room: session opened" in line for line in run.lines):
             raise automation.AutomationFailure("a refused or cancelled check opened the War Room")
         print(size, language, case, "passed", flush=True)
     except Exception:
@@ -188,7 +207,11 @@ def main():
     args = parser.parse_args()
     server = serve({})
     try:
+        with tempfile.TemporaryDirectory() as folder:
+            check(args.game, server, Path(folder), "640x480", "unrecorded", "en")
         for size in ("640x480", "1280x960"):
+            with tempfile.TemporaryDirectory() as folder:
+                check(args.game, server, Path(folder), size, "cancel", "en")
             for language in ("en", "de", "fr", "es", "it"):
                 for case in ("mod", "repair", "offer"):
                     with tempfile.TemporaryDirectory() as folder:

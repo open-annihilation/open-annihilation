@@ -12707,7 +12707,6 @@
 	fr=Vérification des fichiers de Kingdoms…;
 	it=Controllo dei file di Kingdoms…;
 	es=Comprobando los archivos de Kingdoms…;
-	zh-Hans=正在检查 Kingdoms 的文件…;
 	}
 
 [Checking for a newer Open Annihilation…]
@@ -12716,7 +12715,6 @@
 	fr=Recherche d'une version plus récente d'Open Annihilation…;
 	it=Ricerca di una versione più recente di Open Annihilation…;
 	es=Buscando una versión más reciente de Open Annihilation…;
-	zh-Hans=正在检查 Open Annihilation 的新版本…;
 	}
 
 [The Boneyards plays Kingdoms without mods. Switch {mod} off and enter the Boneyards?]

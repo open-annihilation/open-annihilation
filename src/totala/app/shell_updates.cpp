@@ -193,9 +193,14 @@ game_switch::EntryUpdate ShellUpdates::entry(game_switch::EntryAction action) {
     if (action == EntryAction::check) {
         // The player may have just turned the online features on.
         entry_result_.reset();
-        if (!read() || !may_check_for_release(*options_, values_) ||
-            update::read_check_mode(values_) == update::CheckMode::never)
+        if (!read())
             return {EntryResult::failed};
+        // A run that will never ask the feed goes on, as Total Annihilation's
+        // does: one whose welcome is not recorded, or with no folder to check in.
+        if (!may_check_for_release(*options_, values_) ||
+            update::read_check_mode(values_) == update::CheckMode::never ||
+            !record_.folder(*options_))
+            return {EntryResult::current};
         entry_generation_ = record_.checker ? record_.checker->snapshot().generation : 0;
         game_->check();
         if (!record_.checker)

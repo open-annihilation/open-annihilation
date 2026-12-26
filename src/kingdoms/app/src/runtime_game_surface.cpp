@@ -481,7 +481,7 @@ struct OaScreens::Parts {
     bool leave_asked{};
     graphics::Page last_page{graphics::Page::controls};
     void advance_entry();
-    void check_files();
+    void check_files(game_switch::EntryAction action);
     void check_release(game_switch::EntryAction action);
     void entry_work(Entry step, const char* id, std::string line, int32_t percent = -1);
     void entry_question(
@@ -3291,7 +3291,9 @@ void OaScreens::Parts::entry_work(Entry step, const char* id, std::string line, 
     question.progress = bar;
     question.buttons.push_back({entry_ask.cancel_label, false, "cancel"});
     show(std::move(question), id, [this](int32_t) {
-        if (entry_step == Entry::feed || entry_step == Entry::download)
+        if (entry_step == Entry::files)
+            check_files(EntryAction::cancel);
+        else if (entry_step == Entry::feed || entry_step == Entry::download)
             check_release(EntryAction::cancel);
         entry_step = Entry::idle;
     });
@@ -3360,16 +3362,24 @@ void OaScreens::begin_online_entry() {
                 oa::app::turn_on_online_checks(parts.preferences);
                 parts.write_preferences();
                 parts.read_settings();
-                parts.check_files();
+                parts.check_files(EntryAction::check);
             }
         );
         return;
     }
-    parts.check_files();
+    parts.check_files(EntryAction::check);
 }
 
-void OaScreens::Parts::check_files() {
-    if (!entry_ask.quiet && entry_step != Entry::files) {
+void OaScreens::Parts::check_files(EntryAction action) {
+    const auto& files = game_switch::switch_hooks().game_content;
+    std::optional<game_switch::GameFileProblem> problem{std::in_place};
+    if (entry_ask.quiet && files.entry_files)
+        problem = files.entry_files(files.context, runtime.folder, true);
+    else if (!entry_ask.quiet && files.follow_entry_files)
+        problem = files.follow_entry_files(files.context, runtime.folder, action);
+    if (action == EntryAction::cancel)
+        return;
+    if (!problem) {
         entry_work(
             Entry::files,
             "expansion-check-files",
@@ -3379,24 +3389,20 @@ void OaScreens::Parts::check_files() {
     }
     if (const auto* screen = layer->find("expansion-check-files"))
         layer->close(screen);
-    const auto& files = game_switch::switch_hooks().game_content;
-    if (files.entry_files) {
-        const auto problem = files.entry_files(files.context, runtime.folder, entry_ask.quiet);
-        if (!problem.file.empty()) {
-            std::cerr << "open-annihilation: entry: stopped: " << problem.sentence << '\n';
-            if (!entry_ask.quiet)
-                entry_question(
-                    "expansion-files",
-                    {{},
-                     problem.sentence,
-                     std::string(interface_text("Repair…")),
-                     "repair",
-                     entry_ask.cancel_label,
-                     "cancel"},
-                    [this] { entry_step = Entry::repair; }
-                );
-            return;
-        }
+    if (!problem->file.empty()) {
+        std::cerr << "open-annihilation: entry: stopped: " << problem->sentence << '\n';
+        if (!entry_ask.quiet)
+            entry_question(
+                "expansion-files",
+                {{},
+                 problem->sentence,
+                 std::string(interface_text("Repair…")),
+                 "repair",
+                 entry_ask.cancel_label,
+                 "cancel"},
+                [this] { entry_step = Entry::repair; }
+            );
+        return;
     }
     if (entry_ask.quiet)
         entry_step = Entry::ready;
@@ -3513,7 +3519,7 @@ void OaScreens::Parts::advance_entry() {
         return;
     switch (entry_step) {
     case Entry::files:
-        check_files();
+        check_files(EntryAction::poll);
         return;
     case Entry::feed:
     case Entry::download:
