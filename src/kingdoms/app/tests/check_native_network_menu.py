@@ -40,7 +40,10 @@ import sys
 
 import check_native_lan_captures as lan
 from check_native_lan_beaten import DROPPED, SEATED, handover_problem
+from check_native_lan_computers import ROSTER
+from check_native_lan_match import DIGEST, ENDED
 from check_native_lan_players import LOCAL, PLAY_ON
+from check_native_lan_queued_buildings import recorded_ticks, watched
 from kingdoms_lan import COMPUTER_ROWS, HOST_BUTTONS, JOIN_BUTTONS, SEAT, click, key, text_of, type_keys
 
 MENU, DIPLOMACY_KEY, ESCAPE = key((58, 1073741882)), key((7, 100)), key((41, 27))
@@ -335,6 +338,65 @@ def gone(command, scratch, pair):
     return "", paths
 
 
+def samples(text):
+    """Unit checksums at the regular tick reports."""
+    return {int(tick): digest for digest, tick in re.findall(r"^Battle Unit digest (.+) at tick (\d+)\.$", text, re.M)}
+
+
+def replay(command, path, steady):
+    """Play this machine's recording to its last update and compare it with the live battle."""
+    folder = path.parent
+    scene, name = folder.parent.name, folder.name
+    ticks = recorded_ticks(command, folder.parent, name)
+    result = watched([*command, "--trace-digest", str(folder / "watch.trace")], folder.parent, name, ticks)
+    label = f"{scene}/{name}"
+    ended = ENDED.findall(result.stdout)
+    final = DIGEST.findall(result.stdout)
+    if result.returncode or len(ended) != 1 or int(ended[0][0]) != ticks or len(final) != 1:
+        return f"{label} did not play to tick {ticks}: {ended} {result.stderr}"
+    live = text_of(path)
+    colours = sorted((player, colour) for player, _id, colour, _group in ROSTER.findall(live))
+    seated = re.findall(r"^Recorded player (.+): .+, colour (\d+), slots ", result.stdout, re.M)
+    if not colours or sorted(seated) != colours:
+        return f"{label} seated {seated}, expected {colours}"
+    expected = {tick: digest for tick, digest in steady.items() if tick <= ticks}
+    played = samples(result.stdout)
+    if not expected or any(played.get(tick) != digest for tick, digest in expected.items()):
+        return f"{label} played {played}, expected {expected}"
+    # These survivors stand still through the last saved updates.
+    if scene == "watching" or (scene == "host-computer" and name != "host"):
+        last = samples(live)
+        if final != [f"{last[max(last)]} at tick {ticks}"]:
+            return f"{label} ended with {final}, expected {last[max(last)]}"
+    if scene == "host-computer":
+        # Each starting placement goes to both other machines, but belongs in the file once.
+        data = next(folder.rglob("*.tkd")).read_bytes()
+        placements = re.findall(
+            r"^Kingdoms sent frame [0-9a-f]{8}06[0-9a-f]+ sealed ([0-9a-f]+)", live.partition("Tick 100:")[0], re.M
+        )
+        if not placements or any(data.count(bytes.fromhex(packet)) != 1 for packet in set(placements)):
+            return f"{label} did not save one copy of each placement: {placements}"
+    print(f"Played {label}: {final[0]}, matched {len(expected)} live checksums through tick {max(expected)}")
+    return ""
+
+
+def check_replays(command, results):
+    """Play each participant's file, including the watcher's, after the games have closed."""
+    with ThreadPoolExecutor(6) as pool:
+        runs = []
+        for problem, paths in results.values():
+            if problem:
+                continue
+            # Movement updates reach the machines on different ticks. Compare every
+            # interval in which all live machines agreed at both ends.
+            common = set.intersection(*(set(samples(text_of(path)).items()) for path in paths))
+            steady = {tick: digest for tick, digest in common if (tick + 100, digest) in common}
+            runs.extend(pool.submit(replay, command, path, steady) for path in paths)
+        problems = [problem for run in runs if (problem := run.result())]
+    if problems:
+        sys.exit("\n".join(problems))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--scratch", type=Path, required=True)
@@ -358,6 +420,7 @@ def main():
         for path in paths if problem else ():
             lines = [line for line in text_of(path).splitlines() if " frame " not in line]
             print(f"--- {path}\n" + "\n".join(lines[-40:]))
+    check_replays(command, results)
     if any(problem for problem, _paths in results.values()):
         sys.exit(1)
 

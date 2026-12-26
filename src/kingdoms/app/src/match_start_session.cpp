@@ -566,6 +566,11 @@ void bind_session(Setup& setup) {
             state.trace_path.empty() ? nullptr : &state.trace,
             *state.report
         );
+        // The full state includes the local seat. Only the units can be
+        // compared between a live network game and a watcher of its recording.
+        if (state.game.sim_tick % report_interval == 0 &&
+            ((state.room && state.presenting) || (state.recorded && !state.trace_path.empty())))
+            *state.report << "Battle " << unit_digest(state) << '\n';
         ++state.sampled;
     };
     setup.world_effects.pictures.context = &setup;

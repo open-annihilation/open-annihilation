@@ -29,6 +29,31 @@ inline constexpr std::size_t chunk_limit = std::size_t{1} << 20;
 /// The most bytes one text of the header may hold.
 inline constexpr std::size_t text_limit = 1024;
 
+/// Recognises a battle broadcast sent separately to each remote machine.
+class BroadcastCopies {
+  public:
+
+    /// Remembers the first recipient of each broadcast frame on this tick.
+    /// @param tick tick on the recording machine
+    /// @param from player sending the frame
+    /// @param to player addressed by this copy
+    /// @param frame clear frame, including its sequence
+    /// @return true for another recipient of the same broadcast
+    [[nodiscard]] bool
+    repeated(uint32_t tick, uint32_t from, uint32_t to, std::span<const uint8_t> frame);
+
+  private:
+
+    struct Sent {
+        uint32_t sender{};
+        uint32_t recipient{};
+        std::vector<uint8_t> bytes{};
+    };
+
+    uint32_t tick_{};
+    std::vector<Sent> sent_{};
+};
+
 /// A skirmish uses seats as player ids. Playback reserves zero for system messages.
 /// @param seat an occupied seat in the skirmish
 /// @return the player id used by the file and by the playback session

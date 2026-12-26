@@ -15,6 +15,9 @@
 
 namespace oa::kingdoms::app {
 
+/// Number of ticks between reports of a battle's state.
+inline constexpr uint32_t report_interval = 100;
+
 /// A read-only view at the start of one simulation tick.
 struct TickSample {
     const KingdomsGame& game;

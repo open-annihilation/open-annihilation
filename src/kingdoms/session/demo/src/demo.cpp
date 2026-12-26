@@ -121,7 +121,9 @@ void take_setup(Watch& watch, const recording::Record& record) {
         const auto info = read_message<wire::PlayerSetup>(bytes).info;
         // The block is sent again as the side and colour settle. The last one
         // before the battle is the one it was played with.
-        if (info.lobby_role != playing)
+        // A computer has its own setup even though its machine exchanges
+        // the unit names for it. Watching is marked separately in flags_hi.
+        if (info.lobby_role != playing && info.lobby_role != OA_KINGDOMS_NET_ROLE_NO_LOBBY)
             return;
         auto& seat = seat_for(watch, record.sender);
         seat.info = info;

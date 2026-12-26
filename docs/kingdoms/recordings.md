@@ -80,7 +80,8 @@ The header:
 | 16 | | Five texts: the map, the relay's id for the game, the recording player, the mod's id, and the version of Open Annihilation that wrote the file |
 
 A text is empty when there is nothing to say. An imported log names no map or
-mod; its map is in the records. A later version may add texts at the end.
+mod; its map is in the records. Another text goes at the end and
+[raises the version](#changing-the-format).
 
 Chunks follow until the file ends:
 
@@ -128,3 +129,20 @@ An input is 28 bytes:
 | 24 | 4 | How far the wheel turned, a 32-bit float |
 
 Playback does not use the inputs: the records already hold what they did.
+
+### Changing the format
+
+Core Prime's replay service takes what is private out of a recording before it
+shares it. It cannot tell whether something it does not know is private, so it
+refuses the file. Each of these therefore raises the version in the header:
+
+- another text in the header, another kind of chunk or input, or another meaning
+  of a field;
+- another type of game record, or another length of one;
+- another message that copies of Open Annihilation send each other, in a frame of
+  its own or beside game records.
+
+The change says of each whether it holds anything about a person. The service
+learns the new version, and still takes the old ones, before a game that writes it
+is released. Until then sharing is refused with the code `later_version`, and the
+game tells the player that the recording cannot be shared yet.

@@ -24,7 +24,7 @@ import shutil
 import sys
 
 import check_native_lan_captures as lan
-from check_native_network_menu import DEFEAT, ESCAPE, MENU, NOTICE_OK, VICTORY, YES, at, ordered
+from check_native_network_menu import DEFEAT, ESCAPE, MENU, NOTICE_OK, VICTORY, YES, at, check_replays, ordered
 from kingdoms_lan import COMPUTER_ROWS, click, text_of
 
 NO = click(74, 284)
@@ -134,6 +134,7 @@ def main():
         for path in paths if problem else ():
             lines = [line for line in text_of(path).splitlines() if " frame " not in line]
             print(f"--- {path}\n" + "\n".join(lines[-40:]))
+    check_replays(command, results)
     if any(problem for problem, _paths in results.values()):
         sys.exit(1)
 

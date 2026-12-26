@@ -6,6 +6,8 @@
 #include "oa/kingdoms/session/recording/game_file.hpp"
 
 #include "oa/base/bytes.hpp"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/netgame/transport/frame.hpp"
 
 #include <algorithm>
 
@@ -30,6 +32,44 @@ void put_u32(uint32_t value, std::vector<uint8_t>& out) {
 }
 
 } // namespace
+
+bool BroadcastCopies::repeated(
+    uint32_t tick, uint32_t from, uint32_t to, std::span<const uint8_t> frame
+) {
+    namespace net = oa::netgame;
+    if (to == net::broadcast_destination_id || frame.size() <= net::frame_header_bytes ||
+        frame.size() > net::max_send_frame_bytes ||
+        net::load_u32(frame.data()) != static_cast<uint32_t>(net::unicast_frame_sequence))
+        return false;
+    // Only broadcasts may be folded. Two gifts of the same amount to
+    // different players, for instance, must both reach the battle.
+    constexpr auto layout = netgame::records::kingdoms_record_layout();
+    constexpr uint8_t spawn = 0x06, feature = 0x0c, script = 0x0e, completion = 0x12;
+    constexpr uint8_t move = 0x29, unit_state = 0x2c;
+    auto rest = frame.subspan(net::frame_header_bytes);
+    while (!rest.empty()) {
+        const auto type = rest.front();
+        if (!(type >= spawn && type <= feature) && !(type >= script && type <= completion) &&
+            type != move && type != unit_state)
+            return false;
+        uint16_t length{};
+        if (net::record_wire_length(rest.data(), rest.size(), &length, &layout) !=
+                net::WireError::ok ||
+            !length || length > rest.size())
+            return false;
+        rest = rest.subspan(length);
+    }
+    if (tick != tick_) {
+        sent_.clear();
+        tick_ = tick;
+    }
+    for (const auto& sent : sent_)
+        if (sent.sender == from && std::ranges::equal(sent.bytes, frame))
+            return sent.recipient != to;
+    if (sent_.size() < net::record_queue_capacity)
+        sent_.push_back({from, to, {frame.begin(), frame.end()}});
+    return false;
+}
 
 bool recognised(std::span<const uint8_t> bytes) noexcept {
     return bytes.size() >= sizeof magic && std::equal(magic, magic + sizeof magic, bytes.begin());

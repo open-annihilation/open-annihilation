@@ -16,7 +16,6 @@ namespace {
 
 namespace trace = oa::sim::trace;
 using trace::Section;
-constexpr uint32_t report_interval = 100;
 constexpr uint32_t player_tag = 0x80000000u;
 
 /// Includes zero words and unused slots. Each advances the fold.

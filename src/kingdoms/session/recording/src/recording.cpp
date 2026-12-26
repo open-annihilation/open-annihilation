@@ -320,6 +320,8 @@ struct Walk {
     bool (*on_record)(void*, const Record&){};
     void* hook{};
     bool stop{};
+    game_file::BroadcastCopies broadcasts{};
+    std::optional<uint32_t> sent_tick{};
     bool saw_tick{};
     uint32_t last_tick{};
     uint32_t sender_id[kSenders]{};
@@ -665,6 +667,11 @@ bool take_datagram(Walk& walk, std::span<const uint8_t> sealed) {
     if (clear.size() > net::frame_header_bytes &&
         clear[net::frame_header_bytes] == net::presence_record_type)
         return true;
+    // Older game files kept each copy sent to a different machine. The
+    // first copy has already passed the record checks below.
+    if (walk.sent_tick &&
+        walk.broadcasts.repeated(*walk.sent_tick, walk.frames->sender, walk.frames->target, clear))
+        return true;
     const auto sequence = net::load_u32(clear.data());
     auto ring = std::make_unique<net::PeerRecords>();
     net::UnpackOutcome outcome{};
@@ -770,6 +777,7 @@ void walk_game(Walk& walk, std::span<const uint8_t> view) {
         const auto payload = chunk.payload;
         const bool relayed_payload = chunk.kind == relayed;
         if (chunk.kind == sent || chunk.kind == received || relayed_payload) {
+            walk.sent_tick = chunk.kind == sent ? std::optional{chunk.tick} : std::nullopt;
             frames.direction = relayed_payload ? chunk.direction : chunk.kind == received;
             read.relayed = read.relayed || relayed_payload;
             const auto framing = relayed_payload ? CaptureFraming::relay : CaptureFraming::datagram;

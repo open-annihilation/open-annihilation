@@ -393,6 +393,7 @@ struct LanRoom::Room : MatchState {
     std::string player_name, game_title;
     /// Keeps the game for a recording. Null when it is not recorded.
     std::unique_ptr<oa::kingdoms::session::recorder::Recorder> recorder;
+    oa::kingdoms::session::recording::game_file::BroadcastCopies recorded_broadcasts{};
     /// The last datagram taken from the socket, sealed as it arrived.
     std::vector<uint8_t> arrived;
     std::string recording_note;
@@ -1033,7 +1034,9 @@ struct LanRoom::Room : MatchState {
             // Like a lost one, a frame that cannot be sent is not missed: its
             // player's machine may have left just before the session says so.
             return;
-        if (self.recorder && to != self.local_id)
+        if (self.recorder && to != self.local_id &&
+            !(self.delivery.relay &&
+              self.recorded_broadcasts.repeated(self.game.sim_tick, from, to, {data, size})))
             self.recorder->sent(
                 self.game.sim_tick, from, to, {self.condenser.frame, stats.condensed_bytes - before}
             );
