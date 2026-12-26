@@ -1903,6 +1903,7 @@ LayerAnswer BrainPickerScreen::apply_menu(const brains::BrainMenuAnswer& answer)
         return LayerAnswer::close;
     case Kind::options:
         menu_.reset();
+        layer_.play_sound(oa::app::LayerSound::open);
         request_.menu_button = {};
         state_ = {};
         break;

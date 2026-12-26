@@ -88,13 +88,10 @@ def dialogs(player, game):
         player.reach("skirmish")
     hits.click_named(client, "oa.mutators")
     hits.click_named(client, "oa.mutators.cancel")
-    if game == "kingdoms":
-        hits.click_named(client, "oa.brain.1")
-    else:
-        hits.click_named(client, "oa.brain-seat.1")
-        hits.click_named(client, "oa.brain-menu.row." + BRAIN)
-        hits.click_named(client, "oa.brain-seat.1")
-        hits.click_named(client, "oa.brain-menu.options")
+    hits.click_named(client, "oa.brain-seat.1")
+    hits.click_named(client, "oa.brain-menu.row." + BRAIN)
+    hits.click_named(client, "oa.brain-seat.1")
+    hits.click_named(client, "oa.brain-menu.options")
     hits.click_named(client, "oa.brains.row." + BRAIN)
     hits.click_named(client, "oa.brains.use")
 
