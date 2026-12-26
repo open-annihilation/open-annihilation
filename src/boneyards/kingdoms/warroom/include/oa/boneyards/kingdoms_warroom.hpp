@@ -341,6 +341,9 @@ class WarRoomSession {
     ///
     /// @param result what the confirmation says: "1" refuses, "2" warns
     void on_crusades_entry(std::string_view result);
+    /// Tells whether the player is in the Crusades: in their war room, or
+    /// confirmed by the service.
+    [[nodiscard]] bool in_crusades() const noexcept;
     /// Tells whether no side holds the selected territory.
     [[nodiscard]] bool selected_contested() const;
     /// Asks for the numbers of the territory the map shows. When a side holds

@@ -650,7 +650,9 @@ bool apply_entry(CrusadesData* data, const TerritoryAnswer& answer) {
     set_number(&result, answer, "result");
     if (result == 0 || result == 2)
         data->map.entered = true;
-    if (result != 1)
+    if (result == 1)
+        data->map.owners_known = false; // no old map for a player who is not let in
+    else
         set_text(&data->map.darien_id, answer, "darien_id");
     return true;
 }

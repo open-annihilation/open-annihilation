@@ -320,12 +320,13 @@ void check_labels(const oa::AssetStore& files) {
     {
         CrusadesData waiting = direct_data();
         waiting.map.entered = false;
+        waiting.map.owners_known = false;
         MetaConsole meta;
         meta.open(waiting, acts);
         Widget panel = meta_panel();
         (void)meta.refresh(panel, files);
         OA_CHECK(caption_of(panel, "Static0") == "Checking Crusade Status...");
-        // The map is not shown before the entry is answered.
+        // The map is not shown before the service tells who holds what.
         OA_CHECK(meta.pictures().empty());
         meta.set_notice("Could not login to the Darien Crusades. Please try back later", false);
         OA_CHECK(meta.take_notice().text.empty());
@@ -340,6 +341,20 @@ void check_labels(const oa::AssetStore& files) {
                                        "visit. Click this button to see what you missed."
         );
         OA_CHECK(meta.take_notice().text.empty());
+    }
+
+    // A service may tell who holds what and never confirm the entry: the map
+    // is shown all the same, and the status line goes on checking.
+    {
+        CrusadesData unconfirmed = direct_data();
+        unconfirmed.map.entered = false;
+        MetaConsole meta;
+        meta.open(unconfirmed, acts);
+        Widget panel = meta_panel();
+        (void)meta.refresh(panel, files);
+        OA_CHECK(!meta.pictures().empty());
+        OA_CHECK(caption_of(panel, "TName") == "Veruna");
+        OA_CHECK(caption_of(panel, "Static0") == "Checking Crusade Status...");
     }
 
     // Entered, but not told yet who holds what: no land is shown, by name or

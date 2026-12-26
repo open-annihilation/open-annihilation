@@ -1163,7 +1163,7 @@ void check_territory_page() {
 }
 
 /// Hosts a battle from the War Room's host dialogue and takes in the answer.
-void host_battle(WarRoomSession& session) {
+void host_battle(WarRoomSession& session, const char* console = "bywarconsole") {
     auto& dialogue = session.dialogue();
     oa::formats::gui::Widget panel;
     dialogue.press(panel, "BattleAction");
@@ -1171,7 +1171,7 @@ void host_battle(WarRoomSession& session) {
     name.name.text = "GameName";
     name.edit_text.text = "dawn";
     dialogue.press(panel, "Okay");
-    OA_CHECK(dialogue.screen() == "bywarconsole");
+    OA_CHECK(dialogue.screen() == console);
     pump_frames(session);
     pump_frames(session);
 }
@@ -1582,6 +1582,55 @@ void check_crusades_entry() {
     std::filesystem::remove_all(install);
 }
 
+/// A service that answers the entry with who holds each land, and never says
+/// that the player is in: the map opens on the land still fought over, and
+/// the battles of its war room are the Crusades'.
+void check_unconfirmed_entry() {
+    const std::filesystem::path install = make_territory_install();
+    const std::filesystem::path replay = install / "unconfirmed.replay";
+    {
+        std::ofstream out(replay, std::ios::binary | std::ios::trunc);
+        out << "delay 1\nprogress 4 0 0 0\nprogress 7 0 0 0\nprogress 8 0 1 0\n"
+               "dossier USER_STATUS int 1\ndossier CRUSADES_ALLEGIANCE int 1\n"
+               "crusades_reply {[Rover<S:command=terr_status>]}\n"
+               "crusades_reply {[Rover<S:command=terr_allegiance><S:allegiances=HC>]}\n"
+               "area 1 1 Halls\nroom 1 11 1 1 0 Great Hall\nentered 1 11 0\n"
+               "area 8200 1 Right Land\nroom 8200 402 1 1 0 Right Hall\nentered 8200 402 0\n"
+               "answer host_game {[Rover<S:command=launch_game><U:area_id=192><S:game_id=B-1>"
+               "<S:address=127.0.0.1><S:password=oak><S:session=B-1><I:result=7>]}\n";
+    }
+    WarRoomSession session;
+    SessionConfig config{};
+    config.install_dir = install.string();
+    config.replay_file = oa::platform::path_to_utf8(replay);
+    OA_CHECK(session.configure(config));
+    OA_CHECK(session.open());
+    login_via_console(session);
+    pump_frames(session);
+    oa::formats::gui::Widget panel;
+    const auto press = [&](const char* control) {
+        session.dialogue().press(panel, control);
+        pump_frames(session);
+        return std::string(session.dialogue().screen());
+    };
+    OA_CHECK(press("Metagame") == "bymetaconsole");
+    const auto& map = session.territories().map;
+    OA_CHECK(!map.entered && map.owners_known);
+    // Honor holds the first land, so the map goes to the second and asks for its numbers.
+    OA_CHECK(session.selected_territory() == 1);
+    OA_CHECK(asks_for(crusades_records().back(), "2008", "status"));
+
+    OA_CHECK(press("MetaWarConsole") == "bymetawarconsole");
+    // An answer that arrives in the war room does not take the player out of the Crusades.
+    OA_CHECK(session.request_territory(8200, "status") == ServiceResult::pending);
+    pump_frames(session);
+    host_battle(session, "bymetawarconsole");
+    using oa::boneyards::kingdoms_ui_screens_by_battles::launch_refusal_text;
+    OA_CHECK(session.dialogue().take_notice().text == launch_refusal_text(7, true));
+    session.shutdown();
+    std::filesystem::remove_all(install);
+}
+
 /// A launch in the Darien Crusades has their rules, and one with the fifth
 /// race tells a player without The Iron Plague what the battle needs. The
 /// service writes an unsigned number in base 16: fa is 250.
@@ -1749,6 +1798,7 @@ int main() {
     check_territory_page();
     check_gathering_is_left();
     check_crusades_entry();
+    check_unconfirmed_entry();
     check_missing_territory_install();
     check_empty_territory_install();
     check_second_login_and_destruction();

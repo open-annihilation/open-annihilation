@@ -217,11 +217,12 @@ struct MetaConsole::State {
 
     /// Makes the map's pictures again when what they show has changed, and
     /// puts the window's frame on the small map; true when it did. The map
-    /// is shown once the Crusades are entered and its owners are known.
+    /// is shown once its owners are known: a service may tell them without ever
+    /// confirming that the player is in.
     bool show_map(Widget& panel) {
         const auto* t = territory();
-        if (t == nullptr || !data->map.entered || !data->map.owners_known ||
-            data->painted.pixels.empty() || data->painted.width <= 0) {
+        if (t == nullptr || !data->map.owners_known || data->painted.pixels.empty() ||
+            data->painted.width <= 0) {
             pictures.clear();
             return std::exchange(made, std::nullopt).has_value();
         }

@@ -897,9 +897,10 @@ void check_answers() {
     OA_CHECK(apply_answer(&data, {"metagame_overview", {}}));
     OA_CHECK(data.map.needed.empty());
 
-    // Entering and leaving.
+    // Entering and leaving. A refused entry leaves no owners to show from before.
+    data.map.owners_known = true;
     OA_CHECK(apply_answer(&data, {"metagame_enter_conf", {{"result", "1"}, {"darien_id", "x"}}}));
-    OA_CHECK(!data.map.entered && data.map.darien_id.empty());
+    OA_CHECK(!data.map.entered && !data.map.owners_known && data.map.darien_id.empty());
     OA_CHECK(apply_answer(&data, {"metagame_enter_conf", {{"result", "0"}, {"darien_id", "d7"}}}));
     OA_CHECK(data.map.entered && data.map.darien_id == "d7");
     OA_CHECK(apply_answer(&data, {"metagame_leave_conf", {{"result", "1"}}}));

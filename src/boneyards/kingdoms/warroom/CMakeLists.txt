@@ -208,9 +208,20 @@ if(BUILD_TESTING)
           --game $<TARGET_FILE:oa-game>
           --work "${CMAKE_CURRENT_BINARY_DIR}/kingdoms-warroom-live")
       set_tests_properties(kingdoms-warroom-live-battle PROPERTIES
-        TIMEOUT 1350 SKIP_RETURN_CODE 77)
+        TIMEOUT 600 SKIP_RETURN_CODE 77)
+      # One turn of the Crusades with the same accounts, so never beside the battle.
+      add_test(NAME kingdoms-warroom-live-turn
+        COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/live/live_battle.py" --turn
+          --game $<TARGET_FILE:oa-game>
+          --work "${CMAKE_CURRENT_BINARY_DIR}/kingdoms-warroom-live-turn")
+      set_tests_properties(kingdoms-warroom-live-turn PROPERTIES
+        TIMEOUT 600 SKIP_RETURN_CODE 77)
+      set_tests_properties(kingdoms-warroom-live-login kingdoms-warroom-live-battle
+        kingdoms-warroom-live-turn PROPERTIES RESOURCE_LOCK kingdoms-live-accounts)
       if(OA_KINGDOMS_GAME_DIR)
-        set_property(TEST kingdoms-warroom-live-battle APPEND PROPERTY ENVIRONMENT
+        set_property(TEST kingdoms-warroom-live-battle kingdoms-warroom-live-turn
+          APPEND PROPERTY ENVIRONMENT
           "OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
       endif()
     endif()

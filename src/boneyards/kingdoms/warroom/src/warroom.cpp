@@ -384,6 +384,11 @@ ServiceResult WarRoomSession::enter_crusades(const CrusadesVisit& last) {
     return request_overview();
 }
 
+bool WarRoomSession::in_crusades() const noexcept {
+    // The Crusades' war room stands even when the service never confirms the entry.
+    return crusades_war_ || territories_.map.entered;
+}
+
 bool WarRoomSession::selected_contested() const {
     return territories_.map.territories[static_cast<std::size_t>(selected_territory_)].owner ==
            kingdoms_crusades::Owner::contested;
@@ -439,7 +444,7 @@ void WarRoomSession::on_territory_answer(const oa::boneyards::TerritoryAnswer* a
     profiles_.add_page_fields(kingdoms_ui_screens_by_misc::answer_fields(territories_, *answer));
     if (!war_was_over)
         (void)movies_.open_end_of_war(territories_);
-    battles_.set_crusades(territories_.map.entered);
+    battles_.set_crusades(in_crusades());
     std::string_view result;
     for (const auto& field : answer->fields)
         if (field.key == "result")
@@ -448,7 +453,7 @@ void WarRoomSession::on_territory_answer(const oa::boneyards::TerritoryAnswer* a
         on_crusades_entry(result);
     else if (
         answer->command == "terr_allegiance" && crusades_asked_ && !crusades_war_ &&
-        territories_.map.entered && (!owners_were_known || !selected_contested())
+        (!owners_were_known || !selected_contested())
     )
         show_contested_land();
     else if (answer->command == "metagame_leave_conf" && result == "1")
@@ -767,7 +772,7 @@ void WarRoomSession::on_launch(const LaunchReport* launch) {
     if (oa::boneyards::kingdoms_launch::note_launch(
             *launch,
             oa::boneyards::current_overlay_launch(),
-            {status_.record.user_name, territories_.map.entered, battles_.iron_plague()},
+            {status_.record.user_name, in_crusades(), battles_.iron_plague()},
             &notice
         )) {
         // The player is in the battle room now, and comes back when it closes.
