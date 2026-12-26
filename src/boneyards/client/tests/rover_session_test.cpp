@@ -2218,11 +2218,12 @@ void test_battle_entries() {
         sent() == "{[GameManager<U:area_id=709><S:command=join_game>"
                   "<S:game_id=9bfaa0d0f7b93f12><S:password=pw>]}"
     );
-    Reply refused("launch_game");
-    deliver(refused.text("game_id", kGame)
-                .text("address", "1.2.3.4")
-                .text("password", "x")
-                .number("result", 3));
+    // A refusal's address and password can be empty, and it still reaches the game.
+    const std::string refused =
+        "{[Rover<S:command=launch_game><U:area_id=709><S:game_id=" + std::string(kGame) +
+        "><S:address=><S:password=><I:result=3>]}";
+    queue_inbound(refused.c_str(), static_cast<int32_t>(refused.size()));
+    g_service.pump(g_service.user);
     CHECK(
         g_battle_events.size() == 1 && g_battle_events[0].rfind("launch ", 0) == 0 &&
         g_battle_events[0].substr(g_battle_events[0].size() - 2) == ",3"

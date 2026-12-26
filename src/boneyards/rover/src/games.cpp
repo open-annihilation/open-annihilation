@@ -431,8 +431,10 @@ void reset_launch_handler(RoverLaunchHandler& handler) {
 ///
 /// A result of 0 (or none) arms the debriefing that follows the game. A host takes the launch of
 /// any game in its area, a joiner only that of the game it asked to join. An entry without area_id,
-/// game_id, address or password is taken and ignored. A refusal can leave the address and password
-/// empty. Absent options take the launch defaults; "creator" and "lockOptions" are true only when 1.
+/// game_id, address or password is taken and ignored, and so is an accepted launch whose address or
+/// password is empty. A refusal can leave both empty: the original ignores that one too, which
+/// leaves the player without an answer, so here it reaches the game. Absent options take the launch
+/// defaults; "creator" and "lockOptions" are true only when 1.
 ///
 /// @param[in,out] handlers handler set holding the launch continuation
 /// @param command the entry's command field
