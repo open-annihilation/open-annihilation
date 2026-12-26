@@ -1098,8 +1098,11 @@ void check_territory_replay() {
     pump_frames(session);
     OA_CHECK(!map.entered && session.status().crusades_notice.empty());
 
-    // Closing the War Room while in the Crusades asks to leave them too.
+    // Coming back, the owners told on the last visit are not shown.
+    OA_CHECK(map.owners_known);
     OA_CHECK(session.enter_crusades({8199, "second"}) == ServiceResult::pending);
+    OA_CHECK(!map.owners_known);
+    // Closing the War Room while in the Crusades asks to leave them too.
     pump_frames(session);
     session.leave();
     OA_CHECK(session.request_territory(8199, "status") == ServiceResult::not_connected);

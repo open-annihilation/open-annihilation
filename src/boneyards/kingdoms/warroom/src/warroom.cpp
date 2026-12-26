@@ -370,6 +370,9 @@ ServiceResult WarRoomSession::enter_crusades(const CrusadesVisit& last) {
     status_.crusades_anew = false;
     selected_territory_ = kingdoms_crusades::opening_territory(territories_.map, last.terr_id);
     crusades_asked_ = true;
+    // Each entry is told anew who holds what; the map waits for that.
+    if (!territories_.map.entered)
+        territories_.map.owners_known = false;
     // The map asks for the numbers of the land it opens on before entering.
     // The first owners' list can then move it to another land.
     if (territories_.map.owners_known)

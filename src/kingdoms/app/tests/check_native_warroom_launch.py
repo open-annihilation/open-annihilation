@@ -233,7 +233,7 @@ def typed(text):
     return [{"kind": "text", "text": text}]
 
 
-def ask_steps(role, frame, dialogue_ok=OKAY, choices=(), wait=ANSWER):
+def ask_steps(role, frame, dialogue_ok=OKAY, choices=()):
     """The presses on the battles' list that ask for a battle, from a frame on.
 
     The host fills in the host dialogue. A joiner opens the first battle
@@ -246,15 +246,11 @@ def ask_steps(role, frame, dialogue_ok=OKAY, choices=(), wait=ANSWER):
         ]
     else:
         presses = [click(*FIRST_BATTLE) * 2, click(*OKAY), typed(PASSWORD), click(*PASSWORD_OK)]
-    return {frame + wait * at: events for at, events in enumerate(presses)}
+    return {frame + ANSWER * at: events for at, events in enumerate(presses)}
 
 
-def entry_steps(role, name, password, crusades=False, choices=(), wait=ANSWER):
-    """The presses that log a player in and ask for a battle in the War Room's dialogues.
-
-    wait is the frames an answer may take: a replay's few, or a real
-    service's many.
-    """
+def entry_steps(role, name, password, crusades=False, choices=()):
+    """The presses that log a player in and ask for a battle in the War Room's dialogues."""
     steps = {
         2: click(*OPPONENTS), 3: click(*BONEYARDS),
         LOGIN_FRAME: click(*LOGIN_NAME), LOGIN_FRAME + 1: typed(name),
@@ -267,10 +263,10 @@ def entry_steps(role, name, password, crusades=False, choices=(), wait=ANSWER):
     presses += [BATTLES]
     frame = LOGIN_FRAME + 4
     for press in presses:
-        frame += wait
+        frame += ANSWER
         steps[frame] = click(*press)
     dialogue_ok = CRUSADES_HOST_OK if crusades else OKAY
-    return steps | ask_steps(role, frame + wait, dialogue_ok, choices, wait)
+    return steps | ask_steps(role, frame + ANSWER, dialogue_ok, choices)
 
 
 def gathering_lines(area, gathering, name):
