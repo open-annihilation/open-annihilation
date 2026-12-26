@@ -406,7 +406,7 @@ void WarRoomSession::show_contested_land() {
                 kingdoms_crusades::contested_territory(territories_.map, selected_territory_);
             found >= 0) {
             selected_territory_ = found;
-            meta_.show_again();
+            meta_.follow_contest();
         }
     (void)select_territory(selected_territory_);
 }
@@ -534,12 +534,12 @@ void WarRoomSession::pump(uint32_t clock_ms) {
     const bool crusades_pressed =
         status_.open && (console_.takes_crusades() || map_pressed || film_closed);
     if (crusades_pressed && in_meta_) {
+        meta_.show_again();
         show_contested_land();
         if ((crusades_war_ || film_closed) && !territories_.map.territories.empty())
             (void)request_overview();
         leave_gathering_for_crusades();
         crusades_war_ = false;
-        meta_.show_again();
     } else if (crusades_pressed) {
         kingdoms_ui_screens_by_meta::MetaActions actions{};
         actions.user = this;

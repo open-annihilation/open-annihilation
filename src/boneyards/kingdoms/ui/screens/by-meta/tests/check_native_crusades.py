@@ -195,11 +195,43 @@ def check_pages(command, extra, enter):
                    "Multiplayer screen bymetawarconsole"])
 
 
+def check_map_captions(command, replay, enter):
+    """Check both map captions and all five values at five bits per channel."""
+    # The English standing with the translated Map label in its 30-pixel box.
+    # Only "Map" fits in both Italian and Spanish. Map Type stays in English.
+    expected = {
+        "en": "64f6b4bbc11bb11de83ed1c55b2697d135b353efb29341c0ef175e5c1b99918a",
+        "fr": "0cb3e781e427ad429f8cad36f39668db9016d7f5c235f8d31970698f3d623b83",
+        "de": "c711b94819edf09a3542b23f05f33861876d5cd9cc282f107ea548e7fb7612e3",
+        "it": "a42e3fb2ca706f688c941031915272a5e1c40a8614ec0ee34878a04c5cb68133",
+        "es": "a42e3fb2ca706f688c941031915272a5e1c40a8614ec0ee34878a04c5cb68133",
+    }
+    five_bits = bytes(channel >> 3 for channel in range(256))
+    text = change(replay.read_text(encoding="utf-8"), "map_name=Geola", "map_name= adamantine gate")
+    text = change(text, "map_type=Coastal", "map_type=Land")
+    text = change(text, "players_chat=3", "players_chat=5")
+    with tempfile.TemporaryDirectory() as folder:
+        status = Path(folder) / "standing.replay"
+        status.write_text(text, encoding="utf-8")
+        for language, wanted in expected.items():
+            pictures = []
+            check(command, NAME, [*enter, *WAIT, *WAIT, *WAIT, rest(300, 100), None], None,
+                  extra=["--boneyards-replay", str(status)], snapshot=True, pictures=pictures,
+                  preferences={"open-annihilation.language": language},
+                  ordered=["Multiplayer screen bymetaconsole"], timeout=90)
+            magic, size, limit, pixels = pictures[0].split(b"\n", 3)
+            picture = b"\n".join((magic, size, limit, pixels.translate(five_bits)))
+            digest = region_digest(picture, 640, 452, 247, 160, 96)
+            if digest != wanted:
+                sys.exit(f"{NAME}: territory captions in {language} differ: {digest}")
+
+
 def check_slow(command, replay, enter):
     """History opens over the contested land and leaves its details available."""
     # Geola's Inlet: the two territories before it are held.
     shown, details = "Multiplayer screen bymetaconsole", opened("TAK_reconhistory") + "8195."
     viewer = "Multiplayer screen bymovieviewerdialogue"
+    check_map_captions(command, replay, enter)
     history = [*enter, *WAIT, *WAIT, *WAIT, HOUSE, None, MOVIE, *WAIT]
     # The viewer's Message label, inside its border on the centred panel.
     captions = []

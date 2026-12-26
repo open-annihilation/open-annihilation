@@ -715,15 +715,40 @@ void check_war_room(Yard& yard) {
 /// A new player's map opens on the first land fought over, Geola's Inlet, with
 /// its numbers, though the service is slow to tell who holds what and slower
 /// with the numbers. No other land is shown before it.
-void check_slow_news(Yard& yard) {
+void check_slow_news(Yard& yard, int first_dark, int stays_dark) {
     OA_CHECK(yard.on("bypagemessagedialogue"));
     yard.click("Ok");
     (void)yard.sent();
     enter(yard);
     OA_CHECK(yard.on("bymetaconsole") && yard.text("TName").empty());
     OA_CHECK(yard.text("PChat").empty());
-    yard.step(12);
+    for (int i = 0; i < 12 && yard.text("TName").empty(); ++i)
+        yard.step(1);
     OA_CHECK(yard.text("TName") == "Geola's Inlet" && yard.text("PChat") == "0");
+    // Follow the pixel at 232,239 in Geola's Inlet from the first painted
+    // frame. The tint goes out for one tick between the two lit intervals.
+    const auto start = yard.clock * 30 / 1000;
+    for (int tick = 0; tick <= 90; ++tick) {
+        if (tick != 0) {
+            yard.clock = ((start + tick) * 1000 + 29) / 30;
+            yard.feed(yard.clock);
+            (void)yard.screens.update();
+        }
+        const auto* dialogue = yard.live_dialogue();
+        OA_CHECK(dialogue != nullptr);
+        if (dialogue == nullptr)
+            break;
+        const auto pictures = dialogue->pictures();
+        constexpr int pixel = (239 - 114) * 412 + (232 - 28);
+        OA_CHECK(!pictures.empty() && pictures.front().samples.size() > pixel);
+        if (pictures.empty() || pictures.front().samples.size() <= pixel)
+            break;
+        const auto colour = pictures.front().samples[pixel];
+        const auto expected = tick == first_dark || tick >= stays_dark ? 0xb8a5 : 0xb8eb;
+        if (colour != expected)
+            std::fprintf(stderr, "Geola's Inlet tick %d: %04x\n", tick, unsigned(colour));
+        OA_CHECK(colour == expected);
+    }
     OA_CHECK(sent_in_order(
         yard.sent(),
         {{"command=terr_info_req", "type=status"},
@@ -731,7 +756,6 @@ void check_slow_news(Yard& yard) {
          {"command=terr_info_req", "type=overview"},
          {"command=terr_info_req", "terr_id=2003", "type=status"}}
     ));
-    yard.step(16);
     const std::pair<const char*, const char*> labels[] = {
         {"TName", "Geola's Inlet"},
         {"PChat", "3"},
@@ -1039,12 +1063,17 @@ int main() {
     }
     {
         Yard slow(store, kSlowReplay, 16, install.c_str());
-        check_slow_news(slow);
+        check_slow_news(slow, 32, 54);
+    }
+    {
+        // The remembered land remains contested. Its flash began before the map was made.
+        Yard same(store, kSlowReplay, 16, install.c_str(), "", "1", "8195");
+        check_slow_news(same, 52, 74);
     }
     {
         // The land seen last has fallen to a side since: the map goes on to the next.
         Yard fallen(store, kSlowReplay, 16, install.c_str(), "", "1", "8194");
-        check_slow_news(fallen);
+        check_slow_news(fallen, 32, 54);
     }
     {
         // Each film file starts with one letter for each of Darien's 313 territories.

@@ -110,6 +110,10 @@ class MetaConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomD
     /// @param clock_ms the game's running clock, in milliseconds
     void pump(uint32_t clock_ms);
 
+    /// Centres on the next contested land when a side takes the old one.
+    /// The map is already painted, so the flash keeps its current tint.
+    void follow_contest();
+
     /// Shows the map again after the Crusades' war room, over the territory selected now.
     void show_again();
 

@@ -552,6 +552,11 @@ void MetaConsole::pump(uint32_t clock_ms) {
         s.run_tick();
 }
 
+void MetaConsole::follow_contest() {
+    state_->placed = false;
+    state_->start_flash();
+}
+
 void MetaConsole::show_again() {
     State& s = *state_;
     s.placed = false;
@@ -598,6 +603,12 @@ void MetaConsole::opened(Widget& panel, const oa::AssetStore& /*files*/) {
         State::prepare_leave(panel);
     else if (s.open && s.view == View::meta) {
         State::prepare_buttons(panel);
+        // The standing has a centred heading and time, with five values
+        // against the right edge between them. Later replies keep this style.
+        constexpr int32_t right = 2;
+        for (const char* name : {"PChat", "GForm", "GProgress", "MapN", "MapT"})
+            if (Widget* value = panels::find(panel, name))
+                panels::caption(*value, {}, right);
         (void)s.show_meta(panel);
     }
 }
