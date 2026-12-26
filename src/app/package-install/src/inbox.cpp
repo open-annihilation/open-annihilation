@@ -7,6 +7,7 @@
 #include "files.hpp"
 
 #include "oa/app/package_install/inbox.hpp"
+#include "oa/app/package_install/handoff.hpp"
 #include "oa/app/package_install/prompts.hpp"
 #include "oa/base/threads.hpp"
 #include "oa/platform/file_types.hpp"
@@ -143,13 +144,18 @@ void post_package_file(const fs::path& file, const Origin& origin) {
     state.files.push_back(OpenedPackage{form, kept});
 }
 
-std::optional<OpenedPackage> take_package_file() {
+std::optional<OpenedPackage> take_package_file(std::optional<OriginKind> origin) {
     Kept& state = kept();
     const base::threads::LockGuard guard(state.lock);
-    if (state.files.empty())
+    if (origin && state.current)
         return std::nullopt;
-    OpenedPackage opened = std::move(state.files.front());
-    state.files.pop_front();
+    const auto next = std::ranges::find_if(state.files, [origin](const OpenedPackage& file) {
+        return !origin || file.origin.kind == *origin;
+    });
+    if (next == state.files.end())
+        return std::nullopt;
+    OpenedPackage opened = std::move(*next);
+    state.files.erase(next);
     state.current = opened;
     return opened;
 }
@@ -252,7 +258,7 @@ bool registry_files_waiting() {
 
 bool opens_replay(const fs::path& file) {
     return extension_is(file, oa::platform::file_types::replay_extension) ||
-           extension_is(file, oa::platform::file_types::tad_extension);
+           extension_is(file, oa::platform::file_types::tad_extension) || extension_is(file, "tkd");
 }
 
 void post_replay_file(const fs::path& file) {
@@ -281,6 +287,18 @@ bool replay_files_waiting() {
     Kept& state = kept();
     const base::threads::LockGuard guard(state.lock);
     return !state.replays.empty();
+}
+
+bool collect_handed_files() {
+    const auto folder = handoff_folder();
+    if (!folder)
+        return false;
+    const auto files = take_handed_files(*folder);
+    for (const auto& file : files) {
+        detail::log_line("handed over by another start: " + detail::utf8_of(file));
+        post_opened_file(file);
+    }
+    return !files.empty();
 }
 
 void post_opened_file(const fs::path& file) {

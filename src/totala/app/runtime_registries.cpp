@@ -84,46 +84,9 @@ void Runtime::take_registry_files() {
         return;
     log_line("opening " + path_to_utf8(*taken));
 
-    // The platform may bring a file the system opened into the game's own
-    // storage first.
-    std::filesystem::path readable = *taken;
-    std::string why;
-    bool brought = true;
-    const PlatformHooks& hooks = platform_hooks();
-    if (hooks.take_opened_file != nullptr) {
-        std::string copy;
-        brought = hooks.take_opened_file(hooks.context, path_to_utf8(*taken).c_str(), &copy, &why);
-        if (brought && !copy.empty())
-            readable = path_from_utf8(copy);
-    }
-    // The whole file, and no more than a descriptor may hold.
-    std::optional<std::vector<uint8_t>> bytes;
-    if (brought) {
-        std::error_code error;
-        const uintmax_t size = std::filesystem::file_size(readable, error);
-        if (error) {
-            why = "it cannot be read";
-        } else if (size > registry::max_descriptor_bytes) {
-            why = "it is larger than " + std::to_string(registry::max_descriptor_bytes / 1024) +
-                  " KiB";
-        } else {
-            std::ifstream in(readable, std::ios::binary);
-            std::vector<uint8_t> contents(static_cast<std::size_t>(size));
-            if (in &&
-                in.read(
-                    reinterpret_cast<char*>(contents.data()), static_cast<std::streamsize>(size)
-                ))
-                bytes = std::move(contents);
-            else
-                why = "it cannot be read";
-        }
-    }
-    if (brought && hooks.release_opened_file != nullptr && readable != *taken)
-        hooks.release_opened_file(hooks.context, path_to_utf8(readable).c_str());
-
-    oa::ui::oa_layer::open_registry_file(
-        registry_host(), path_to_utf8(taken->filename()), std::move(bytes), why
-    );
+    const auto file = bring_opened_file(*taken);
+    oa::ui::oa_layer::open_registry_file(registry_host(), path_to_utf8(taken->filename()), file);
+    release_brought_file(*taken, file.readable);
 }
 
 uint64_t Runtime::registry_checks_asked() const noexcept {

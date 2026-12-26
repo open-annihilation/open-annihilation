@@ -22,6 +22,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <fstream>
 #include <iostream>
 #include <memory>
 #include <optional>
@@ -691,12 +692,30 @@ void open_add_mirror(RegistryHost host, std::string_view registry_id) {
     host.layer.push(std::move(screen));
 }
 
-void open_registry_file(
-    RegistryHost host,
-    std::string name,
-    std::optional<std::vector<uint8_t>> bytes,
-    std::string_view why
-) {
+void open_registry_file(RegistryHost host, std::string name, const oa::app::BroughtFile& file) {
+    std::string why = file.why;
+    // The whole file, and no more than a descriptor may hold.
+    std::optional<std::vector<uint8_t>> bytes;
+    if (file.brought) {
+        std::error_code error;
+        const uintmax_t size = std::filesystem::file_size(file.readable, error);
+        if (error) {
+            why = "it cannot be read";
+        } else if (size > registry::max_descriptor_bytes) {
+            why = "it is larger than " + std::to_string(registry::max_descriptor_bytes / 1024) +
+                  " KiB";
+        } else {
+            std::ifstream in(file.readable, std::ios::binary);
+            std::vector<uint8_t> contents(static_cast<std::size_t>(size));
+            if (in &&
+                in.read(
+                    reinterpret_cast<char*>(contents.data()), static_cast<std::streamsize>(size)
+                ))
+                bytes = std::move(contents);
+            else
+                why = "it cannot be read";
+        }
+    }
     settings::AddRegistry window;
     window.mode = settings::AddRegistry::Mode::from_file;
     window.file_name = std::move(name);

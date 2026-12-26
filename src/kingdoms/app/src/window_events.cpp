@@ -8,8 +8,10 @@
 
 #include "device_events.hpp"
 
+#include "oa/app/package_install/inbox.hpp"
 #include "oa/app/shell/full_screen.hpp"
 #include "oa/app/shell/game_window.hpp"
+#include "oa/platform/files.hpp"
 
 #include "input_events.hpp"
 #include "oa/ui/key_bindings/chord.hpp"
@@ -149,6 +151,11 @@ bool Window::pump(uint32_t wait_ms, std::vector<MenuEvent>& events) {
             parts_->game.close_pad(event.gdevice.which);
         } else if (event.type == SDL_EVENT_KEYMAP_CHANGED) {
             parts_->keyboard_changed = true;
+        } else if (event.type == SDL_EVENT_DROP_FILE && event.drop.data != nullptr) {
+            const auto file = oa::platform::path_from_utf8(event.drop.data);
+            namespace install = oa::app::package_install;
+            if (install::opens_file(file) || install::opens_replay(file))
+                install::post_opened_file(file);
         } else if (parts_->game.take_render(event)) {
             parts_->remake();
         } else {

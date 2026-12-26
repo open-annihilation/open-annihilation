@@ -38,8 +38,10 @@ void post_package_file(const std::filesystem::path& file, const Origin& origin =
 /// Takes the next package, oldest first, and notes it as the one being
 /// installed until finish_package_file.
 ///
+/// @param origin when set, leave the other queue to its own handler
 /// @return the package; nothing when none waits
-[[nodiscard]] std::optional<OpenedPackage> take_package_file();
+[[nodiscard]] std::optional<OpenedPackage>
+take_package_file(std::optional<OriginKind> origin = std::nullopt);
 
 /// Returns the next package, oldest first, without taking it or noting it
 /// as the one being installed.
@@ -111,14 +113,14 @@ void post_registry_file(const std::filesystem::path& file);
 /// @return true while one does
 [[nodiscard]] bool registry_files_waiting();
 
-/// Tells whether a file is a replay the game opens: a .oademo or a .tad file, by its
+/// Tells whether a file is a replay the game opens: a .oademo, .tad or .tkd file, by its
 /// extension, without case. It is not one of the seven opens_file names.
 ///
 /// @param file the file
 /// @return true when the extension is one of those
 [[nodiscard]] bool opens_replay(const std::filesystem::path& file);
 
-/// Queues a .oademo or a .tad file to be copied into Replays once the main menu shows.
+/// Queues a .oademo, .tad or .tkd file to be copied into Replays once the main menu shows.
 /// A path already queued is not queued again: it is made absolute, then canonical as
 /// far as it exists, then lexically normal, before it is compared.
 ///
@@ -135,8 +137,13 @@ void post_replay_file(const std::filesystem::path& file);
 /// @return true while one does
 [[nodiscard]] bool replay_files_waiting();
 
+/// Queues files a second start handed to this process.
+///
+/// @return true when the window should be brought forward
+[[nodiscard]] bool collect_handed_files();
+
 /// Queues a file the game was opened with. A .oareg file, in any case, goes to the
-/// add-registry queue (post_registry_file); a .oademo or a .tad file goes to the
+/// add-registry queue (post_registry_file); a .oademo, .tad or .tkd file goes to the
 /// replay queue (post_replay_file); anything else goes to the package queue
 /// (post_package_file). This is the only place that chooses the queue.
 ///

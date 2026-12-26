@@ -2581,6 +2581,7 @@ void write_startup_line(std::string_view text) {
         } else if (names_opened_file(argument)) {
             // One of the seven file types the game installs or adds, or a replay
             // (.oademo or .tad), opened with the game or dropped on it.
+            result.command_words.back() = "--open";
             result.open_files.push_back(opened_file_path(argument));
         } else {
             switch_words.push_back(argv[index]);

@@ -3902,7 +3902,8 @@ int main(int argc, char** argv) {
         "--brain-sides, --brain-map, --language, --keys, --keys-reset, --capture-video, "
         "--check-first-run, --update-channel, --update-feed, --update-key, "
         "--update-install-folder, --update-and-quit, --updated-from, --rolled-back-from, "
-        "--roll-back-reason, --data-dir, --fark, --fark-address and --fark-file.";
+        "--roll-back-reason, --data-dir, --fark, --fark-address, --fark-file, --open and "
+        "--install-mod.";
     // World shots draw through Total Annihilation's renderer, which a Kingdoms
     // match does not have.
     for (const char* word : {"--content", "--record", "--trace-units", "--world-shots"}) {
@@ -4038,6 +4039,8 @@ int main(int argc, char** argv) {
     listed_options.push_back("--fark");
     listed_options.push_back("--fark-address");
     listed_options.push_back("--fark-file");
+    listed_options.push_back("--open");
+    listed_options.push_back("--install-mod");
     const auto listed = oa::kingdoms::app::honoured_options();
     OA_CHECK(std::vector<std::string>(listed.begin(), listed.end()) == listed_options);
 

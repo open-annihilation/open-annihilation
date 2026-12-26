@@ -5,6 +5,7 @@
 #pragma once
 
 #include "oa/app/content/service.hpp"
+#include "oa/app/shell/platform_hooks.hpp"
 #include "oa/ui/library/library.hpp"
 #include "oa/ui/oa_layer.hpp"
 
@@ -43,13 +44,7 @@ void open_add_mirror(RegistryHost host, std::string_view registry_id);
 ///
 /// @param host the layer, content service and callbacks for this window
 /// @param name the descriptor's file name
-/// @param bytes the file's contents when read
-/// @param why the reason reading failed
-void open_registry_file(
-    RegistryHost host,
-    std::string name,
-    std::optional<std::vector<uint8_t>> bytes,
-    std::string_view why
-);
+/// @param file the descriptor where the platform made it readable
+void open_registry_file(RegistryHost host, std::string name, const oa::app::BroughtFile& file);
 
 } // namespace oa::ui::oa_layer

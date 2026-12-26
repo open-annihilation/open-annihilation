@@ -15,6 +15,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -34,9 +35,36 @@ enum class Answer : uint8_t {
 
 /// A prompt and what its buttons answer.
 struct PackagePrompt {
+    /// Names the controls for the actions their buttons perform.
+    void name_buttons();
     oa::ui::engine_settings::Prompt prompt{};
     std::vector<Answer> answers{}; ///< one for each button, left to right
 };
+
+/// Applies a button's choice to a plan without re-reading the destination.
+///
+/// @param plan the plan shown
+/// @param answer the chosen button
+/// @return the change to make, or nothing when cancelled
+[[nodiscard]] std::optional<PlannedChange> answered_change(const InstallPlan& plan, Answer answer);
+
+/// Unpacks up to a frame's worth of work, or to completion when nobody is watching.
+///
+/// @param[in,out] unpacking the files in progress
+/// @param watched whether the game is drawing progress
+/// @param[out] problem why the unpacking stopped on failure
+/// @return how the unpacking stands
+[[nodiscard]] oa::formats::zip::StreamStep
+unpack_frame(Unpacking& unpacking, bool watched, Problem& problem);
+
+/// Builds the current progress question for a package.
+///
+/// @param package the opened package
+/// @param incoming the manifest with its origin
+/// @param unpacking the files in progress
+/// @return progress and cancellation while the package is read
+[[nodiscard]] PackagePrompt
+unpacking_prompt(const Package& package, const Incoming& incoming, const Unpacking& unpacking);
 
 /// What an installing prompt is showing.
 enum class InstallingPhase : uint8_t {
@@ -129,8 +157,8 @@ struct KindPrompts {
     bool play_now
 );
 
-/// Returns the prompt that says a package's folder was updated, installed
-/// again or rolled back.
+/// Returns the result of a change to a package folder, including a fresh
+/// install, a replacement, a reinstall or a roll back.
 ///
 /// @param kind the kind
 /// @param change what was done

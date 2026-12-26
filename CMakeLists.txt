@@ -7464,6 +7464,12 @@ if(BUILD_TESTING AND IS_DIRECTORY "${OA_KINGDOMS_GAME_DIR}" AND TARGET oa-game A
     if(TEST native-kingdoms-console-chat)
       set_tests_properties(native-kingdoms-console-chat PROPERTIES TIMEOUT 600 RUN_SERIAL TRUE)
     endif()
+    foreach(when startup running)
+      oa_add_kingdoms_native_check(native-kingdoms-open-${when} ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_open_files.py"
+        $<TARGET_FILE:oa-game> ${when})
+      set_tests_properties(native-kingdoms-open-${when} PROPERTIES TIMEOUT 240)
+    endforeach()
     # The automation endpoint in one live session: a skirmish lost and a
     # mission won, each from the main menu and back to it.
     oa_add_kingdoms_native_check(native-kingdoms-fark-defeat ${Python3_EXECUTABLE}

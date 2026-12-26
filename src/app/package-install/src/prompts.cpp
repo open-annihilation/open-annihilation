@@ -7,6 +7,7 @@
 
 #include "oa/app/package_install/prompts.hpp"
 
+#include <chrono>
 #include <string>
 #include <string_view>
 
@@ -27,7 +28,78 @@ from_kind(const KindPrompts* prompts, Function KindPrompts::* call, Arguments&&.
     return (prompts->*call)(std::forward<Arguments>(arguments)...);
 }
 
+/// Returns the word a prompt's button is named by to automation: what it
+/// answers, its enumerator's name with '_' as '-'.
+///
+/// @param answer what the button answers
+/// @return the word
+std::string_view answer_word(Answer answer) noexcept {
+    switch (answer) {
+    case Answer::cancel:
+        return "cancel";
+    case Answer::ok:
+        return "ok";
+    case Answer::replace:
+        return "replace";
+    case Answer::alongside:
+        return "alongside";
+    case Answer::reinstall:
+        return "reinstall";
+    case Answer::open_folder:
+        return "open-folder";
+    case Answer::play_now:
+        return "play-now";
+    }
+    return {};
+}
+
+/// The package bytes an unpacking step reads.
+constexpr uint64_t kUnpackBudget = uint64_t{256} << 10;
+/// The most time a frame spends unpacking.
+constexpr std::chrono::milliseconds kUnpackFrameTime{15};
+
 } // namespace
+
+void PackagePrompt::name_buttons() {
+    for (std::size_t place = 0; place < prompt.buttons.size() && place < answers.size(); ++place)
+        prompt.buttons[place].id = std::string(answer_word(answers[place]));
+}
+
+std::optional<PlannedChange> answered_change(const InstallPlan& plan, Answer answer) {
+    if (answer == Answer::alongside)
+        return PlannedChange{plan.alongside, Change::install, {}};
+    if (answer == Answer::replace || answer == Answer::reinstall)
+        return PlannedChange{
+            plan.target,
+            answer == Answer::replace ? Change::replace : Change::reinstall,
+            plan.installed
+        };
+    return std::nullopt;
+}
+
+oa::formats::zip::StreamStep unpack_frame(Unpacking& unpacking, bool watched, Problem& problem) {
+    const auto started = std::chrono::steady_clock::now();
+    auto step = oa::formats::zip::StreamStep::more;
+    while (step == oa::formats::zip::StreamStep::more) {
+        step = unpacking.step(kUnpackBudget, problem);
+        if (watched && std::chrono::steady_clock::now() - started >= kUnpackFrameTime)
+            break;
+    }
+    return step;
+}
+
+PackagePrompt
+unpacking_prompt(const Package& package, const Incoming& incoming, const Unpacking& unpacking) {
+    const bool checking = unpacking.checking();
+    return installing_prompt(
+        *package.kind,
+        incoming,
+        checking ? unpacking.checked_bytes() : unpacking.done_bytes(),
+        checking ? unpacking.archive_bytes() : unpacking.total_bytes(),
+        checking ? InstallingPhase::checking : InstallingPhase::unpacking,
+        package.file_name
+    );
+}
 
 PackagePrompt installing_prompt(
     const PackageKind& kind,
@@ -71,6 +143,8 @@ PackagePrompt updated_prompt(
     const ChangeResult& result,
     bool play_now
 ) {
+    if (change == Change::install)
+        return installed_prompt(kind, now, folder, play_now);
     return from_kind(
         kind.prompts, &KindPrompts::updated, change, now, before, folder, result, play_now
     );

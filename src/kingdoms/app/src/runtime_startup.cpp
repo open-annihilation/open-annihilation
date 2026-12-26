@@ -74,7 +74,7 @@ int run(const Launch& launch) {
 namespace {
 
 // [kingdoms-options]
-constexpr std::array<std::string_view, 50> kHonouredOptions{
+constexpr std::array<std::string_view, 52> kHonouredOptions{
     "--game",
     "--game-dir",
     "--skip-intro",
@@ -125,6 +125,8 @@ constexpr std::array<std::string_view, 50> kHonouredOptions{
     "--fark",
     "--fark-address",
     "--fark-file",
+    "--open",
+    "--install-mod",
 };
 // [kingdoms-options]
 
@@ -251,8 +253,9 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
         return 0;
     }
     Launch launch{facts};
-    launch.skip_intro =
-        std::ranges::find(facts.command_words, "--skip-intro") != facts.command_words.end();
+    launch.skip_intro = std::ranges::any_of(facts.command_words, [](const auto& word) {
+        return word == "--skip-intro" || word == "--open" || word == "--install-mod";
+    });
     launch.mute = std::ranges::find(facts.command_words, "--mute") != facts.command_words.end();
     launch.first_run =
         std::ranges::find(facts.command_words, "--first-run") != facts.command_words.end();

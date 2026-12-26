@@ -1053,14 +1053,17 @@ std::string fill_library_packages(
     const fs::path& played_mod,
     const fs::path& game_folder,
     const oa::app::LibraryFacts& facts,
-    CheckPackages* checks
+    CheckPackages* checks,
+    bool catalogue_only
 ) {
     if (!facts.base_game.empty())
         inputs.base_game = std::string(facts.base_game);
     inputs.played = facts.played;
     const std::string_view game = profile_game(inputs);
     std::string problems;
-    while (std::optional<install::OpenedPackage> opened = install::take_package_file()) {
+    const auto origin =
+        catalogue_only ? std::optional{install::OriginKind::catalogue} : std::nullopt;
+    while (auto opened = install::take_package_file(origin)) {
         std::string problem;
         // An empty date is written as a fixed one, and a file says its own.
         if (opened->origin.kind == install::OriginKind::catalogue)

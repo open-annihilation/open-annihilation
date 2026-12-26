@@ -20,6 +20,7 @@
 #include "oa/app/content/offers.hpp"
 #include "oa/app/content/settings.hpp"
 #include "oa/app/package_install/inbox.hpp"
+#include "oa/app/package_install/prompts.hpp"
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/app/shell/expansion_entry.hpp"
 #include "oa/app/shell/game_surface.hpp"
@@ -76,6 +77,8 @@ namespace oa::kingdoms::app {
 namespace {
 
 namespace content = oa::app::content;
+namespace install = oa::app::package_install;
+namespace fs = std::filesystem;
 namespace mut = oa::data::mutators;
 namespace picker = oa::ui::mutator_picker;
 using oa::app::MutatorCheck;
@@ -522,6 +525,29 @@ struct OaScreens::Parts {
     /// stopped by itself.
     std::string landing{};
     std::string landing_problem{};
+
+    // Files opened from the desktop wait for an uncovered main menu.
+    struct PackageFile {
+        fs::path original{};
+        oa::app::BroughtFile file{};
+        install::PackageOptions options{};
+        install::Package package{};
+        install::InstallPlan plan{};
+        install::PlannedChange change{};
+        fs::path root{};
+        fs::path folder{};
+        std::unique_ptr<install::Unpacking> unpacking{};
+        oa_layer::QuestionScreen* question{};
+        std::vector<install::Answer> answers{};
+        install::OutcomeResult outcome{install::OutcomeResult::refused};
+        bool played{};
+    };
+
+    std::optional<PackageFile> opened{};
+    install::Discarder discarder{};
+    uint64_t next_handoff{};
+    fs::path replay_source{};
+    fs::path replay_copy{};
     std::unique_ptr<oa_layer::OaLayer> layer{};
 
     Parts(Runtime& run, MenuMarks& buttons, settings::GameDetails& installed);
@@ -608,6 +634,27 @@ struct OaScreens::Parts {
     library::Verdict brain_verdict(const library::Installed& row, bool start);
     /// Lists the room's mutators with verdicts for the choices the player sees.
     picker::Inputs mutator_inputs();
+
+    /// Collects files from another start and advances the current install.
+    void pump_files();
+    /// Reads a desktop package and asks the kind's question before writing.
+    /// @param source the path the player opened
+    /// @param user the shared package folder
+    void open_package(const fs::path& source, const fs::path& user);
+    /// Shows or refreshes the current file's question.
+    /// @param made the buttons and the actions they take
+    void package_prompt(install::PackagePrompt made);
+    /// Takes a button of the current question.
+    /// @param button the position in the row
+    /// @return true to close the question
+    bool answer_package(int32_t button);
+    /// Starts unpacking to the exact folder the player accepted.
+    /// @param change the destination and the copy expected there
+    void start_package(install::PlannedChange change);
+    /// Checks or unpacks one frame and puts the accepted files in place.
+    void advance_package();
+    /// Releases the platform copy and any cancelled work.
+    void close_package();
     void read_library();
     LayerAnswer perform(const library::ScreenResult& result);
     /// Changes the mod after Play now or a confirmed Switch off.
@@ -651,6 +698,9 @@ struct OaScreens::Parts {
     bool pump_recordings();
     void land_on_watched();
     void choose_recording();
+    /// Copies a recording from the picker or desktop into the Library.
+    /// @param path the readable recording
+    void import_recording(const fs::path& path);
     void take_recording();
     void show_imported(const oa::data::replays::ImportResult& result);
     bool act_on_recordings(const library::ScreenResult& result);
@@ -672,6 +722,13 @@ struct OaScreens::Parts {
     bool take_pill_key(kit::Key key);
 
     // -- Notices and questions
+    /// Places a question above the menu and remembers it until it closes.
+    /// @param asked the question and its choices
+    /// @param id the name of the box
+    /// @param host how answers and dismissal are handled
+    /// @return the question while it stays on the layer
+    oa_layer::QuestionScreen*
+    push_question(kit::Question asked, const char* id, oa_layer::QuestionScreen::Host host);
     void show(kit::Question asked, const char* id, std::function<void(int32_t)> answered);
 
     void show_failure(kit::Question told) { show(std::move(told), library_id, {}); }
@@ -2046,7 +2103,8 @@ void OaScreens::Parts::read_library() {
             chosen_mod.value_or(runtime.mod_folder),
             runtime.folder,
             facts,
-            &checks.installed
+            &checks.installed,
+            true
         );
         if (!problems.empty())
             std::cerr << "open-annihilation: library: " << problems << '\n';
@@ -2335,6 +2393,333 @@ void OaScreens::Parts::uninstall(const library::EntryId& entry) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Files opened from the desktop
+
+void OaScreens::Parts::pump_files() {
+    if (!runtime.window)
+        return;
+    constexpr uint64_t poll_ms = 1000;
+    const auto now = SDL_GetTicks();
+    if (now >= next_handoff) {
+        next_handoff = now + poll_ms;
+        if (install::collect_handed_files()) {
+            if (auto* window = layer->engine().window(this)) {
+                if ((SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) != 0)
+                    std::ignore = SDL_RestoreWindow(window);
+                std::ignore = SDL_RaiseWindow(window);
+            }
+        }
+    }
+    discarder.step();
+    if (opened) {
+        if (opened->unpacking)
+            advance_package();
+        return;
+    }
+    if (switching || !main_marks_shown() || layer->modal_shown(false) || !replay_source.empty())
+        return;
+    if (auto done = install::take_change_outcome()) {
+        discarder.add(install::take_discards());
+        auto& item = opened.emplace();
+        const auto& change = done->change;
+        item.folder = change.root / oa::platform::path_from_utf8(change.target);
+        if (done->result.changed) {
+            package_prompt(
+                install::updated_prompt(
+                    *change.kind,
+                    change.change,
+                    change.incoming,
+                    change.replaced,
+                    item.folder,
+                    done->result,
+                    false
+                )
+            );
+        } else {
+            install::Problem problem{
+                .refusal = done->result.refusal, .detail = done->result.detail
+            };
+            package_prompt(install::refused_prompt(*change.kind, change.file_name, problem, true));
+        }
+        return;
+    }
+    const auto* user = game_switch::current_request().files;
+    if (user && !user->empty()) {
+        if (auto file = install::take_package_file(install::OriginKind::file)) {
+            open_package(file->file, *user);
+            return;
+        }
+    }
+    if (install::registry_files_waiting())
+        start_offers();
+    if (offers.running()) {
+        if (const auto path = install::take_registry_file()) {
+            const auto file = oa::app::bring_opened_file(*path);
+            oa_layer::open_registry_file(
+                {*layer, offers.session().service(), [this] { read_library(); }},
+                oa::platform::path_to_utf8(path->filename()),
+                file
+            );
+            oa::app::release_brought_file(*path, file.readable);
+            return;
+        }
+    }
+    if (const auto path = install::take_replay_file()) {
+        const auto file = oa::app::bring_opened_file(*path);
+        if (!file.brought) {
+            layer->show_replay_notice(file.why);
+            return;
+        }
+        replay_source = *path;
+        replay_copy = file.readable;
+        import_recording(replay_copy);
+    }
+}
+
+void OaScreens::Parts::open_package(const fs::path& source, const fs::path& user) {
+    auto& item = opened.emplace();
+    item.original = source;
+    const auto name = oa::platform::path_to_utf8(source.filename());
+    const auto* kind = install::kind_for_file(source);
+    if (!kind || !kind->plan) {
+        package_prompt(install::unknown_kind_prompt(name));
+        return;
+    }
+    item.file = oa::app::bring_opened_file(source);
+    if (!item.file.brought) {
+        install::Problem problem{.refusal = install::Refusal::unreadable, .detail = item.file.why};
+        package_prompt(install::refused_prompt(*kind, name, problem, false));
+        return;
+    }
+    item.options.preferences = &preferences;
+    item.options.game_folder = runtime.folder;
+    item.options.game = oa::platform::kingdoms().profile_id;
+    auto read = install::open_package(item.file.readable, item.options);
+    if (!read.package) {
+        package_prompt(install::refused_prompt(*kind, name, read.problem, false));
+        return;
+    }
+    item.package = std::move(*read.package);
+    item.package.file_name = name;
+    auto& incoming = item.package.incoming;
+    incoming.origin.installed = install::utc_date_text(std::chrono::system_clock::now());
+    if (kind->name == "expansion") {
+        install::Problem problem;
+        if (content::install_game_expansion(
+                item.file.readable,
+                user,
+                oa::platform::kingdoms().id,
+                incoming.origin,
+                incoming.id,
+                &item.folder,
+                problem
+            )) {
+            read_library();
+            item.outcome = install::OutcomeResult::installed;
+            package_prompt(install::installed_prompt(*kind, incoming, item.folder, false));
+        } else
+            package_prompt(install::refused_prompt(*kind, name, problem, false));
+        return;
+    }
+    item.root = user / std::string(kind->root_folder);
+    item.plan = kind->plan(incoming, install::folder_hooks(*kind, item.root));
+    if (item.plan.kind == install::PlanKind::refuse) {
+        install::Problem problem{.refusal = item.plan.refusal, .subject = incoming.id};
+        package_prompt(install::refused_prompt(*kind, name, problem, false));
+        return;
+    }
+    std::error_code error;
+    item.played =
+        kind->name == "oamod" && !runtime.mod_folder.empty() &&
+        fs::equivalent(
+            runtime.mod_folder, item.root / oa::platform::path_from_utf8(item.plan.target), error
+        );
+    item.outcome = install::OutcomeResult::set_aside;
+    if (item.plan.kind == install::PlanKind::install)
+        start_package(install::change_from_plan(item.plan));
+    else
+        package_prompt(
+            install::question_prompt(*kind, item.plan, incoming, name, item.root, item.played)
+        );
+}
+
+void OaScreens::Parts::package_prompt(install::PackagePrompt made) {
+    auto& item = *opened;
+    made.name_buttons();
+    item.answers = std::move(made.answers);
+    if (item.question) {
+        auto& shown = item.question->question();
+        if (item.unpacking) {
+            made.prompt.hovered = shown.hovered;
+            made.prompt.pressed = shown.pressed;
+        }
+        shown = std::move(made.prompt);
+        item.question->changed(!item.unpacking);
+        return;
+    }
+    oa_layer::QuestionScreen::Host host;
+    host.answer = [this](int32_t button) { return answer_package(button); };
+    item.question = push_question(std::move(made.prompt), library_id, std::move(host));
+}
+
+bool OaScreens::Parts::answer_package(int32_t button) {
+    auto& item = *opened;
+    if (button < 0 || static_cast<std::size_t>(button) >= item.answers.size())
+        return true;
+    const auto answer = item.answers[button];
+    if (answer == install::Answer::open_folder) {
+        const auto result = open_folder(item.folder);
+        item.question->question().failure = result.opened ? std::string{} : result.reason;
+        item.question->changed();
+        return false;
+    }
+    if (answer == install::Answer::play_now) {
+        for (const auto& entry : library_host.model.entries)
+            if (entry.installed && entry.installed->folder == item.folder) {
+                const auto id = entry.id;
+                switch_mod(library::Action::play_now, id);
+                const auto& hooks = game_switch::switch_hooks();
+                if (chosen_mod == item.folder && hooks.restart && hooks.request.profile) {
+                    hooks.restart(hooks.context, runtime.folder);
+                    switching = true;
+                }
+                break;
+            }
+    }
+    if (auto choice = install::answered_change(item.plan, answer)) {
+        start_package(std::move(*choice));
+        return false;
+    }
+    return true;
+}
+
+void OaScreens::Parts::start_package(install::PlannedChange change) {
+    auto& item = *opened;
+    item.outcome = install::OutcomeResult::failed;
+    item.change = std::move(change);
+    item.folder = item.root / oa::platform::path_from_utf8(item.change.folder);
+    item.unpacking = std::make_unique<install::Unpacking>();
+    install::Problem problem;
+    if (!item.unpacking->start(
+            item.package,
+            item.root,
+            item.change.folder,
+            item.change.expected,
+            item.package.incoming.origin,
+            problem
+        )) {
+        discarder.add(item.unpacking->discards());
+        item.unpacking.reset();
+        package_prompt(
+            install::refused_prompt(*item.package.kind, item.package.file_name, problem, false)
+        );
+        return;
+    }
+    package_prompt(install::unpacking_prompt(item.package, item.package.incoming, *item.unpacking));
+}
+
+void OaScreens::Parts::advance_package() {
+    auto& item = *opened;
+    auto& package = item.package;
+    const auto& kind = *package.kind;
+    install::Problem problem;
+    const auto step = install::unpack_frame(*item.unpacking, true, problem);
+    if (step == oa::formats::zip::StreamStep::more) {
+        package_prompt(install::unpacking_prompt(package, package.incoming, *item.unpacking));
+        return;
+    }
+    if (step == oa::formats::zip::StreamStep::done && item.played &&
+        item.change.change != install::Change::install) {
+        // The game's archives still hold the old version open. Keep the root
+        // locked through the restart, then show what the change did.
+        const auto& hooks = game_switch::switch_hooks();
+        if (!hooks.restart) {
+            item.unpacking->cancel();
+            discarder.add(item.unpacking->discards());
+            item.unpacking.reset();
+            problem.refusal = install::Refusal::busy;
+            package_prompt(install::refused_prompt(kind, package.file_name, problem, true));
+            return;
+        }
+        install::set_pending_change(
+            {&kind,
+             item.root,
+             item.change.folder,
+             item.change.change,
+             package.incoming,
+             item.change.expected,
+             package.file_name,
+             package.incoming.origin,
+             item.original,
+             item.unpacking->take_hold()}
+        );
+        item.unpacking.reset();
+        hooks.restart(hooks.context, runtime.folder);
+        switching = true;
+        return;
+    }
+    install::StagedCommit staged{.accepted = false};
+    if (step == oa::formats::zip::StreamStep::done) {
+        install::ChangeOptions timing;
+        timing.expected = item.change.expected;
+        staged = install::commit_staged(
+            kind,
+            package,
+            item.options,
+            item.unpacking->staging(),
+            item.root,
+            item.change.folder,
+            item.change.change,
+            timing,
+            problem
+        );
+        if (staged.accepted && !staged.result.changed) {
+            problem.refusal = staged.result.refusal;
+            problem.detail = staged.result.detail;
+        }
+    }
+    if (!staged.result.changed)
+        item.unpacking->cancel();
+    discarder.add(item.unpacking->discards());
+    discarder.add(staged.result.discards);
+    item.unpacking.reset();
+    if (!staged.result.changed) {
+        package_prompt(install::refused_prompt(kind, package.file_name, problem, staged.accepted));
+        return;
+    }
+    read_library();
+    item.outcome = install::OutcomeResult::installed;
+    const bool play = kind.name == "oamod" && library::can_switch(library_host.model);
+    package_prompt(
+        install::updated_prompt(
+            kind,
+            item.change.change,
+            package.incoming,
+            item.change.expected,
+            item.folder,
+            staged.result,
+            play
+        )
+    );
+}
+
+void OaScreens::Parts::close_package() {
+    auto& item = *opened;
+    if (item.unpacking) {
+        item.unpacking->cancel();
+        discarder.add(item.unpacking->discards());
+    }
+    if (item.file.brought && !item.file.readable.empty())
+        oa::app::release_brought_file(item.original, item.file.readable);
+    if (!item.original.empty()) {
+        install::finish_package_file();
+        if (!install::pending_change_waiting())
+            install::report_package_outcome({item.original, item.outcome, {}});
+    }
+    opened.reset();
+}
+
+// ---------------------------------------------------------------------------------------------
 // What the registries offer the Library
 
 void OaScreens::Parts::start_offers() {
@@ -2380,7 +2765,9 @@ void OaScreens::Parts::pump_offers() {
     }
     // A package that arrived is installed as the rows are read, and not
     // while a battle uses the player's files.
-    const bool arrived = !playing && oa::app::package_install::package_files_waiting();
+    const auto next = install::next_package_file();
+    const bool arrived =
+        !playing && !opened && next && next->origin.kind == install::OriginKind::catalogue;
     if (arrived || (moved && (shown || main_marks_shown())))
         read_library();
 }
@@ -2661,10 +3048,13 @@ void OaScreens::Parts::choose_recording() {
         replay_shelf::log("no file dialog: " + picked.error);
     if (picked.failed || picked.cancelled)
         return;
-    if (!replay_shelf::ask_import(library_host, source.recordings, picked.path, source.reader))
-        show_imported(
-            oa::data::replays::import_replay(source.recordings, picked.path, &source.reader)
-        );
+    import_recording(picked.path);
+}
+
+void OaScreens::Parts::import_recording(const fs::path& path) {
+    const auto source = recordings();
+    if (!replay_shelf::ask_import(library_host, source.recordings, path, source.reader))
+        show_imported(oa::data::replays::import_replay(source.recordings, path, &source.reader));
 }
 
 /// Takes the copy the worker made of the recording the player chose.
@@ -2684,6 +3074,12 @@ void OaScreens::Parts::take_recording() {
 ///
 /// @param result the import
 void OaScreens::Parts::show_imported(const oa::data::replays::ImportResult& result) {
+    if (!replay_source.empty()) {
+        oa::app::release_brought_file(replay_source, replay_copy);
+        replay_source.clear();
+        if (result.ok)
+            (void)open_recordings({}, {});
+    }
     if (result.ok) {
         landing = result.path;
         watched_kept = false;
@@ -2805,8 +3201,16 @@ void OaScreens::Parts::show(
         // A question that switches games stays until this one closes.
         return !switching;
     };
+    push_question(std::move(asked), id, std::move(host));
+}
+
+oa_layer::QuestionScreen* OaScreens::Parts::push_question(
+    kit::Question asked, const char* id, oa_layer::QuestionScreen::Host host
+) {
     // The next question can reuse this address before the next frame.
     host.closed = [this](const oa_layer::QuestionScreen& leaving) {
+        if (opened && opened->question == &leaving)
+            close_package();
         std::erase_if(boxes, [&leaving](const Box& box) { return box.screen == &leaving; });
     };
     auto screen = std::make_unique<oa_layer::QuestionScreen>(
@@ -2814,8 +3218,10 @@ void OaScreens::Parts::show(
     );
     screen->show_on_any_menu();
     screen->show_over_match();
-    boxes.push_back({screen.get(), id});
+    auto* shown = screen.get();
+    boxes.push_back({shown, id});
     layer->push(std::move(screen));
+    return shown;
 }
 
 void OaScreens::Parts::ask_switch() {
@@ -2958,6 +3364,12 @@ OaScreens::Parts::Parts(Runtime& run, MenuMarks& buttons, settings::GameDetails&
 }
 
 OaScreens::Parts::~Parts() {
+    if (!replay_source.empty()) {
+        library_host.replays.reset();
+        oa::app::release_brought_file(replay_source, replay_copy);
+    }
+    if (opened)
+        close_package();
     if (runtime.window)
         runtime.window->draw_over({});
 }
@@ -3757,10 +4169,11 @@ bool OaScreens::update() {
         parts.checks.pump(parts.in_match(), parts.runtime.mutators_folder.parent_path()) &&
         library_shown)
         parts.read_library();
-    if (library_shown) {
+    if (library_shown)
         (void)parts.pump_recordings();
+    if (library_shown || !parts.replay_source.empty())
         parts.take_recording();
-    }
+    parts.pump_files();
     parts.pump_offers();
     if (parts.entry_step != Parts::Entry::package)
         parts.show_challenge();

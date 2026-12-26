@@ -13,6 +13,7 @@
 #include "oa/data/languages/language_pack.hpp"
 #include "oa/formats/oamod.hpp"
 #include "oa/formats/oamod/package_keys.hpp"
+#include "oa/platform/preferences/identity.hpp"
 #include "oa/platform/text_font.hpp"
 
 #include <cstdint>
@@ -143,12 +144,24 @@ std::string unmet_engine(const keys::EngineRange& range) {
            "; this is Open Annihilation " + keys::engine_version_text(this_build_version());
 }
 
+/// Picks the base title whose interface the player is installing a language for.
+///
+/// @param options the profile chosen by the menu
+/// @return the title's id
+std::string_view language_game(const PackageOptions& options) {
+    const auto* game = oa::platform::find_game(options.game);
+    return game ? game->id : oa::platform::game_in_play().id;
+}
+
 /// Reads a folder's language.yaml.
 ///
 /// @param folder the folder
 /// @param[out] manifest the manifest, when it was read
+/// @param game the title to check when staging, empty to list either title's installed packs
 /// @return true when the folder holds a readable manifest
-bool read_folder_manifest(const fs::path& folder, languages::PackManifest& manifest) {
+bool read_folder_manifest(
+    const fs::path& folder, languages::PackManifest& manifest, std::string_view game = {}
+) {
     const auto found = entry_without_case(folder, languages::pack_manifest_file);
     if (!found)
         return false;
@@ -162,7 +175,10 @@ bool read_folder_manifest(const fs::path& folder, languages::PackManifest& manif
         bytes.push_back(static_cast<uint8_t>(*at));
     if (bytes.size() > oa::formats::oamod::max_input_bytes)
         return false;
-    return languages::read_manifest(bytes, manifest);
+    if (!game.empty())
+        return languages::read_manifest_for(bytes, manifest, game);
+    return languages::read_manifest(bytes, manifest) ||
+           languages::read_manifest_for(bytes, manifest, oa::platform::kingdoms().id);
 }
 
 /// Fills what a folder holds from a manifest it gave.
@@ -227,7 +243,9 @@ bool read_manifest(
 ) {
     languages::PackManifest manifest;
     std::string error;
-    if (!languages::read_manifest(manifest_bytes, manifest, &error)) {
+    if (!languages::read_manifest_for(
+            manifest_bytes, manifest, language_game(*context.options), &error
+        )) {
         problem = problem_of(Refusal::manifest_errors, {}, std::move(error));
         return false;
     }
@@ -386,11 +404,11 @@ InstallPlan plan_install(const Incoming& incoming, const FolderHooks& hooks) {
 }
 
 bool check_staged(
-    const fs::path& staging, const Package&, const PackageOptions&, Problem& problem
+    const fs::path& staging, const Package&, const PackageOptions& options, Problem& problem
 ) {
     try {
         languages::PackManifest manifest;
-        if (!read_folder_manifest(staging, manifest)) {
+        if (!read_folder_manifest(staging, manifest, language_game(options))) {
             problem = problem_of(Refusal::manifest_errors, {}, "Its language.yaml cannot be read.");
             return false;
         }

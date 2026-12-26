@@ -283,7 +283,7 @@ if(OA_BUILD_PLATFORM)
   add_library(oa::app::shell_input ALIAS oa-app-shell-input)
   target_include_directories(oa-app-shell-input PUBLIC include)
   target_compile_features(oa-app-shell-input PUBLIC cxx_std_20)
-  target_link_libraries(oa-app-shell-input PRIVATE SDL3::SDL3 oa-options)
+  target_link_libraries(oa-app-shell-input PRIVATE SDL3::SDL3 oa-platform-shims oa-options)
 
   # Showing a folder in the system's file manager. Kept apart from the
   # user-folder library so SDL does not follow that library to the mod

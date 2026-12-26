@@ -542,45 +542,6 @@ void refuse_watch(library::Library& model, const std::string& path, std::string_
     );
 }
 
-/// A file the platform brought in for the game to read.
-struct BroughtFile {
-    bool brought{true};  ///< take_opened_file agreed, or there is no such hook
-    fs::path readable{}; ///< the path the game reads
-    std::string why{};   ///< why the platform could not bring it in
-};
-
-/// Asks the platform for the path the game can read, when it brings opened
-/// files into its own storage.
-///
-/// @param source the path the game was given
-/// @return the path to read, and why when the platform refused
-BroughtFile bring_opened_file(const fs::path& source) {
-    BroughtFile brought;
-    brought.readable = source;
-    const PlatformHooks& hooks = platform_hooks();
-    if (hooks.take_opened_file == nullptr)
-        return brought;
-    std::string copy;
-    brought.brought = hooks.take_opened_file(
-        hooks.context, platform::path_to_utf8(source).c_str(), &copy, &brought.why
-    );
-    if (brought.brought && !copy.empty())
-        brought.readable = platform::path_from_utf8(copy);
-    return brought;
-}
-
-/// Hands a platform copy back. A file read where it was opened is left alone.
-///
-/// @param source the path the game was given
-/// @param readable the path bring_opened_file wrote
-void release_brought_file(const fs::path& source, const fs::path& readable) {
-    if (readable == source)
-        return;
-    const PlatformHooks& hooks = platform_hooks();
-    if (hooks.release_opened_file != nullptr)
-        hooks.release_opened_file(hooks.context, platform::path_to_utf8(readable).c_str());
-}
-
 } // namespace
 
 void Runtime::apply_opened_replay(

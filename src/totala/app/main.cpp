@@ -3568,6 +3568,29 @@ struct ProcessStartup {
     bool begun{};
     std::unique_ptr<package_install::FileLock> instance_lock{};
     GameFilesStart game_files{};
+    bool files_started{};
+
+    /// Takes the desktop's files once, even if the player later switches games.
+    ///
+    /// @param options the command line
+    /// @return true if another process took the files
+    bool open_files(const Options& options) {
+        if (files_started)
+            return false;
+        files_started = true;
+        if (hand_over_or_lock(options, instance_lock))
+            return true;
+        // A connected player can answer on a display without a window manager.
+        refuse_files_nobody_answers(
+            options,
+            unattended_display() &&
+                !(options.game == game_row(GameId::kingdoms).token && options.remote_controlled)
+        );
+        for (const auto& file : options.open_files)
+            package_install::post_opened_file(file);
+        register_file_types_for_player(options);
+        return false;
+    }
 };
 
 /// Runs the TA frontend, including any mod restarts, until the player quits or switches.
@@ -3669,19 +3692,11 @@ int run_totala(
         oa::platform::log_files::note_timing_at("process start", process_started_ms);
         if (automation::status_following())
             automation::begin_status_lines(running_engine_version_line());
-        // The files the start carries are opened once the main menu shows,
-        // unless another copy already runs and takes them.
-        if (hand_over_or_lock(parsed, startup.instance_lock)) {
+        if (startup.open_files(parsed)) {
             const int code = automation::status_exit_code(0);
             automation::finish_status_lines(code);
             return code;
         }
-        // A file this copy opens itself waits for its question, which a run
-        // nobody watches never shows: it is refused, not left in the inbox.
-        refuse_files_nobody_answers(parsed, unattended_display());
-        for (const auto& file : parsed.open_files)
-            package_install::post_opened_file(file);
-        register_file_types_for_player(parsed);
         // Where the platform brings game files in, what a stopped import or
         // a change waiting for this start left is taken up before the
         // folder is looked for.
@@ -4077,6 +4092,8 @@ TurnEnd start_kingdoms(GameTurn& turn) {
     // an unconfirmed start before any game file is touched.
     if (guard_unconfirmed_start(loop.argc, loop.argv, options) == 0)
         return {.kind = TurnEnd::Kind::left};
+    if (loop.startup.open_files(options))
+        return {.kind = TurnEnd::Kind::left};
     // The menu keeps its canvas. The shell sizes the window and dialogs.
     if (options.window_resolution)
         std::erase(options.command_words, "--resolution");
@@ -4109,6 +4126,10 @@ TurnEnd start_kingdoms(GameTurn& turn) {
         records_place(options)
     );
     games.battle_renderer = nullptr;
+    // The outgoing game has now closed the archives of the mod being replaced.
+    package_install::ChangeOptions change{};
+    change.hooks.wait = wait_pumping;
+    package_install::finish_pending_change(change);
     if (cancelled) {
         game_switch::set_switch_hooks({});
         automation::finish_status_lines(0);

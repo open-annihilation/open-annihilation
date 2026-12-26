@@ -10,6 +10,7 @@
 // desktop leaves them null.
 #pragma once
 
+#include <filesystem>
 #include <stdint.h>
 #include <string>
 
@@ -76,5 +77,27 @@ void set_platform_hooks(const PlatformHooks& hooks) noexcept;
 ///
 /// @return the hooks set_platform_hooks kept
 [[nodiscard]] const PlatformHooks& platform_hooks() noexcept;
+
+/// A file the platform brought in for the game to read.
+struct BroughtFile {
+    bool brought{true};               ///< take_opened_file agreed, or there is no such hook
+    std::filesystem::path readable{}; ///< the path the game reads
+    std::string why{};                ///< why the platform could not bring it in
+};
+
+/// Asks the platform for the path the game can read, when it brings opened
+/// files into its own storage.
+///
+/// @param source the path the game was given
+/// @return the path to read, and why when the platform refused
+[[nodiscard]] BroughtFile bring_opened_file(const std::filesystem::path& source);
+
+/// Hands a platform copy back. A file read where it was opened is left alone.
+///
+/// @param source the path the game was given
+/// @param readable the path bring_opened_file wrote
+void release_brought_file(
+    const std::filesystem::path& source, const std::filesystem::path& readable
+);
 
 } // namespace oa::app

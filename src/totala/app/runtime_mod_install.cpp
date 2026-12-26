@@ -79,10 +79,6 @@ namespace {
 
 /// Frames in a row the main menu shows before a prompt.
 constexpr uint32_t kPromptMenuFrames = 2;
-/// The package bytes an unpacking step reads.
-constexpr uint64_t kUnpackBudget = uint64_t{256} << 10;
-/// The most time a frame spends unpacking.
-constexpr std::chrono::milliseconds kUnpackFrameTime{15};
 /// How often the hand-off folder is looked in, in milliseconds.
 constexpr uint64_t kHandoffPollMs = 1000;
 /// The slices a wait between renames pumps events in, in milliseconds.
@@ -120,31 +116,6 @@ void wait_pumping(void*, uint32_t milliseconds) {
         oa::base::threads::sleep_ms(slice);
         milliseconds -= slice;
     }
-}
-
-/// Returns the word a prompt's button is named by to automation: what it
-/// answers, its enumerator's name with '_' as '-'.
-///
-/// @param answer what the button answers
-/// @return the word
-std::string_view answer_word(install::Answer answer) noexcept {
-    switch (answer) {
-    case install::Answer::cancel:
-        return "cancel";
-    case install::Answer::ok:
-        return "ok";
-    case install::Answer::replace:
-        return "replace";
-    case install::Answer::alongside:
-        return "alongside";
-    case install::Answer::reinstall:
-        return "reinstall";
-    case install::Answer::open_folder:
-        return "open-folder";
-    case install::Answer::play_now:
-        return "play-now";
-    }
-    return {};
 }
 
 /// REPLACE MOD's title: an added registry's mod over the copy another
@@ -339,10 +310,7 @@ bool Runtime::mod_install_prompt_shown() const noexcept {
 
 void Runtime::ModInstallState::show(Runtime& runtime, install::PackagePrompt made, bool at_once) {
     ++prompts_shown;
-    // Each button is named to automation by what it answers.
-    for (std::size_t place = 0; place < made.prompt.buttons.size() && place < made.answers.size();
-         ++place)
-        made.prompt.buttons[place].id = std::string(answer_word(made.answers[place]));
+    made.name_buttons();
     answers = std::move(made.answers);
     if (prompt != nullptr) {
         prompt->question() = std::move(made.prompt);
@@ -411,9 +379,7 @@ void Runtime::ModInstallState::set_aside() {
 void Runtime::ModInstallState::release_opened_copy() {
     if (opened_copy.empty())
         return;
-    const PlatformHooks& hooks = platform_hooks();
-    if (hooks.release_opened_file != nullptr)
-        hooks.release_opened_file(hooks.context, path_to_utf8(opened_copy).c_str());
+    release_brought_file(file, opened_copy);
     opened_copy.clear();
 }
 
@@ -474,15 +440,7 @@ void Runtime::ModInstallState::tell_roll_back_refusal(Runtime& runtime) {
 }
 
 void Runtime::take_handed_mod_files() {
-    const auto folder = install::handoff_folder();
-    if (!folder)
-        return;
-    const auto files = install::take_handed_files(*folder);
-    for (const auto& file : files) {
-        log_line("handed over by another start: " + path_to_utf8(file));
-        install::post_opened_file(file);
-    }
-    if (!files.empty() && sdl_.window != nullptr) {
+    if (install::collect_handed_files() && sdl_.window != nullptr) {
         if ((SDL_GetWindowFlags(sdl_.window) & SDL_WINDOW_MINIMIZED) != 0)
             std::ignore = SDL_RestoreWindow(sdl_.window);
         std::ignore = SDL_RaiseWindow(sdl_.window);
@@ -545,17 +503,15 @@ void Runtime::tell_mod_installs() {
                         const bool play_now = package_offers_play(kind);
                         state.show(
                             *this,
-                            state.change == install::Change::install
-                                ? install::installed_prompt(kind, state.incoming, folder, play_now)
-                                : install::updated_prompt(
-                                      kind,
-                                      state.change,
-                                      state.incoming,
-                                      state.expected,
-                                      folder,
-                                      result,
-                                      play_now
-                                  )
+                            install::updated_prompt(
+                                kind,
+                                state.change,
+                                state.incoming,
+                                state.expected,
+                                folder,
+                                result,
+                                play_now
+                            )
                         );
                     }
                 }
@@ -563,14 +519,8 @@ void Runtime::tell_mod_installs() {
             state.finish_package();
             return;
         }
-        const auto started = std::chrono::steady_clock::now();
         install::Problem problem{};
-        auto step = oa::formats::zip::StreamStep::more;
-        while (step == oa::formats::zip::StreamStep::more) {
-            step = state.unpacking->step(kUnpackBudget, problem);
-            if (watched && std::chrono::steady_clock::now() - started >= kUnpackFrameTime)
-                break;
-        }
+        const auto step = install::unpack_frame(*state.unpacking, watched, problem);
         if (step == oa::formats::zip::StreamStep::failed) {
             state.discarder.add(state.unpacking->discards());
             state.unpacking.reset();
@@ -593,15 +543,7 @@ void Runtime::tell_mod_installs() {
                 state.hide(*this);
                 return;
             }
-            const bool checking = state.unpacking->checking();
-            auto made = install::installing_prompt(
-                kind,
-                state.incoming,
-                checking ? state.unpacking->checked_bytes() : state.unpacking->done_bytes(),
-                checking ? state.unpacking->archive_bytes() : state.unpacking->total_bytes(),
-                checking ? install::InstallingPhase::checking : install::InstallingPhase::unpacking,
-                state.package->file_name
-            );
+            auto made = install::unpacking_prompt(*state.package, state.incoming, *state.unpacking);
             made.prompt.hovered =
                 state.prompt != nullptr ? state.prompt->question().hovered : settings::no_control;
             made.prompt.pressed =
@@ -783,36 +725,29 @@ void Runtime::tell_mod_installs() {
         // storage first. A catalogue package was not opened that way.
         fs::path readable = state.file;
         if (state.origin.kind != install::OriginKind::catalogue) {
-            if (const PlatformHooks& hooks = platform_hooks(); hooks.take_opened_file != nullptr) {
-                std::string copy;
-                std::string why;
-                if (!hooks.take_opened_file(
-                        hooks.context, path_to_utf8(state.file).c_str(), &copy, &why
-                    )) {
-                    install::Problem problem{};
-                    problem.refusal = install::Refusal::unreadable;
-                    problem.detail = why;
-                    log_line(path_to_utf8(state.file) + ": " + why);
-                    state.report(
-                        *this,
-                        install::OutcomeResult::refused,
-                        install::refusal_text(*state.kind, problem)
-                    );
-                    if (!state.finish_quietly(*this)) {
-                        state.stage = ModInstallState::Stage::telling;
-                        state.show(
-                            *this, install::refused_prompt(*state.kind, name, problem, false)
-                        );
-                    }
-                    state.kind = nullptr;
-                    install::finish_package_file();
-                    return;
+            const auto brought = bring_opened_file(state.file);
+            if (!brought.brought) {
+                const auto& why = brought.why;
+                install::Problem problem{};
+                problem.refusal = install::Refusal::unreadable;
+                problem.detail = why;
+                log_line(path_to_utf8(state.file) + ": " + why);
+                state.report(
+                    *this,
+                    install::OutcomeResult::refused,
+                    install::refusal_text(*state.kind, problem)
+                );
+                if (!state.finish_quietly(*this)) {
+                    state.stage = ModInstallState::Stage::telling;
+                    state.show(*this, install::refused_prompt(*state.kind, name, problem, false));
                 }
-                if (!copy.empty() && copy != path_to_utf8(state.file)) {
-                    readable = path_from_utf8(copy);
-                    state.opened_copy = readable;
-                }
+                state.kind = nullptr;
+                install::finish_package_file();
+                return;
             }
+            readable = brought.readable;
+            if (readable != state.file)
+                state.opened_copy = readable;
         }
         auto opened = install::open_package(readable, package_options(*state.kind));
         if (!opened.package) {
@@ -1373,34 +1308,20 @@ void Runtime::answer_mod_install_prompt(int32_t button) {
             start_unpacking();
         return;
     case ModInstallState::Stage::asking:
-        switch (answer) {
-        case install::Answer::replace:
-            state.target = state.plan.target;
-            state.change = install::Change::replace;
-            state.expected = state.plan.installed;
+        if (const auto chosen = install::answered_change(state.plan, answer)) {
+            state.target = chosen->folder;
+            state.change = chosen->change;
+            state.expected = chosen->expected;
             start_unpacking();
-            return;
-        case install::Answer::reinstall:
-            state.target = state.plan.target;
-            state.change = install::Change::reinstall;
-            state.expected = state.plan.installed;
-            start_unpacking();
-            return;
-        case install::Answer::alongside:
-            state.target = state.plan.alongside;
-            state.change = install::Change::install;
-            state.expected = {};
-            start_unpacking();
-            return;
-        default:
-            log_line(state.package ? state.package->file_name + ": cancelled" : "cancelled");
-            state.report(*this, install::OutcomeResult::set_aside);
-            play_ui_sound(kCloseSound, 0);
-            state.hide(*this);
-            state.stage = ModInstallState::Stage::idle;
-            state.finish_package();
             return;
         }
+        log_line(state.package ? state.package->file_name + ": cancelled" : "cancelled");
+        state.report(*this, install::OutcomeResult::set_aside);
+        play_ui_sound(kCloseSound, 0);
+        state.hide(*this);
+        state.stage = ModInstallState::Stage::idle;
+        state.finish_package();
+        return;
     case ModInstallState::Stage::unpacking:
         // CANCEL stops the unpacking; nothing is changed.
         if (answer != install::Answer::cancel || state.placing || !state.unpacking)
