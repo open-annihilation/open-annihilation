@@ -18,7 +18,7 @@ if(BUILD_TESTING)
   add_executable(oa-boneyards-kingdoms-ui-screens-by-meta-test tests/meta_console_test.cpp)
   target_link_libraries(oa-boneyards-kingdoms-ui-screens-by-meta-test
     PRIVATE oa-boneyards-kingdoms-ui-screens-by-war-stage oa-boneyards-client oa-kingdoms-app
-      oa-platform-preferences oa-test-game-data oa-options)
+      oa-kingdoms-ui-language oa-platform-preferences oa-test-game-data oa-options)
   if(OA_BUILD_PLATFORM)
     # A static link reads in order: the fixture, the game library it uses, the
     # renderer host that library reaches, and the host's pattern.

@@ -376,8 +376,11 @@ ServiceResult WarRoomSession::enter_crusades(const CrusadesVisit& last) {
         show_contested_land();
     else
         (void)select_territory(selected_territory_);
-    if (!territories_.map.entered)
+    if (!territories_.map.entered) {
+        // A new war may offer no address for Darien History.
+        territories_.map.darien_id.clear();
         return service_.enter_metagame(service_.user);
+    }
     return request_overview();
 }
 

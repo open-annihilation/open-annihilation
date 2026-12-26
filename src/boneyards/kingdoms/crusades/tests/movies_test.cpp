@@ -2667,13 +2667,13 @@ void check_replay(const oa::AssetStore& files) {
         MovieDialogues unserved;
         unserved.bind(any_service ? &none : nullptr);
         OA_CHECK(unserved.open_replay(data));
-        OA_CHECK(unserved.take_notice().text == kMovieDownloadFailed);
+        OA_CHECK(unserved.take_notice().text == "No replay is available for this war.");
     }
 
     // A download that cannot start says so at once.
     fake.result = oa::boneyards::ServiceResult::failed;
     OA_CHECK(dialogues.open_replay(data));
-    OA_CHECK(dialogues.take_notice().text == kMovieDownloadFailed);
+    OA_CHECK(dialogues.take_notice().text == "No replay is available for this war.");
     OA_CHECK(!dialogues.open_replay(CrusadesData{}));
 
     // A replay of a war that ended opens the end of war on its first frame.
@@ -2973,7 +2973,7 @@ void check_end_of_war(const oa::AssetStore& files) {
     OA_CHECK(dialogues.screen() == "bymovieviewerdialogue");
     OA_CHECK((fake.urls == std::vector<std::string>{"70.frd"}));
 
-    // Terror won; a war with no id says so at the end and stays.
+    // Terror won; a war with no address can be left after its last line.
     data.map.honor_won = false;
     data.map.darien_id.clear();
     OA_CHECK(dialogues.open_end_of_war(data));
@@ -2989,8 +2989,12 @@ void check_end_of_war(const oa::AssetStore& files) {
                        "Text3 Reigns Supreme"
                    })
     );
-    OA_CHECK(dialogues.take_notice().text == kEndOfWarNoReplay);
-    OA_CHECK(dialogues.screen() == "bymetamovie");
+    OA_CHECK(dialogues.screen() == "bymovieviewerdialogue");
+    Widget viewer = viewer_panel();
+    dialogues.opened(viewer, files);
+    OA_CHECK(caption(viewer, "Message") == "No replay is available for this war.");
+    dialogues.press(viewer, "Ok");
+    OA_CHECK(dialogues.screen().empty());
     OA_CHECK(fake.urls.size() == 1);
 }
 

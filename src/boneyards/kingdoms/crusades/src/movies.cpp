@@ -7,6 +7,7 @@
 
 #include "oa/boneyards/kingdoms_crusades_movies.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
+#include "oa/kingdoms/ui/language.hpp"
 #include "oa/platform/files.hpp"
 
 #include <algorithm>
@@ -42,6 +43,7 @@ constexpr int32_t kViewerMapWidth = 367;
 constexpr int32_t kViewerMapHeight = 240;
 constexpr int32_t kViewerPageFrames = 3;
 constexpr int32_t kDownloadHeight = 22;
+constexpr uint64_t kDownloadTimeoutMs = 10000;
 constexpr int32_t kTurnMapWidth = 492;
 constexpr int32_t kTurnMapHeight = 319;
 
@@ -689,10 +691,34 @@ std::string replay_address(std::string_view darien_id, int32_t index) {
 }
 
 std::string replay_download_line(int32_t index) {
-    return "Downloading Darien" + std::to_string(index) + "...";
+    const std::string_view language = oa::kingdoms::ui::language::active_word();
+    const std::string file = "Darien" + std::to_string(index) + "...";
+    if (language == "german")
+        return "Lade " + file;
+    if (language == "french")
+        return "Chargement de " + file;
+    if (language == "italian")
+        return "Scaricamento di " + file;
+    if (language == "spanish")
+        return "Descargando " + file;
+    return "Downloading " + file;
 }
 
 namespace {
+
+/// Gives the viewer's single line for a war with no playable history.
+const char* no_replay_line() {
+    const std::string_view language = oa::kingdoms::ui::language::active_word();
+    if (language == "german")
+        return "Keine Aufzeichnung dieses Krieges.";
+    if (language == "french")
+        return "Aucun film pour cette guerre.";
+    if (language == "italian")
+        return "Nessun filmato per questa guerra.";
+    if (language == "spanish")
+        return "No hay video de esta guerra.";
+    return "No replay is available for this war.";
+}
 
 void restore_run(
     std::span<uint8_t> grid, int32_t width, int32_t height, int32_t left, int32_t point, int32_t y
@@ -1218,6 +1244,7 @@ struct MovieDialogues::State {
     MovieScript script{};
     std::string status{};
     std::string pending_url{};
+    uint64_t download_started{};
     int32_t next_file{};
     bool first_file_in{};
     MovieMap viewer_map{};
@@ -1269,6 +1296,7 @@ struct MovieDialogues::State {
                 service->fetch_file(service->user, url.c_str(), dest, sizeof dest);
             if (result == ServiceResult::ok || result == ServiceResult::pending) {
                 pending_url = url;
+                download_started = last_clock;
                 status = replay_download_line(index);
                 panel_dirty = true;
                 return;
@@ -1279,8 +1307,17 @@ struct MovieDialogues::State {
 
     void download_failed() {
         pending_url.clear();
-        status = kMovieDownloadFailed;
-        notices.push_back({kMovieDownloadFailed, false, !first_file_in});
+        status = first_file_in ? kMovieDownloadFailed : "";
+        notices.push_back(
+            {first_file_in ? kMovieDownloadFailed : no_replay_line(), false, !first_file_in}
+        );
+        panel_dirty = true;
+    }
+
+    /// Leaves the viewer on its caption, ignoring any late reply.
+    void no_replay() {
+        pending_url.clear();
+        status = no_replay_line();
         panel_dirty = true;
     }
 
@@ -1290,7 +1327,7 @@ struct MovieDialogues::State {
             return enabled ? ops::face::unpressed : ops::face::disabled;
         };
         const auto state = playback.state();
-        parts::set_face(panel, "Ok", face(first_file_in));
+        parts::set_face(panel, "Ok", ops::face::unpressed);
         parts::set_face(panel, "Play", face(first_file_in && state != MovieState::playing));
         parts::set_face(panel, "Pause", face(state == MovieState::playing));
         parts::set_face(panel, "Stop", face(state != MovieState::stopped));
@@ -1354,7 +1391,15 @@ struct MovieDialogues::State {
 
     void take_file(const std::vector<uint8_t>& bytes) {
         const bool first = !first_file_in;
+        const auto previous = script.events.size();
         const MovieFileRead read = read_movie_file(bytes, data.map, first, &script);
+        // An empty destination is also how a refused connection or a
+        // missing file can arrive. A starting map alone is no film either.
+        if (first && (script.events.empty() || script.frame_count <= 0)) {
+            no_replay();
+            replay_pictures();
+            return;
+        }
         if (first) {
             playback.load(script);
             first_file_in = true;
@@ -1364,7 +1409,7 @@ struct MovieDialogues::State {
         }
         status.clear();
         panel_dirty = true;
-        if (read.more)
+        if (read.more && script.events.size() > previous)
             start_download(next_file + 1);
         if (first)
             repaint_replay();
@@ -1372,13 +1417,13 @@ struct MovieDialogues::State {
             replay_pictures();
     }
 
-    /// Shades the caption and its background together while a file is on the way.
+    /// Shades the download or unavailable caption and its background together.
     void replay_pictures() {
         pictures.clear();
         const std::span<const uint16_t> map = viewer_map.samples();
         if (!map.empty())
             cut_pieces(map, viewer_map.width(), viewer_map.height(), false);
-        if (pending_url.empty())
+        if (pending_url.empty() && (first_file_in || status.empty()))
             return;
         // The right edge is one column beyond the map. It ends above the bottom edge.
         constexpr int32_t width = kViewerMapWidth + 1;
@@ -1771,13 +1816,17 @@ bool MovieDialogues::open_replay(const CrusadesData& data) {
     state.status.clear();
     state.pictures.clear();
     state.viewer_map = MovieMap{};
-    state.start_download(0);
+    if (data.map.darien_id.empty())
+        state.no_replay();
+    else if (!data.map.war_over || from_end)
+        state.start_download(0);
     return true;
 }
 
 void MovieDialogues::on_file_arrived(const char* url, const char* path, int32_t status) {
     State& state = *state_;
-    if (state.mode != State::Mode::replay || url == nullptr || state.pending_url != url)
+    if (state.mode != State::Mode::replay || state.pending_url.empty() || url == nullptr ||
+        state.pending_url != url)
         return;
     state.pending_url.clear();
     std::vector<uint8_t> bytes;
@@ -1793,6 +1842,7 @@ void MovieDialogues::pump(uint64_t clock_ms) {
     State& state = *state_;
     if (!state.clock_started || clock_ms < state.last_clock) {
         state.clock_started = true;
+        state.download_started = clock_ms;
         state.last_clock = clock_ms;
         return;
     }
@@ -1808,6 +1858,13 @@ void MovieDialogues::pump(uint64_t clock_ms) {
             (void)open_end_of_war(data);
             return;
         }
+        if (!state.pending_url.empty() && clock_ms - state.download_started >= kDownloadTimeoutMs) {
+            if (state.first_file_in)
+                state.download_failed();
+            else
+                state.no_replay();
+            state.replay_pictures();
+        }
         state.advance_replay();
         return;
     case State::Mode::turn_movie:
@@ -1817,8 +1874,6 @@ void MovieDialogues::pump(uint64_t clock_ms) {
             state.closing = false;
             if (state.mode == State::Mode::turn_movie) {
                 dismiss();
-            } else if (state.data.map.darien_id.empty()) {
-                state.notices.push_back({kEndOfWarNoReplay});
             } else {
                 const CrusadesData data = state.data;
                 (void)open_replay(data);
@@ -1911,12 +1966,12 @@ void MovieDialogues::press(Widget& panel, std::string_view control) {
         dismiss();
         return;
     }
-    if (!state.first_file_in)
-        return;
     if (control == "Ok") {
         dismiss();
         return;
     }
+    if (!state.first_file_in)
+        return;
     if (control == "Play")
         state.playback.play();
     else if (control == "Pause")

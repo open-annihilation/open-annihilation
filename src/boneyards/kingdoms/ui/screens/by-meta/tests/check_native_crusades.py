@@ -23,7 +23,8 @@ forming in the Crusades has its name on its page.
 
 A service that is slow to tell who holds the territories is waited for: the map
 opens on the first one fought over. Houses stays off. Darien History opens
-the viewer even when the service has no film, and Ok returns to the map.
+the viewer with a line in the player's language when there is no film.
+Ok returns to the map.
 
 Another run hosts a battle from the Crusades' war room: its own dialogue asks
 for a name, a password and two or four players, and the request holds those,
@@ -199,9 +200,20 @@ def check_slow(command, replay, enter):
     # Geola's Inlet: the two territories before it are held.
     shown, details = "Multiplayer screen bymetaconsole", opened("TAK_reconhistory") + "8195."
     viewer = "Multiplayer screen bymovieviewerdialogue"
+    history = [*enter, *WAIT, *WAIT, *WAIT, HOUSE, None, MOVIE, *WAIT]
+    # The viewer's Message label, inside its border on the centred panel.
+    captions = []
+    for language in ("en", "fr"):
+        pictures = []
+        check(command, NAME, history, None, extra=["--boneyards-replay", str(replay)],
+              preferences={"open-annihilation.language": language}, snapshot=True,
+              pictures=pictures, ordered=[shown, viewer], timeout=90)
+        captions.append(region_digest(pictures[0], PICTURE_WIDTH, 138, 336, 363, 20))
+    if captions[0] == captions[1]:
+        sys.exit(f"{NAME}: History has no distinct English and French captions")
     report = check(
         command, NAME,
-        [*enter, *WAIT, *WAIT, *WAIT, HOUSE, None, MOVIE, *WAIT, click(501, 410), None,
+        [*history, click(501, 410), None,
          DETAILS, *WAIT],
         None, extra=["--boneyards-replay", str(replay)], timeout=90,
         ordered=[shown, viewer, shown, details, "Multiplayer screen byviewprofiledialogue"])

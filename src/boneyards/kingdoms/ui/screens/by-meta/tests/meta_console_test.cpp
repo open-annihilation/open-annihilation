@@ -16,6 +16,7 @@
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/app/extension.hpp"
 #include "oa/kingdoms/app/multiplayer_fixture.hpp"
+#include "oa/kingdoms/ui/language.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/platform/preferences.hpp"
@@ -46,6 +47,7 @@ constexpr const char* kRefusedReplay = OA_META_TEST_DATA "/kingdoms_meta_refused
 constexpr const char* kSlowReplay = OA_META_TEST_DATA "/kingdoms_meta_slow.replay";
 
 // The game's own words.
+constexpr std::string_view kNoReplay = "No replay is available for this war.";
 constexpr std::string_view kContestedHelp =
     "This is a contested territory. This is the only place where battles may be fought. Your "
     "victories and defeats will count for control of this land. Right click on the territory to "
@@ -366,7 +368,8 @@ void check_visits(Yard& yard, bool returning) {
             else {
                 if (name == "Movie") {
                     // The service completed with a readable, empty file.
-                    OA_CHECK(yard.at("Ok").state == 2 && yard.at("MovieSlider").state == 2);
+                    OA_CHECK(yard.text("Message") == kNoReplay);
+                    OA_CHECK(yard.at("Ok").state == 2 && yard.at("MovieSlider").state == 0);
                     OA_CHECK(yard.session.movies().scroll().last == 0);
                 }
                 yard.click("Ok");
@@ -757,8 +760,9 @@ void check_history(Yard& yard) {
     OA_CHECK(yard.text("Message") == "Downloading Darien0...");
     const auto& movies = yard.session.movies();
     const auto position = [&] { return movies.scroll().position; };
+    OA_CHECK(yard.at("Ok").state == 2);
     for (const char* button :
-         {"Ok", "Play", "Pause", "Stop", "MovieSlider", "incbutton", "decbutton", "sbutton"})
+         {"Play", "Pause", "Stop", "MovieSlider", "incbutton", "decbutton", "sbutton"})
         OA_CHECK(yard.at(button).state == 0);
     OA_CHECK(yard.at("Cancel").width == 0);
     OA_CHECK(yard.at("MovieSlider").width == 160 && !yard.at("sbutton").frames.empty());
@@ -768,11 +772,7 @@ void check_history(Yard& yard) {
     yard.click("incbutton");
     yard.click(Point{404, 384});
     OA_CHECK(position() == 0 && yard.at("MovieSlider").value == 0);
-    yard.click("Ok");
-    OA_CHECK(yard.on("bymovieviewerdialogue"));
-    if (yard.screens.current() != "bymovieviewerdialogue")
-        return;
-    yard.step(14);
+    yard.step(15);
     OA_CHECK(yard.text("Message") == "Downloading Darien1...");
     OA_CHECK(position() > 0);
     for (const char* button : {"Ok", "Pause", "Stop", "MovieSlider"})
@@ -848,6 +848,62 @@ void check_history(Yard& yard) {
     OA_CHECK((yard.sent(ReplayRequest::fetch) == Rows{"second0.frd", "second1.frd"}));
 }
 
+/// Checks the installed viewer after a war offers no playable history.
+void check_no_replay(Yard& yard, const char* language, std::string_view line, bool has_address) {
+    yard.click("Ok");
+    enter(yard);
+    yard.step(32);
+    if (!has_address) {
+        // The next war has no address. The previous war's must not be reused.
+        OA_CHECK(yard.session.territories().map.darien_id == "second");
+        click_on(yard, "TName", "WarRoom");
+        click_on(yard, "DontShow", "Ok");
+        yard.step(4);
+        read_pages(yard);
+        enter(yard);
+        OA_CHECK(yard.session.territories().map.entered);
+        OA_CHECK(yard.session.territories().map.darien_id.empty());
+    }
+    oa::kingdoms::ui::language::bind_word(language);
+    yard.click("Movie");
+    yard.step(20);
+    OA_CHECK(yard.on("bymovieviewerdialogue"));
+    OA_CHECK(yard.text("Message") == line);
+    OA_CHECK(yard.at("Ok").state == 2);
+    for (const char* button : {"Play", "Pause", "Stop", "MovieSlider"})
+        OA_CHECK(yard.at(button).state == 0);
+    yard.click("Ok");
+    yard.step(16);
+    OA_CHECK(yard.on("bymetaconsole"));
+    OA_CHECK(yard.sent(ReplayRequest::fetch) == (has_address ? Rows{"second0.frd"} : Rows{}));
+    oa::kingdoms::ui::language::bind_word("english");
+}
+
+/// Leaves at once or lets a slow first file expire. Its late arrival must
+/// never start playback or ask for the second file.
+void check_slow_replay(Yard& yard, bool leave) {
+    yard.click("Ok");
+    enter(yard);
+    yard.step(32);
+    yard.click("Movie");
+    OA_CHECK(yard.on("bymovieviewerdialogue"));
+    OA_CHECK(yard.text("Message") == "Downloading Darien0...");
+    if (leave) {
+        yard.click("Ok");
+        OA_CHECK(yard.on("bymetaconsole"));
+    }
+    yard.clock += 15000;
+    yard.step(20);
+    if (!leave) {
+        OA_CHECK(yard.on("bymovieviewerdialogue"));
+        OA_CHECK(yard.text("Message") == kNoReplay);
+        OA_CHECK(yard.at("Play").state == 0 && yard.at("Pause").state == 0);
+        yard.click("Ok");
+    }
+    OA_CHECK(yard.on("bymetaconsole"));
+    OA_CHECK(yard.sent(ReplayRequest::fetch) == Rows{"second0.frd"});
+}
+
 /// Answers a delayed request before the recorded file arrives.
 void check_history_failure(Yard& yard, bool later) {
     yard.click("Ok");
@@ -864,7 +920,8 @@ void check_history_failure(Yard& yard, bool later) {
         movies.on_file_arrived("second0.frd", oa::platform::path_to_utf8(missing).c_str(), 0);
     }
     yard.step(2);
-    OA_CHECK(yard.on("ok") && yard.told() == "HTTP Error: Please try again later");
+    OA_CHECK(yard.on("ok"));
+    OA_CHECK(yard.told() == (later ? "HTTP Error: Please try again later" : kNoReplay));
     (void)yard.sent();
     yard.click("Ok");
     yard.step(16);
@@ -976,6 +1033,41 @@ int main() {
         for (const bool later : {false, true}) {
             Yard failure(store, replay.string().c_str(), 16, install.c_str());
             check_history_failure(failure, later);
+        }
+        for (const bool leave : {false, true}) {
+            Yard slow(store, replay.string().c_str(), 16, install.c_str());
+            check_slow_replay(slow, leave);
+        }
+        // A refused connection leaves the empty destination untouched.
+        {
+            Yard refused(store, kSlowReplay, 16, install.c_str());
+            check_no_replay(refused, "english", kNoReplay, true);
+        }
+        // A 404 completes with an empty file, even when a later file exists.
+        std::ofstream(scratch / "first.frd").close();
+        {
+            Yard missing(store, replay.string().c_str(), 16, install.c_str());
+            check_no_replay(missing, "german", "Keine Aufzeichnung dieses Krieges.", true);
+        }
+        // A starting map without changes must not ask for another file.
+        std::ofstream(scratch / "first.frd") << "1 " << std::string(313, 'H') << "\n";
+        {
+            Yard empty(store, replay.string().c_str(), 16, install.c_str());
+            check_no_replay(empty, "french", "Aucun film pour cette guerre.", true);
+        }
+        std::ofstream(scratch / "first.frd") << "0\n";
+        {
+            Yard empty(store, replay.string().c_str(), 16, install.c_str());
+            check_no_replay(empty, "italian", "Nessun filmato per questa guerra.", true);
+        }
+        std::ofstream(replay, std::ios::app)
+            << "\ndelay 1\ncrusades_reply {[Rover<S:command=metagame_leave_conf><I:result=0>]}\n"
+               "crusades_reply {[Rover<S:command=terr_status>]}\n"
+               "crusades_reply {[Rover<S:command=metagame_enter_conf><I:result=0>]}\n"
+               "crusades_reply {[Rover<S:command=metagame_overview>]}\n";
+        {
+            Yard unnamed(store, replay.string().c_str(), 16, install.c_str());
+            check_no_replay(unnamed, "spanish", "No hay video de esta guerra.", false);
         }
         std::filesystem::remove_all(scratch);
     }

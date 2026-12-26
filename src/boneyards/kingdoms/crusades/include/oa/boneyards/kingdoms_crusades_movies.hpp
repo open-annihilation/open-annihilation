@@ -90,12 +90,8 @@ MovieFileRead read_movie_file(
 /// @return the line, for example "Downloading Darien0..."
 [[nodiscard]] std::string replay_download_line(int32_t index);
 
-/// The line the player reads when a replay download fails.
+/// The line the player reads when a later replay file cannot be fetched.
 inline constexpr const char* kMovieDownloadFailed = "HTTP Error: Please try again later";
-
-/// The line the end-of-war screen reads when it holds no war to replay.
-inline constexpr const char* kEndOfWarNoReplay =
-    "Error at End of War: No DarienID Found. Please try again later.";
 
 /// Restores the cells one fill marked, writing the interior mark back over
 /// the filled mark across the connected run.
@@ -450,7 +446,8 @@ class MovieDialogues final : public oa::kingdoms::ui::screens_multiplayer::WarRo
     /// @return false when the war has not ended
     [[nodiscard]] bool open_end_of_war(const kingdoms_crusades::CrusadesData& data);
 
-    /// Opens the war's replay in the viewer and downloads its first file.
+    /// Opens the war's replay and asks for its first file when the war has
+    /// an address. Ok closes the viewer even while the file is on the way.
     ///
     /// @param data territory map and its pictures
     /// @return false when the map holds no territories
