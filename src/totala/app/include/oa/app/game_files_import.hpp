@@ -1116,6 +1116,12 @@ struct KingdomsCopiedFile {
     bool online = false
 );
 
+/// Checks the folder for online play using the hashes already taken this run.
+///
+/// @param folder the installation in play
+/// @return the verdict, or nothing if an archive still needs reading
+[[nodiscard]] std::optional<ContentCheck> cached_kingdoms_check(const fs::path& folder);
+
 /// Tells whether a file's name and size are a known file of Kingdoms or the Iron Plague.
 ///
 /// @param source_name the file's name or path

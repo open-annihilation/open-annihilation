@@ -834,10 +834,19 @@ def play_rehost(args):
     host = start_side(args, "rehost", "host", frames=400, steps=steps, headless=False, launches=2)
     code, text = host.wait(time.monotonic() + args.timeout)
     lines = [line for line in text.splitlines() if line.startswith("Kingdoms war room chat ")]
+    # The replay enters with an external folder. Its first launch needs a full
+    # read. A slow read shows the turning spinner, a quick one no dialog.
+    first, _, again = text.partition("Multiplayer screen bybattlehostdialogue")[2].partition(HOSTED)
+    spinner = "progress dialog: spinner"
     return judge("rehost", "host", code, text, {
         "exit 0": code == 0,
         **asked_for("host", text, launches=2),
         "hosted again": in_order(text, BATTLE_ROOM, LEFT_ROOM, HOSTED, BATTLE_ROOM, CHAT_LINE),
+        "first check draws while reading": (
+            "progress dialog: not shown" in first
+            or in_order(first, "progress dialog: shown", spinner, spinner, "progress dialog: closed")
+        ),
+        "second launch needs no read": "progress dialog:" not in again,
         "only the greeting": lines == [CHAT_LINE],
     })  # fmt: skip
 

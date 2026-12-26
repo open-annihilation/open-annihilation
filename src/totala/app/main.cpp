@@ -1884,8 +1884,8 @@ void move_old_settings(const fs::path& file) {
     }
 }
 
-/// The check of Kingdoms' files on the way into the War Room. It reads every
-/// archive on a thread of its own, so the game goes on and Cancel works.
+/// Checks Kingdoms' files on the way into the War Room. A worker reads
+/// uncached archives so the game goes on and Cancel works.
 struct EntryFileCheck {
     std::atomic<bool> stop{false};
     std::atomic<bool> finished{false};
@@ -1916,21 +1916,28 @@ struct EntryFileCheck {
         finished.store(false);
         result = {};
         failure = nullptr;
-        worker = std::thread([this, folder] {
+        const auto read = [this, folder] {
             try {
                 result = game_files::check_kingdoms_folder(folder, nullptr, nullptr, &stop, true);
             } catch (...) {
                 failure = std::current_exception();
             }
             finished.store(true);
-        });
+        };
+        try {
+            worker = std::thread(read);
+        } catch (const std::system_error&) {
+            // A machine without a spare thread must still check the files.
+            read();
+        }
     }
 
     /// Returns the check once, when it has finished.
     std::optional<ContentCheck> take() {
-        if (!worker.joinable() || !finished.load())
+        if (!finished.exchange(false))
             return std::nullopt;
-        worker.join();
+        if (worker.joinable())
+            worker.join();
         if (failure)
             std::rethrow_exception(failure);
         return std::move(result);
@@ -2137,11 +2144,40 @@ struct GameLibrary {
                               bool quiet) -> oa::ui::game_switch::GameFileProblem {
                 if (quiet && !managed_kingdoms(kingdoms_content(context).folder, folder))
                     return {};
-                return entry_problem(
-                    context,
-                    folder,
-                    game_files::check_kingdoms_folder(folder, nullptr, nullptr, nullptr, true)
-                );
+                // Launch, Ready and reports need the verdict before they can go on.
+                // Leave input alone on a warm check. A first read or a changed
+                // archive uses the shell's moving progress dialog.
+                if (auto cached = game_files::cached_kingdoms_check(folder))
+                    return entry_problem(context, folder, *cached);
+                SDL_Window* window = running_window();
+                ContentCheck checked;
+                bool started = false;
+                const auto read = [&](LongWork& work) {
+                    started = true;
+                    checked = game_files::check_kingdoms_folder(
+                        folder, nullptr, nullptr, &work.stop, true
+                    );
+                };
+                try {
+                    std::ignore = run_long_work(
+                        window,
+                        window ? SDL_GetRenderer(window) : nullptr,
+                        nullptr,
+                        "Open Annihilation",
+                        "Checking Kingdoms' files…",
+                        [](oa::ui::paint::Canvas& canvas) {
+                            fill_progress_behind(canvas, nullptr);
+                        },
+                        read
+                    );
+                } catch (const std::system_error&) {
+                    // Only retry a worker that could not start, never a failed read.
+                    if (started)
+                        throw;
+                    LongWork work;
+                    read(work);
+                }
+                return entry_problem(context, folder, checked);
             },
             .follow_entry_files =
                 [](void* context, const fs::path& folder, oa::ui::game_switch::EntryAction action)

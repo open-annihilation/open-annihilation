@@ -356,7 +356,7 @@ struct Script {
     std::size_t area_count{};
     Room rooms[kMaxRooms];
     std::size_t room_count;
-    Entry entries[kMaxEntries];
+    Entry entries[kMaxEntries]{};
     std::size_t entry_count;
     Member members[kMaxMembers];
     std::size_t member_count;
