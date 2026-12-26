@@ -446,7 +446,7 @@ void launched_room_reaches_the_start() {
         OA_CHECK(guest.poll(true).empty());
     }
     OA_CHECK(host.may_start() && !host.start_host());
-    OA_CHECK(host.take_chat(seat, line) && line.starts_with("oa_host's game files differ"));
+    OA_CHECK(host.take_chat(seat, line) && line.starts_with("Your game files differ"));
     host_differs = false;
     while (std::chrono::steady_clock::now() < deadline && host.stage() < LanStage::starting) {
         (void)advance_launched_room(host);

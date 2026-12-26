@@ -979,6 +979,26 @@ void reference_setup_copy(const fs::path& install, const fs::path& player) {
     const auto online = [&] {
         return check_kingdoms_folder(game, nullptr, nullptr, nullptr, true);
     };
+    // A battle asks again at every report. Files that stand as they were are
+    // not read again, and one that changed is.
+    const auto old = fs::file_time_type::clock::now() - std::chrono::hours(1);
+    for (const auto& entry : fs::directory_iterator(game))
+        if (entry.is_regular_file())
+            fs::last_write_time(entry.path(), old);
+    const auto first = online();
+    OA_CHECK(first.files_hashed > 0);
+    OA_CHECK(!oa::app::stock_files_refusal(first, player).refused);
+    const auto again = online();
+    OA_CHECK(again.files_hashed == 0);
+    OA_CHECK(!oa::app::stock_files_refusal(again, player).refused);
+    const auto map_archive = game / "maps.hpi";
+    const std::string shipped = text_of(map_archive);
+    std::string altered = shipped;
+    altered.back() = static_cast<char>(altered.back() ^ 1);
+    write_text(map_archive, altered);
+    OA_CHECK(oa::app::stock_files_refusal(online(), player).file == "maps.hpi");
+    write_text(map_archive, shipped);
+    OA_CHECK(!oa::app::stock_files_refusal(online(), player).refused);
     // The copy can have other tracks. A partial expansion must still
     // fail, before spending time reading every archive.
     OA_CHECK(fs::remove(game / "Music" / "track1.wav"));

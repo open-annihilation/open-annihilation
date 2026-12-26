@@ -1182,8 +1182,9 @@ std::string refusal(WarRoomSession& session) {
     return session.dialogue().take_notice().text;
 }
 
-/// Each run gets the same accepted battle. A later change must stop the
-/// report even though the room opened with plain rules.
+/// Each run gets the same accepted battle. Rules that are not plain when it
+/// is launched or begins stop its reports. Rules changed while it is played
+/// are the next battle's, and a file changed then still stops them.
 void check_battle_guard(
     oa::kingdoms::app::Extension& table, const std::string& install, const std::string& player
 ) {
@@ -1194,6 +1195,9 @@ void check_battle_guard(
     const auto saved = games::switch_hooks();
     WarRoomSession& session = WarRoomSession::instance();
     const auto run = [&](Change change, When when, std::string_view reason) {
+        const bool refused =
+            change == Change::archive ||
+            (change != Change::none && (when == When::launch || when == When::settings));
         Change current = Change::none;
         oa::ui::settings::ProfileSettings settings{};
         settings.current.developer_mode = true;
@@ -1265,7 +1269,7 @@ void check_battle_guard(
         }
         pump_frames(session);
         const auto notice = session.dialogue().take_notice().text;
-        if (change != Change::none) {
+        if (refused) {
             OA_CHECK(notice.find(reason) != std::string::npos);
             OA_CHECK(battles_left().size() == 1);
         } else {
@@ -1278,8 +1282,8 @@ void check_battle_guard(
             reports += std::strstr(sent.text, "command=score_report>") != nullptr;
             starts += std::strstr(sent.text, "command=game_settings>") != nullptr;
         }
-        OA_CHECK(starts == (change == Change::none || when > When::settings));
-        OA_CHECK(reports == (change == Change::none ? 2 : when == When::result ? 1 : 0));
+        OA_CHECK(starts == (!refused || when > When::settings));
+        OA_CHECK(reports == (!refused ? 2 : when == When::result ? 1 : 0));
         table.war_room_battle_left(table.context);
         pump_frames(session);
         const auto left = battles_left();

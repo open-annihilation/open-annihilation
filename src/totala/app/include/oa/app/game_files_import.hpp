@@ -1099,7 +1099,8 @@ struct KingdomsCopiedFile {
 /// are known files the folder lacks, except for online play. Online play
 /// requires all base archives and, if any are present, every archive of
 /// the Iron Plague. Music is skipped online. The first failed check ends
-/// the entry.
+/// the entry. An online check reads a file again only when its size or time
+/// has changed since this run last read it.
 ///
 /// @param folder the player's Kingdoms folder
 /// @param on_progress told after each file; may be null

@@ -41,6 +41,41 @@ way to login. Headless and unattended runs,
 game checks and Boneyards recordings skip the questions and leave the
 player's settings and pending visit alone.
 
+### Battles that count
+
+The War Room launches and reports battles only on plain Kingdoms, with or
+without The Iron Plague. A battle hosted or joined there is refused, with
+the reason in the War Room, when:
+
+- a mod is on: "Switch your mod off. The War Room launches and reports
+  battles only on Kingdoms and The Iron Plague.";
+- a mutator is on: "The Boneyards launches and reports games only without
+  mutators. Turn the mutators off to play in the Boneyards.";
+- Developer Mode changes the simulation: "Developer Mode changes the rules
+  of this battle. Turn Developer Mode off in Settings › Developer." Developer
+  Mode with no such change is allowed;
+- Enhanced Mode is on: "Turn Enhanced Mode off to play in the War Room.";
+- an archive is missing, changed or not the game's own: "Ridge.ufo in … is
+  not one of Kingdoms' own files. Leave the War Room and repair it in
+  Settings › Game Content."
+
+When the files or the rules cannot be read, it says "The War Room could not
+check the game files and rules."
+
+The same rules are checked again as the battle begins, on each player's
+machine. The reports of its scores are judged on the rules the battle began
+with, so a setting changed while it is played counts from the next battle.
+The files are checked again before each report. After a refusal the service
+is told that the player has left the battle and nothing more is reported,
+also when the cause is mended. A battle already being played goes on.
+
+In the online battle room the host's Play is refused while any player's
+files differ, the host's own included. The chat names that player once:
+"Kestrel's game files differ from Kingdoms'; they must repair them before
+this battle can start." That player reads "Your game files differ from
+Kingdoms', so this battle cannot start. Leave it and repair them in
+Settings." Once the files match, Play works again.
+
 ## Total Annihilation
 
 The main menu always shows a way into the Boneyards. It looks the same

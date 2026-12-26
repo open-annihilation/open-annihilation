@@ -99,27 +99,11 @@ bool foreign_mod(const DataFacts& facts) {
 
 DataVerdict boneyards_data_verdict(const DataFacts& facts, DataUse use) {
     const auto game = facts.options.game;
-    const bool kingdoms = game == profiles::kingdoms_base_game_id;
-    const char* mod = kingdoms ? "Switch your mod off. The War Room launches and reports battles "
-                                 "only on Kingdoms and The Iron Plague."
-                               : kBoneyardsDataRefusal;
-    const char* developer = kingdoms ? "Developer Mode changes the rules of this battle. Turn "
-                                       "Developer Mode off in Settings › Developer."
-                                     : kBoneyardsDeveloperRefusal;
-    const char* enhanced =
-        kingdoms ? "Turn Enhanced Mode off to play in the War Room." : kBoneyardsEnhancedRefusal;
+    const DataWords& words = facts.words;
     if (!facts.stock_file.empty()) {
         // Kept until the next verdict, which the console reads at once.
         static std::string named;
-        named = std::string(
-            oa::data::languages::interface_text(
-                kingdoms ? "{file} in {folder} is not one of Kingdoms' own files. Leave the War "
-                           "Room and repair it in Settings › Game Content."
-                         : "{file} in {folder} is not Total Annihilation's own. The Boneyards "
-                           "launches and reports games only on Total Annihilation's own files. "
-                           "Leave the Boneyards and repair it in Settings › Game Content."
-            )
-        );
+        named = std::string(oa::data::languages::interface_text(words.file));
         for (const auto& [token, value] :
              {std::pair<std::string_view, std::string_view>{"{file}", facts.stock_file},
               std::pair<std::string_view, std::string_view>{"{folder}", facts.stock_folder}}) {
@@ -130,17 +114,15 @@ DataVerdict boneyards_data_verdict(const DataFacts& facts, DataUse use) {
         return DataVerdict{false, named.c_str()};
     }
     if (facts.unreadable)
-        return refused_with(
-            kingdoms ? "The War Room could not check the game files and rules." : mod
-        );
+        return refused_with(words.unreadable);
     // A profile other than the Boneyards' own, a mod folder with no profile,
     // or a mutator is refused even when the simulation hash matches.
     if (foreign_mod(facts))
-        return refused_with(mod);
+        return refused_with(words.mod);
     if (facts.mutator_count > 0)
-        return refused_with(kBoneyardsMutatorRefusal);
+        return refused_with(words.mutators);
     if (facts.enhanced_mode)
-        return refused_with(enhanced);
+        return refused_with(words.enhanced);
     profiles::ResolveOptions base_options{};
     base_options.game = game;
     base_options.accept_unimplemented_hacks = facts.options.accept_unimplemented_hacks;
@@ -151,7 +133,7 @@ DataVerdict boneyards_data_verdict(const DataFacts& facts, DataUse use) {
         const std::optional<oa::base::sha256::Digest> base =
             simulation_hash(base_text, game, base_options);
         if (!base)
-            return refused_with(mod);
+            return refused_with(words.mod);
         const std::string plain = profiles::digest_text(*base);
         const std::string& enhanced_off = facts.run_sim_hash_enhanced_off.empty()
                                               ? facts.run_sim_hash
@@ -163,11 +145,11 @@ DataVerdict boneyards_data_verdict(const DataFacts& facts, DataUse use) {
             return allowed_verdict();
         // The Boneyards' own profile changed the simulation.
         if (!named_profile_id(facts).empty())
-            return refused_with(mod);
+            return refused_with(words.mod);
         // With no mod, what Enhanced Mode leaves changed is Developer Mode's.
         if (enhanced_off != plain)
-            return refused_with(developer);
-        return refused_with(enhanced);
+            return refused_with(words.developer);
+        return refused_with(words.enhanced);
     }
     profiles::ResolveOptions options = facts.options;
     if (!facts.developer_mode)
@@ -181,7 +163,7 @@ DataVerdict boneyards_data_verdict(const DataFacts& facts, DataUse use) {
     const std::optional<oa::base::sha256::Digest> base =
         simulation_hash(base_text, game, base_options);
     if (!base)
-        return refused_with(mod);
+        return refused_with(words.mod);
 
     std::optional<oa::base::sha256::Digest> played{};
     if (options.overrides.empty() && facts.shipped_sim_hash)
@@ -197,7 +179,7 @@ DataVerdict boneyards_data_verdict(const DataFacts& facts, DataUse use) {
             facts.profile_text, facts.profile_name.empty() ? "profile" : facts.profile_name, options
         );
     if (!played || *played != *base)
-        return refused_with(kingdoms && !options.overrides.empty() ? developer : mod);
+        return refused_with(options.overrides.empty() ? words.mod : words.overrides);
     return allowed_verdict();
 }
 
@@ -210,10 +192,6 @@ DataVerdict boneyards_current_data_verdict(DataUse use) {
     if (g_source == nullptr)
         return allowed_verdict();
     return boneyards_data_verdict(g_source(g_source_context), use);
-}
-
-const char* boneyards_data_refusal_message() noexcept {
-    return kBoneyardsDataRefusal;
 }
 
 } // namespace oa::app

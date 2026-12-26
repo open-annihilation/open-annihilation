@@ -224,7 +224,7 @@ void hook_war_room_battle_started(
     void* context, const oa::kingdoms::app::WarRoomBattleStart& start
 ) {
     auto& session = *static_cast<WarRoomSession*>(context);
-    if (session.permit_report()) {
+    if (session.permit_start()) {
         (void)oa::boneyards::kingdoms_report::send_war_room_battle(start);
         session.console().battle_started();
     }

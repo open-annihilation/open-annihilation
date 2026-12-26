@@ -4,7 +4,7 @@
 // The Boneyards' part of a network game (boneyards_launch.hpp).
 #include "boneyards_launch.hpp"
 
-#include "boneyards_data.hpp"
+#include "boneyards_words.hpp"
 
 #include "oa/boneyards/overlay_launch.hpp"
 #include "oa/boneyards/rover_calls.hpp"

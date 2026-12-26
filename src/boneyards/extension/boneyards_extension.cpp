@@ -15,13 +15,13 @@
 // Page, a failed launched join). The strip's MULTI calls
 // answer_multiplayer_entry, so a demo with no multiplayer map still shows
 // that notice.
-#include "boneyards_data.hpp"
 #include "boneyards_exit_prompt.hpp"
 #include "boneyards_launch.hpp"
 #include "boneyards_launch_check.hpp"
 #include "boneyards_menu_check.hpp"
 #include "boneyards_options.hpp"
 #include "boneyards_report.hpp"
+#include "boneyards_words.hpp"
 #include "console_state.hpp"
 #include "expansion_folder.hpp"
 #include "shipped_archive.hpp"
@@ -2141,7 +2141,7 @@ void place_focused_text_field(void* host, int x, int y, int width, int height, i
 /// @param context unused
 /// @return the facts
 DataFacts played_data_facts(void*) {
-    DataFacts facts{};
+    DataFacts facts{.words = kBoneyardsDataWords};
     if (g_player_folder_runtime == nullptr)
         return facts;
     try {
@@ -2162,7 +2162,7 @@ DataFacts played_data_facts(void*) {
         facts.stock_file = files.file;
         facts.stock_folder = files.folder;
     } catch (const std::exception&) {
-        facts = DataFacts{};
+        facts = DataFacts{.words = kBoneyardsDataWords};
         facts.unreadable = true;
     }
     return facts;

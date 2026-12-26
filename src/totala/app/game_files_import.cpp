@@ -22,7 +22,9 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <limits>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <system_error>
@@ -1607,6 +1609,62 @@ void report_kingdoms_chunk(void* context, uint64_t written) {
     chunk.request->on_progress(chunk.request->progress_context, *chunk.progress);
 }
 
+/// Hashes a file for online play, or returns the hash this run already took
+/// while the file's size and time stand. A battle checks the game again at
+/// every report, on the thread that draws it.
+///
+/// @param path the file
+/// @param[out] digest its hash
+/// @param stop ends the read early; may be null
+/// @param[out] hashed set when the file was read
+/// @return false when the file cannot be read or the read was stopped
+[[nodiscard]] bool online_digest(
+    const fs::path& path,
+    oa::base::sha256::Digest& digest,
+    const std::atomic<bool>* stop,
+    bool& hashed
+) {
+    /// A file as it stood when it was read.
+    struct Taken {
+        uint64_t size{};
+        fs::file_time_type time{};
+        oa::base::sha256::Digest digest{};
+    };
+
+    static std::mutex guard;
+    static std::unordered_map<std::string, Taken> taken;
+
+    std::error_code failure;
+    const uint64_t size = fs::file_size(path, failure);
+    if (failure)
+        return false;
+    const auto time = fs::last_write_time(path, failure);
+    if (failure)
+        return false;
+    const std::string key = path_to_utf8(path);
+    {
+        const std::lock_guard<std::mutex> lock(guard);
+        const auto known = taken.find(key);
+        if (known != taken.end() && known->second.size == size && known->second.time == time) {
+            digest = known->second.digest;
+            return true;
+        }
+    }
+    uint64_t read = 0;
+    int64_t modified = 0;
+    if (!hash_whole_file(path, digest, read, modified, stop))
+        return false;
+    hashed = true;
+    // A file written moments ago can change again within the same time stamp.
+    constexpr auto settled = std::chrono::seconds(2);
+    const std::lock_guard<std::mutex> lock(guard);
+    if (read == size && fs::file_time_type::clock::now() - time > settled)
+        taken.insert_or_assign(key, Taken{size, time, digest});
+    else
+        taken.erase(key);
+    return true;
+}
+
 } // namespace
 
 std::string_view kingdoms_part_id(KingdomsPart part) noexcept {
@@ -1879,14 +1937,17 @@ ContentCheck check_kingdoms_folder(
             oa::base::sha256::Digest digest{};
             uint64_t size = 0;
             int64_t modified = 0;
-            const bool read = hash_whole_file(file.path, digest, size, modified, stop);
+            bool hashed = !online;
+            const bool read = online ? online_digest(file.path, digest, stop, hashed)
+                                     : hash_whole_file(file.path, digest, size, modified, stop);
             if (!read && stop != nullptr && stop->load())
                 return check;
             if (!read || !bundles::known_hash(*file.known, digest)) {
                 ++row.files_differ;
                 row.differing.push_back({std::string(file.known->copy_name)});
             }
-            ++check.files_hashed;
+            if (hashed)
+                ++check.files_hashed;
             if ((online && row.files_differ) || !told())
                 return check;
         }

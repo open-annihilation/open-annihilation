@@ -7,6 +7,7 @@
 // (logging out first while logged in) when the player leaves.
 #pragma once
 
+#include "boneyards_data.hpp"
 #include "oa/app/shell/extension.hpp"
 #include "oa/boneyards/kingdoms_crusades.hpp"
 #include "oa/boneyards/kingdoms_crusades_movies.hpp"
@@ -25,6 +26,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -131,8 +133,17 @@ class WarRoomSession {
     /// the battle was hosted or joined in. Without such a battle it does nothing.
     void battle_left() noexcept;
 
-    /// Rechecks the active battle and leaves it on refusal.
-    /// @return true while this battle may send settings or scores
+    /// Keeps the rules the launched battle begins with, which its reports are
+    /// judged on until it ends, and leaves the battle on refusal.
+    ///
+    /// @return true when the battle may send its settings
+    [[nodiscard]] bool permit_start();
+
+    /// Judges the rules the active battle began with and the game's files as
+    /// they are now, and leaves the battle on refusal. A setting changed while
+    /// the battle is played counts from the next one.
+    ///
+    /// @return true while this battle may send its scores
     [[nodiscard]] bool permit_report();
 
     /// Finishes any pending logout and uninstalls any installed replay.
@@ -390,6 +401,8 @@ class WarRoomSession {
     FrontDialogue shell_front_{shell_, front_};
     uint32_t battle_area_{};
     std::string battle_id_{}; ///< kept until the service hears that the player left
+    /// The rules the battle began with; none before it begins.
+    std::optional<oa::app::DataFacts> battle_rules_{};
 
     int32_t beta_login_ux_{};   ///< BetaLoginUX of the last login, 0 or 1
     std::string login_name_{};  ///< name of the last login; empty for none

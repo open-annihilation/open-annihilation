@@ -86,7 +86,7 @@ void bind_boneyards_launch(const BoneyardsLaunch& launch) noexcept;
 /// Fills network play's launch block from a launch reply and applies it, as the Boneyards does before the battle.
 ///
 /// A simulation the Boneyards does not launch (boneyards_current_data_verdict)
-/// is not applied: a message says so (boneyards_data_refusal_message) and
+/// is not applied: a message says so (DataWords) and
 /// the block is left as it was. A launch already applied keeps its report.
 /// Otherwise the block (oa::app::netgame::extension_api::launch_block) takes
 /// the reply's values and the player's Boneyards name

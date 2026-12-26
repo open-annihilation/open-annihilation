@@ -657,6 +657,18 @@ inline constexpr std::string_view interface_words[] = {
     "{file} in {folder} does not match Kingdoms'. The Boneyards plays only Open "
     "Annihilation's own copy of the game: copy it from your own install or CD to enter.",
     "Checking Kingdoms' files…",
+    "Switch your mod off. The War Room launches and reports battles only on Kingdoms and The "
+    "Iron Plague.",
+    "Developer Mode changes the rules of this battle. Turn Developer Mode off in Settings "
+    "› Developer.",
+    "Turn Enhanced Mode off to play in the War Room.",
+    "{file} in {folder} is not one of Kingdoms' own files. Leave the War Room and repair it "
+    "in Settings › Game Content.",
+    "The War Room could not check the game files and rules.",
+    "{player}'s game files differ from Kingdoms'; they must repair them before this battle "
+    "can start.",
+    "Your game files differ from Kingdoms', so this battle cannot start. Leave it and repair "
+    "them in Settings.",
     "Checking for a newer Open Annihilation…",
     "The Boneyards plays Kingdoms without mods. Switch {mod} off and enter the Boneyards?",
     "{file} in {folder} is not one of Total Annihilation's files, so the Boneyards cannot be "

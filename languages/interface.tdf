@@ -12717,6 +12717,62 @@
 	es=Comprobando los archivos de Kingdoms…;
 	}
 
+[Switch your mod off. The War Room launches and reports battles only on Kingdoms and The Iron Plague.]
+	{
+	de=Schalte deinen Mod aus. Der War Room startet und wertet Schlachten nur auf Kingdoms und The Iron Plague.;
+	fr=Désactive ton mod. La War Room lance et relève les batailles seulement sur Kingdoms et The Iron Plague.;
+	es=Desactiva tu mod. La War Room lanza y anota batallas solo en Kingdoms y The Iron Plague.;
+	it=Disattiva la tua mod. La War Room avvia e registra le battaglie solo su Kingdoms e The Iron Plague.;
+	}
+
+[Developer Mode changes the rules of this battle. Turn Developer Mode off in Settings › Developer.]
+	{
+	de=Der Entwicklermodus ändert die Regeln dieser Schlacht. Schalte den Entwicklermodus unter Einstellungen › Entwickler aus.;
+	fr=Le mode développeur change les règles de cette bataille. Désactive le mode développeur dans Réglages › Développeur.;
+	es=El modo de desarrollo cambia las reglas de esta batalla. Desactiva el modo de desarrollo en Ajustes › Desarrollador.;
+	it=La modalità sviluppatore cambia le regole di questa battaglia. Disattiva la modalità sviluppatore in Impostazioni › Sviluppatore.;
+	}
+
+[Turn Enhanced Mode off to play in the War Room.]
+	{
+	de=Schalte den Erweiterten Modus aus, um im War Room zu spielen.;
+	fr=Désactive le mode amélioré pour jouer dans la War Room.;
+	es=Desactiva el modo mejorado para jugar en la War Room.;
+	it=Disattiva la modalità avanzata per giocare nella War Room.;
+	}
+
+[{file} in {folder} is not one of Kingdoms' own files. Leave the War Room and repair it in Settings › Game Content.]
+	{
+	de={file} in {folder} gehört nicht zu Kingdoms. Verlasse den War Room und repariere es unter Einstellungen › Spielinhalt.;
+	fr={file} dans {folder} ne fait pas partie des fichiers de Kingdoms. Quitte la War Room et répare-le dans Réglages › Contenu du jeu.;
+	es={file} en {folder} no es uno de los archivos de Kingdoms. Sal de la War Room y repáralo en Ajustes › Contenido del juego.;
+	it={file} in {folder} non è uno dei file di Kingdoms. Esci dalla War Room e riparalo in Impostazioni › Contenuto del gioco.;
+	}
+
+[The War Room could not check the game files and rules.]
+	{
+	de=Der War Room konnte die Spieldateien und Regeln nicht prüfen.;
+	fr=La War Room n'a pas pu vérifier les fichiers et les règles du jeu.;
+	es=La War Room no pudo comprobar los archivos y las reglas del juego.;
+	it=La War Room non ha potuto controllare i file e le regole del gioco.;
+	}
+
+[{player}'s game files differ from Kingdoms'; they must repair them before this battle can start.]
+	{
+	de=Die Spieldateien von {player} weichen von Kingdoms ab. Sie müssen repariert werden, bevor diese Schlacht beginnen kann.;
+	fr=Les fichiers de jeu de {player} diffèrent de ceux de Kingdoms. Ils doivent être réparés avant que cette bataille puisse commencer.;
+	es=Los archivos del juego de {player} difieren de los de Kingdoms. Hay que repararlos antes de que esta batalla pueda empezar.;
+	it=I file di gioco di {player} differiscono da quelli di Kingdoms. Vanno riparati prima che questa battaglia possa iniziare.;
+	}
+
+[Your game files differ from Kingdoms', so this battle cannot start. Leave it and repair them in Settings.]
+	{
+	de=Deine Spieldateien weichen von Kingdoms ab, darum kann diese Schlacht nicht beginnen. Verlasse sie und repariere sie in den Einstellungen.;
+	fr=Tes fichiers de jeu diffèrent de ceux de Kingdoms, donc cette bataille ne peut pas commencer. Quitte-la et répare-les dans les Réglages.;
+	es=Tus archivos del juego difieren de los de Kingdoms, así que esta batalla no puede empezar. Sal de ella y repáralos en Ajustes.;
+	it=I tuoi file di gioco differiscono da quelli di Kingdoms, quindi questa battaglia non può iniziare. Esci e riparali nelle Impostazioni.;
+	}
+
 [Checking for a newer Open Annihilation…]
 	{
 	de=Suche nach einer neueren Version von Open Annihilation…;

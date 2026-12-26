@@ -12,26 +12,25 @@
 
 namespace oa::app {
 
-/// The sentence a refused launch or report shows. 3.1c has no sentence of
-/// its own for this.
-inline constexpr const char* kBoneyardsDataRefusal =
-    "The Boneyards launches and reports games only on 3.1c, Core Contingency and Battle Tactics. "
-    "Switch your mod off to play in the Boneyards.";
-
-/// The sentence a launch or report refused for mutators shows.
-inline constexpr const char* kBoneyardsMutatorRefusal =
-    "The Boneyards launches and reports games only without mutators. Turn the mutators off to "
-    "play in the Boneyards.";
-
-/// The sentence a launch or report refused for a Developer Mode change to
-/// the simulation shows.
-inline constexpr const char* kBoneyardsDeveloperRefusal =
-    "Developer Mode changes the game's rules. The Boneyards launches and reports games only on "
-    "3.1c's rules. Turn Developer Mode off in Settings › Developer to play in the Boneyards.";
-
-/// The sentence a report refused for Enhanced Mode shows.
-inline constexpr const char* kBoneyardsEnhancedRefusal =
-    "This game plays Enhanced Mode. The Boneyards reports games only on 3.1c's rules.";
+/// The sentences one game refuses a launch or a report with, in English. The
+/// verdict shows them in the player's language. Each lasts as long as the run,
+/// and the game sets them all.
+struct DataWords {
+    /// A mod is on, or a profile of its own.
+    const char* mod{};
+    /// A mutator is on.
+    const char* mutators{};
+    /// Developer Mode changes the rules the engine plays.
+    const char* developer{};
+    /// Developer Mode's overrides change the rules of the profile supplied.
+    const char* overrides{};
+    /// The battle plays Enhanced Mode.
+    const char* enhanced{};
+    /// The files or the rules could not be read.
+    const char* unreadable{};
+    /// A file is not the game's own; `{file}` and `{folder}` name it.
+    const char* file{};
+};
 
 /// What a verdict is for.
 enum class DataUse {
@@ -43,6 +42,8 @@ enum class DataUse {
 
 /// What is known about the data the game is playing, before it is judged.
 struct DataFacts {
+    /// What the game says when it refuses.
+    DataWords words{};
     /// The profile's text; empty when the game plays without one.
     std::string profile_text{};
     /// The profile's name, for its diagnostics; empty when there is none.
@@ -104,7 +105,8 @@ struct DataVerdict {
 
 /// Judges the data a game is playing.
 ///
-/// ResolveOptions::game selects the base profile and the refusal messages.
+/// ResolveOptions::game selects the base profile, and DataFacts::words holds
+/// the refusals.
 /// The game's own files are checked first. Mods and mutators are refused
 /// even with an unchanged simulation. Only Total Annihilation permits the
 /// Boneyards' own profile. A display change alone stays allowed.
@@ -132,10 +134,5 @@ void boneyards_set_data_facts_source(DataFactsSource source, void* context) noex
 /// @param use a launch or a report
 /// @return the verdict; allowed when no source is installed
 [[nodiscard]] DataVerdict boneyards_current_data_verdict(DataUse use = DataUse::report);
-
-/// Returns the sentence a refused launch or report shows.
-///
-/// @return kBoneyardsDataRefusal
-[[nodiscard]] const char* boneyards_data_refusal_message() noexcept;
 
 } // namespace oa::app

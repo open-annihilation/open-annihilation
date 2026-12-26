@@ -6,7 +6,6 @@
 // the session, pumps it each frame, and logs out and closes cleanly on leave.
 #include "oa/boneyards/kingdoms_warroom.hpp"
 
-#include "boneyards_data.hpp"
 #include "oa/app/content/expansion.hpp"
 #include "oa/app/shell/web_address.hpp"
 #include "oa/base/game_loop.hpp"
@@ -616,15 +615,36 @@ void WarRoomSession::battle_left() noexcept {
     if (!battle_id_.empty())
         (void)rover_call_send_left_game(battle_area_, battle_id_.c_str());
     battle_id_.clear();
+    battle_rules_.reset();
     battle_over_ = true;
 }
 
 namespace {
 
-/// Checks the loadout, settings and archives again for each submission.
-oa::app::DataVerdict battle_verdict(const SessionConfig& config, oa::app::DataUse use) {
+/// What Kingdoms says when a battle or its report is refused.
+constexpr oa::app::DataWords kWarRoomWords{
+    .mod = "Switch your mod off. The War Room launches and reports battles only on Kingdoms and "
+           "The Iron Plague.",
+    .mutators = "The Boneyards launches and reports games only without mutators. Turn the mutators "
+                "off to play in the Boneyards.",
+    .developer = "Developer Mode changes the rules of this battle. Turn Developer Mode off in "
+                 "Settings › Developer.",
+    .overrides = "Developer Mode changes the rules of this battle. Turn Developer Mode off in "
+                 "Settings › Developer.",
+    .enhanced = "Turn Enhanced Mode off to play in the War Room.",
+    .unreadable = "The War Room could not check the game files and rules.",
+    .file = "{file} in {folder} is not one of Kingdoms' own files. Leave the War Room and repair "
+            "it in Settings › Game Content.",
+};
+
+/// Reads the rules a battle beginning now plays: the mod, the mutators,
+/// Enhanced Mode and Developer Mode's changes.
+///
+/// @param config the session's configuration
+/// @return the rules, without the game's files
+oa::app::DataFacts battle_rules(const SessionConfig& config) {
     namespace profiles = oa::data::mod_profile;
-    oa::app::DataFacts facts;
+    oa::app::DataFacts facts{.words = kWarRoomWords};
     facts.options.game = profiles::kingdoms_base_game_id;
     try {
         if (config.loadout.read)
@@ -645,7 +665,22 @@ oa::app::DataVerdict battle_verdict(const SessionConfig& config, oa::app::DataUs
                         profiles::read_overrides(it->second, facts.options.game);
             }
         }
-        const auto& files = hooks.game_content;
+    } catch (const std::exception&) {
+        facts.unreadable = true;
+    }
+    return facts;
+}
+
+/// Judges a battle's rules with the game's files as they are now.
+///
+/// @param facts the battle's rules
+/// @param config the session's configuration
+/// @param use a launch or a report
+/// @return whether the battle counts, with the reason when it does not
+oa::app::DataVerdict
+battle_verdict(oa::app::DataFacts facts, const SessionConfig& config, oa::app::DataUse use) {
+    try {
+        const auto& files = oa::ui::game_switch::switch_hooks().game_content;
         if (files.entry_files) {
             const auto folder = oa::platform::path_from_utf8(config.install_dir);
             const auto problem = files.entry_files(files.context, folder, false);
@@ -660,10 +695,18 @@ oa::app::DataVerdict battle_verdict(const SessionConfig& config, oa::app::DataUs
 
 } // namespace
 
+bool WarRoomSession::permit_start() {
+    if (in_battle_)
+        battle_rules_ = battle_rules(config_);
+    return permit_report();
+}
+
 bool WarRoomSession::permit_report() {
     if (!in_battle_)
         return false;
-    const auto verdict = battle_verdict(config_, oa::app::DataUse::report);
+    const auto verdict = battle_verdict(
+        battle_rules_ ? *battle_rules_ : battle_rules(config_), config_, oa::app::DataUse::report
+    );
     if (verdict.allowed)
         return true;
     battles_.tell(verdict.message);
@@ -710,7 +753,7 @@ void WarRoomSession::on_launch(const LaunchReport* launch) {
     battles_.on_launch(*launch);
     if (launch->result != 0)
         return;
-    const auto verdict = battle_verdict(config_, oa::app::DataUse::launch);
+    const auto verdict = battle_verdict(battle_rules(config_), config_, oa::app::DataUse::launch);
     if (!verdict.allowed) {
         battles_.tell(verdict.message);
         if (launch->game_id && *launch->game_id)
@@ -728,6 +771,7 @@ void WarRoomSession::on_launch(const LaunchReport* launch) {
         console_.leave_gathering();
         battle_id_ = launch->game_id ? launch->game_id : "";
         battle_area_ = launch->area_id;
+        battle_rules_.reset();
         in_battle_ = true;
     } else if (!notice.empty())
         battles_.tell(std::move(notice));

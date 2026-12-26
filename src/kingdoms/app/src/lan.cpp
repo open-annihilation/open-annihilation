@@ -22,6 +22,7 @@
 #include "oa/base/bytes.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/base/text.hpp"
+#include "oa/data/languages/interface_text.hpp"
 #include "oa/data/mod_profile.hpp"
 #include "oa/data/mutator_library/library.hpp"
 #include "oa/data/mutators/loadout.hpp"
@@ -1077,9 +1078,29 @@ struct LanRoom::Room : MatchState {
     void note_files(uint8_t slot, bool differ) {
         if (std::exchange(differing_files[slot], differ) || !differ)
             return;
+        using oa::data::languages::interface_text;
+        if (slot == local) {
+            chat_lines.push_back(
+                {seat_limit,
+                 std::string(interface_text(
+                     "Your game files differ from Kingdoms', so this battle cannot start. Leave "
+                     "it and repair them in Settings."
+                 ))}
+            );
+            return;
+        }
+        constexpr std::string_view hole = "{player}";
         const auto& name = game.players[slot].name;
-        std::string line(std::begin(name), std::find(std::begin(name), std::end(name), '\0'));
-        line += "'s game files differ from Kingdoms'. Repair them before this battle can start.";
+        std::string line(interface_text(
+            "{player}'s game files differ from Kingdoms'; they must repair them "
+            "before this battle can start."
+        ));
+        if (const auto at = line.find(hole); at != std::string::npos)
+            line.replace(
+                at,
+                hole.size(),
+                std::string(std::begin(name), std::find(std::begin(name), std::end(name), '\0'))
+            );
         chat_lines.push_back({seat_limit, std::move(line)});
     }
 
