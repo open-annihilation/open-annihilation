@@ -1219,6 +1219,11 @@ inline constexpr std::string_view core_replay_no_file = "The replay names no fil
 inline constexpr std::string_view core_replay_not_saved = "The replay could not be saved.";
 /// The card while a 429 asks the player to wait. `{seconds}` is the wait.
 inline constexpr std::string_view core_try_again = "Try again in {seconds} s.";
+/// The card once the player has cancelled the download.
+inline constexpr std::string_view core_download_cancelled = "Download cancelled.";
+/// The list when Core Prime does not list Kingdoms' recordings.
+inline constexpr std::string_view core_no_kingdoms =
+    oa::data::replays::kingdoms_replays_unavailable;
 /// The card when a check expired before it was passed.
 inline constexpr std::string_view core_check_expired =
     "The check ran out. Try again for a new code.";
@@ -1373,6 +1378,9 @@ inline constexpr std::string_view share_no_answer = oa::data::replays::share_not
 inline constexpr std::string_view sign_in_busy = "Signing in…";
 /// The share question while the upload is in flight.
 inline constexpr std::string_view share_busy = "Sharing…";
+/// What a recording in a version Core Prime does not know is told.
+inline constexpr std::string_view share_version_unknown =
+    oa::data::replays::recording_version_unknown;
 inline constexpr std::string_view share_cancelled = "Sharing cancelled.";
 inline constexpr std::string_view sign_in_cancelled = "Sign-in cancelled.";
 inline constexpr std::string_view signed_in_as = "Signed in to Core Prime as {handle}.";

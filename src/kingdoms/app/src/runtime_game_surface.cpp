@@ -3020,6 +3020,10 @@ content::ReplayAccess OaScreens::Parts::replay_access() {
         [this](
             const std::string& relative, const fs::path&, const oa::data::replays::Replay& replay
         ) {
+            // The answer can come after the Library has closed, with a battle
+            // on screen. The recording is saved then and does not play.
+            if (in_match() || layer->find(oa_layer::library_screen_name) == nullptr)
+                return;
             watch_id = replay.path;
             watch_asked = relative;
             watch_asked_from.reset();

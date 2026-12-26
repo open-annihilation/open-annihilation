@@ -106,6 +106,10 @@ std::string looked_up(const library::Library& model, std::string_view sentence) 
         return std::string(library::shown(model.text, library::words::sign_in_no_session));
     if (sentence == share_not_answered)
         return std::string(library::shown(model.text, library::words::share_no_answer));
+    if (sentence == replay_data::recording_version_unknown)
+        return std::string(library::shown(model.text, library::words::share_version_unknown));
+    if (sentence == replay_data::kingdoms_replays_unavailable)
+        return std::string(library::shown(model.text, library::words::core_no_kingdoms));
     if (sentence == library::words::core_offline)
         return std::string(library::shown(model.text, library::words::core_offline));
     if (sentence == file_unreadable)

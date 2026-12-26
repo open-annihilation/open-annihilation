@@ -31394,6 +31394,70 @@
 	it=Condivisione…;
 	}
 
+[Download cancelled.]
+	{
+	de=Herunterladen abgebrochen.;
+	fr=Téléchargement annulé.;
+	es=Descarga cancelada.;
+	it=Download annullato.;
+	}
+
+[Core Prime does not offer Kingdoms replays yet.]
+	{
+	de=Core Prime bietet noch keine Replays für Kingdoms an.;
+	fr=Core Prime ne propose pas encore de replays de Kingdoms.;
+	es=Core Prime aún no ofrece repeticiones de Kingdoms.;
+	it=Core Prime non offre ancora i replay di Kingdoms.;
+	}
+
+[This recording cannot be shared yet. Core Prime does not know its version.]
+	{
+	de=Diese Aufnahme kann noch nicht geteilt werden. Core Prime kennt ihre Version nicht.;
+	fr=Cet enregistrement ne peut pas encore être partagé. Core Prime ne connaît pas sa version.;
+	es=Esta grabación aún no se puede compartir. Core Prime no conoce su versión.;
+	it=Questa registrazione non si può ancora condividere. Core Prime non conosce la sua versione.;
+	}
+
+[Sharing cancelled.]
+	{
+	de=Teilen abgebrochen.;
+	fr=Partage annulé.;
+	es=Envío cancelado.;
+	it=Condivisione annullata.;
+	}
+
+[Sign-in cancelled.]
+	{
+	de=Anmeldung abgebrochen.;
+	fr=Connexion annulée.;
+	es=Inicio de sesión cancelado.;
+	it=Accesso annullato.;
+	}
+
+[Signed in to Core Prime as {handle}.]
+	{
+	de=Bei Core Prime angemeldet als {handle}.;
+	fr=Connecté à Core Prime en tant que {handle}.;
+	es=Sesión iniciada en Core Prime como {handle}.;
+	it=Accesso a Core Prime eseguito come {handle}.;
+	}
+
+[Signed out of Core Prime.]
+	{
+	de=Von Core Prime abgemeldet.;
+	fr=Déconnecté de Core Prime.;
+	es=Sesión de Core Prime cerrada.;
+	it=Disconnesso da Core Prime.;
+	}
+
+[Everyone can watch and download what you share. Chat, even allies-only chat, stays in the recording. Everyone in the room is named, including watchers and those who left before the battle. Core Prime removes private connection messages, network addresses, the room password and the keys you pressed.]
+	{
+	de=Alle können ansehen und herunterladen, was du teilst. Der Chat bleibt enthalten, auch der nur für Verbündete. Alle im Raum werden genannt, auch Zuschauer und wer vor der Schlacht ging. Core Prime entfernt private Verbindungsnachrichten, Netzwerkadressen, das Raumpasswort und deine Tastendrücke.;
+	fr=Tout le monde peut regarder et télécharger ce que tu partages. Le chat y reste, même celui réservé aux alliés. Tous ceux du salon sont nommés, même les spectateurs et ceux partis avant la bataille. Core Prime retire les messages privés de connexion, les adresses réseau, le mot de passe du salon et tes touches.;
+	es=Todos pueden ver y descargar lo que compartes. El chat se conserva, también el de aliados. Aparecen los nombres de todos los de la sala, también espectadores y quienes salieron antes de la batalla. Core Prime quita los mensajes privados de conexión, las direcciones de red, la contraseña de la sala y tus teclas.;
+	it=Tutti possono guardare e scaricare ciò che condividi. La chat resta, anche quella solo per alleati. Sono indicati tutti i presenti nella stanza, anche spettatori e chi è uscito prima della battaglia. Core Prime toglie i messaggi privati di connessione, gli indirizzi di rete, la password della stanza e i tasti premuti.;
+	}
+
 [Opens photo mode]
 	{
 	de=Öffnet den Fotomodus;

@@ -273,8 +273,7 @@ ShareAnswer interpret_share(
     if (status == 422 && error.error == "invalid_replay") {
         answer.outcome = ShareOutcome::refused;
         if (game == ReplayGame::kingdoms && error.reason == "later_version")
-            answer.sentence =
-                "This recording cannot be shared yet. Core Prime does not know its version.";
+            answer.sentence = recording_version_unknown;
         else if (game == ReplayGame::kingdoms && error.reason == "not_oademo")
             answer.sentence = kingdoms_replays_unavailable;
         else

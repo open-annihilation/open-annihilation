@@ -718,6 +718,8 @@ inline constexpr std::string_view interface_words[] = {
     words::core_replay_no_file,
     words::core_replay_not_saved,
     words::core_try_again,
+    words::core_download_cancelled,
+    words::core_no_kingdoms,
     words::core_check_expired,
     words::core_enter_code,
     words::replay_offline,
@@ -784,6 +786,12 @@ inline constexpr std::string_view interface_words[] = {
     words::share_no_answer,
     words::sign_in_busy,
     words::share_busy,
+    words::share_version_unknown,
+    words::share_cancelled,
+    words::sign_in_cancelled,
+    words::signed_in_as,
+    words::signed_out,
+    words::share_privacy,
 };
 
 } // namespace oa::ui::library

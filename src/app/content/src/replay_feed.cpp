@@ -1793,7 +1793,11 @@ void CorePrimeHost::apply_done(
             shelf.watch_when_saved = false;
         }
         if (source.game == ReplayGame::kingdoms && source.open)
-            library::refuse_replay(host.screen.model, done.id, "Download cancelled.");
+            library::refuse_replay(
+                host.screen.model,
+                done.id,
+                list_sentence(host.screen.model, library::words::core_download_cancelled)
+            );
         else
             clear_refusal(host.screen.model, done.id);
         promote_download(shelf);
@@ -1930,7 +1934,7 @@ void ReplayFeed::publish(library::ReplayInputs& inputs) {
     if (shelf.unsupported) {
         inputs.core_loading = false;
         inputs.core_unreadable = false;
-        inputs.core_notice = replay_data::kingdoms_replays_unavailable;
+        inputs.core_notice = list_sentence(model, library::words::core_no_kingdoms);
         return;
     }
     inputs.core_rows.reserve(cache->items.size());
@@ -2096,7 +2100,9 @@ void ReplayFeed::cancel_download() {
         shelf.noted_sentence.clear();
         if (model.inputs.replays.kingdoms_sharing)
             library::refuse_replay(
-                model, model.inputs.replays.core_download_id, "Download cancelled."
+                model,
+                model.inputs.replays.core_download_id,
+                list_sentence(model, library::words::core_download_cancelled)
             );
         else
             clear_refusal(model, model.inputs.replays.core_download_id);

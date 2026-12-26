@@ -56,6 +56,10 @@ inline constexpr std::string_view session_not_started = "Core Prime did not star
 /// What the player sees when a share's answer is empty or not the error object.
 inline constexpr std::string_view share_not_answered = "Core Prime did not answer.";
 
+/// What the player sees when Core Prime does not know the recording's version yet.
+inline constexpr std::string_view recording_version_unknown =
+    "This recording cannot be shared yet. Core Prime does not know its version.";
+
 /// Who can see a share, the one offered first.
 inline constexpr std::string_view visibility_public = "public";
 
