@@ -6,8 +6,8 @@
 // settings' servers and of the Library, and what the screens ask back.
 
 #include "classic_fonts.hpp"
-#include "input_events.hpp"
 #include "library_offers.hpp"
+#include "pad_menus.hpp"
 #include "runtime_calls.hpp"
 #include "runtime_camera.hpp"
 #include "screen_keys.hpp"
@@ -2779,13 +2779,11 @@ std::optional<bool> OaScreens::take_first(const MenuEvent& event) {
         const auto pressed = kit_key_of(event, false);
         if (event.released || !pressed)
             return false;
-        using Button = oa::app::automation::PadButton;
         using PadAction = oa::ui::pad_controls::Action;
-        const auto button = static_cast<Button>(event.key);
-        if ((button == Button::lb || button == Button::rb) &&
-            parts.layer->take_pad_action(
-                button == Button::rb ? PadAction::focus_next : PadAction::focus_previous
-            )) {
+        const auto action =
+            pad_menus::action_of(event.key, {.left_handed = parts.current.pad_left_handed});
+        if ((action == PadAction::focus_next || action == PadAction::focus_previous) &&
+            parts.layer->take_pad_action(action)) {
             parts.follow_requests();
             return true;
         }

@@ -12,6 +12,7 @@
 // order Tab walks a Kingdoms dialog.
 
 #include "oa/formats/gui.hpp"
+#include "oa/ui/pad_controls.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -45,6 +46,14 @@ enum class Move : uint8_t {
     back,           ///< B: Escape
     default_button, ///< Start: Enter
 };
+
+/// Resolves a physical button in the shared menus map.
+///
+/// @param sdl_button SDL's number for the button
+/// @param context the active controller settings, including handedness
+/// @return the menu action, or none for an unknown button
+[[nodiscard]] oa::ui::pad_controls::Action
+action_of(int32_t sdl_button, const oa::ui::pad_controls::MapContext& context) noexcept;
 
 /// Reads a gamepad button through the shared menus map.
 ///

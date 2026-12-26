@@ -19,6 +19,7 @@
            two buttons say which has the focus, by keys, gamepad and pointer; a
            button of Settings is listed where it is drawn, in view or not; and the
            preferences answered are the stored ones once Settings has changed them.
+           Left-handed shoulders reverse the section order, leaving the keys alone.
   switch   Total Annihilation goes to Kingdoms from its Library and the same
            client goes on. Empty in Settings clears the player's downloads in each game.
 
@@ -130,6 +131,11 @@ class Player:
         """Presses keys together: the last one while the others are held."""
         self.client.ask("input", events=[{"kind": "key_down", "scancode": code} for code in scancodes]
                         + [{"kind": "key_up", "scancode": code} for code in reversed(scancodes)])
+
+    def tap(self, button):
+        """Press and release one gamepad button."""
+        for kind in ("pad_down", "pad_up"):
+            self.client.ask("input", events=[{"kind": kind, "button": button}])
 
     def skip_film(self, after):
         """Leaves a screen, and ends the film that follows it when one plays."""
@@ -378,10 +384,6 @@ def check_focus(player):
     said = {name: {"name": name, "label": listed(client)[name]["text"], "role": "button"}
             for name in (library, settings)}
 
-    def tap(button):
-        client.ask("input", events=[{"kind": "pad_down", "button": button}])
-        client.ask("input", events=[{"kind": "pad_up", "button": button}])
-
     def point(name):
         at = hits.centre(listed(client)[name]) if name else hits.AWAY
         hits.send(client, [hits.at_window("pointer_move", at)], f"pointing at {name}")
@@ -392,7 +394,7 @@ def check_focus(player):
              ("the pointer off the buttons", lambda: point(None), None),
              ("the pointer on Settings", lambda: point(settings), settings),
              ("the pointer on the Library", lambda: point(library), library),
-             ("the gamepad", lambda: tap("right"), settings)]
+             ("the gamepad", lambda: player.tap("right"), settings)]
     for what, act, name in steps:
         before = len(client.heard("focus"))
         act()
@@ -460,9 +462,34 @@ def check_preferences(player):
             hits.open_settings(client)
 
 
+def check_mirrored_sections(player, first, previous, following):
+    """From the first section, the left-handed right shoulder wraps to the last."""
+    for action, target in (("rb", previous), ("lb", first), ("lb", following), ("rb", first),
+                           ((CTRL, TAB), following), ((CTRL, SHIFT, TAB), first)):
+        if isinstance(action, str):
+            player.tap(action)
+        else:
+            player.key(*action)
+        screen = player.screen()
+        expect(f"visible focus after {action}", (screen["focused"], screen["focus_shown"]),
+               (target, True))
+        tab = listed(player.client)[target]
+        expect(f"section after {action}", (tab["checked"], tab["visible"]), (True, True))
+
+
 def own(player):
     player.reach("mainmenu1", [])
     check_focus(player)
+    hits.show_section(player.client, "oa.settings.nav.controller")
+    handed = hits.bring_into_view(player.client, "oa.settings.pad-left-handed.on")
+    expect("Left-handed is on", handed["checked"], True)
+    hits.show_section(player.client, "oa.settings.nav.controls")
+    check_mirrored_sections(player, "oa.settings.nav.controls", "oa.settings.nav.mods",
+                            "oa.settings.nav.accessibility")
+    hits.click_named(player.client, "oa.settings.key-layout.edit")
+    check_mirrored_sections(player, "oa.key-editor.view.list", "oa.key-editor.view.mouse",
+                            "oa.key-editor.view.keyboard")
+    player.key(ESCAPE)
     out_of_view = check_places(player.client)
     if player.client.canvas["rect"][3] == 480:
         if not out_of_view:
@@ -470,6 +497,10 @@ def own(player):
         expect("Graphics needs scrolling back from System",
                listed(player.client)["oa.settings.nav.graphics"]["visible"], False)
     check_preferences(player)
+    hits.click_named(player.client, "oa.button")
+    check_mirrored_sections(player, "oa.library.tab.games", "oa.library.tab.registries",
+                            "oa.library.tab.active")
+    player.key(ESCAPE)
 
 
 def check_downloads(player):
@@ -533,7 +564,8 @@ def main():
                 ["--game", "kingdoms", "--user-folder", str(scratch / "player"),
                  *(["--resolution", "1280x720"] if args.part == "scaled" else []),
                  *(["--resolution", args.resolution] if args.resolution else [])], keeps_data=False,
-                stored='"open-annihilation.vertical-sync" "0"\n' if args.part == "own" else "")
+                stored=('"open-annihilation.vertical-sync" "0"\n'
+                        '"open-annihilation.pad-left-handed" "1"\n') if args.part == "own" else "")
         client = None
         try:
             client = connect(game)

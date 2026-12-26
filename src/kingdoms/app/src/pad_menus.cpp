@@ -3,8 +3,6 @@
 
 #include "pad_menus.hpp"
 
-#include "oa/ui/pad_controls.hpp"
-
 #include <utility>
 
 namespace oa::kingdoms::app::pad_menus {
@@ -12,13 +10,17 @@ namespace oa::kingdoms::app::pad_menus {
 namespace pc = oa::ui::pad_controls;
 using formats::gui::Kind;
 
-Move move_of(int32_t sdl_button) noexcept {
+pc::Action action_of(int32_t sdl_button, const pc::MapContext& context) noexcept {
     if (sdl_button < 0 || sdl_button > UINT8_MAX)
-        return Move::none;
+        return pc::Action::none;
     const auto button = pc::button_of(static_cast<uint8_t>(sdl_button), pc::PadType::standard);
     if (!button)
-        return Move::none;
-    const auto action = pc::binding_for(pc::MapContext{}, pc::Layer::menus, *button).action;
+        return pc::Action::none;
+    return pc::binding_for(context, pc::Layer::menus, *button).action;
+}
+
+Move move_of(int32_t sdl_button) noexcept {
+    const auto action = action_of(sdl_button, {});
     if (action == pc::Action::back)
         return Move::back;
     if (action == pc::Action::default_button)
