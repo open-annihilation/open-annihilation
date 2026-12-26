@@ -1116,7 +1116,7 @@ void TouchDispatchAccess::reset_fingers(Runtime& runtime) {
     dispatch.inertia_x = 0.0F;
     dispatch.inertia_y = 0.0F;
     dispatch.pointer_control.reset();
-    dispatch.last_tap_ns = 0;
+    dispatch.last_tap = {};
     // A latch a dropped finger held is let go; a latched one stays.
     for (const auto latch : {hud::Latch::queue, hud::Latch::add, hud::Latch::times_five})
         if (state.hud.latches.held(latch))

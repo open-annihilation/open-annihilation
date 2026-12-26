@@ -95,19 +95,17 @@ struct TouchDispatch {
     bool pointer_seen{};          ///< a mouse, trackpad or pen moved since the last finger
     /// The control a mouse button was pressed on, until its release.
     std::optional<oa::ui::touch_hud::ControlRect> pointer_control{};
-    uint64_t tick_ns{};        ///< when tick_touch last ran, nanoseconds (0 before)
-    uint64_t last_tap_ns{};    ///< lift of the last tap on a gadget or menu
-    float last_tap_x{};        ///< where that tap lifted, canvas pixels
-    float last_tap_y{};        ///< where that tap lifted, canvas pixels
-    uint8_t last_tap_clicks{}; ///< the clicks that tap gave (1 or 2)
-    bool box_active{};         ///< a battlefield box drag holds the left button
-    bool megamap_drag{};       ///< a one-finger drag on the open megamap holds its left button
-    bool megamap_placed{};     ///< the last tap on the open megamap placed a building
-    bool scroll_active{};      ///< a one-finger drag moves the camera
-    bool ghost_drag{};         ///< a one-finger drag moves the building's ghost
-    float drag_last_x{};       ///< the scrolling finger's previous canvas point
-    float drag_last_y{};       ///< the scrolling finger's previous canvas point
-    bool placement_touch{};    ///< the pending building is placed by touch (ghost anchored)
+    uint64_t tick_ns{}; ///< when tick_touch last ran, nanoseconds (0 before)
+    /// The last tap on a gadget or menu.
+    oa::ui::touch_gestures::LastTap last_tap{};
+    bool box_active{};      ///< a battlefield box drag holds the left button
+    bool megamap_drag{};    ///< a one-finger drag on the open megamap holds its left button
+    bool megamap_placed{};  ///< the last tap on the open megamap placed a building
+    bool scroll_active{};   ///< a one-finger drag moves the camera
+    bool ghost_drag{};      ///< a one-finger drag moves the building's ghost
+    float drag_last_x{};    ///< the scrolling finger's previous canvas point
+    float drag_last_y{};    ///< the scrolling finger's previous canvas point
+    bool placement_touch{}; ///< the pending building is placed by touch (ghost anchored)
     /// The pad started the pending building's placement: the ghost follows the pointer until a
     /// finger lands on the battlefield.
     bool placement_by_pad{};

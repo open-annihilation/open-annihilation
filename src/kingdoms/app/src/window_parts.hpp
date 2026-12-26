@@ -20,6 +20,7 @@
 #include "oa/platform/render_probe.hpp"
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/settings/settings.hpp"
+#include "oa/ui/touch_gestures.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -50,6 +51,8 @@ struct Window::Parts {
     };
     /// Where the last pointer event was, in the window's own pixels.
     std::optional<oa::ui::kit::Point> pointer_at{};
+    /// Counts taps across pumps without changing the menus' double-click flag.
+    oa::ui::touch_gestures::Recogniser taps{};
     /// SDL subsystems opened by this window, including those shared with the shell.
     SDL_InitFlags subsystems{};
     /// True from open() until quit_sdl() finishes the session this window started.

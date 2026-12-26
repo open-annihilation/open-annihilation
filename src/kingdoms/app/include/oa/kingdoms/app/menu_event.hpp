@@ -71,6 +71,7 @@ struct MenuEvent {
     bool table_key{};
     int32_t window_x{}; ///< the pointer's column in the window's own pixels, or zero
     int32_t window_y{}; ///< the pointer's row there
+    uint8_t clicks{1};  ///< full click or tap count for Open Annihilation screens
 };
 
 } // namespace oa::kingdoms::app

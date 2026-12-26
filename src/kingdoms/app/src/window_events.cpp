@@ -91,7 +91,8 @@ bool menu_from_input(const oa::app::InputEvent& input, MenuEvent& made) {
             return false;
         made.kind = *input.kind == automation::InputKind::button_down ? MenuEvent::Kind::press
                                                                       : MenuEvent::Kind::release;
-        made.double_click = input.chord.clicks == 2;
+        made.clicks = input.chord.clicks;
+        made.double_click = made.clicks == 2;
         return true;
     case automation::InputKind::key_down:
     case automation::InputKind::key_up:
@@ -138,6 +139,10 @@ bool Window::pump(uint32_t wait_ms, std::vector<MenuEvent>& events) {
             // Alt+Enter goes no further: neither a menu nor a battle sees it.
         } else if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
             open = false;
+        } else if (
+            event.type == SDL_EVENT_FINGER_CANCELED || event.type == SDL_EVENT_WINDOW_FOCUS_LOST
+        ) {
+            parts_->taps.reset();
         } else if (event.type == SDL_EVENT_GAMEPAD_ADDED) {
             parts_->game.open_pad(event.gdevice.which);
         } else if (event.type == SDL_EVENT_GAMEPAD_REMOVED) {
@@ -152,6 +157,24 @@ bool Window::pump(uint32_t wait_ms, std::vector<MenuEvent>& events) {
             if (parts_->game.place_points(input, event) && menu_from_input(input, made)) {
                 made.num_lock =
                     event.type == SDL_EVENT_KEY_DOWN && (event.key.mod & SDL_KMOD_NUM) != 0;
+                if (made.finger) {
+                    namespace gestures = oa::ui::touch_gestures;
+                    using Phase = gestures::FingerPhase;
+                    const auto phase = made.kind == MenuEvent::Kind::press     ? Phase::down
+                                       : made.kind == MenuEvent::Kind::release ? Phase::up
+                                                                               : Phase::move;
+                    if (phase == Phase::down)
+                        parts_->taps.set_thresholds({.px_per_point = canvas().density});
+                    const gestures::FingerSample sample{
+                        {event.tfinger.touchID, made.finger_id},
+                        static_cast<float>(made.window_x),
+                        static_cast<float>(made.window_y),
+                        event.tfinger.timestamp
+                    };
+                    const auto batch = parts_->taps.finger(phase, sample);
+                    if (batch.count && batch.items[0].taps)
+                        made.clicks = batch.items[0].taps;
+                }
                 if (input.window)
                     parts_->pointer_at = *input.window;
                 events.push_back(made);

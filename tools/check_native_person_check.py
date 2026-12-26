@@ -87,13 +87,13 @@ class Part:
         wait_control(self.client, name, lambda control: control.get("enabled", True))
         automation.click_control(self.client, name, screen or self.screen())
 
-    def double_click(self, name):
-        """Double-clicks a control: the second press lands in the same place, whatever stands there by then."""
+    def tap(self, name, count=1):
+        """Sends the taps together so the second finger lands within the double-tap interval."""
         x, y, width, height = wait_control(self.client, name)["rect"]
-        self.press(name)
-        again = [dict(event, clicks=2) for event in automation.click_events(x + width // 2, y + height // 2)[1:]]
-        answer = self.client.request("input", expect_screen=self.screen(), events=again)
-        require(answer.get("ok"), f"the second press on {name} was answered {answer}")
+        tap = [dict(kind=kind, x=x + width // 2, y=y + height // 2)
+               for kind in ("finger_down", "finger_up")]
+        answer = self.client.request("input", expect_screen=self.screen(), events=tap * count)
+        require(answer.get("ok"), f"tapping {name} was answered {answer}")
 
     def type(self, letters):
         """Types lower-case letters into the field that was clicked, a key and its text at a time."""
@@ -221,13 +221,19 @@ def library(part):
 
 
 def demo(part):
-    """A demo from the Library's Games, with a double click on Install.
+    """A demo from the Library's Games, with three clicks on Install.
 
     The registry lists it after a while, and answers after two looks (demo_registry.hpp)."""
     part.press("oa.button")
     part.press("oa.library.tab.games")
-    part.double_click(f"{DEMO}.install")
-    wait_control(part.client, f"{DEMO}.cancel")
+    x, y, width, height = wait_control(part.client, f"{DEMO}.install")["rect"]
+    part.press(f"{DEMO}.install")
+    # Each further press lands where Install was, even once Cancel is there.
+    for count in (2, 3):
+        again = [dict(event, clicks=count) for event in automation.click_events(x + width // 2, y + height // 2)[1:]]
+        answer = part.client.request("input", expect_screen=part.screen(), events=again)
+        require(answer.get("ok"), f"press {count} on Install was answered {answer}")
+        wait_control(part.client, f"{DEMO}.cancel")
     wait_control(part.client, SHOWN_CODE, lambda control: control.get("text") == CODE)
     require(part.dialog() == "oa.challenge", "the check is not on top of the Library")
     wait_gone(part.client, SHOWN_CODE)
@@ -236,11 +242,13 @@ def demo(part):
 
 
 def demo_not_offered(part):
-    """A demo the registry does not list, with Install pressed twice before the registry answers."""
+    """A demo the registry does not list, with a double tap on Install and a later tap on Cancel."""
     part.press("oa.button")
     part.press("oa.library.tab.games")
-    part.press(f"{DEMO}.install")
-    part.press(f"{DEMO}.cancel")
+    part.tap(f"{DEMO}.install", count=2)
+    require(any(control["name"] == f"{DEMO}.cancel" for control in listed(part.client)),
+            "a double tap cancelled the demo")
+    part.tap(f"{DEMO}.cancel")
     wait_control(part.client, f"{DEMO}.install")
     wait_control(part.client, f"{DEMO}.state",
                  lambda control: control.get("text") == "The demo is unavailable.")

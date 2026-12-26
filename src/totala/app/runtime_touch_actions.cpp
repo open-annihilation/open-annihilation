@@ -815,10 +815,14 @@ void TouchDispatchAccess::finger_landed(Runtime& runtime, std::size_t slot, uint
             return;
         const float x = finger.press_x;
         const float y = finger.press_y;
+        // A menu can act on the press, before the second tap lifts.
+        uint8_t clicks = 1;
+        if (finger.target == TouchTarget::frontend)
+            clicks = state.dispatch.last_tap.count(thresholds(runtime, false), x, y, now);
         send_mouse(runtime, SDL_EVENT_MOUSE_MOTION, x, y, 0);
         if (finger_at(runtime, slot, id) == nullptr)
             return;
-        send_mouse(runtime, SDL_EVENT_MOUSE_BUTTON_DOWN, x, y, 1);
+        send_mouse(runtime, SDL_EVENT_MOUSE_BUTTON_DOWN, x, y, clicks);
         if (auto* still = finger_at(runtime, slot, id); still != nullptr)
             still->pressed = true;
         return;
@@ -1554,25 +1558,14 @@ TouchDispatchAccess::on_own_gadget(Runtime& runtime, const ClaimedFinger& finger
 
 uint8_t
 TouchDispatchAccess::tap_clicks(Runtime& runtime, const ClaimedFinger& finger, uint64_t now) {
-    auto& dispatch = runtime.touch_state().dispatch;
+    auto& last = runtime.touch_state().dispatch.last_tap;
     if (finger.moved) {
-        dispatch.last_tap_ns = 0;
+        last = {};
         return 1;
     }
-    const gestures::Thresholds rules{};
-    const float near = points_to_pixels(runtime, rules.double_tap_points);
-    const uint64_t window = static_cast<uint64_t>(rules.double_tap_ms) * kNanosecondsPerMillisecond;
-    uint8_t clicks = 1;
-    // The second landing within the window of the first lift, near it.
-    if (dispatch.last_tap_ns != 0 && dispatch.last_tap_clicks == 1 &&
-        finger.down_ns >= dispatch.last_tap_ns && finger.down_ns - dispatch.last_tap_ns <= window &&
-        std::hypot(finger.press_x - dispatch.last_tap_x, finger.press_y - dispatch.last_tap_y) <=
-            near)
-        clicks = 2;
-    dispatch.last_tap_ns = now;
-    dispatch.last_tap_x = finger.press_x;
-    dispatch.last_tap_y = finger.press_y;
-    dispatch.last_tap_clicks = clicks;
+    const uint8_t clicks =
+        last.count(thresholds(runtime, false), finger.press_x, finger.press_y, finger.down_ns);
+    last = {finger.press_x, finger.press_y, now, clicks};
     return clicks;
 }
 

@@ -159,6 +159,15 @@ int tap_count(Timeline& line, float x, float y, uint64_t down_ms) {
 
 /// Checks the double tap's time and distance windows, and that a third quick tap counts one.
 void a_second_quick_tap_nearby_is_a_double_tap() {
+    // A button needs the count on landing, even if the lift will be later.
+    for (const uint64_t gap : {300u, 301u}) {
+        Timeline line;
+        line.down(1, 100.0f, 100.0f, 0);
+        line.up(1, 100.0f, 100.0f, 100);
+        const auto press = line.down(2, 124.0f, 100.0f, 100 + gap);
+        OA_CHECK(kinds_are(press, {GestureKind::press}));
+        OA_CHECK(press.size() == 1 && press[0].taps == (gap == 300 ? 2 : 1));
+    }
     {
         Timeline line;
         line.down(1, 100.0f, 100.0f, 0);

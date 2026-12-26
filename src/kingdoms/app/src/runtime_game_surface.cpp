@@ -842,7 +842,7 @@ ScreenInput OaScreens::Parts::input_of(const MenuEvent& event) const {
             : event.middle ? SDL_BUTTON_MIDDLE
                            : SDL_BUTTON_LEFT
         );
-    input.clicks = event.double_click ? 2 : 1;
+    input.clicks = event.clicks;
     input.x = static_cast<float>(event.x);
     input.y = static_cast<float>(event.y);
     // A press the system's reader makes names a point of the frame alone.

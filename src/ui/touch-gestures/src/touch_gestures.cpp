@@ -106,7 +106,7 @@ void Recogniser::fire_hold_if_due(uint64_t now_ns, GestureBatch& batch) noexcept
     if (now_ns < due_ns)
         return;
     mode_ = Mode::held;
-    tap_chain_ = false;
+    last_tap_ = {};
     batch.push(gesture_at(GestureKind::hold_started, fingers_[0].x, fingers_[0].y, now_ns));
 }
 
@@ -135,7 +135,7 @@ void Recogniser::move_single(uint64_t now_ns, GestureBatch& batch) noexcept {
         drag_role_ = from_hold || active_.one_finger_drag == OneFingerDrag::box ? DragRole::box
                                                                                 : DragRole::scroll;
         mode_ = Mode::dragging;
-        tap_chain_ = false;
+        last_tap_ = {};
         Gesture began = gesture_at(GestureKind::drag_began, finger.x, finger.y, now_ns);
         began.start_x = finger.start_x;
         began.start_y = finger.start_y;
@@ -240,30 +240,25 @@ void Recogniser::move_pair(int slot, uint64_t now_ns, GestureBatch& batch) noexc
     }
 }
 
+uint8_t
+LastTap::count(const Thresholds& rules, float at_x, float at_y, uint64_t down_ns) const noexcept {
+    const uint64_t window_ns = uint64_t{rules.double_tap_ms} * ns_per_ms;
+    if (taps != 1 || down_ns < lift_ns || down_ns - lift_ns > window_ns)
+        return 1;
+    return distance(at_x, at_y, x, y) <= points_to_px(rules, rules.double_tap_points) ? 2 : 1;
+}
+
 void Recogniser::lift_tap(uint64_t now_ns, GestureBatch& batch) noexcept {
     const Finger& finger = fingers_[0];
     Gesture tap = gesture_at(GestureKind::tap, finger.x, finger.y, now_ns);
-    tap.taps = 1;
-    if (tap_chain_) {
-        const uint64_t window_ns = uint64_t{active_.double_tap_ms} * ns_per_ms;
-        const bool soon =
-            finger.down_ns >= tap_lift_ns_ && finger.down_ns - tap_lift_ns_ <= window_ns;
-        const bool near = distance(finger.x, finger.y, tap_x_, tap_y_) <=
-                          points_to_px(active_, active_.double_tap_points);
-        if (soon && near)
-            tap.taps = 2;
-    }
+    tap.taps = last_tap_.count(active_, finger.x, finger.y, finger.down_ns);
     batch.push(tap);
-    // A double tap ends the chain, so a third quick tap counts one again.
-    tap_chain_ = tap.taps == 1;
-    tap_x_ = finger.x;
-    tap_y_ = finger.y;
-    tap_lift_ns_ = now_ns;
+    last_tap_ = {tap.x, tap.y, now_ns, tap.taps};
 }
 
 void Recogniser::start_pair(uint64_t now_ns, bool tap_allowed) noexcept {
     mode_ = Mode::two;
-    tap_chain_ = false;
+    last_tap_ = {};
     centroid(pair_start_x_, pair_start_y_);
     pair_start_spread_ = spread();
     pan_x_ = pair_start_x_;
@@ -383,7 +378,9 @@ GestureBatch Recogniser::finger(FingerPhase phase, const FingerSample& sample) n
             mode_ = Mode::pressing;
             rest_x_ = sample.x;
             rest_y_ = sample.y;
-            batch.push(gesture_at(GestureKind::press, sample.x, sample.y, now_ns));
+            Gesture press = gesture_at(GestureKind::press, sample.x, sample.y, now_ns);
+            press.taps = last_tap_.count(active_, sample.x, sample.y, now_ns);
+            batch.push(press);
             return batch;
         }
         fire_hold_if_due(now_ns, batch);
