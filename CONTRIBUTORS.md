@@ -12,6 +12,7 @@
 - [Tenax84](https://github.com/Tenax84)
 - [itconor](https://github.com/itconor)
 - [TAG_Venom](https://github.com/TAG-Venom)
+- [Minama29](https://github.com/Minama29)
 - JulienS: the Open Annihilation logo and the settings icon
 
 Contributions are welcome. Everyone taking part is expected to follow the
