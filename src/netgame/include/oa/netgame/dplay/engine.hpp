@@ -216,7 +216,12 @@ struct EnginePlayer {
     uint32_t chatter_count{};
     /// Remote system player: pings sent to its machine since it was last heard from.
     uint8_t unanswered_pings{};
-    PlayerInfo info{};
+    PlayerInfo info{}; ///< its endpoints are the advertised ones, as other machines are told
+    /// Remote player: where this machine sends streams and datagrams to its
+    /// machine. They differ from info's endpoints when that machine is on
+    /// this one's network and advertises its router.
+    Address stream_route{};
+    Address datagram_route{};
     /// Remote system player: where its machine's stream messages and its
     /// datagrams arrive from; ip 0.0.0.0 until the first one.
     Address stream_source{};
